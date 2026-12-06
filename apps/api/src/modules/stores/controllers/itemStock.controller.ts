@@ -394,7 +394,10 @@ export const itemStockController = {
           inProduction: sql<number>`coalesce((select sum(f.issued) from ${fed} f where f.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::float`,
           madeOk: sql<number>`coalesce((select sum(f.qty_completed) from ${fed} f), 0)::float`,
           // Rejected pieces sent back to the customer show under Returned, not here
-          rejected: sql<number>`coalesce((select sum(f.qty_rejected - f.rej_returned) from ${fed} f), 0)::float`,
+          // Rejected still with us: in batches (not sent back) + at goods receipt (not sent back)
+          rejected: sql<number>`(coalesce((select sum(f.qty_rejected - f.rej_returned) from ${fed} f), 0)
+            + coalesce((select sum(rl.qty_rejected) from item_receipt_lines rl where rl.item_id = ${items.id}), 0)
+            - coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${items.id} and mr.receipt_line_id is not null), 0))::float`,
           workOrders: sql<number>`coalesce((select count(*) from ${fed} f where f.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')), 0)::int`,
           ready: sql<number>`coalesce((select sum(f.ready) from ${fed} f), 0)::float`,
           readyBatches: sql<number>`coalesce((select count(*) from ${fed} f where f.ready > 0), 0)::int`,

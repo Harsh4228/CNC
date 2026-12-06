@@ -182,7 +182,7 @@ const returnHeader = {
 export const returnFromWorkOrderBody = z.object({
   ...returnHeader,
   lines: z.array(z.object({
-    stage: z.string().regex(/^(NOT_STARTED|FINISHED|FG|AFTER:[0-9a-f-]{36})$/, 'Unknown stage'),
+    stage: z.string().regex(/^(NOT_STARTED|FINISHED|FG|REJECTED_MATERIAL|REJECTED_OTHER|AFTER:[0-9a-f-]{36})$/, 'Unknown stage'),
     qty: z.coerce.number().int('Whole pieces only').min(0).max(1_000_000),
   })).min(1).max(100),
   /** Our own goods: the rate per piece of each stage (they are sold — the tax invoice is made in the same step) */

@@ -7,10 +7,12 @@ import { db } from '@/config/database'
 import { success } from '@/utils/response'
 
 export type RejectedRow = {
-  kind: 'ITEM' | 'MATERIAL'; lineId: string; code: string; name: string; unit: string | null
+  kind: 'ITEM' | 'MATERIAL' | 'BATCH'; lineId: string; code: string; name: string; unit: string | null
   partyId: string | null; partyName: string | null; toSupplier: boolean
   receiptNo: string; challanNo: string | null; receivedAt: string; reason: string | null
   rejected: number; returned: number; pending: number
+  /** BATCH: rejected for a material defect (the customer's fault) and in machining, still with us */
+  rejMaterial?: number; rejOther?: number
 }
 
 export const listRejected = async (opts: { all?: boolean } = {}): Promise<RejectedRow[]> => {
@@ -39,11 +41,36 @@ export const listRejected = async (opts: { all?: boolean } = {}): Promise<Reject
       join materials m on m.id = coalesce(gi.material_id, (select pi.material_id from po_items pi where pi.id = gi.po_item_id))
       left join vendors v on v.id = g.vendor_id
       where gi.qty_rejected > 0 and gi.item_id is null
+      union all
+      -- Batches of the customer's material: pieces rejected in machining / for a material defect, not sent back yet
+      select 'BATCH', w.id, i.code, i.name, i.unit,
+             cl.customer_id, c.name, false,
+             w.wo_no, null, w.created_at, 'Rejected in the batch',
+             count(pp.id)::float, 0::float
+      from work_orders w
+      join items i on i.id = w.item_id
+      join lateral (select l.customer_id from item_issues ii join item_lots l on l.id = ii.lot_id
+                    where ii.wo_id = w.id and l.owner_type = 'CUSTOMER' and l.customer_id is not null limit 1) cl on true
+      left join vendors c on c.id = cl.customer_id
+      join production_lots pl on pl.wo_id = w.id
+      join production_pieces pp on pp.lot_id = pl.id and pp.status in ('REJECTED', 'SCRAPPED') and pp.return_id is null
+      where w.status <> 'CANCELLED'
+      group by w.id, i.code, i.name, i.unit, cl.customer_id, c.name
     ) x
     order by "receivedAt" desc
     limit 2000`) as unknown as Omit<RejectedRow, 'pending'>[]
+  // Batch rows: split into material defects / machining rejects (each is a stage of the return)
+  const batchIds = rows.filter(r => r.kind === 'BATCH').map(r => r.lineId)
+  const split = batchIds.length ? await db.execute(sql`
+    select pl.wo_id as id,
+           count(*) filter (where upper(coalesce(pp.reject_reason, '')) like 'MATERIAL%')::int as m,
+           count(*) filter (where upper(coalesce(pp.reject_reason, '')) not like 'MATERIAL%')::int as o
+    from production_pieces pp join production_lots pl on pl.id = pp.lot_id
+    where pl.wo_id in ${sql`(${sql.join(batchIds.map(id => sql`${id}`), sql`, `)})`} and pp.status in ('REJECTED', 'SCRAPPED') and pp.return_id is null
+    group by pl.wo_id`) as unknown as { id: string; m: number; o: number }[] : []
+  const byWo = new Map(split.map(x => [x.id, x]))
   return rows
-    .map(r => ({ ...r, rejected: Number(r.rejected), returned: Number(r.returned), pending: Math.max(0, Math.round((Number(r.rejected) - Number(r.returned)) * 1000) / 1000) }))
+    .map(r => ({ ...(r.kind === 'BATCH' ? { rejMaterial: Number(byWo.get(r.lineId)?.m ?? 0), rejOther: Number(byWo.get(r.lineId)?.o ?? 0) } : {}), ...r, rejected: Number(r.rejected), returned: Number(r.returned), pending: Math.max(0, Math.round((Number(r.rejected) - Number(r.returned)) * 1000) / 1000) }))
     .filter(r => opts.all || r.pending > 0)
 }
 

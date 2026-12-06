@@ -93,13 +93,17 @@ export function ItemStockByItem() {
               </div>
               <StockFigure label="Received" value={r.received} unit={r.unit} tone="plain" />
               <StockFigure label="In store" value={r.inStore} unit={r.unit} tone="blue" />
-              <StockFigure label={`In production${r.workOrders ? ` (${r.workOrders} WO)` : ''}`} value={r.inProduction} unit={r.unit} tone="amber" />
-              <StockFigure label="Made OK" value={r.madeOk} unit={r.unit} tone="green" />
-              <StockFigure label="Rejected" value={r.rejected} unit={r.unit} tone={r.rejected > 0 ? 'red' : 'plain'} />
-              <StockFigure label={`Ready to move${r.readyBatches ? ` (${r.readyBatches} batch${r.readyBatches === 1 ? '' : 'es'})` : ''}`} value={r.ready} unit={r.unit} tone={r.ready > 0 ? 'amber' : 'plain'} />
+              <StockFigure label={`In process${r.workOrders ? ` (${r.workOrders} batch${r.workOrders === 1 ? '' : 'es'})` : ''}`} value={r.inProduction} unit={r.unit} tone="amber" />
+              {/* Rejected still with us (at receipt + in batches): opens the Rejected stock of this item to return them */}
+              <span role="link" tabIndex={0} title="Open this item's rejected pieces"
+                onClick={(e) => { e.stopPropagation(); navigate(`/stores/stock?tab=rejected&item=${encodeURIComponent(r.code)}`) }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); navigate(`/stores/stock?tab=rejected&item=${encodeURIComponent(r.code)}`) } }}
+                className={r.rejected > 0 ? 'cursor-pointer rounded hover:bg-red-50 dark:hover:bg-red-950/30' : undefined}>
+                <StockFigure label="Rejected" value={r.rejected} unit={r.unit} tone={r.rejected > 0 ? 'red' : 'plain'} />
+              </span>
               <StockFigure label="In FG" value={r.inFg} unit={r.unit} tone={r.inFg > 0 ? 'green' : 'plain'} />
               <StockFigure label="Dispatched" value={r.dispatched} unit={r.unit} tone="plain" />
-              {r.returned > 0 && <StockFigure label="Returned" value={r.returned} unit={r.unit} tone="plain" />}
+              <StockFigure label="Returned" value={r.returned} unit={r.unit} tone="plain" />
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           ))}
