@@ -40,7 +40,7 @@ export const distributeTaskBody = z.object({
 }).refine(d => new Set(d.parts.map(p => p.machineId)).size === d.parts.length, { message: 'Each machine only once', path: ['parts'] })
 
 /**
- * One operation (job card) of a work order onto machines: the counts add up to its pieces not started yet. No
+ * One operation (job card) of a batch onto machines: the counts add up to its pieces not started yet. No
  * machine (one part, machineId null) = "any machine": the first free machine of the right type takes it.
  */
 export const planMachinesBody = z.object({
@@ -178,7 +178,7 @@ const returnHeader = {
   loadingTime: optText(10).optional(),
   notes: optText(2000).optional(),
 }
-/** Pieces of a work order back to the customer: how many from which stage (see workOrderReturnStages) */
+/** Pieces of a batch back to the customer: how many from which stage (see workOrderReturnStages) */
 export const returnFromWorkOrderBody = z.object({
   ...returnHeader,
   lines: z.array(z.object({

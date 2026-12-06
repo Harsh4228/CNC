@@ -2,7 +2,7 @@
 // 1. Customer.
 // 2. Everything of theirs in finished goods, item by item and batch by batch, with a big box to type how many go
 //    ("All" fills a batch). Each item goes against one of their open order lines — picked for you — or, with no order
-//    (job work as it comes), a job-work order is made on the spot at the rate you type.
+//    (job work as it comes), a job-batch is made on the spot at the rate you type.
 // 3. Transport (printed on the dispatch challan and used for the e-way bill).
 // "Goods leave now" dispatches at once; then the printed dispatch challan opens. One note per order.
 import { useEffect, useMemo, useState } from 'react'
@@ -94,7 +94,7 @@ export default function DispatchNoteForm() {
       for (const k of ['dispatch-notes', 'finished-goods', 'dispatch-ready', 'item-lots']) void qc.invalidateQueries({ queryKey: [k] })
       toast({
         title: r.notes.length > 1 ? `${r.notes.length} dispatch notes made (one per order)` : `Dispatch note ${r.notes[0].dnNo} ${dispatchNow ? 'dispatched' : 'made (draft)'}`,
-        description: [r.orderMade ? 'A job-work order was made for the items with no order.' : '', 'Next: Dispatch → Invoices → New, from this note.'].filter(Boolean).join(' '),
+        description: [r.orderMade ? 'A job-batch was made for the items with no order.' : '', 'Next: Dispatch → Invoices → New, from this note.'].filter(Boolean).join(' '),
       })
       navigate(`/dispatch/notes/${r.notes[0].id}/print`)
     },
@@ -187,7 +187,7 @@ export default function DispatchNoteForm() {
               )
             })}
             {byItem.some(({ item, rows }) => againstOf(item.itemId, rows) === NO_ORDER && itemTotal(rows) > 0) && (
-              <FormField label="Customer PO / reference for the job-work order" hint="Blank = their inward challan numbers"><Input value={poNo} maxLength={100} onChange={(e) => setPoNo(e.target.value)} /></FormField>
+              <FormField label="Customer PO / reference for the job-batch" hint="Blank = their inward challan numbers"><Input value={poNo} maxLength={100} onChange={(e) => setPoNo(e.target.value)} /></FormField>
             )}
           </section>
         )}

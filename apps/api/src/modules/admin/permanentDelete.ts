@@ -43,7 +43,7 @@ const none: Cleanup = async () => []
 
 /** An item and the engineering made for it: routing (steps, tools, gauges, snapshots), drawings and their
  *  revisions (extractions, dimensions, queries go with them), NC programs and work instructions, documents, BOM,
- *  PPAP. Orders, work orders, job cards, stock and invoices that use the item stop the delete. */
+ *  PPAP. Orders, batches, job cards, stock and invoices that use the item stop the delete. */
 const itemCleanup: Cleanup = async (tx, id) => {
   const files: string[] = []
   const routings = await tx.select({ id: itemRoutings.id }).from(itemRoutings).where(eq(itemRoutings.itemId, id))
@@ -166,7 +166,7 @@ export const permanentDeleteSchema = z.object({
 const USED_BY: Record<string, string> = {
   sales_orders: 'sales orders', so_items: 'sales order lines', quotations: 'quotations', quotation_items: 'quotation lines',
   rfqs: 'enquiries (RFQs)', rfq_items: 'enquiry lines', invoices: 'invoices', invoice_items: 'invoice lines',
-  dispatch_notes: 'dispatch notes', dispatch_items: 'dispatch lines', work_orders: 'work orders', job_cards: 'job cards',
+  dispatch_notes: 'dispatch notes', dispatch_items: 'dispatch lines', work_orders: 'batches', job_cards: 'job cards',
   purchase_orders: 'purchase orders', po_items: 'purchase order lines', goods_receipts: 'goods receipts',
   gr_items: 'goods receipt lines', material_lots: 'material stock (lots)', stock_ledger: 'the stock ledger',
   material_issues: 'material issues', item_lots: 'item stock (lots)', item_receipts: 'item receipts',

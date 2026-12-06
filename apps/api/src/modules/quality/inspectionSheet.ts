@@ -1,10 +1,10 @@
-// Quality reports of a work order, to print or save as PDF (blank to fill in by hand, or with the readings recorded):
+// Quality reports of a batch, to print or save as PDF (blank to fill in by hand, or with the readings recorded):
 //   - setting approval (F-QA-11) of one setup: the first N trial pieces with the machine settings
 //   - in-process inspection piece-wise (F-QA-13) of one setup: every piece, the step's characteristics
-//   - final inspection of the work order: every piece, every dimension of the item's drawing
-// A setup is a job card once released, else (work order still planned) a step of the item's active routing.
+//   - final inspection of the batch: every piece, every dimension of the item's drawing
+// A setup is a job card once released, else (batch still planned) a step of the item's active routing.
 // Setup characteristics come from the setting approval prefill (routing step → tools, linked drawing dimensions with
-// limits); the pieces are the work order's numbered pieces (serials) once released, else 1…N.
+// limits); the pieces are the batch's numbered pieces (serials) once released, else 1…N.
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
@@ -15,7 +15,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { settingApprovalPrefill } from './settingApprovalPrefill'
 import { itemDrawingDimensions } from './itemDimensions'
 
-/** More pieces than this on one sheet is a mistake (a work order released in one lot holds at most 5000) */
+/** More pieces than this on one sheet is a mistake (a batch released in one lot holds at most 5000) */
 const MAX_SHEET_PIECES = 5000
 
 export type SheetKind = 'setting' | 'all' | 'final'
@@ -30,11 +30,11 @@ async function loadWorkOrder(woId: string) {
     material: items.materialSpec, itemDrawingNo: items.drawingNo, customer: vendors.name,
   }).from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).leftJoin(vendors, eq(items.customerId, vendors.id))
     .where(eq(workOrders.id, woId)).limit(1)
-  if (!wo) throw new AppError('Work order not found', 404)
+  if (!wo) throw new AppError('Batch not found', 404)
   return wo
 }
 
-/** Setups of the work order in order: its in-house job cards once released, else the item's active routing steps */
+/** Setups of the batch in order: its in-house job cards once released, else the item's active routing steps */
 export async function workOrderSetups(woId: string) {
   const wo = await loadWorkOrder(woId)
   const cards = await db.select({
@@ -73,7 +73,7 @@ export async function inspectionSheet(woId: string, setup: SetupRef, kind: Sheet
     if (!setup.jobCardId && !setup.routingOperationId) throw new AppError('Pick the setup', 422)
     if (setup.jobCardId) {
       const [jc] = await db.select({ woId: jobCards.woId }).from(jobCards).where(eq(jobCards.id, setup.jobCardId)).limit(1)
-      if (!jc || jc.woId !== woId) throw new AppError('This setup is not part of the work order', 404)
+      if (!jc || jc.woId !== woId) throw new AppError('This setup is not part of the batch', 404)
     }
     pre = await settingApprovalPrefill(setup.jobCardId ? { jobCardId: setup.jobCardId } : { routingOperationId: setup.routingOperationId })
     const setups = await workOrderSetups(woId)

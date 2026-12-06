@@ -298,7 +298,7 @@ export function MachineCurrentJobs({ machineId }: { machineId: string }) {
                       }
                   },
                   {
-                      id: 'workOrder', header: "Work Order", accessorFn: (jc) => jc?.workOrder?.woNo ?? jc?.woId, cell: ({ row }) => {
+                      id: 'workOrder', header: "Batch", accessorFn: (jc) => jc?.workOrder?.woNo ?? jc?.woId, cell: ({ row }) => {
                           const jc = row.original;
                           return <div className="py-2 font-mono text-xs">{jc.workOrder?.woNo ?? jc.woId}</div>;
                       }

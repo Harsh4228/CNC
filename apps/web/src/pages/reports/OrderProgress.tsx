@@ -55,7 +55,7 @@ export default function OrderProgress() {
   const columns: ColumnDef<OrderProgressRow>[] = [
     {
       id: 'order',
-      header: 'Work Order / SO',
+      header: 'Batch / SO',
       cell: ({ row }) => (
         <div>
           <div className="font-mono font-medium text-sm">{row.original.woNo}</div>
@@ -119,7 +119,7 @@ export default function OrderProgress() {
     <div className="space-y-6">
       <PageHeader
         title="Order Progress Report"
-        description="Delivery risk assessment for all active work orders"
+        description="Delivery risk assessment for all active batches"
       />
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

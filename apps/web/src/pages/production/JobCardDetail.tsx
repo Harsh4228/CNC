@@ -21,8 +21,8 @@ import { Row, errMsg } from './jobCard/jobCardUi'
 import { ActivityTimeline, OperationFlowBanner, OperationTasks, StatTile, TimeAnalysisCard, ToolChangesTab } from './jobCard/JobCardPanels'
 
 /**
- * Production → job card = one operation (routing step) of a work order. For task-based work orders the real
- * work is in its tasks (machine + operator + set of pieces), shown from the work order board; legacy job cards
+ * Production → job card = one operation (routing step) of a batch. For task-based batches the real
+ * work is in its tasks (machine + operator + set of pieces), shown from the batch board; legacy job cards
  * keep the live machine / piece view.
  */
 export default function JobCardDetail() {
@@ -91,7 +91,7 @@ export default function JobCardDetail() {
           <div className="flex flex-wrap gap-2">
             {woId && (
               <Button variant="outline" onClick={() => navigate(`/production/work-orders/${woId}`)}>
-                <ExternalLink className="mr-2 h-4 w-4" />Work order
+                <ExternalLink className="mr-2 h-4 w-4" />Batch
               </Button>
             )}
             {jc?.id && board && workTypeOf(board.operations.find((o) => o.id === jc.id) ?? jc) === 'MACHINE' && (
@@ -116,7 +116,7 @@ export default function JobCardDetail() {
           <CardHeader><CardTitle>Operation</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             <Row label="JC Number"><span className="font-mono font-bold">{jc?.jcNo ?? '—'}</span></Row>
-            <Row label="Work Order">
+            <Row label="Batch">
               {woId && woNo
                 ? <Link to={`/production/work-orders/${woId}`} className="font-mono font-medium text-primary hover:underline">{woNo}</Link>
                 : <span className="font-mono">{woNo || '—'}</span>}

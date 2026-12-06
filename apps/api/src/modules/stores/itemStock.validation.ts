@@ -1,4 +1,4 @@
-// Item inward (vendor or customer challan), item stock and issue to a work order.
+// Item inward (vendor or customer challan), item stock and issue to a batch.
 import { z } from 'zod'
 import { itemReceiptSourceEnum, itemTxnTypeEnum } from '@/db/schema/itemStock.schema'
 import { uuid, optText, optDate, listQueryWith } from '@/utils/validation'
@@ -62,7 +62,7 @@ export const issueItemSchema = z.object({
   qty: posQty,
 })
 
-/** Back to the shelf: only from a work order that has not started */
+/** Back to the shelf: only from a batch that has not started */
 export const returnItemSchema = z.object({ lotId: uuid, woId: uuid, qty: posQty, reason: reqText(500) })
 /** Hold a lot (nothing is issued from it) — always with a reason; release takes none */
 export const holdItemLotSchema = z.object({ reason: reqText(500) })

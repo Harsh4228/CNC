@@ -26,7 +26,7 @@ const Stat = ({ label, value, tone }: { label: string; value: string; tone?: str
   </div>
 )
 
-/** Item stock handed to the work order against what production made: good, rejected, still open — and what is unaccounted for. */
+/** Item stock handed to the batch against what production made: good, rejected, still open — and what is unaccounted for. */
 export function ItemIssuedPanel({ woId }: { woId: string }) {
   const qc = useQueryClient()
   const { can } = usePermissions()
@@ -67,7 +67,7 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-4 rounded-lg border p-4 md:grid-cols-5">
-        <Stat label="Work order qty" value={formatQty(data.workOrder.qty, u)} />
+        <Stat label="Batch qty" value={formatQty(data.workOrder.qty, u)} />
         <Stat label="Issued" value={formatQty(data.issued, u)} tone={short ? 'text-amber-600' : ''} />
         <Stat label="Good" value={formatQty(data.good, u)} tone="text-green-600" />
         <Stat label="Rejected" value={formatQty(data.rejected, u)} tone={data.rejected ? 'text-red-600' : ''} />
@@ -93,7 +93,7 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
       {canReturn && onWo.length > 0 && (
         <div className="space-y-2 rounded-lg border p-4">
           <p className="text-sm font-medium">Return to store</p>
-          <p className="text-xs text-muted-foreground">Allowed until the work order is released, or after it is cancelled.</p>
+          <p className="text-xs text-muted-foreground">Allowed until the batch is released, or after it is cancelled.</p>
           <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)_auto]">
             <Select value={returnLot || undefined} onValueChange={setReturnLot}>
               <SelectTrigger aria-label="Lot to return to"><SelectValue placeholder="Pick the lot" /></SelectTrigger>
@@ -107,7 +107,7 @@ export function ItemIssuedPanel({ woId }: { woId: string }) {
       )}
 
       <div className="max-w-full overflow-x-auto rounded-lg border">
-        <p className="border-b px-4 py-2 text-sm font-medium">Issued to this work order</p>
+        <p className="border-b px-4 py-2 text-sm font-medium">Issued to this batch</p>
         {data.issues.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">Nothing issued yet.</p>
         ) : (

@@ -166,10 +166,10 @@ export function ItemExtraFields<T extends ItemExtraValues>({ register, watch, se
           <FormField
             label="Starts from"
             hint={w('startFrom') === 'BAR'
-              ? 'Cut from your bar: material is issued to the work order, and quotes charge input weight × material price.'
+              ? 'Cut from your bar: material is issued to the batch, and quotes charge input weight × material price.'
               : w('startFrom') === 'BOUGHT'
-                ? 'Arrives ready to machine: item stock is issued to the work order, and quotes charge the purchase price.'
-                : 'Not set: item stock is issued to the work order, and quotes charge the raw material.'}
+                ? 'Arrives ready to machine: item stock is issued to the batch, and quotes charge the purchase price.'
+                : 'Not set: item stock is issued to the batch, and quotes charge the raw material.'}
           >
             <Select value={w('startFrom') || NOT_SET} onValueChange={(v) => set('startFrom', v === NOT_SET ? '' : v, { shouldDirty: true })}>
               <SelectTrigger aria-label="Starts from"><SelectValue /></SelectTrigger>

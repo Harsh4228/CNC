@@ -20,7 +20,7 @@ const TOOL_REJECT = /tool|insert/i
 export interface FormLogInfo {
   partNumber: string
   batchNo: string | null
-  /** 1st, 2nd … — the operation's place in the work order's routing */
+  /** 1st, 2nd … — the operation's place in the batch's routing */
   setup: string | null
   /** Standard time of one piece (routing cycle time), minutes */
   plannedCycleMin: number | null

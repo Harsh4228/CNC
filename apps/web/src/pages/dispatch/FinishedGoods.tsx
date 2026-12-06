@@ -58,7 +58,7 @@ export default function FinishedGoods() {
         : <span className="font-mono text-xs text-muted-foreground">{row.original.itemId?.slice(0, 8)}…</span>,
     },
     {
-      accessorKey: 'woId', header: 'WO#',
+      accessorKey: 'woId', header: 'Batch',
       cell: ({ row }) => <span className="font-mono text-xs text-muted-foreground">{row.original.woNo ?? `${row.original.woId?.slice(0, 8)}…`}</span>,
     },
     {

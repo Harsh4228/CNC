@@ -1,13 +1,13 @@
 // Every machining step runs from one controlling document: a released NC program (or a draft sent for prove-out),
 // or a released work instruction for a machine without a program. When the company switches the rule on
-// (Admin → Settings → NC program verification), a work order is not released while a machining step has neither.
+// (Admin → Settings → NC program verification), a batch is not released while a machining step has neither.
 import { eq } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { systemConfigs } from '@/db/schema'
 
 export const CONTROL_DOC_KEY = 'RELEASE_NEEDS_CONTROL_DOC'
 
-/** 'true' = releasing a work order needs a program or work instruction on every machining step */
+/** 'true' = releasing a batch needs a program or work instruction on every machining step */
 export const controlDocRequired = async (): Promise<boolean> => {
   const [row] = await db.select({ v: systemConfigs.configValue }).from(systemConfigs)
     .where(eq(systemConfigs.configKey, CONTROL_DOC_KEY)).limit(1)

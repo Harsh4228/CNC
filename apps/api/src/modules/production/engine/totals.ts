@@ -1,4 +1,4 @@
-// Work order totals and the trial batch.
+// Batch totals and the trial batch.
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { workOrders, jobCards, routingOperations, operations, machines, users, productionLots, productionPieces, pieceOperations, lotTasks, finishedGoods, systemConfigs, ncProgramVersions } from '@/db/schema'
@@ -14,8 +14,8 @@ import { type Operation, type Task, type TaskPiece, type WoStatus, assertTaskOpe
 // ── Totals ───────────────────────────────────────────────────────────────────
 
 /**
- * Recomputes, from the piece rows, the counters of every task of the work order, its operations (good / reject
- * qty, status) and the work order (qty completed / rejected, status), and the lot statuses. A work order whose
+ * Recomputes, from the piece rows, the counters of every task of the batch, its operations (good / reject
+ * qty, status) and the batch (qty completed / rejected, status), and the lot statuses. A batch whose
  * pieces are all done becomes COMPLETED and its open tasks DONE.
  */
 export const recomputeWorkOrder = async (tx: Db, woId: string) => {
@@ -59,8 +59,8 @@ export const recomputeWorkOrder = async (tx: Db, woId: string) => {
 
   // Every piece done: the tasks still open have nothing left to do
   if (status === 'COMPLETED' && wo.status !== 'COMPLETED') {
-    // The work order's scrap enters the scrap inventory. In a savepoint: whatever goes wrong there (no weights, no scrap
-    // type …) must never stop the work order from completing.
+    // The batch's scrap enters the scrap inventory. In a savepoint: whatever goes wrong there (no weights, no scrap
+    // type …) must never stop the batch from completing.
     try {
       await tx.transaction(async (sp) => { await bookScrapForCompletedWorkOrder(sp, woId, null) })
     } catch (err) {
@@ -229,7 +229,7 @@ const proveOutJobCards = async (tx: Db, jobCardIds: string[]) => {
   return new Set(rows.map(r => r.id))
 }
 
-/** The operations of a work order, as needed to create tasks for a lot. */
+/** The operations of a batch, as needed to create tasks for a lot. */
 const taskOpsOf = async (tx: Db, woId: string): Promise<TaskOp[]> =>
   tx.select({
     jobCardId: jobCards.id, sequence: jobCards.sequence, isExternal: jobCards.isExternal, workType: jobCards.workType, vendorId: jobCards.vendorId,
@@ -243,8 +243,8 @@ const taskOpsOf = async (tx: Db, woId: string): Promise<TaskOp[]> =>
     .orderBy(asc(jobCards.sequence))
 
 /**
- * A lot added later to a task-based work order (production lots screen) gets its own task at every operation.
- * Called inside the lot's transaction; no-op for legacy work orders.
+ * A lot added later to a task-based batch (production lots screen) gets its own task at every operation.
+ * Called inside the lot's transaction; no-op for legacy batches.
  */
 export const addTasksForNewLot = async (tx: Db, woId: string, lotId: string, pieceIds: string[]) => {
   // Locked first, then checked: a completion / cancel / hold that committed meanwhile is seen here
@@ -252,7 +252,7 @@ export const addTasksForNewLot = async (tx: Db, woId: string, lotId: string, pie
   const [t] = await tx.select({ id: lotTasks.id }).from(lotTasks).where(eq(lotTasks.woId, woId)).limit(1)
   if (!t) return []
   if (wo.status !== 'RELEASED' && wo.status !== 'IN_PROGRESS') {
-    throw new AppError(`Lots can be added to a released work order (this one is ${wo.status})`, 409)
+    throw new AppError(`Lots can be added to a released batch (this one is ${wo.status})`, 409)
   }
   const created = await createLotTasks(tx, woId, lotId, pieceIds, await taskOpsOf(tx, woId))
   await recomputeWorkOrder(tx, woId)

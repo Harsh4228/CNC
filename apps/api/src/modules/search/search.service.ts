@@ -140,7 +140,7 @@ export const SOURCES: Source[] = [
       where ${like(p, sql`g.grn_no`, sql`g.challan_no`, sql`g.vehicle_no`, sql`v.name`)} order by g.grn_no desc limit ${n}`,
   },
   {
-    kind: 'Work order', permissions: ['production.view'],
+    kind: 'Batch', permissions: ['production.view'],
     query: (p, n) => sql`select w.id, w.wo_no as title, concat_ws(' · ', i.code, i.name, 'Lot ' || nullif(w.lot_no, '')) as subtitle,
         w.status, '/production/work-orders/' || w.id as href
       from work_orders w left join items i on i.id = w.item_id

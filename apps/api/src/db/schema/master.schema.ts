@@ -20,7 +20,7 @@ export const materialOwnerEnum = pgEnum('material_owner', ['OWN', 'CUSTOMER'])
 // IN_HOUSE (GI####): made from the shop's own material. JOB_WORK (GJ####): the customer supplies the material, the shop only machines it.
 export const itemTypeEnum = pgEnum('item_type', ['IN_HOUSE', 'JOB_WORK'])
 // How an item starts: cut from the shop's bar, or a part that arrives ready to machine (a bought casting / blank).
-// A job-work item always starts from the customer's part. Not set = decided per work order, as before this existed.
+// A job-work item always starts from the customer's part. Not set = decided per batch, as before this existed.
 export const itemStartFromEnum = pgEnum('item_start_from', ['BAR', 'BOUGHT', 'CUSTOMER'])
 export const toolLifeUnitEnum = pgEnum('tool_life_unit', ['HOURS', 'PIECES'])
 export const calibrationStatusEnum = pgEnum('calibration_status', ['VALID', 'OVERDUE', 'IN_CALIBRATION'])

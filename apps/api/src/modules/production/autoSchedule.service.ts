@@ -1,8 +1,8 @@
-// Automatic scheduling (feature #19), the database side: reads the open work (released / running work orders and
+// Automatic scheduling (feature #19), the database side: reads the open work (released / running batches and
 // their unfinished operations), the machines and the shifts, runs planSchedule (autoSchedule.ts) and returns the
 // Gantt. Nothing is saved except the planner's pins (planned_start_pin) when a bar is dragged.
 //
-// "Can we deliver by date X?": the same plan with one more work order of N pieces of an item at the end of the
+// "Can we deliver by date X?": the same plan with one more batch of N pieces of an item at the end of the
 // queue (its due date X) — its planned finish answers the question without touching the real plan.
 import { and, asc, eq, inArray, notInArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -33,7 +33,7 @@ const planMachines = async (): Promise<PlanMachine[]> => {
   }))
 }
 
-/** Open work orders and their unfinished operations, with times from the routing. */
+/** Open batches and their unfinished operations, with times from the routing. */
 const openWork = async () => {
   const wos = await db.select({ woId: workOrders.id, woNo: workOrders.woNo, dueDate: workOrders.dueDate, priority: workOrders.priority, itemName: items.name })
     .from(workOrders).leftJoin(items, eq(workOrders.itemId, items.id))
@@ -51,7 +51,7 @@ const openWork = async () => {
     .leftJoin(machines, eq(jobCards.machineId, machines.id))
     .where(and(inArray(jobCards.woId, wos.map(w => w.woId)), notInArray(jobCards.status, ['COMPLETED'])))
   // Outside work (vendor), hand work and steps with neither a machine nor a machine type (deburring, packing…)
-  // use no machine: not planned on the Gantt, and they do not hold the work order back
+  // use no machine: not planned on the Gantt, and they do not hold the batch back
   const ops = rows.filter(r => !r.isExternal && r.workType === 'MACHINE' && (r.machineId || r.machineType || r.machineOwnType)).map(r => ({
     jobCardId: r.jobCardId, jcNo: r.jcNo, woId: r.woId,
     woNo: wos.find(w => w.woId === r.woId)?.woNo ?? '',

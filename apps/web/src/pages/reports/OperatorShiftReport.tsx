@@ -175,7 +175,7 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
             <CardContent className="overflow-x-auto">
               <DataTable<NonNullable<NonNullable<typeof r>['jobs']>[number], unknown> tableId="pages-reports-operator-shift-report-detail-3" data={r.jobs ?? []} columns={[
                   {
-                      id: 'woNo', header: "Work order", accessorFn: (j) => j?.woNo, cell: ({ row: tableRow }) => {
+                      id: 'woNo', header: "Batch", accessorFn: (j) => j?.woNo, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div>{j.woNo ?? '—'}</div>;
                       }
@@ -332,7 +332,7 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
                       }
                   },
                   {
-                      id: 'woNo', header: "Work order", accessorFn: (p) => p?.woNo, cell: ({ row: tableRow }) => {
+                      id: 'woNo', header: "Batch", accessorFn: (p) => p?.woNo, cell: ({ row: tableRow }) => {
                           const p = tableRow.original;
                           return <div>{p.woNo}</div>;
                       }
@@ -406,7 +406,7 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
                       }
                   },
                   {
-                      id: 'workOrder', header: "Work order", accessorFn: (t) => t?.workOrder, cell: ({ row: tableRow }) => {
+                      id: 'workOrder', header: "Batch", accessorFn: (t) => t?.workOrder, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
                           return <div>{t.workOrder ?? ''}</div>;
                       }

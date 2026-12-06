@@ -1,6 +1,6 @@
 // Piece-level traceability and operator time recording.
 //
-//   work order ─┬─ production lot PL-26-00007 (from raw-material lot / heat LOT-000123)
+//   batch ─┬─ production lot PL-26-00007 (from raw-material lot / heat LOT-000123)
 //               │     ├─ piece 1  → serial PL-26-00007-001
 //               │     ├─ piece 2  → serial PL-26-00007-002 …
 //               │     └─ every piece passes every operation (job card) of the routing: piece_operations
@@ -87,7 +87,7 @@ export const lotTasks = pgTable('lot_tasks', {
   /** T-26-00012 */
   taskNo: varchar('task_no', { length: 50 }).notNull().unique(),
   woId: uuid('wo_id').notNull().references(() => workOrders.id),
-  /** The operation (routing step of the work order) */
+  /** The operation (routing step of the batch) */
   jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id, { onDelete: 'cascade' }),
   lotId: uuid('lot_id').notNull().references(() => productionLots.id, { onDelete: 'cascade' }),
   /** Copied from the operation */
@@ -153,7 +153,7 @@ export const pieceOperations = pgTable('piece_operations', {
   id: uuid('id').primaryKey().defaultRandom(),
   pieceId: uuid('piece_id').notNull().references(() => productionPieces.id, { onDelete: 'cascade' }),
   jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id),
-  /** The piece's task at this operation (task-based work orders) */
+  /** The piece's task at this operation (task-based batches) */
   taskId: uuid('task_id').references(() => lotTasks.id, { onDelete: 'set null' }),
   status: pieceOpStatusEnum('status').notNull().default('IN_PROCESS'),
   operatorId: uuid('operator_id').references(() => employees.id),
@@ -174,7 +174,7 @@ export const pieceOperations = pgTable('piece_operations', {
 export const jobTimeLogs = pgTable('job_time_logs', {
   id: uuid('id').primaryKey().defaultRandom(),
   jobCardId: uuid('job_card_id').notNull().references(() => jobCards.id),
-  /** Time is booked to a task (task-based work orders) */
+  /** Time is booked to a task (task-based batches) */
   taskId: uuid('task_id').references(() => lotTasks.id, { onDelete: 'set null' }),
   lotId: uuid('lot_id').references(() => productionLots.id),
   pieceId: uuid('piece_id').references(() => productionPieces.id, { onDelete: 'set null' }),

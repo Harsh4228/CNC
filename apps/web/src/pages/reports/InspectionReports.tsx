@@ -1,4 +1,4 @@
-// Reports → Setting approval / In-process inspection / Final inspection: one page per report. Find the work order by
+// Reports → Setting approval / In-process inspection / Final inspection: one page per report. Find the batch by
 // lot no., WO no., item or customer part no. on the left; on the right pick blank or filled, the setup and the pieces,
 // and print / save as PDF. Laid out like the shop's paper forms (lib/qualityDocs.ts).
 import { useState } from 'react'
@@ -24,7 +24,7 @@ export type ReportKind = 'setting' | 'inprocess' | 'final'
 const META: Record<ReportKind, { title: string; form: string; description: string }> = {
   setting: { title: 'Setting approval report', form: 'F QA 11', description: 'The first trial pieces of a setup, with the machine settings' },
   inprocess: { title: 'In-process inspection report', form: 'F QA 13', description: 'One setup — its dimensions × every piece, in blocks of 10' },
-  final: { title: 'Final inspection report', form: '', description: 'Every dimension of the drawing × the pieces of the work order' },
+  final: { title: 'Final inspection report', form: '', description: 'Every dimension of the drawing × the pieces of the batch' },
 }
 
 interface Wo {
@@ -50,19 +50,19 @@ export default function InspectionReports({ kind }: { kind: ReportKind }) {
     <div className="space-y-4">
       <PageHeader title={meta.title} description={meta.description} breadcrumbs={[{ label: 'Reports' }, { label: meta.title }]} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        {/* Find the work order */}
+        {/* Find the batch */}
         <div className="space-y-2">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input autoFocus value={text} onChange={(e) => setText(e.target.value)} className="pl-9"
-              placeholder="Lot no., WO no., part code or customer part code" aria-label="Find the work order" />
+              placeholder="Lot no., WO no., part code or customer part code" aria-label="Find the batch" />
           </div>
-          {isLoading ? <MachineLoader label="Loading work orders..." size="sm" /> : isError ? (
+          {isLoading ? <MachineLoader label="Loading batches..." size="sm" /> : isError ? (
             <div className="flex items-center justify-between rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
-              Could not load the work orders.<Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button>
+              Could not load the batches.<Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button>
             </div>
           ) : !rows.length ? (
-            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? `No work order matches "${q}".` : 'No work orders yet.'}</p>
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{q ? `No batch matches "${q}".` : 'No batches yet.'}</p>
           ) : (
             <div className="max-h-[70vh] space-y-1.5 overflow-y-auto pr-1">
               {rows.map((w) => (
@@ -84,7 +84,7 @@ export default function InspectionReports({ kind }: { kind: ReportKind }) {
         {/* The report */}
         {picked
           ? <ReportPanel key={`${picked.id}-${kind}`} kind={kind} wo={picked} />
-          : <div className="flex min-h-[16rem] items-center justify-center rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Choose a work order on the left.</div>}
+          : <div className="flex min-h-[16rem] items-center justify-center rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Choose a batch on the left.</div>}
       </div>
     </div>
   )
@@ -162,7 +162,7 @@ function ReportPanel({ kind, wo }: { kind: ReportKind; wo: Wo }) {
               ))}
             </div>
           )}
-          <p className="text-sm font-semibold">Setups{!setups.some((s) => s.jobCardId) && setups.length > 0 && <span className="font-normal text-muted-foreground"> · from the item's routing (work order not released yet)</span>}</p>
+          <p className="text-sm font-semibold">Setups{!setups.some((s) => s.jobCardId) && setups.length > 0 && <span className="font-normal text-muted-foreground"> · from the item's routing (batch not released yet)</span>}</p>
           {isLoading ? <MachineLoader size="sm" /> : !setups.length ? (
             <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">No in-house setup: the item has no active routing yet.</p>
           ) : setups.map((s) => (

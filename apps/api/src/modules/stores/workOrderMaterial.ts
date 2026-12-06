@@ -1,4 +1,4 @@
-// The bar of a work order whose item starts from bar: how much it needs and how much it has been given.
+// The bar of a batch whose item starts from bar: how much it needs and how much it has been given.
 import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { itemBom, items, jobCards, materialIssues, materials, workOrders } from '@/db/schema'
@@ -13,7 +13,7 @@ export const workOrderMaterial = async (tx: Db, woId: string) => {
     woNo: workOrders.woNo, qty: workOrders.qty, itemId: workOrders.itemId, itemCode: items.code, startFrom: items.startFrom,
     inputKg: items.stockWeightKg, rawMaterialId: items.rawMaterialId,
   }).from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).where(eq(workOrders.id, woId)).limit(1)
-  if (!wo) throw new AppError('Work order not found', 404)
+  if (!wo) throw new AppError('Batch not found', 404)
   const base = { woNo: wo.woNo, itemCode: wo.itemCode, startFrom: wo.startFrom }
   if (wo.startFrom !== 'BAR') return { ...base, material: null, needed: null, issued: 0 }
 

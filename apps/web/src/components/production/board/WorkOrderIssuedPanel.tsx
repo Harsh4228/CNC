@@ -75,7 +75,7 @@ function BarIssuedPanel({ woId, woStatus, itemId, data }: { woId: string; woStat
       <div role="alert" className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
-          {data.itemCode} starts from bar, but its raw material or input weight is missing, so what this work order needs cannot be worked out.
+          {data.itemCode} starts from bar, but its raw material or input weight is missing, so what this batch needs cannot be worked out.
           {itemId && <> Set them on the <Link className="font-medium underline" to={`/master/items/${itemId}`}>item</Link>.</>}
         </p>
       </div>
@@ -91,7 +91,7 @@ function BarIssuedPanel({ woId, woStatus, itemId, data }: { woId: string; woStat
         <div><p className="text-xs text-muted-foreground">Issued</p><p className={`text-2xl font-bold tabular-nums ${short ? 'text-amber-600' : 'text-green-600'}`}>{formatQty(issued, material.unit)}</p></div>
       </div>
 
-      {short && woStatus === 'PLANNED' && <p className="text-sm text-amber-700">Issue the bar below: this work order cannot be released until {formatQty(needed, material.unit)} is issued.</p>}
+      {short && woStatus === 'PLANNED' && <p className="text-sm text-amber-700">Issue the bar below: this batch cannot be released until {formatQty(needed, material.unit)} is issued.</p>}
 
       {canIssue && (
         <div className="grid grid-cols-1 items-end gap-3 rounded-lg border p-4 sm:grid-cols-[minmax(0,1fr)_10rem_auto]">

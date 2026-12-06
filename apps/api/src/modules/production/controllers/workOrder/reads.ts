@@ -1,4 +1,4 @@
-// Work orders: inspection sheet, step changes, list and detail.
+// Batches: inspection sheet, step changes, list and detail.
 import { drawingRevOf } from '@/modules/master/master.types'
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
@@ -19,7 +19,7 @@ const statusRank = sql`case ${workOrders.status} when 'IN_PROGRESS' then 0 when 
 export const readHandlers = {
   /**
    * GET /work-orders/:id/inspection-sheet?jobCardId=|routingOperationId=&pieces=5|all|final
-   * setting approval (first N pieces) or in-process (all pieces) of a setup, or the final inspection of the work order
+   * setting approval (first N pieces) or in-process (all pieces) of a setup, or the final inspection of the batch
    */
   inspectionSheet: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -29,7 +29,7 @@ export const readHandlers = {
     } catch (err) { next(err) }
   },
 
-  // ── Route changes of a released work order (this order only) ──
+  // ── Route changes of a released batch (this order only) ──
   /** POST /work-orders/:id/operations/skip { jobCardIds, reason } */
   skipOperations: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -94,7 +94,7 @@ export const readHandlers = {
       if (params.soItemId) conditions.push(eq(workOrders.soItemId, params.soItemId))
       if (params.search) {
         const s = `%${params.search}%`
-        // Lot number too (the work order's own, or any of its production lots) and the customer part no.
+        // Lot number too (the batch's own, or any of its production lots) and the customer part no.
         conditions.push(or(ilike(workOrders.woNo, s), ilike(items.name, s), ilike(items.code, s), ilike(workOrders.lotNo, s), ilike(items.customerPartNo, s),
           sql`exists (select 1 from production_lots pl where pl.wo_id = ${workOrders.id} and pl.lot_no ilike ${s})`)!)
       }
@@ -128,7 +128,7 @@ export const readHandlers = {
         .where(tq.whereWith(where(conditions)))
         .limit(pageSize)
         .offset(offset)
-        // One item's work orders (Work Orders → item): running first, then open, then finished — newest first in each
+        // One item's batches (Batches → item): running first, then open, then finished — newest first in each
         .orderBy(...tq.orderBy(...(params.itemId ? [asc(statusRank), desc(workOrders.createdAt)] : [desc(workOrders.createdAt)])))
 
       const enriched = woList.map(wo => ({
@@ -172,7 +172,7 @@ export const readHandlers = {
     } catch (err) { next(err) }
   },
 
-  /** GET /work-orders/by-item — the items that have work orders (same filters), with counts; running ones first */
+  /** GET /work-orders/by-item — the items that have batches (same filters), with counts; running ones first */
   byItem: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const params = req.query as unknown as ListWorkOrdersQuery
@@ -196,7 +196,7 @@ export const readHandlers = {
           total: sql<number>`count(*)::int`, running, open,
           completed: sql<number>`count(*) filter (where ${workOrders.status} = 'COMPLETED')::int`,
           overdue: sql<number>`count(*) filter (where ${lt(workOrders.dueDate, now)} and ${notInArray(workOrders.status, CLOSED_WO_STATUSES)})::int`,
-          // Pieces on the open work orders: ordered and made OK so far
+          // Pieces on the open batches: ordered and made OK so far
           openQty: sql<string>`coalesce(sum(${workOrders.qty}) filter (where ${inArray(workOrders.status, OPEN_WO_STATUSES)}), 0)`,
           openDone: sql<string>`coalesce(sum(${workOrders.qtyCompleted}) filter (where ${inArray(workOrders.status, OPEN_WO_STATUSES)}), 0)`,
           nextDue: sql<Date | null>`min(${workOrders.dueDate}) filter (where ${notInArray(workOrders.status, CLOSED_WO_STATUSES)})`.mapWith(workOrders.dueDate),
@@ -247,7 +247,7 @@ export const readHandlers = {
         .where(eq(workOrders.id, id))
         .limit(1)
 
-      if (!wo) throw new AppError('Work order not found', 404)
+      if (!wo) throw new AppError('Batch not found', 404)
 
       const jcRows = await db
         .select({

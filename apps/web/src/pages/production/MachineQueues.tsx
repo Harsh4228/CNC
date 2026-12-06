@@ -61,9 +61,9 @@ export default function MachineQueues() {
     !onMachine && <DropdownMenuItem key="a" onClick={() => setDialog({ task: t, focus: 'all' })}><Cpu className="mr-2 h-4 w-4" />Assign machine…</DropdownMenuItem>,
     onMachine && <DropdownMenuItem key="m" disabled={t.status === 'IN_PROGRESS' || t.status === 'PAUSED'} onClick={() => setDialog({ task: t, focus: 'machine' })}><ArrowRightLeft className="mr-2 h-4 w-4" />Move to another machine…</DropdownMenuItem>,
     <DropdownMenuSeparator key="s" />,
-    <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${t.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />Open work order board</DropdownMenuItem>,
+    <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${t.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />Open batch board</DropdownMenuItem>,
   ].filter(Boolean) : [
-    <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${t.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />Open work order board</DropdownMenuItem>,
+    <DropdownMenuItem key="w" onClick={() => navigate(`/production/work-orders/${t.woId}`)}><ExternalLink className="mr-2 h-4 w-4" />Open batch board</DropdownMenuItem>,
   ]
 
   const chip = (value: string, label: string) => (

@@ -105,7 +105,7 @@ export function GlobalSearch() {
               <div className="flex items-center gap-2 border-b px-4">
                 <Search className="h-5 w-5 shrink-0 text-primary" />
                 <Command.Input value={text} onValueChange={setText} autoFocus
-                  placeholder="Search part code, lot, WO, drawing, customer, machine…"
+                  placeholder="Search part code, batch, lot, drawing, customer, machine…"
                   className="h-14 flex-1 border-0 bg-transparent text-base shadow-none outline-none ring-0 placeholder:text-muted-foreground focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0" />
                 {waiting && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
               </div>

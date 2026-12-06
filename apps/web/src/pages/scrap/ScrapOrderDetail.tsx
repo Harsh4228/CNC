@@ -21,7 +21,7 @@ const Stat = ({ label, value, tone }: { label: string; value: string; tone?: str
   <div><p className="text-xs text-muted-foreground">{label}</p><p className={`text-2xl font-bold tabular-nums ${tone ?? ''}`}>{value}</p></div>
 )
 
-/** One sales order: what each line should produce, what the work orders actually produced, and what is left. */
+/** One sales order: what each line should produce, what the batches actually produced, and what is left. */
 export default function ScrapOrderDetail() {
   const { id = '' } = useParams<{ id: string }>()
   const { data, isLoading, isError , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Detail>({ queryKey: ['scrap-order', id], queryFn: () => scrapApi.getOrder(id), enabled: !!id })
@@ -88,7 +88,7 @@ export default function ScrapOrderDetail() {
       <div className="rounded-lg border">
         <p className="border-b px-4 py-2 text-sm font-medium">Produced so far</p>
         {data.produced.length === 0 ? (
-          <p className="p-6 text-center text-sm text-muted-foreground">Nothing yet — scrap is booked when a work order of this order completes.</p>
+          <p className="p-6 text-center text-sm text-muted-foreground">Nothing yet — scrap is booked when a batch of this order completes.</p>
         ) : (
           <DataTable<NonNullable<NonNullable<typeof data>['produced']>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-scrap-scrap-order-detail-detail-2" data={data.produced ?? []} columns={[
               {
@@ -98,7 +98,7 @@ export default function ScrapOrderDetail() {
                   }
               },
               {
-                  id: 'woNo', header: "Work order", accessorFn: (p) => [p?.woNo, p?.itemCode]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                  id: 'woNo', header: "Batch", accessorFn: (p) => [p?.woNo, p?.itemCode]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                       const p = row.original;
                       return <div className="px-4 py-2 font-mono text-xs">{p.woNo ?? '-'}<p className="text-muted-foreground">{p.itemCode}</p></div>;
                   }

@@ -47,7 +47,7 @@ interface Props {
   /** Exactly one piece selected → per-piece activities are booked on it */
   piece: TaskPiece | null
   canAct: boolean
-  /** May stop the running timer — also while the work order is on hold (the server allows it). Defaults to canAct. */
+  /** May stop the running timer — also while the batch is on hold (the server allows it). Defaults to canAct. */
   canStop?: boolean
   /** The task has a machine (setup and first-off are booked on it). Defaults to true. */
   hasMachine?: boolean

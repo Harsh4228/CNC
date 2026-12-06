@@ -32,7 +32,7 @@ export interface WorkOrder {
   notes?: string
   jobCards?: JobCard[]
   createdAt: string
-  /** Sales Order line the work order was made for */
+  /** Sales Order line the batch was made for */
   soItemId?: string | null
   /** 'legacy' = released before tasks existed: job-card screens (types/production.ts) */
   mode?: 'tasks' | 'legacy'

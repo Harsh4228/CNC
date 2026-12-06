@@ -102,10 +102,10 @@ const versionHandlers = {
     } catch (err) { next(err) }
   },
 
-  /** Hand the verified draft to the shop: the next work order runs it, its first-off approval proves it. */
+  /** Hand the verified draft to the shop: the next batch runs it, its first-off approval proves it. */
   sendForProveOut: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      success(res, await sendForProveOut(req.params.id, req.params.vId, req.user!.userId), 'Sent for prove-out — the next work order of this item runs this version; its first-off approval proves it')
+      success(res, await sendForProveOut(req.params.id, req.params.vId, req.user!.userId), 'Sent for prove-out — the next batch of this item runs this version; its first-off approval proves it')
     } catch (err) { next(err) }
   },
 

@@ -3,7 +3,7 @@
 //   MANUAL   in-house hand work without a machine (tapping, deburring, inspection…): any operator does it, no
 //            machine, no tools, no setting approval
 //   OUTSIDE  a vendor does it: sent and received back, vendor rate and days
-// The step's kind is copied onto the work order's job card at release, so a later routing change does not move
+// The step's kind is copied onto the batch's job card at release, so a later routing change does not move
 // work that is already planned.
 
 export const WORK_TYPES = ['MACHINE', 'MANUAL', 'OUTSIDE'] as const

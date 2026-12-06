@@ -1,6 +1,6 @@
 // Production → Job work: challans typed in by hand — goods that were already at a vendor when the company started
-// on SpindleIQ (opening balance for ITC-04), or sent outside a work order — and what comes back on them.
-// Challans of work orders fill themselves from the board's Send / Receive.
+// on SpindleIQ (opening balance for ITC-04), or sent outside a batch — and what comes back on them.
+// Challans of batches fill themselves from the board's Send / Receive.
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Modal } from '@/components/shared/Modal'
@@ -29,7 +29,7 @@ export function OpeningChallanDialog({ open, onClose }: { open: boolean; onClose
   const ready = f.vendorId && f.itemId && f.challanNo.trim() && Number(f.qty) > 0
   return (
     <Modal open={open} onOpenChange={(o) => { if (!o) close() }} size="lg" title="Add a challan by hand"
-      description="For goods already at a vendor when you started using SpindleIQ, or sent outside a work order. Work-order challans are made automatically."
+      description="For goods already at a vendor when you started using SpindleIQ, or sent outside a batch. Work-order challans are made automatically."
       footer={<><Button variant="outline" onClick={close}>Cancel</Button><Button onClick={() => save.mutate()} disabled={!ready || save.isPending}>{save.isPending ? 'Saving…' : 'Save challan'}</Button></>}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField label="Vendor (job worker)" required className="sm:col-span-2"><VendorCombobox value={f.vendorId} addNew onChange={(id) => setF(x => ({ ...x, vendorId: id }))} /></FormField>

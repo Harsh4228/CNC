@@ -1,7 +1,7 @@
 // Work instructions: the controlling document of a routing step that has no NC program (conventional lathe, radial
 // drill, grinder, gear machine, deburr bench…). One per step, with versions under the same release control as NC
 // programs: DRAFT → REVIEWED → RELEASED; releasing a version supersedes the previous released one, and a released
-// version is never edited — "New version" copies it into a draft. A work order takes the released version onto its
+// version is never edited — "New version" copies it into a draft. A batch takes the released version onto its
 // job card (production/controllers/workOrder/lifecycle.ts).
 import { Request, Response, NextFunction } from 'express'
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
@@ -199,7 +199,7 @@ export const workInstructionController = {
           .where(eq(workInstructionVersions.id, v.id))
         await audit(req, tx, 'WORK_INSTRUCTION_RELEASED', req.params.id, { version: v.version })
       })
-      success(res, await instructionOf(await wiStep(req.params.id)), 'Released — the next work order runs this version')
+      success(res, await instructionOf(await wiStep(req.params.id)), 'Released — the next batch runs this version')
     } catch (err) { next(err) }
   },
 

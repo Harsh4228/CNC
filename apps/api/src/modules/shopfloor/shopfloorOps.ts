@@ -67,7 +67,7 @@ export const findJobCard = async (id: string) => {
   return jc
 }
 
-/** Job cards of task-based work orders have no own flow — the operator works on their tasks. */
+/** Job cards of task-based batches have no own flow — the operator works on their tasks. */
 export const hasTasksSql = sql`EXISTS (SELECT 1 FROM ${lotTasks} WHERE ${lotTasks.jobCardId} = ${jobCards.id})`
 
 /** findJobCard for the job-card actions: refused once the operation is planned in tasks (docs/production-tasks.md). */
@@ -75,7 +75,7 @@ export const findLegacyJobCard = async (id: string) => {
   const jc = await findJobCard(id)
   const [task] = await db.select({ id: lotTasks.id }).from(lotTasks).where(eq(lotTasks.jobCardId, id)).limit(1)
   if (task) {
-    throw new AppError(`${jc.jcNo} is planned in tasks — open the task under "My work" (job-card actions are only for older work orders)`, 409)
+    throw new AppError(`${jc.jcNo} is planned in tasks — open the task under "My work" (job-card actions are only for older batches)`, 409)
   }
   return jc
 }

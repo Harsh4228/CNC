@@ -21,7 +21,7 @@ export const NUMBERED_DOCUMENTS = {
   QUOTATION: 'Quotation', SALES_ORDER: 'Sales order', RFQ: 'Sales RFQ', COMPLAINT: 'Customer complaint',
   PURCHASE_ORDER: 'Purchase order', PURCHASE_RFQ: 'Purchase RFQ', GRN: 'Goods receipt', ITEM_RECEIPT: 'Item receipt',
   ITEM_LOT: 'Item lot (item inward)', JOB_WORK_CHALLAN: 'Job-work challan', MATERIAL_RETURN: 'Return to customer (challan)', QUICK_QUOTE: 'Quote item (rough quotation)', CUSTOMER_RETURN: 'Customer return',
-  WORK_ORDER: 'Work order', JOB_CARD: 'Job card', LOT_TASK: 'Task', MATERIAL_REQUEST: 'Material request', MATERIAL_ISSUE: 'Material issue',
+  WORK_ORDER: 'Batch', JOB_CARD: 'Job card', LOT_TASK: 'Task', MATERIAL_REQUEST: 'Material request', MATERIAL_ISSUE: 'Material issue',
   INSPECTION: 'Inspection', SA: 'Setting approval', NCR: 'NCR', CAPA: 'CAPA', MAINTENANCE: 'Maintenance ticket',
   SAFETY_INCIDENT: 'Safety incident', SCRAP_SALE: 'Scrap sale',
 } as const

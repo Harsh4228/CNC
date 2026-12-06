@@ -111,7 +111,7 @@ export const nextBatchNumber = async (tx: Db, partCode: string, batchSize: numbe
   return `${part}-${row.lastNumber}-${batchSize}`
 }
 
-/** The batch number the next work order of this part would get (preview on the form — nothing is used up) */
+/** The batch number the next batch of this part would get (preview on the form — nothing is used up) */
 export const peekBatchNumber = async (partCode: string, batchSize: number, tx: Db = db): Promise<string> => {
   const part = partCode.trim().replace(/\s+/g, '').slice(0, 36) || 'PART'
   const [row] = await tx.select({ last: numberSequences.lastNumber }).from(numberSequences).where(eq(numberSequences.entityType, `${BATCH_KEY}${part}`)).limit(1)

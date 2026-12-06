@@ -1,4 +1,4 @@
-// Task handlers (work order board, planner, first-off, outsourcing, operator tablet). They live in
+// Task handlers (batch board, planner, first-off, outsourcing, operator tablet). They live in
 // controllers/task/*.ts; import from './task.controller'.
 export {
   type AssignInput,

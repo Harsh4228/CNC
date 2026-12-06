@@ -130,7 +130,7 @@ function PieceView({ h }: { h: PieceHistory }) {
           <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
             <Info label="Lot" value={<span className="font-mono">{p.lotNo}</span>} />
             <Info label="Piece" value={`${p.pieceNo} of ${p.lotQty}`} />
-            <Info label="Work order" value={p.woId
+            <Info label="Batch" value={p.woId
               ? <Link to={`/production/work-orders/${p.woId}`} className="font-mono text-primary hover:underline">{p.woNo}</Link>
               : <span className="font-mono">{p.woNo}</span>} />
             <Info label="Material lot / heat" value={p.materialLotNo ? <span className="font-mono">{p.materialLotNo}{p.supplierLotNo ? ` (${p.supplierLotNo})` : ''}</span> : 'Not recorded'} />
@@ -304,7 +304,7 @@ function UploadReport() {
         </CardHeader>
         <CardContent className="space-y-4">
           <FormField label="Lot">
-            <Input placeholder="Search lot, work order or item…" value={lotSearch} onChange={(e) => setLotSearch(e.target.value)} className="mb-2" />
+            <Input placeholder="Search lot, batch or item…" value={lotSearch} onChange={(e) => setLotSearch(e.target.value)} className="mb-2" />
             <Select value={lotId} onValueChange={setLotId}>
               <SelectTrigger><SelectValue placeholder="Pick the lot" /></SelectTrigger>
               <SelectContent>

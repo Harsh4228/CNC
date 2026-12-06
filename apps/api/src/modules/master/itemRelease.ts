@@ -1,5 +1,5 @@
 // Item life cycle: DRAFT while engineering works on it → RELEASED once its primary drawing (current revision)
-// and its routing are approved. Only RELEASED items can be quoted or put into a work order.
+// and its routing are approved. Only RELEASED items can be quoted or put into a batch.
 import { and, count, eq, inArray, ne } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { items, itemRoutings, routingOperations } from '@/db/schema'
@@ -52,7 +52,7 @@ export const unreleaseItem = async (itemId: string, userId: string, reason: stri
   })
 }
 
-/** Quotes and work orders are only for RELEASED items. */
+/** Quotes and batches are only for RELEASED items. */
 export const assertItemsReleased = async (itemIds: string[], action: string) => {
   const ids = [...new Set(itemIds)]
   if (!ids.length) return

@@ -3,9 +3,9 @@
 //     with N observations, inspection / approval footer
 //   - INPROCESS INSPECTION REPORT PIECE WISE (F QA 13), landscape: one setup — characteristics × pieces in blocks of
 //     10, each block closed by a SIGN row
-//   - FINAL INSPECTION REPORT, landscape: the work order — every drawing dimension × every piece, same layout
+//   - FINAL INSPECTION REPORT, landscape: the batch — every drawing dimension × every piece, same layout
 // Blank (to fill in by hand) or with the readings recorded (out of limits in red). Several reports share one
-// document (a work order's pack); each keeps its own page orientation.
+// document (a batch's pack); each keeps its own page orientation.
 import { formatDateTime } from '@/lib/utils'
 
 export const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -19,7 +19,7 @@ export interface InspectionSheet {
     woNo: string; woDate?: string | null; woQty: number; lotNo: string | null; released: boolean; itemCode: string; itemName: string
     partNo: string; material: string; customer?: string; drawingNo: string | null; drawingRev?: string | null; dieNo?: string | null
     heatLot: string | null; setupNo?: number | null; operation: string; jcNo: string; machine: string | null; operator?: string | null
-    /** Lots of the work order (several: the piece serials are the column heads) */
+    /** Lots of the batch (several: the piece serials are the column heads) */
     lotCount?: number
   }
   machineSettings: { seqNo: number; tooling: string; rpm: string; feed: string; coolantRatio: string; checkPressure?: string; remarks: string }[]
@@ -163,7 +163,7 @@ function fqa11(d: Fqa11, ctx: PrintContext) {
   </section>`
 }
 
-/** Setting approval of one setup of a work order (blank, or with the trial pieces' readings) */
+/** Setting approval of one setup of a batch (blank, or with the trial pieces' readings) */
 export function setupApprovalPart(s: InspectionSheet, ctx: PrintContext, blank = false) {
   const h = s.header
   return fqa11({
@@ -212,7 +212,7 @@ export function settingApprovalPart(sa: SettingApprovalDoc | null, template = fa
 const ROWS_PER_PAGE = 26
 
 /**
- * In-process (one setup) or final (whole work order) inspection, piece wise in blocks of 10 pieces. Long reports go
+ * In-process (one setup) or final (whole batch) inspection, piece wise in blocks of 10 pieces. Long reports go
  * over several pages: every page repeats the title, the header and the column heads; a block of 10 pieces is never
  * split, unless the dimensions alone are more than a page (then they continue on the next page); remarks and
  * signatures close the last page. Several lots: the columns show the piece serials (piece numbers repeat per lot).
@@ -291,11 +291,11 @@ export function pieceWisePart(s: InspectionSheet, ctx: PrintContext, blank = fal
 
 // ── Pack ─────────────────────────────────────────────────────────────────────
 
-/** First page of a work order's pack: what it is and what follows */
+/** First page of a batch's pack: what it is and what follows */
 export function coverPart(company: string, wo: { woNo: string; item: string; qty: number; lotNo?: string | null; status?: string }, contents: string[], notes: string[]) {
   return `<section class="part cover">
-  <div class="co">${esc(company)}</div><h1>Work order documentation — ${esc(wo.woNo)}</h1>
-  <div class="grid">${([['Work order', wo.woNo], ['Item', wo.item], ['Quantity', wo.qty], ['Lot no.', wo.lotNo ?? '—'], ['Status', wo.status ?? '—'], ['Printed', formatDateTime(new Date().toISOString())]] as [string, unknown][])
+  <div class="co">${esc(company)}</div><h1>Batch documentation — ${esc(wo.woNo)}</h1>
+  <div class="grid">${([['Batch', wo.woNo], ['Item', wo.item], ['Quantity', wo.qty], ['Lot no.', wo.lotNo ?? '—'], ['Status', wo.status ?? '—'], ['Printed', formatDateTime(new Date().toISOString())]] as [string, unknown][])
     .map(([l, v]) => `<div><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></div>`).join('')}</div>
   <table><thead><tr><th style="width:40px">#</th><th style="text-align:left">Document</th></tr></thead><tbody>${contents.map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
   ${notes.map((n) => `<p class="warn">⚠ ${esc(n)}</p>`).join('')}</section>`

@@ -1,4 +1,4 @@
-// Master → Outside work → Plan a lot: one work order, every setup — what it takes in the shop for this lot (hours,
+// Master → Outside work → Plan a lot: one batch, every setup — what it takes in the shop for this lot (hours,
 // cost, how busy that machine type is) beside each vendor's cost and days. The planner picks Shop or a vendor per
 // setup; it applies to this lot only (the item's routing stays ideal). Locked once the setup has started.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'

@@ -62,7 +62,7 @@ export const issueController = {
         if (jc.status === 'COMPLETED') throw new AppError(`Cannot issue material to a ${jc.status} job card`, 400)
       } else {
         const [wo] = await db.select({ woNo: workOrders.woNo, status: workOrders.status }).from(workOrders).where(eq(workOrders.id, data.woId!)).limit(1)
-        if (!wo) throw new AppError('Work order not found', 404)
+        if (!wo) throw new AppError('Batch not found', 404)
         if (['CLOSED', 'CANCELLED', 'COMPLETED'].includes(wo.status)) throw new AppError(`${wo.woNo} is ${wo.status}: material cannot be issued to it`, 400)
       }
 

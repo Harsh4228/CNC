@@ -105,7 +105,7 @@ export const setupStatus = async (): Promise<{ steps: SetupStep[]; done: number;
       href: '/master/gauges', guide: 'b10', done: gaugesOk },
     // ── Your first part ──
     { key: 'items', group: 'part', label: 'First item', show: true,
-      hint: 'A part you make, with its drawing and material', why: 'Every quote and work order is for an item',
+      hint: 'A part you make, with its drawing and material', why: 'Every quote and batch is for an item',
       href: '/master/items', guide: 'c1', done: itemsOk },
     { key: 'routings', group: 'part', label: 'Routing of the item', show: on('master', 'master.routings'),
       hint: 'Which operations, on which machine, in which order', why: 'Without a routing nothing can be quoted or made',

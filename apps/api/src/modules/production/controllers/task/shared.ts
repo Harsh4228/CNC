@@ -1,6 +1,6 @@
 // HTTP handlers for task-based production (docs/production-tasks.md §3, §4).
 //
-//   Planner: work order board / pieces, resume, finished goods; assign / split / move pieces / merge tasks, machine
+//   Planner: batch board / pieces, resume, finished goods; assign / split / move pieces / merge tasks, machine
 //            queue order. QC decides the first-off; a supervisor may override it. Outsourced steps: send pieces to
 //            the vendor, receive them back OK / rejected.
 //   Operator: take / start / pause / resume / finish a task, start and finish pieces (OK / rejected / rework),
@@ -8,7 +8,7 @@
 //
 // Planner handlers act as the logged-in user; shop-floor handlers resolve the operator like the job-card flow
 // (operators are themselves, supervisors may pass operatorId). Every write runs in ONE transaction that locks the
-// work order and then the task(s) — the locks, piece states, timers and totals are in ../taskEngine.ts.
+// batch and then the task(s) — the locks, piece states, timers and totals are in ../taskEngine.ts.
 // Shared bits of the task handlers: request helpers and the action input shapes.
 import { Request, Response, NextFunction, RequestHandler } from 'express'
 import { count } from 'drizzle-orm'

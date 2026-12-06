@@ -194,7 +194,7 @@ export function ItemProductionHistory({ itemId }: { itemId: string }) {
         {analyticsSummary && (
           <div className="mb-4 grid gap-4 sm:grid-cols-4">
             <Card><CardContent className="pt-6">
-              <p className="text-sm text-muted-foreground">Total Work Orders</p>
+              <p className="text-sm text-muted-foreground">Total Batches</p>
               <p className="mt-1 text-2xl font-bold">{analyticsSummary.total ?? 0}</p>
             </CardContent></Card>
             <Card><CardContent className="pt-6">
@@ -224,13 +224,13 @@ export function ItemProductionHistory({ itemId }: { itemId: string }) {
             {rows.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
                 <History className="mb-2 h-8 w-8 opacity-40" />
-                <p className="text-sm">No work orders found for this item.</p>
+                <p className="text-sm">No batches found for this item.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <DataTable<WorkOrderRow, unknown> error={error ? String(error) : undefined} onRetry={() => { void refetch() }} tableId="pages-master-item-detail-detail-3" data={rows} columns={[
                     {
-                        id: 'woNo', header: "WO No.", accessorFn: (wo) => wo?.woNo, cell: ({ row }) => {
+                        id: 'woNo', header: "Batch no.", accessorFn: (wo) => wo?.woNo, cell: ({ row }) => {
                             const wo = row.original;
                             return <div className="py-2 font-mono text-xs font-medium">{wo.woNo}</div>;
                         }

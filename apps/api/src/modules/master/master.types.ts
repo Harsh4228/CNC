@@ -122,7 +122,7 @@ export const machineListCols = {
   controlType: machines.controlType, manufacturer: machines.manufacturer, model: machines.model, location: machines.location,
   currentStatus: machines.currentStatus, hourlyRate: machines.hourlyRate, isActive: machines.isActive,
   carriesShopCost: machines.carriesShopCost,
-  // Routing pockets and work order machines follow it
+  // Routing pockets and batch machines follow it
   toolMagazineCapacity: machines.toolMagazineCapacity,
 }
 

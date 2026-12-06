@@ -1,4 +1,4 @@
-// Work orders: list (with KPI summary), detail, create (optionally from a Sales Order line), update, release
+// Batches: list (with KPI summary), detail, create (optionally from a Sales Order line), update, release
 // (operations + 1 lot + 1 task per operation, one transaction), hold, cancel, job cards and time analysis.
 // Resume and finished goods are task actions (task.controller.ts).
 import { workTypeOf } from '@/modules/master/stepWork'
@@ -15,7 +15,7 @@ export const stepKind = (s: { workType?: string | null; isExternal?: boolean | n
 
 export const CLOSED_WO: WoStatus[] = ['COMPLETED', 'CLOSED', 'CANCELLED']
 
-/** A lot number names one lot only: not taken by another work order or an existing production lot (any case). */
+/** A lot number names one lot only: not taken by another batch or an existing production lot (any case). */
 export const assertLotNoFree = async (tx: Pick<typeof db, 'select'>, lotNo: string, exceptWoId?: string) => {
   const [wo] = await tx.select({ woNo: workOrders.woNo }).from(workOrders)
     .where(and(sql`lower(${workOrders.lotNo}) = lower(${lotNo})`, exceptWoId ? ne(workOrders.id, exceptWoId) : undefined)).limit(1)

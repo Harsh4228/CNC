@@ -153,7 +153,7 @@ export const jobCardController = {
   /**
    * Reopens a completed job card (finished by mistake, or pieces still to do) and puts it back in progress.
    * Operators may reopen their own card only while work is still open; supervisors may reopen any card.
-   * The work order must still be open.
+   * The batch must still be open.
    */
   reopenJobCard: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -176,7 +176,7 @@ export const jobCardController = {
       if (jc.isExternal) throw new AppError('Outsourced operations are handled in subcontracting, not on the shop floor', 400)
       const [wo] = await db.select({ status: workOrders.status, woNo: workOrders.woNo }).from(workOrders).where(eq(workOrders.id, jc.woId)).limit(1)
       if (wo && ['COMPLETED', 'CLOSED', 'CANCELLED'].includes(wo.status)) {
-        throw new AppError(`Work order ${wo.woNo} is ${wo.status.toLowerCase()} — its job cards cannot be reopened`, 400)
+        throw new AppError(`Batch ${wo.woNo} is ${wo.status.toLowerCase()} — its job cards cannot be reopened`, 400)
       }
       if (actor.enforceOwner && openWork <= 0) {
         throw new AppError('All pieces of this job card are finished — ask your supervisor if it must be reopened', 400)

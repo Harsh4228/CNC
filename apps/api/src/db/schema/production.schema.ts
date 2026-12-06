@@ -17,7 +17,7 @@ export const workOrders = pgTable('work_orders', {
   /** Production lot number chosen by the planner; the lot made at release takes it (else one is generated) */
   lotNo: varchar('lot_no', { length: 50 }).unique(),
   soId: uuid('so_id').references(() => salesOrders.id),
-  /** Sales Order line the work order was created from */
+  /** Sales Order line the batch was created from */
   soItemId: uuid('so_item_id').references(() => soItems.id, { onDelete: 'set null' }),
   itemId: uuid('item_id').notNull().references(() => items.id),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
@@ -50,14 +50,14 @@ export const jobCards = pgTable('job_cards', {
   /** Copied from the routing step at release: MACHINE | MANUAL (in-house, no machine) | OUTSIDE (vendor) */
   workType: varchar('work_type', { length: 10 }).notNull().default('MACHINE'),
   /**
-   * Skipped on this work order (the customer no longer wants it, or it is not needed): its open work is cancelled
+   * Skipped on this batch (the customer no longer wants it, or it is not needed): its open work is cancelled
    * and the operation drops out of the chain — the pieces go from the operation before it to the one after it, and
-   * the last operation not skipped finishes the work order. Null = part of the route.
+   * the last operation not skipped finishes the batch. Null = part of the route.
    */
   skippedAt: timestamp('skipped_at'),
   skippedBy: uuid('skipped_by'),
   skipReason: text('skip_reason'),
-  /** Held on this work order: nothing can be started here until it is released (the rest of the order runs on) */
+  /** Held on this batch: nothing can be started here until it is released (the rest of the order runs on) */
   heldAt: timestamp('held_at'),
   holdReason: text('hold_reason'),
   isExternal: boolean('is_external').notNull().default(false),
@@ -75,7 +75,7 @@ export const jobCards = pgTable('job_cards', {
   /** The released work instruction this job card runs (steps without an NC program) */
   workInstructionVersionId: uuid('work_instruction_version_id'),
 }, (t) => ({
-  // Operations of a work order in routing order; a machine's / operator's current job cards
+  // Operations of a batch in routing order; a machine's / operator's current job cards
   woSeqIdx: index('job_cards_wo_seq_idx').on(t.woId, t.sequence),
   machineStatusIdx: index('job_cards_machine_status_idx').on(t.machineId, t.status),
   operatorIdx: index('job_cards_operator_idx').on(t.operatorId),

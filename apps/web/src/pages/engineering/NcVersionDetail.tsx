@@ -5,7 +5,7 @@
  *       or typed; CAM placeholders filled with code posted from NX / Mastercam…
  *   (3) Simulation — the programmer downloads the program, simulates it in their own software (NX, Vericut,
  *       Mastercam, Fusion 360…) and records PASS / FAIL with a screenshot
- *   (4) Prove-out: sent to the shop, the next work order runs it (dry run, single block); the first-off approval
+ *   (4) Prove-out: sent to the shop, the next batch runs it (dry run, single block); the first-off approval
  *       of that run (QC / setting approval) makes it PROVEN — then engineering releases it to the shop floor
  * The server enforces the order: a PASS needs its proof (report, checklist, machine, maybe a second person) and is
  * tied to the exact file; no prove-out while placeholders are open or the code changed after the simulation.
@@ -162,7 +162,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
 
   const sendProveOut = useMutation({
     mutationFn: () => engineeringApi.sendForProveOut(programId, versionId),
-    onSuccess: () => { refresh(); toast({ title: 'Sent for prove-out', description: 'The next work order of this item runs this version. Its first-off approval proves it.' }) },
+    onSuccess: () => { refresh(); toast({ title: 'Sent for prove-out', description: 'The next batch of this item runs this version. Its first-off approval proves it.' }) },
     onError: err,
   })
 
@@ -436,7 +436,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
               {isDraft && proveBlocker && <p className="text-amber-700">{proveBlocker} — then it can go to the machine.</p>}
               {waitingProveOut && (
                 <p className="text-blue-700">
-                  Waiting for prove-out since {formatDateTime(version.trialRequestedAt!)}: the next work order of this item runs this version, and its first-off approval proves it.
+                  Waiting for prove-out since {formatDateTime(version.trialRequestedAt!)}: the next batch of this item runs this version, and its first-off approval proves it.
                 </p>
               )}
               {version.provenByTaskId && <p className="text-green-700">Proven by the first-off approval of its prove-out run.</p>}

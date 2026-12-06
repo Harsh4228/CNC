@@ -39,7 +39,7 @@ export const dispatchApi = {
   createJobWorkOrder: (data: { customerId: string; customerPoNo?: string; lines: { itemId: string; qty: number; unitPrice: number }[] }): Promise<{ id: string; soNo: string }> =>
     api.post('/dispatch/job-work/orders', data).then((r) => r.data),
   /** The bill for the work done on pieces returned part-way (return challan) */
-  /** What the pieces of a work order cost so far per operation reached (+ our material), and the default margin */
+  /** What the pieces of a batch cost so far per operation reached (+ our material), and the default margin */
   getStageCosts: (woId: string): Promise<StageCosts> => api.get(`/production/work-orders/${woId}/stage-costs`).then((r) => r.data),
   getReturnCost: (returnId: string): Promise<ReturnCost> => api.get(`/dispatch/invoices/from-return/${returnId}/cost`).then((r) => r.data),
   billReturn: (returnId: string, data: { rates: { stage: string; unitPrice: number }[]; taxPct?: number; invoiceDate?: string; notes?: string }): Promise<{ id: string; invNo: string }> =>

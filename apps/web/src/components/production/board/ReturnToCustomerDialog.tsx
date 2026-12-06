@@ -1,6 +1,6 @@
 // The customer takes pieces back part-way: how many from each stage they reached (not started, done up to an
 // operation, finished, from finished goods) go back on a return challan (RC-…). Pieces being worked, at a vendor or
-// in rework must be recorded / received first. Also: the return challans already made for this work order.
+// in rework must be recorded / received first. Also: the return challans already made for this batch.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -29,7 +29,7 @@ export function ReturnHeaderFields({ value, onChange, askCustomer }: {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {askCustomer && (
-        <FormField label="Customer" required className="sm:col-span-2" hint="No customer is linked to this work order — pick whose material it is">
+        <FormField label="Customer" required className="sm:col-span-2" hint="No customer is linked to this batch — pick whose material it is">
           <VendorCombobox value={value.customerId} onChange={(v) => onChange({ ...value, customerId: v })} />
         </FormField>
       )}
@@ -96,7 +96,7 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
     onSuccess: (r: { id: string; returnNo: string; qty: number; invoice?: { invNo: string } | null }) => {
       toast({
         title: r.invoice ? `${r.qty} pcs go on invoice ${r.invoice.invNo} with challan ${r.returnNo}` : `${r.qty} pcs go back on ${r.returnNo}`,
-        description: r.invoice ? 'Dispatch → Invoices: send the invoice, then E-invoice / E-way bill. Print the challan from the work order.' : 'Print the challan and make its e-way bill from the work order (Returned to the customer).',
+        description: r.invoice ? 'Dispatch → Invoices: send the invoice, then E-invoice / E-way bill. Print the challan from the batch.' : 'Print the challan and make its e-way bill from the batch (Returned to the customer).',
       })
       refresh()
       for (const k of ['wo-return-stages', 'material-returns', 'item-lots', 'finished-goods']) void qc.invalidateQueries({ queryKey: [k] })
@@ -118,7 +118,7 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
         <div className="space-y-4">
           {data && !data.returnable && (
             <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-              {data.status === 'PLANNED' ? 'This work order is not released: send the issued stock back to its lot (Issued vs made), then return it from Stores → Stock.' : `This work order is ${data.status.toLowerCase()} — nothing can go back from it.`}
+              {data.status === 'PLANNED' ? 'This batch is not released: send the issued stock back to its lot (Issued vs made), then return it from Stores → Stock.' : `This batch is ${data.status.toLowerCase()} — nothing can go back from it.`}
             </p>
           )}
           {data && (own ? (
@@ -178,7 +178,7 @@ export function ReturnToCustomerDialog({ open, woId, woNo, onClose }: { open: bo
   )
 }
 
-/** Return challans of a work order (or a lot): number, date, how many from which stage, print, bill the work done */
+/** Return challans of a batch (or a lot): number, date, how many from which stage, print, bill the work done */
 export function ReturnChallansList({ woId, itemLotId }: { woId?: string; itemLotId?: string }) {
   const { data } = useQuery({ queryKey: ['material-returns', woId, itemLotId], queryFn: () => productionApi.getMaterialReturns({ woId, itemLotId }) })
   const canBill = usePermissions().can('finance.edit')

@@ -10,7 +10,7 @@ import type { Tx } from './stores.types'
 import { round3, availableBalance } from './stores.helpers'
 
 export interface IssueStockInput {
-  /** One of the two: the job card, or the work order (bar issued before its job cards exist) */
+  /** One of the two: the job card, or the batch (bar issued before its job cards exist) */
   jobCardId?: string | null
   woId?: string | null
   materialId: string

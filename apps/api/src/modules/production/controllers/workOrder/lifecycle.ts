@@ -1,4 +1,4 @@
-// Work orders: release, cancel, hold, job cards, time analysis.
+// Batches: release, cancel, hold, job cards, time analysis.
 import { versionsForSteps } from '@/modules/engineering/ncProgramVersions'
 import { releasedInstructionsForSteps } from '@/modules/engineering/workInstructions'
 import { controlDocRequired, controlDocMessage, stepsWithoutControlDoc } from '@/modules/engineering/controlDocuments'
@@ -25,10 +25,10 @@ import { CLOSED_WO, stepKind } from './shared'
 import { readHandlers } from './reads'
 import { editHandlers } from './edit'
 
-/** Cancel inside a transaction: open tasks cancelled (timers, downtime end, machines freed), work order CANCELLED */
+/** Cancel inside a transaction: open tasks cancelled (timers, downtime end, machines freed), batch CANCELLED */
 export const cancelWorkOrderTx = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0], woId: string, reason?: string | null) => {
     const wo = await lockWorkOrder(tx, woId)
-    if (CLOSED_WO.includes(wo.status)) throw new AppError(`Cannot cancel a work order in ${wo.status} status`, 400)
+    if (CLOSED_WO.includes(wo.status)) throw new AppError(`Cannot cancel a batch in ${wo.status} status`, 400)
     const now = new Date()
     const cancelled = await tx.update(lotTasks).set({ status: 'CANCELLED', updatedAt: now })
       .where(and(eq(lotTasks.woId, woId), notInArray(lotTasks.status, TERMINAL_TASK)))
@@ -49,7 +49,7 @@ export const cancelWorkOrderTx = async (tx: Parameters<Parameters<typeof db.tran
 const lifecycleHandlers = {
   /**
    * Release (PLANNED → RELEASED): the operations (job cards) of the active approved routing, 1 lot = the whole
-   * quantity with its pieces, and per operation 1 task holding every piece. One transaction, work order locked.
+   * quantity with its pieces, and per operation 1 task holding every piece. One transaction, batch locked.
    */
   release: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -59,8 +59,8 @@ const lifecycleHandlers = {
       const needsControlDoc = await controlDocRequired()
       const result = await db.transaction(async (tx) => {
         const wo = await lockWorkOrder(tx, woId)
-        if (wo.status !== 'PLANNED') throw new AppError(`Work order ${wo.woNo} is ${wo.status} — only a PLANNED work order can be released`, 400)
-        await assertItemsReleased([wo.itemId], 'release the work order')
+        if (wo.status !== 'PLANNED') throw new AppError(`Batch ${wo.woNo} is ${wo.status} — only a PLANNED batch can be released`, 400)
+        await assertItemsReleased([wo.itemId], 'release the batch')
         // What it is made from must be issued before it can start: the bar of an item that starts from bar,
         // otherwise the incoming item (from the vendor or the customer)
         const bar = await workOrderMaterial(tx, wo.id)
@@ -69,7 +69,7 @@ const lifecycleHandlers = {
             throw new AppError(`${bar.itemCode} starts from bar: set its raw material and input weight first (Item → Details)`, 422)
           }
           if (bar.issued + 1e-9 < bar.needed) {
-            throw new AppError(`Issue the bar to ${wo.woNo} before releasing it: ${bar.issued} of ${bar.needed} ${bar.material.unit} of ${bar.material.code} issued (Work order → Issued vs made)`, 422)
+            throw new AppError(`Issue the bar to ${wo.woNo} before releasing it: ${bar.issued} of ${bar.needed} ${bar.material.unit} of ${bar.material.code} issued (Batch → Issued vs made)`, 422)
           }
         } else {
           const issued = await issuedQtyForWo(tx, wo.id)
@@ -79,8 +79,8 @@ const lifecycleHandlers = {
         }
 
         const qty = Number(wo.qty)
-        if (!Number.isInteger(qty) || qty < 1) throw new AppError('The work order quantity must be a whole number of pieces to release it', 422)
-        if (qty > MAX_LOT_PIECES) throw new AppError(`A work order released in one lot holds at most ${MAX_LOT_PIECES} pieces — split it into several work orders`, 422)
+        if (!Number.isInteger(qty) || qty < 1) throw new AppError('The batch quantity must be a whole number of pieces to release it', 422)
+        if (qty > MAX_LOT_PIECES) throw new AppError(`A batch released in one lot holds at most ${MAX_LOT_PIECES} pieces — split it into several batches`, 422)
 
         // ── Step 1: resolve job cards ─────────────────────────────────────────
         // If manager already created job cards at WO-creation time, reuse them.
@@ -140,7 +140,7 @@ const lifecycleHandlers = {
             .from(itemRoutings)
             .where(and(eq(itemRoutings.itemId, wo.itemId), eq(itemRoutings.isActive, true)))
             .limit(1)
-          if (!routing) throw new AppError('No active routing found for item — either add operations when creating the work order, or set up a routing in Engineering', 404)
+          if (!routing) throw new AppError('No active routing found for item — either add operations when creating the batch, or set up a routing in Engineering', 404)
           if (!routing.approvedAt) throw new AppError('The routing of this item is not approved yet', 422)
           if (routing.needsReview) throw new AppError('The routing must be reviewed first (the drawing changed)', 422)
 
@@ -178,7 +178,7 @@ const lifecycleHandlers = {
           }
         }
 
-        // 1 lot = the whole work order, pieces 1…qty. Batch number: <customer part code>-<count of that part's batches>-<qty>
+        // 1 lot = the whole batch, pieces 1…qty. Batch number: <customer part code>-<count of that part's batches>-<qty>
         const lotNo = wo.lotNo ?? await nextBatchNumber(tx, await partCodeOf(tx, wo.itemId), qty)
         // The bar's lot goes with the pieces: its heat number traces them (several lots: the first one issued)
         const [barLot] = await tx.select({ id: materialIssues.materialLotId }).from(materialIssues)
@@ -208,7 +208,7 @@ const lifecycleHandlers = {
       })
       emitToRoom('production', 'work-order-released', { woId, jcCount: result.jobCards.length })
       announce('tasks-changed', { woId })
-      success(res, result, 'Work order released with its tasks')
+      success(res, result, 'Batch released with its tasks')
     } catch (err) { next(err) }
   },
 
@@ -220,7 +220,7 @@ const lifecycleHandlers = {
       const updated = await db.transaction((tx) => cancelWorkOrderTx(tx, woId, reason))
       emitToRoom('dashboard', 'wo-cancelled', { workOrderId: woId })
       announce('work-order-changed', { woId, status: 'CANCELLED' })
-      success(res, updated, 'Work order cancelled')
+      success(res, updated, 'Batch cancelled')
     } catch (err) { next(err) }
   },
 
@@ -229,8 +229,8 @@ const lifecycleHandlers = {
       const woId = req.params.id
       const updated = await db.transaction(async (tx) => {
         const wo = await lockWorkOrder(tx, woId)
-        if (CLOSED_WO.includes(wo.status)) throw new AppError(`Cannot hold a work order in ${wo.status} status`, 400)
-        if (wo.status === 'ON_HOLD') throw new AppError(`Work order ${wo.woNo} is already on hold`, 400)
+        if (CLOSED_WO.includes(wo.status)) throw new AppError(`Cannot hold a batch in ${wo.status} status`, 400)
+        if (wo.status === 'ON_HOLD') throw new AppError(`Batch ${wo.woNo} is already on hold`, 400)
         const [row] = await tx.update(workOrders).set({ status: 'ON_HOLD' }).where(eq(workOrders.id, woId))
           .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
         // Running timers stop with the hold (no time is booked while it lasts); task statuses stay as they are
@@ -245,7 +245,7 @@ const lifecycleHandlers = {
         announce('task-activity', { taskId: t.taskId, woId, machineId: t.machineId, activity: null, pieceId: null, clientId: null })
       }
       announce('work-order-changed', { woId, status: updated.row.status })
-      success(res, updated.row, 'Work order put on hold')
+      success(res, updated.row, 'Batch put on hold')
     } catch (err) { next(err) }
   },
 

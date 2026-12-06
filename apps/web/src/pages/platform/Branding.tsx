@@ -102,7 +102,7 @@ export default function Branding() {
 const STEP_LABEL: Record<string, string> = {
   company: 'Setup · Company details', shifts: 'Setup · Shifts', machines: 'Setup · Machines', staff: 'Setup · Team', operations: 'Setup · Operations',
   items: 'Setup · Items', routings: 'Setup · Routings', quote: 'First week · Quotation', order: 'First week · Sales order',
-  workorder: 'First week · Work order', tablet: 'First week · Tablet', measure: 'First week · Measurements', dispatch: 'First week · Dispatch',
+  workorder: 'First week · Batch', tablet: 'First week · Tablet', measure: 'First week · Measurements', dispatch: 'First week · Dispatch',
 }
 
 /** Short help videos on the companies' onboarding checklists — links only (YouTube, Drive…), the same for everyone. */

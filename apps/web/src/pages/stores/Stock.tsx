@@ -40,7 +40,7 @@ export default function Stock() {
           <TabsTrigger value="lots">Material lots</TabsTrigger>
         </TabsList>
         <TabsContent value="items" className="mt-4"><ItemStockByItem /></TabsContent>
-        {/* Every lot of every item (customers' and own): search, owner filter, and Issue / Make work order / Hold / Return / Correct */}
+        {/* Every lot of every item (customers' and own): search, owner filter, and Issue / Make batch / Hold / Return / Correct */}
         <TabsContent value="item-lots" className="mt-4"><ItemLotsTable /></TabsContent>
         <TabsContent value="materials" className="mt-4"><MaterialStock /></TabsContent>
         <TabsContent value="lots" className="mt-4"><MaterialLotsTab /></TabsContent>

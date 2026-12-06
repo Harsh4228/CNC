@@ -1,5 +1,5 @@
-// Work Orders: a small strip of counts, then the ITEMS that have work orders (running first). Open an item to see its
-// work orders on its own page (WorkOrdersOfItem) — running first, then released / on hold / planned, then finished.
+// Batches: a small strip of counts, then the ITEMS that have batches (running first). Open an item to see its
+// batches on its own page (WorkOrdersOfItem) — running first, then released / on hold / planned, then finished.
 import { ItemRefs } from '@/components/shared/ItemRefs'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useEffect, useState } from 'react'
@@ -51,7 +51,7 @@ export default function WorkOrders() {
   }, [search]) // eslint-disable-line react-hooks/exhaustive-deps
   const filters = { status: status === 'ALL' ? undefined : status, search: query.search || undefined }
 
-  // Counts over every matching work order (the list call's summary)
+  // Counts over every matching batch (the list call's summary)
   const summary = useQuery({
     queryKey: ['work-orders', 'summary', filters],
     queryFn: () => productionApi.getWorkOrders({ ...filters, pageSize: 1 }),
@@ -74,9 +74,9 @@ export default function WorkOrders() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Work Orders"
-        description="Items with work orders — open an item to see its work orders, running first"
-        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders' }]}
+        title="Batches"
+        description="Items with batches — open an item to see its batches, running first"
+        breadcrumbs={[{ label: 'Production' }, { label: 'Batches' }]}
         actions={canEdit ? <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button> : undefined}
       />
 
@@ -97,20 +97,20 @@ export default function WorkOrders() {
         ))}
         <div className="relative ml-auto w-full max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search WO no., lot, part code, customer part code or name…" className="pl-9" aria-label="Search work orders" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search batch no., lot, part code, customer part code or name…" className="pl-9" aria-label="Search batches" />
         </div>
       </div>
 
       {groups.isLoading && !groups.data ? (
-        <MachineLoader label="Loading work orders..." />
+        <MachineLoader label="Loading batches..." />
       ) : groups.error ? (
         <div className="rounded-lg border border-destructive/40 p-6 text-center text-sm">
-          <p className="text-destructive">Could not load the work orders.</p>
+          <p className="text-destructive">Could not load the batches.</p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => { void groups.refetch() }}>Try again</Button>
         </div>
       ) : rows.length === 0 ? (
         <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {status === 'ALL' && !query.search ? 'No work orders yet. Click "New WO" to plan one.' : 'No work order matches.'}
+          {status === 'ALL' && !query.search ? 'No batches yet. Click "New WO" to plan one.' : 'No batch matches.'}
         </p>
       ) : (
         <div className="divide-y rounded-lg border bg-card">
@@ -119,7 +119,7 @@ export default function WorkOrders() {
             const openDone = toNum(g.openDone)
             return (
               <div key={g.itemId}>
-                {/* Opens the item's own page with its work orders */}
+                {/* Opens the item's own page with its batches */}
                 <button type="button" onClick={() => navigate(`/production/work-orders/item/${g.itemId}`)}
                   className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-left hover:bg-muted/50">
                   <div className="min-w-0 flex-1 basis-64">

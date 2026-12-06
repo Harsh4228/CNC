@@ -160,7 +160,7 @@ function VendorDetailPage() {
   ]
 
   const productionColumns: ColumnDef<any>[] = [
-    { accessorKey: 'woNo',       header: 'WO #',         cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
+    { accessorKey: 'woNo',       header: 'Batch',         cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     { accessorKey: 'soNo',       header: 'SO #',         cell: ({ getValue }) => <span className="font-mono text-sm">{(getValue() as string) || '—'}</span> },
     { accessorKey: 'itemName',   header: 'Part' },
     { accessorKey: 'drawingNo',  header: 'Drawing',      cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || '—'}</span> },
@@ -578,14 +578,14 @@ function VendorDetailPage() {
           {production.length === 0 ? (
             <div className="rounded-lg border bg-card p-10 text-center">
               <Factory className="h-12 w-12 text-muted-foreground/40 mx-auto mb-3" />
-              <p className="font-medium text-foreground">No active work orders</p>
+              <p className="font-medium text-foreground">No active batches</p>
               <p className="text-sm text-muted-foreground mt-1">All production for this customer is complete or not yet started.</p>
             </div>
           ) : (
             <>
               <div className="mb-3 flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                <p className="text-sm font-medium">{production.length} work order{production.length !== 1 ? 's' : ''} in production</p>
+                <p className="text-sm font-medium">{production.length} batch{production.length !== 1 ? 's' : ''} in production</p>
               </div>
               <DataTable<NonNullable<typeof production>[number], unknown> error={tableReadError3 ? String(tableReadError3) : undefined} onRetry={() => { void retryReadTable3() }} tableId="pages-master-customer-detail-4" columns={productionColumns} data={production} emptyMessage="No active production" />
             </>

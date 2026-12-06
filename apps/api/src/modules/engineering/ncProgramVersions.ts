@@ -191,7 +191,7 @@ export const proveNcVersion = async (ncProgramId: string, versionId: string, use
 }
 
 /**
- * The programmer hands a verified draft to the shop for prove-out: the next work order of this item runs it on
+ * The programmer hands a verified draft to the shop for prove-out: the next batch of this item runs it on
  * the machine (setter: dry run, single block, reduced rapid) and the first-off approval of that run proves it.
  * The routing step must ask for setting approval — that approval is the proof.
  */

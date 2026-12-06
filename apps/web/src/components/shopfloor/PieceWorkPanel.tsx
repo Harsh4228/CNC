@@ -69,7 +69,7 @@ interface Props {
   woId: string
   jobStatus: string
   machineName?: string | null
-  /** Work order quantity (default for a new lot) */
+  /** Batch quantity (default for a new lot) */
   woQty: number
   /** After anything that changes the job card (counts, status) */
   onChanged: () => void
@@ -93,7 +93,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
     void qc.invalidateQueries({ queryKey: ['job-timeline', jobCardId] })
     onChanged()
   }
-  // Live: another tablet, the supervisor or this one on another tab changed something on this work order
+  // Live: another tablet, the supervisor or this one on another tab changed something on this batch
   useLiveEvents(['job-activity', 'piece-completed', 'lot-created', 'job-started', 'job-completed'], (_e, d) => {
     if (d.jobCardId === jobCardId || d.woId === woId) refresh()
   })
@@ -206,7 +206,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
     return (
       <div className="rounded-xl border-2 border-dashed border-border bg-card p-5 text-center space-y-3">
         <Layers className="mx-auto h-8 w-8 text-muted-foreground" />
-        <p className="font-semibold">No lot for this work order yet</p>
+        <p className="font-semibold">No lot for this batch yet</p>
         <p className="text-sm text-muted-foreground">Create a lot to number the pieces 1, 2, 3… Each piece is then traced by its lot and piece number, with its times and inspection results.</p>
         {jobStatus !== 'COMPLETED' && (
           <Button size="lg" className="h-14 px-8 text-lg" onClick={() => { setLotQty(String(Math.max(woQty - inLots, 1))); setMaterialLotId('none'); setLotOpen(true) }}>
@@ -491,7 +491,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
           <Button disabled={!Number(lotQty) || lotMutation.isPending} onClick={() => lotMutation.mutate()}>Create lot</Button>
         </>}>
         <div className="space-y-4 text-left">
-          <FormField label="Number of pieces" hint={`${Math.max(woQty - inLots, 0)} pieces of this work order are not in a lot yet`}>
+          <FormField label="Number of pieces" hint={`${Math.max(woQty - inLots, 0)} pieces of this batch are not in a lot yet`}>
             <Input type="number" inputMode="numeric" enterKeyHint="done" min={1} value={lotQty} onChange={(e) => setLotQty(e.target.value)} className="h-12 text-lg" />
           </FormField>
           <FormField label="Made from material lot / heat" hint="For traceability back to the material certificate">

@@ -29,16 +29,16 @@ const OPEN_WO = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 const AGE_WARN_DAYS = 180
 const AGE_OVERDUE_DAYS = 365
 
-/** For a work order aliased `w`: pieces OK at its last operation not yet moved to finished goods (same rule as Move to finished goods) */
+/** For a batch aliased `w`: pieces OK at its last operation not yet moved to finished goods (same rule as Move to finished goods) */
 const READY_SQL = `greatest(0, (select count(*) from piece_operations po where po.status = 'OK' and po.job_card_id = (
     select jc.id from job_cards jc where jc.wo_id = w.id and jc.skipped_at is null order by jc.sequence desc limit 1))
   - (select coalesce(sum(fg.qty), 0) from finished_goods fg where fg.wo_id = w.id))`
 const FG_SQL = (status: string) => `(select coalesce(sum(fg.qty), 0) from finished_goods fg where fg.wo_id = w.id and fg.status = '${status}')`
 
 /**
- * Hands item stock from one lot to a work order (the lot and the work order are locked): same item, the owner's
- * stock for a customer's order, never more than the work order still needs or the lot holds. Used by Issue and by
- * Make work order (Item Stock).
+ * Hands item stock from one lot to a batch (the lot and the batch are locked): same item, the owner's
+ * stock for a customer's order, never more than the batch still needs or the lot holds. Used by Issue and by
+ * Make batch (Item Stock).
  */
 export const issueItemToWo = async (tx: Tx, data: { lotId: string; woId: string; qty: number }, issuedBy: string) => {
     const [lot] = await tx
@@ -52,16 +52,16 @@ export const issueItemToWo = async (tx: Tx, data: { lotId: string; woId: string;
     const [wo] = await tx
       .select({ id: workOrders.id, woNo: workOrders.woNo, itemId: workOrders.itemId, status: workOrders.status, qty: workOrders.qty, customerId: sql<string | null>`(select so.customer_id from sales_orders so where so.id = ${workOrders.soId})` })
       .from(workOrders).where(eq(workOrders.id, data.woId)).for('update', { of: workOrders }).limit(1)
-    if (!wo) throw new AppError('Work order not found', 404)
-    if (!(OPEN_WO as readonly string[]).includes(wo.status)) throw new AppError(`Work order ${wo.woNo} is ${wo.status} — cannot issue to it`, 400)
+    if (!wo) throw new AppError('Batch not found', 404)
+    if (!(OPEN_WO as readonly string[]).includes(wo.status)) throw new AppError(`Batch ${wo.woNo} is ${wo.status} — cannot issue to it`, 400)
     // The incoming item IS the item being made
-    if (wo.itemId !== lot.itemId) throw new AppError(`Lot ${lot.lotNo} is a different item from work order ${wo.woNo}`, 422)
+    if (wo.itemId !== lot.itemId) throw new AppError(`Lot ${lot.lotNo} is a different item from batch ${wo.woNo}`, 422)
     // Customer stock is machined only for that customer
     if (lot.ownerType === 'CUSTOMER' && wo.customerId && wo.customerId !== lot.customerId) {
-      throw new AppError(`Lot ${lot.lotNo} belongs to another customer than work order ${wo.woNo}`, 422)
+      throw new AppError(`Lot ${lot.lotNo} belongs to another customer tha batch ${wo.woNo}`, 422)
     }
     assertWholeQty(lot.unit, data.qty, 'Issue quantity')
-    // Never more than the work order needs: every piece handed out must be made, rejected or returned (the work order row is locked, so two issues can't both squeeze through)
+    // Never more than the batch needs: every piece handed out must be made, rejected or returned (the batch row is locked, so two issues can't both squeeze through)
     const alreadyIssued = await issuedQtyForWo(tx, wo.id)
     const stillNeeded = round3(Number(wo.qty) - alreadyIssued)
     if (data.qty > stillNeeded + 1e-9) {
@@ -114,7 +114,7 @@ export const itemStockController = {
   },
 
   /**
-   * GET /item-stock/work-orders/:id — issued against produced for one work order: how much item stock it was given, how
+   * GET /item-stock/work-orders/:id — issued against produced for one batch: how much item stock it was given, how
    * many pieces are good, rejected and still open, and how many are unaccounted for (issued − good − rejected − open).
    */
   workOrderReconciliation: async (req: Request, res: Response, next: NextFunction) => {
@@ -122,7 +122,7 @@ export const itemStockController = {
       const [wo] = await db
         .select({ id: workOrders.id, woNo: workOrders.woNo, qty: workOrders.qty, status: workOrders.status, itemId: workOrders.itemId, itemCode: items.code, itemName: items.name, unit: items.unit })
         .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).where(eq(workOrders.id, req.params.id)).limit(1)
-      if (!wo) throw new AppError('Work order not found', 404)
+      if (!wo) throw new AppError('Batch not found', 404)
       const issues = await db
         .select({
           id: itemIssues.id, lotId: itemIssues.lotId, qty: itemIssues.qty, issuedAt: itemIssues.issuedAt, lotNo: itemLots.lotNo, ownerType: itemLots.ownerType,
@@ -330,7 +330,7 @@ export const itemStockController = {
           returns: sql<{ id: string; returnNo: string; qty: number; date: string }[]>`coalesce((select json_agg(json_build_object('id', mr.id, 'returnNo', mr.return_no, 'qty', mr.qty::float, 'date', mr.return_date) order by mr.return_date)
             from material_returns mr where mr.item_lot_id = ${itemLots.id}), '[]'::json)`,
           ageDays: sql<number>`(current_date - ${itemReceipts.challanDate}::date)::int`,
-          // Issued from this lot to work orders still open: which work order, which production lot, how many
+          // Issued from this lot to batches still open: which batch, which production lot, how many
           inProduction: sql<{ woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]>`coalesce((
             select json_agg(x order by x."woNo") from (
               select w.id as "woId", w.wo_no as "woNo", coalesce((select pl.lot_no from production_lots pl where pl.wo_id = w.id order by pl.created_at limit 1), w.lot_no) as "lotNo",
@@ -339,7 +339,7 @@ export const itemStockController = {
               where ii.lot_id = "item_lots"."id" and w.status not in ('COMPLETED', 'CLOSED', 'CANCELLED')
               group by w.id having sum(ii.qty) > 0
             ) x), '[]'::json)`,
-          // Every batch made from this lot (work orders it fed, finished ones too): batch no., pieces taken, OK, rejected
+          // Every batch made from this lot (batches it fed, finished ones too): batch no., pieces taken, OK, rejected
           batches: sql<{ woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number; ready: number; inFg: number; dispatched: number; fgTotal: number; returned: number }[]>`coalesce((
             select json_agg(x order by x."ready" > 0 desc, x."at" desc) from (
               select w.id as "woId", w.wo_no as "woNo", coalesce((select pl.lot_no from production_lots pl where pl.wo_id = w.id order by pl.created_at limit 1), w.lot_no) as "batchNo",
@@ -376,7 +376,7 @@ export const itemStockController = {
         q.search ? sql`(${items.code} ilike ${'%' + q.search + '%'} or ${items.name} ilike ${'%' + q.search + '%'} or ${items.customerPartNo} ilike ${'%' + q.search + '%'}
           or ${itemLots.lotNo} ilike ${'%' + q.search + '%'})` : undefined,
       ])
-      // Work orders fed from the item's lots (each once): what is in production and what came out of them
+      // Batches fed from the item's lots (each once): what is in production and what came out of them
       const fed = sql`(select w.id, w.status, w.qty_completed, w.qty_rejected, sum(ii.qty) as issued,
         ${sql.raw(READY_SQL)} as ready, ${sql.raw(FG_SQL('AVAILABLE'))} as in_fg, ${sql.raw(FG_SQL('DISPATCHED'))} as dispatched,
         (select count(*) from production_pieces pp join production_lots pl on pl.id = pp.lot_id
@@ -400,7 +400,7 @@ export const itemStockController = {
           readyBatches: sql<number>`coalesce((select count(*) from ${fed} f where f.ready > 0), 0)::int`,
           inFg: sql<number>`coalesce((select sum(f.in_fg) from ${fed} f), 0)::float`,
           dispatched: sql<number>`coalesce((select sum(f.dispatched) from ${fed} f), 0)::float`,
-          // Sent back to the customer on return challans (from work orders part-way, or unworked from a lot)
+          // Sent back to the customer on return challans (from batches part-way, or unworked from a lot)
           returned: sql<number>`coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${items.id} and mr.receipt_line_id is null), 0)::float`,
           // Customers' lots on hold, and the oldest customer's material still with us (days since their challan)
           onHold: sql<number>`coalesce(sum(${itemLots.qtyAvailable}) filter (where ${itemLots.status} = 'QUARANTINE'), 0)::float`,
@@ -420,24 +420,24 @@ export const itemStockController = {
     } catch (err) { next(err) }
   },
 
-  /** POST /item-issues — hands stock to a work order for machining. A customer's stock only goes to that customer's order. */
+  /** POST /item-issues — hands stock to a batch for machining. A customer's stock only goes to that customer's order. */
   issue: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as IssueItemInput
       const issuedBy = req.user!.userId
       const result = await db.transaction((tx) => issueItemToWo(tx, data, issuedBy))
-      success(res, result, 'Issued to work order', 201)
+      success(res, result, 'Issued to batch', 201)
     } catch (err) { next(err) }
   },
 
-  /** POST /item-issues/return — pieces go back to their lot; only from a work order that has not started. */
+  /** POST /item-issues/return — pieces go back to their lot; only from a batch that has not started. */
   returnToStore: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as ReturnItemInput
       const userId = req.user!.userId
       const result = await db.transaction(async (tx) => {
         const [wo] = await tx.select({ woNo: workOrders.woNo, status: workOrders.status }).from(workOrders).where(eq(workOrders.id, data.woId)).for('update').limit(1)
-        if (!wo) throw new AppError('Work order not found', 404)
+        if (!wo) throw new AppError('Batch not found', 404)
         if (!['PLANNED', 'CANCELLED'].includes(wo.status)) throw new AppError(`${wo.woNo} is ${wo.status}: pieces cannot go back once it has been released`, 409)
         const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId, qtyAvailable: itemLots.qtyAvailable, status: itemLots.status, unit: items.unit })
           .from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id)).where(eq(itemLots.id, data.lotId)).for('update', { of: itemLots }).limit(1)
@@ -449,7 +449,7 @@ export const itemStockController = {
         if (data.qty > net + 1e-9) throw new AppError(`Only ${net} from ${lot.lotNo} are on ${wo.woNo}`, 422)
         const left = round3(Number(lot.qtyAvailable) + data.qty)
         await tx.update(itemLots).set({ qtyAvailable: String(left), status: lot.status === 'QUARANTINE' ? 'QUARANTINE' : 'AVAILABLE' }).where(eq(itemLots.id, lot.id))
-        // A minus row: what a work order holds is always the sum of its rows
+        // A minus row: what a batch holds is always the sum of its rows
         await tx.insert(itemIssues).values({ lotId: lot.id, woId: data.woId, qty: String(-data.qty), issuedBy: userId })
         await recordItemMovement(tx, {
           itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId, txnType: 'ADJUSTMENT', qty: data.qty,
@@ -495,7 +495,7 @@ export const itemStockController = {
   },
 
   /**
-   * GET /item-lots/ageing — customers' material lying with us a long time: lots with stock in the store and work orders
+   * GET /item-lots/ageing — customers' material lying with us a long time: lots with stock in the store and batches
    * still holding their pieces, by days since the customer's challan. Warn from 180 days, overdue from 365.
    */
   ageing: async (_req: Request, res: Response, next: NextFunction) => {
@@ -544,7 +544,7 @@ export const itemStockController = {
 
   /**
    * GET /item-ledger/customers/:id — what one customer has sent, what is machined, what is left, per item and challan.
-   * received = accepted at the gate; issued = handed to work orders; balance = still on the shelf.
+   * received = accepted at the gate; issued = handed to batches; balance = still on the shelf.
    */
   customerLedger: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -557,7 +557,7 @@ export const itemStockController = {
           received: sql<string>`coalesce(sum(${itemLots.qtyReceived}), 0)::text`,
           onHand: sql<string>`coalesce(sum(${itemLots.qtyAvailable}), 0)::text`,
           issued: sql<string>`coalesce((select sum(ii.qty) from ${itemIssues} ii where ii.lot_id in (select il.id from ${itemLots} il where il.item_id = ${itemLots.itemId} and il.customer_id = ${customerId})), 0)::text`,
-          // Sent back to them on return challans (from lots, work orders part-way; not the rejects at the gate)
+          // Sent back to them on return challans (from lots, batches part-way; not the rejects at the gate)
           returned: sql<string>`coalesce((select sum(mr.qty) from material_returns mr where mr.item_id = ${itemLots.itemId} and mr.customer_id = ${customerId} and mr.receipt_line_id is null), 0)::text`,
           lots: sql<number>`count(*)::int`,
           oldest: sql<Date | null>`min(${itemReceipts.challanDate})`,

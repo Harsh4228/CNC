@@ -32,7 +32,7 @@ import { uuid, optDate } from '@/utils/validation'
 
 const router = Router()
 
-// Work orders / job cards are looked up across the plant (shopfloor, quality, stores, master pages)
+// Batches / job cards are looked up across the plant (shopfloor, quality, stores, master pages)
 const staff = requireInternal
 const planner = requirePermission('production.edit')
 const viewer = requirePermission('production.view')
@@ -53,7 +53,7 @@ router.put('/job-work/challans/:id', planner, validate({ params: z.object({ id: 
 // Also on the management dashboard (Machines now): readable with the dashboard right too
 router.get('/live', requirePermission('production.view', 'dashboard.view'), liveController.getLiveBoard)
 
-// ── Tasks: work order board, planning, machine queues, first-off, outsourcing (docs/production-tasks.md) ──
+// ── Tasks: batch board, planning, machine queues, first-off, outsourcing (docs/production-tasks.md) ──
 router.get('/work-orders/:id/board', viewer, woId, taskController.board)
 router.get('/work-orders/:id/pieces', viewer, woId, taskController.pieces)
 router.post('/work-orders/:id/resume', planner, woId, taskController.resumeWorkOrder)
@@ -93,7 +93,7 @@ router.get('/work-orders', staff, validate({ query: listWorkOrdersQuery }), work
 router.get('/work-orders/by-item', staff, validate({ query: listWorkOrdersQuery }), workOrder.byItem)
 router.post('/work-orders', planner, validate({ body: createWorkOrderBody }), workOrder.create)
 router.get('/work-orders/stock-to-plan', staff, validate({ query: stockToPlanQuery }), workOrder.stockToPlan)
-// The batch no. a new work order of this item would get: <customer part code>-<batch count>-<batch size>
+// The batch no. a new batch of this item would get: <customer part code>-<batch count>-<batch size>
 router.get('/batch-number/next', staff, validate({ query: z.object({ itemId: z.string().uuid(), qty: z.coerce.number().int().min(1).max(1_000_000) }) }), (req, res, next) => {
   const q = req.query as unknown as { itemId: string; qty: number }
   partCodeOf(db, q.itemId).then(part => peekBatchNumber(part, Number(q.qty))).then(batchNo => success(res, { batchNo })).catch(next)
@@ -104,7 +104,7 @@ router.get('/work-orders/:id/material', staff, woId, workOrder.material)
 router.post('/work-orders/:id/release', planner, woId, workOrder.release)
 router.post('/work-orders/:id/cancel', planner, validate({ params: workOrderParams, body: cancelWorkOrderBody }), workOrder.cancel)
 router.post('/work-orders/:id/hold', planner, woId, workOrder.hold)
-// Changing this work order's route: skip / finish after / restore / add / hold an operation
+// Changing this batch's route: skip / finish after / restore / add / hold an operation
 router.post('/work-orders/:id/operations', planner, validate({ params: workOrderParams, body: addOperationBody }), workOrder.addOperation)
 router.post('/work-orders/:id/operations/skip', planner, validate({ params: workOrderParams, body: skipOperationsBody }), workOrder.skipOperations)
 router.post('/work-orders/:id/operations/finish-after', planner, validate({ params: workOrderParams, body: finishAfterBody }), workOrder.finishAfter)

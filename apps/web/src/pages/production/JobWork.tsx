@@ -1,5 +1,5 @@
 // Production → Job work. "Challans": the delivery challan of every send to a vendor (made automatically when pieces
-// are sent from the work order board), what came back, and a warning when goods near the 1-year limit (after it they
+// are sent from the batch board), what came back, and a warning when goods near the 1-year limit (after it they
 // count as supplied under GST s.143). "ITC-04": goods sent (table 4) and received back (table 5A) in a period, for the
 // return — export each table to CSV.
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
@@ -118,7 +118,7 @@ function ChallanList() {
     <div className="space-y-4">
       {editable && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Challans of work orders are made when pieces are sent from the board. Goods already at a vendor from before: add them by hand.</p>
+          <p className="text-xs text-muted-foreground">Challans of batches are made when pieces are sent from the board. Goods already at a vendor from before: add them by hand.</p>
           <Button variant="outline" size="sm" onClick={() => setAdding(true)}>Add challan by hand</Button>
         </div>
       )}
@@ -143,7 +143,7 @@ function ChallanList() {
         onExport={() => tableQuery.exportAll<Challan>(params => productionApi.getJobWorkChallans({ ...params }))}
         searchable
         searchPlaceholder="Search challan, vendor or item…"
-        emptyMessage="No job-work challans yet. They are made when pieces are sent to a vendor from a work order's board."
+        emptyMessage="No job-work challans yet. They are made when pieces are sent to a vendor from a batch's board."
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}
       <EditChallanDialog challan={editing} onClose={() => setEditing(null)} />

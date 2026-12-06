@@ -1,6 +1,6 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
-// Job cards (= operations of a work order): list, detail, update, assign machine + operator, QR code.
-// Operations planned in tasks change their machine / operator / pieces on the tasks (work order board).
+// Job cards (= operations of a batch): list, detail, update, assign machine + operator, QR code.
+// Operations planned in tasks change their machine / operator / pieces on the tasks (batch board).
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, sql, SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -26,8 +26,8 @@ export const jobCardController = {
       if (params.machineId) conditions.push(eq(jobCards.machineId, params.machineId))
       if (params.operatorId) conditions.push(eq(jobCards.operatorId, params.operatorId))
       if (params.woId) conditions.push(eq(jobCards.woId, params.woId))
-      // Work to do only: a work order not released yet (or cancelled) has its job cards, but they are not work yet —
-      // they show on that work order's own page (woId) only
+      // Work to do only: a batch not released yet (or cancelled) has its job cards, but they are not work yet —
+      // they show on that batch's own page (woId) only
       else conditions.push(sql`${jobCards.woId} in (select w.id from work_orders w where w.status not in ('PLANNED', 'CANCELLED'))`)
       if (params.search) conditions.push(ilike(jobCards.jcNo, `%${params.search}%`))
 
@@ -168,7 +168,7 @@ export const jobCardController = {
         throw new AppError(`Cannot reassign a job card in ${current.status} status`, 400)
       }
       if ((await workOrderModeOfJobCard(id)) === 'tasks') {
-        throw new AppError('This operation is planned in tasks — assign its tasks on the work order board', 409)
+        throw new AppError('This operation is planned in tasks — assign its tasks on the batch board', 409)
       }
 
       // Soft validation: warn but allow if no certification exists (can be enforced stricter)
@@ -205,7 +205,7 @@ export const jobCardController = {
           || (data.plannedQty !== undefined && Number(data.plannedQty) !== Number(current.plannedQty))
           || (data.isExternal !== undefined && data.isExternal !== current.isExternal)
         if (changed) {
-          throw new AppError('This operation is planned in tasks — change the machine, operator or pieces on its tasks (work order board)', 409)
+          throw new AppError('This operation is planned in tasks — change the machine, operator or pieces on its tasks (batch board)', 409)
         }
       }
       const [jc] = await db

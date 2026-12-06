@@ -3,12 +3,12 @@
 // Finite capacity, forward from now:
 //   - every machine works its shift minutes per day (shift hours × shifts per day, 8 h × 1 when blank), from the
 //     shift start; nothing is planned outside them;
-//   - work orders go in order of due date (then priority, then work order no.): earliest due date first;
-//   - within a work order the operations follow their sequence: an operation starts only after the previous one ends;
+//   - batches go in order of due date (then priority, then batch no.): earliest due date first;
+//   - within a batch the operations follow their sequence: an operation starts only after the previous one ends;
 //   - an operation needs setup + remaining pieces × cycle time minutes on its machine (or the free machine of its
 //     type that finishes it first); one machine does one operation at a time;
 //   - a pinned start (dragged on the Gantt) is kept: the operation does not start before it.
-// Each work order then has a planned finish, and is late when that is after its due date.
+// Each batch then has a planned finish, and is late when that is after its due date.
 
 export interface PlanMachine {
   id: string
@@ -95,7 +95,7 @@ const byDue = (a: PlanWorkOrder, b: PlanWorkOrder) =>
   || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
   || a.woNo.localeCompare(b.woNo)
 
-/** Plans every open operation; returns the operations with start / end and each work order's planned finish. */
+/** Plans every open operation; returns the operations with start / end and each batch's planned finish. */
 export const planSchedule = (machines: PlanMachine[], workOrders: PlanWorkOrder[], operations: PlanOperation[], now = new Date(), midnightOf: (ms: number) => number = localMidnight) => {
   const free = new Map(machines.map(m => [m.id, now.getTime()]))
   const machineById = new Map(machines.map(m => [m.id, m]))

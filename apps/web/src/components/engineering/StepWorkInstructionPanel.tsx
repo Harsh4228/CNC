@@ -140,7 +140,7 @@ function VersionEditor({ wi, version, canEdit, canApprove, onDone, onError, onSe
   })
   const act = useMutation({
     mutationFn: (a: 'review' | 'back-to-draft' | 'release') => engineeringApi.workInstructionAction(wi.id, version.id, a),
-    onSuccess: (d, a) => onDone(d, a === 'release' ? `v${version.version} released — the next work order runs it` : a === 'review' ? `v${version.version} reviewed` : 'Back to draft'),
+    onSuccess: (d, a) => onDone(d, a === 'release' ? `v${version.version} released — the next batch runs it` : a === 'review' ? `v${version.version} reviewed` : 'Back to draft'),
     onError: onError('Could not change the status'),
   })
   const newVersion = useMutation({

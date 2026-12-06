@@ -1,5 +1,5 @@
 // Stores → Stock → an item (/stores/stock/item/:itemId): the item's totals big at the top, then every lot of it —
-// received, available, owner, challan — with the batches (production lots of work orders) made from each lot.
+// received, available, owner, challan — with the batches (production lots of batches) made from each lot.
 import { Link, useParams } from 'react-router-dom'
 import { Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -51,7 +51,7 @@ export default function ItemStockDetail() {
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
           <Tile label="Received" value={it.received} unit={it.unit} tone="plain" note={`${it.lots} lot${it.lots === 1 ? '' : 's'}`} />
           <Tile label="In store" value={it.inStore} unit={it.unit} tone="blue" note={`${it.openLots} lot${it.openLots === 1 ? '' : 's'} with stock`} />
-          <Tile label="In production" value={it.inProduction} unit={it.unit} tone="amber" note={`${it.workOrders} open work order${it.workOrders === 1 ? '' : 's'}`} />
+          <Tile label="In production" value={it.inProduction} unit={it.unit} tone="amber" note={`${it.workOrders} open batch${it.workOrders === 1 ? '' : 's'}`} />
           <Tile label="Made OK" value={it.madeOk} unit={it.unit} tone="green" />
           <Tile label="Rejected" value={it.rejected} unit={it.unit} tone={it.rejected > 0 ? 'red' : 'plain'} />
           <Tile label="Ready to move" value={it.ready} unit={it.unit} tone={it.ready > 0 ? 'amber' : 'plain'} note={it.readyBatches ? `${it.readyBatches} batch${it.readyBatches === 1 ? '' : 'es'} — Move to FG below` : 'done, not in finished goods'} />

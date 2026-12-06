@@ -1,4 +1,4 @@
-// Work orders: create, material, stock to plan, update.
+// Batches: create, material, stock to plan, update.
 import { workTypeOf } from '@/modules/master/stepWork'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, sql, inArray, ne } from 'drizzle-orm'
@@ -18,8 +18,8 @@ import { assertLotNoFree } from './shared'
 
 export const editHandlers = {
   /**
-   * New work order. From a Sales Order line (`soItemId`): item and SO come from the line; qty (line qty − qty
-   * already on its work orders) and due date (line / SO delivery date) too, unless given.
+   * New batch. From a Sales Order line (`soItemId`): item and SO come from the line; qty (line qty − qty
+   * already on its batches) and due date (line / SO delivery date) too, unless given.
    */
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -51,7 +51,7 @@ export const editHandlers = {
             .where(and(eq(workOrders.soItemId, data.soItemId), ne(workOrders.status, 'CANCELLED')))
           const left = Number(line.qty) - Number(onWos)
           if (left <= 0) {
-            throw new AppError(`The whole line quantity of ${line.soNo} is already on work orders — enter a quantity to make more`, 422)
+            throw new AppError(`The whole line quantity of ${line.soNo} is already on batches — enter a quantity to make more`, 422)
           }
           qty = String(left)
         }
@@ -66,9 +66,11 @@ export const editHandlers = {
       const result = await db.transaction(async (tx) => {
         if (woData.lotNo) await assertLotNoFree(tx, woData.lotNo)
         // No batch no. typed: <customer part code>-<count of that part's batches>-<batch size> (PI1729-12-20), given now
-        // so the batch is known by it everywhere from the start (stock, work order, operator panel, dispatch)
+        // so the batch is known by it everywhere from the start (stock, batch, operator panel, dispatch)
         else woData.lotNo = await nextBatchNumber(tx, await partCodeOf(tx, itemId), Number(qty))
-        const woNo = await generateNumber('WORK_ORDER', tx)
+        // One number: the batch no. is the batch's number too (a counter only if that is somehow taken)
+        const [taken] = await tx.select({ id: workOrders.id }).from(workOrders).where(eq(workOrders.woNo, woData.lotNo!)).limit(1)
+        const woNo = taken ? await generateNumber('WORK_ORDER', tx) : woData.lotNo!
         const [wo] = await tx
           .insert(workOrders)
           .values({ ...woData, itemId, qty, soId, dueDate, woNo, createdBy })
@@ -112,12 +114,12 @@ export const editHandlers = {
         return { ...wo, jobCards: [] }
       })
 
-      success(res, result, 'Work order created', 201)
+      success(res, result, 'Batch created', 201)
     } catch (err) { next(err) }
   },
 
-  /** GET /work-orders/stock-to-plan?itemId=&soId= — item stock behind a new work order (shown on the form). */
-  /** The bar of a work order whose item starts from bar: needed and issued so far. */
+  /** GET /work-orders/stock-to-plan?itemId=&soId= — item stock behind a new batch (shown on the form). */
+  /** The bar of a batch whose item starts from bar: needed and issued so far. */
   material: async (req: Request, res: Response, next: NextFunction) => {
     try {
       success(res, await workOrderMaterial(db, req.params.id))
@@ -137,7 +139,7 @@ export const editHandlers = {
       const data: UpdateWorkOrderBody = req.body
       const [current] = await db.select({ status: workOrders.status, itemId: workOrders.itemId, qty: workOrders.qty, soId: workOrders.soId })
         .from(workOrders).where(eq(workOrders.id, id)).limit(1)
-      if (!current) throw new AppError('Work order not found', 404)
+      if (!current) throw new AppError('Batch not found', 404)
       if (data.lotNo !== undefined) {
         const [w] = await db.select({ lotNo: workOrders.lotNo }).from(workOrders).where(eq(workOrders.id, id)).limit(1)
         if ((data.lotNo ?? null) !== (w?.lotNo ?? null)) {
@@ -149,7 +151,7 @@ export const editHandlers = {
       if (current.status !== 'PLANNED') {
         const changed = (['itemId', 'qty', 'soId'] as const).filter(k => data[k] !== undefined && String(data[k]) !== String(current[k] ?? ''))
         if (changed.length) {
-          throw new AppError('Item, quantity and sales order can only be changed before release — create another work order (or a new lot) instead', 422)
+          throw new AppError('Item, quantity and sales order can only be changed before release — create another batch (or a new lot) instead', 422)
         }
       } else if (data.itemId && data.itemId !== current.itemId) {
         await assertItemsReleased([data.itemId], 'make them')
@@ -159,7 +161,7 @@ export const editHandlers = {
         .set(data)
         .where(eq(workOrders.id, id))
         .returning({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status })
-      success(res, wo, 'Work order updated')
+      success(res, wo, 'Batch updated')
     } catch (err) { next(err) }
   },
 }

@@ -28,7 +28,7 @@ const router = Router()
 // Permission groups (Admin → Roles & Permissions). Customers use /portal — never the internal sales API.
 const SALES_READ = requirePermission('sales.view')
 const SALES_WRITE = requirePermission('sales.edit')
-// Production planners pick an SO from the list when raising work orders (no prices in the list).
+// Production planners pick an SO from the list when raising batches (no prices in the list).
 const STAFF = requireInternal
 const COMPLAINT_READ = requirePermission('complaints.view')
 const COMPLAINT_WRITE = requirePermission('complaints.edit')

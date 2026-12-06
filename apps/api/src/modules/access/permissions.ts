@@ -107,8 +107,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   {
     module: 'production', label: 'Production',
     permissions: [
-      { key: 'production.view', label: 'Production screens (work orders, job cards, scheduling)', defaults: [M, OP] },
-      { key: 'production.edit', label: 'Plan work orders & assign job cards', defaults: [M] },
+      { key: 'production.view', label: 'Production screens (batches, job cards, scheduling)', defaults: [M, OP] },
+      { key: 'production.edit', label: 'Pla batches & assign job cards', defaults: [M] },
     ],
   },
   {

@@ -116,7 +116,7 @@ export const storesApi = {
   returnItem: (data: { lotId: string; woId: string; qty: number; reason: string }) => api.post('/stores/item-issues/return', data).then((r) => r.data),
   /** Every batch of an item with all its details (Stores → Stock → item → Batches) */
   getItemBatches: (itemId: string) => api.get(`/stores/item-lots/batches/${itemId}`).then((r) => r.data),
-  /** Delete a batch: work order cancelled, its pieces back to their lots */
+  /** Delete a batch: batch cancelled, its pieces back to their lots */
   deleteBatch: (woId: string, reason: string) => api.post(`/stores/item-lots/batches/${woId}/delete`, { reason }).then((r) => r.data),
   /** Hold a lot (nothing is issued from it) / release it */
   holdItemLot: (lotId: string, reason: string) => api.post(`/stores/item-lots/${lotId}/hold`, { reason }).then((r) => r.data),

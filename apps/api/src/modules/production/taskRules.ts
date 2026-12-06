@@ -60,7 +60,7 @@ export const initialFirstOff = (_op: { isExternal: boolean; operationType: strin
 /** Task statuses that are finished — no more actions. */
 export const TERMINAL_TASK: TaskStatus[] = ['DONE', 'CANCELLED']
 
-/** Work order statuses that refuse task actions. */
+/** Batch statuses that refuse task actions. */
 export const BLOCKED_WO = ['ON_HOLD', 'CANCELLED', 'CLOSED', 'PLANNED'] as const
 
 /** Counts per state, e.g. for TaskSummary / operation totals. */
@@ -92,7 +92,7 @@ export const addToCounts = (c: StateCounts, state: TaskPieceState, n = 1) => {
 }
 
 /**
- * Work order status after a change. Only RELEASED / IN_PROGRESS move on their own: IN_PROGRESS once a task
+ * Batch status after a change. Only RELEASED / IN_PROGRESS move on their own: IN_PROGRESS once a task
  * started, COMPLETED once no piece is open (every piece OK at the last operation, rejected or scrapped).
  */
 export const nextWoStatus = <S extends string>(current: S, r: { totalPieces: number; openPieces: number; anyStarted: boolean }): S | 'IN_PROGRESS' | 'COMPLETED' => {

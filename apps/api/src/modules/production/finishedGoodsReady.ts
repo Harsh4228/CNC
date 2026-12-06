@@ -1,6 +1,6 @@
 // Production → finished goods, the easy way: every batch whose pieces passed their last operation and are not in
-// finished goods yet, across all work orders, in one list (Dispatch → Finished Goods → Ready to move). Each is
-// moved with the same action as on the work order (POST /work-orders/:id/finished-goods), one by one or all.
+// finished goods yet, across all batches, in one list (Dispatch → Finished Goods → Ready to move). Each is
+// moved with the same action as on the batch (POST /work-orders/:id/finished-goods), one by one or all.
 import { sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 

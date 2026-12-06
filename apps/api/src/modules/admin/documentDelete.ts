@@ -1,4 +1,4 @@
-// Permanent delete of documents (enquiries, quotations, orders, work orders, receipts, invoices, tickets…) together
+// Permanent delete of documents (enquiries, quotations, orders, batches, receipts, invoices, tickets…) together
 // with everything that came from them. The rows to delete are found from the database's own foreign keys (so a new
 // table is covered without changing this file): every row that points at the document — directly or through other
 // such rows — goes with it, deepest first. Master data (customers, items, machines, people…) is never deleted this
@@ -13,7 +13,7 @@ export const DOCUMENTS = {
   quotations: { label: 'Quotation', table: 'quotations', no: 'quot_no' },
   'sales-orders': { label: 'Sales order', table: 'sales_orders', no: 'so_no' },
   complaints: { label: 'Customer complaint', table: 'customer_complaints', no: 'complaint_no' },
-  'work-orders': { label: 'Work order', table: 'work_orders', no: 'wo_no' },
+  'work-orders': { label: 'Batch', table: 'work_orders', no: 'wo_no' },
   'material-requests': { label: 'Material request', table: 'material_requests', no: 'request_no' },
   'purchase-rfqs': { label: 'Purchase RFQ', table: 'purchase_rfqs', no: 'rfq_no' },
   'purchase-orders': { label: 'Purchase order', table: 'purchase_orders', no: 'po_no' },

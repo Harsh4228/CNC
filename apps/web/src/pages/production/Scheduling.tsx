@@ -1,6 +1,6 @@
 // Production → Scheduling (feature #19): the automatic finite-capacity plan (earliest due date first, each machine
 // within its shift hours, operations in sequence), as a Gantt per machine. Drag a bar to a later time to pin it there
-// (the rest is planned again around it); "Unpin" gives it back to the plan. Late work orders are listed with how
+// (the rest is planned again around it); "Unpin" gives it back to the plan. Late batches are listed with how
 // late. "Can we deliver?" plans N pieces of an item after all open work and says when they would be ready.
 import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -27,7 +27,7 @@ const SNAP_MIN = 30
 const errText = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Something went wrong — try again'
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
 
-/** One colour per work order, so its operations can be followed across machines */
+/** One colour per batch, so its operations can be followed across machines */
 const PALETTE = ['bg-blue-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600', 'bg-cyan-700', 'bg-pink-600', 'bg-lime-700', 'bg-indigo-600']
 
 export default function Scheduling() {
@@ -76,7 +76,7 @@ export default function Scheduling() {
 
   const late = (data?.workOrders ?? []).filter((w) => w.late)
   const woColumns: ColumnDef<ScheduleWorkOrder>[] = [
-    { accessorKey: 'woNo', header: 'Work order', cell: ({ row }) => <span className="flex items-center gap-2"><span className={cn('h-2.5 w-2.5 rounded-sm', colourOf(row.original.woId))} aria-hidden />{row.original.woNo}</span> },
+    { accessorKey: 'woNo', header: 'Batch', cell: ({ row }) => <span className="flex items-center gap-2"><span className={cn('h-2.5 w-2.5 rounded-sm', colourOf(row.original.woId))} aria-hidden />{row.original.woNo}</span> },
     { accessorKey: 'itemName', header: 'Item', cell: ({ row }) => row.original.itemName ?? '—' },
     { accessorKey: 'priority', header: 'Priority', meta: { filterType: 'select' } },
     { accessorKey: 'dueDate', header: 'Due', cell: ({ row }) => (row.original.dueDate ? formatDate(row.original.dueDate) : 'No due date') },
@@ -110,7 +110,7 @@ export default function Scheduling() {
           {late.length > 0 && (
             <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <span><b>{late.length} work order{late.length === 1 ? '' : 's'} will be late</b> with the machines as they are: {late.map((w) => `${w.woNo} (${w.lateByDays} d)`).join(', ')}.</span>
+              <span><b>{late.length} batch{late.length === 1 ? '' : 's'} will be late</b> with the machines as they are: {late.map((w) => `${w.woNo} (${w.lateByDays} d)`).join(', ')}.</span>
             </div>
           )}
           {data.summary.unplaceable > 0 && (
@@ -121,13 +121,13 @@ export default function Scheduling() {
             <CardHeader>
               <CardTitle>Plan — next {DAYS} days</CardTitle>
               <CardDescription>
-                One colour per work order. {canPlan ? 'Drag a bar to a later time to fix it there; the rest is planned again around it. ' : ''}
+                One colour per batch. {canPlan ? 'Drag a bar to a later time to fix it there; the rest is planned again around it. ' : ''}
                 <Pin className="inline h-3 w-3" aria-label="pinned" /> = fixed by a planner. The red line is now.
               </CardDescription>
             </CardHeader>
             <CardContent>
               {data.bars.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">No open work to plan. Released work orders appear here.</p>
+                <p className="py-10 text-center text-sm text-muted-foreground">No open work to plan. Released batches appear here.</p>
               ) : (
                 <div className="overflow-x-auto overscroll-x-contain">
                   <div style={{ width: LABEL_W + width }} className="select-none">
@@ -186,9 +186,9 @@ export default function Scheduling() {
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Work orders — planned finish</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Batches — planned finish</CardTitle></CardHeader>
             <CardContent>
-              <DataTable tableId="pages-production-scheduling-orders" columns={woColumns} data={data.workOrders} emptyMessage="No released work orders." />
+              <DataTable tableId="pages-production-scheduling-orders" columns={woColumns} data={data.workOrders} emptyMessage="No released batches." />
             </CardContent>
           </Card>
 

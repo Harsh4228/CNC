@@ -1,5 +1,5 @@
 // Onboarding (feature #23), for a company admin: "Your first week" — the real work that shows the shop runs on the
-// system (quote → order → work order → tablet → measurements → dispatch). Each step ticks itself off from the data,
+// system (quote → order → batch → tablet → measurements → dispatch). Each step ticks itself off from the data,
 // and has a short help video when the platform linked one. A new company can load sample data to try everything
 // first, and remove it again. Shown in the dashboard's "Getting started" panel (GettingStarted.tsx).
 import { Link } from 'react-router-dom'

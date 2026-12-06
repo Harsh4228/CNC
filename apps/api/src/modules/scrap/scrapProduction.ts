@@ -1,7 +1,7 @@
-// When a work order completes, its scrap enters the scrap inventory — once. Machining scrap comes from the good pieces
+// When a batch completes, its scrap enters the scrap inventory — once. Machining scrap comes from the good pieces
 // (input − finish weight), rejection scrap from the rejected ones (their whole input weight). The scrap type comes from the
 // item's raw material. Anything that cannot be worked out (no weights, no material, no scrap type) is skipped and said so in
-// the result, never guessed: the work order must complete either way.
+// the result, never guessed: the batch must complete either way.
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { workOrders, items, materials, scrapLedger, scrapTypes, productionPieces, productionLots, itemBom } from '@/db/schema'
@@ -29,9 +29,9 @@ export const bookScrapForCompletedWorkOrder = async (tx: Tx, woId: string, userI
       inputKg: items.stockWeightKg, finishKg: items.weightKg, rawMaterialId: items.rawMaterialId, itemType: items.itemType,
     })
     .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).where(eq(workOrders.id, woId)).limit(1)
-  if (!wo) return { booked: false, reason: 'work order not found' }
+  if (!wo) return { booked: false, reason: 'batch not found' }
 
-  // Already booked for this work order (completion can be recomputed more than once)
+  // Already booked for this batch (completion can be recomputed more than once)
   const [done] = await tx.select({ id: scrapLedger.id }).from(scrapLedger)
     .where(and(eq(scrapLedger.woId, woId), eq(scrapLedger.txnType, 'PRODUCED'))).limit(1)
   if (done) return { booked: false, reason: 'already booked' }
@@ -66,8 +66,8 @@ export const bookScrapForCompletedWorkOrder = async (tx: Tx, woId: string, userI
 
 /**
  * Finished pieces scrapped after they came back from a customer: they weigh their FINISH weight (they were machined),
- * booked as rejection scrap of the item's raw-material scrap type. No work order is linked: the work order's own
- * scrap was booked when it completed (one PRODUCED row per work order and source).
+ * booked as rejection scrap of the item's raw-material scrap type. No batch is linked: the batch's own
+ * scrap was booked when it completed (one PRODUCED row per batch and source).
  */
 export const bookReturnedScrap = async (tx: Tx, r: { itemId: string; soId: string | null; pieces: number; userId: string | null; notes: string }):
   Promise<{ booked: true; ledgerId: string; kg: number } | { booked: false; reason: string }> => {

@@ -224,7 +224,7 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
           <FormField label="Spindle Max RPM">{numInput('spindleMaxRpm', '12000', '1')}</FormField>
           <FormField label="Spindle Power (kW)">{numInput('spindlePowerKw')}</FormField>
           <FormField label="Connected Load (kW)" hint="Total rated power; used for electricity cost">{numInput('energyRatingKw')}</FormField>
-          <FormField label="Tool pockets (turret / magazine)" hint="Routing pockets go up to this, and a work order setup needing more pockets can't be put on this machine">{numInput('toolMagazineCapacity', '12', '1')}</FormField>
+          <FormField label="Tool pockets (turret / magazine)" hint="Routing pockets go up to this, and a batch setup needing more pockets can't be put on this machine">{numInput('toolMagazineCapacity', '12', '1')}</FormField>
           <FormField label="X Travel (mm)">{numInput('xTravelMm')}</FormField>
           <FormField label="Y Travel (mm)">{numInput('yTravelMm')}</FormField>
           <FormField label="Z Travel (mm)">{numInput('zTravelMm')}</FormField>

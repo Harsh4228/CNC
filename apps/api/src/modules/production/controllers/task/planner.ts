@@ -1,4 +1,4 @@
-// Planner: work order board, assigning, distributing, splitting and moving pieces, machine queues.
+// Planner: batch board, assigning, distributing, splitting and moving pieces, machine queues.
 import { and, asc, count, eq, inArray, isNotNull, notInArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { workOrders, jobCards, machines, pieceOperations, lotTasks, finishedGoods } from '@/db/schema'
@@ -11,7 +11,7 @@ import type { AssignTaskBody, SplitTaskBody, DistributeTaskBody, PlanMachinesBod
 import { type AssignInput, type SplitInput, bodyOf, handle, noMachine, userIdOf } from './shared'
 
 export const plannerHandlers = {
-  // ── Work order (planner) ────────────────────────────────────────────────
+  // ── Batch (planner) ────────────────────────────────────────────────
   board: handle(async (req, res) => success(res, await views.workOrderBoard(req.params.id))),
   pieces: handle(async (req, res) => success(res, await views.workOrderPieces(req.params.id))),
   /** Un-hold: back to PLANNED (not released), IN_PROGRESS (work started) or RELEASED. */
@@ -19,7 +19,7 @@ export const plannerHandlers = {
     const woId = req.params.id
     const updated = await db.transaction(async (tx) => {
       const wo = await lockWorkOrder(tx, woId)
-      if (wo.status !== 'ON_HOLD') throw new AppError(`Work order ${wo.woNo} is not on hold (it is ${wo.status})`, 400)
+      if (wo.status !== 'ON_HOLD') throw new AppError(`Batch ${wo.woNo} is not on hold (it is ${wo.status})`, 400)
       const [{ cards }] = await tx.select({ cards: count() }).from(jobCards).where(eq(jobCards.woId, woId))
       const [{ startedTasks }] = await tx.select({ startedTasks: count() }).from(lotTasks)
         .where(and(eq(lotTasks.woId, woId), isNotNull(lotTasks.startedAt)))
@@ -34,7 +34,7 @@ export const plannerHandlers = {
       return row
     })
     announce('work-order-changed', { woId, status: updated.status })
-    success(res, updated, 'Work order resumed')
+    success(res, updated, 'Batch resumed')
   }),
   /**
    * Moves pieces OK at the last operation into finished goods (one row per lot); default = all available.
@@ -48,7 +48,7 @@ export const plannerHandlers = {
       const wo = await lockWorkOrder(tx, woId)
       await assertTaskMode(tx, wo)
       if (['PLANNED', 'ON_HOLD', 'CANCELLED'].includes(wo.status)) {
-        throw new AppError(`Work order ${wo.woNo} ${WO_BLOCK_TEXT[wo.status] ?? `is ${wo.status}`}`, 409)
+        throw new AppError(`Batch ${wo.woNo} ${WO_BLOCK_TEXT[wo.status] ?? `is ${wo.status}`}`, 409)
       }
       const room = await finishedGoodsRoom(tx, woId)
       if (input.expectedMoved !== undefined && input.expectedMoved !== null && Number(input.expectedMoved) !== room.moved) {
@@ -202,12 +202,12 @@ export const plannerHandlers = {
       const ids = (await tx.select({ id: lotTasks.id }).from(lotTasks)
         .where(and(eq(lotTasks.jobCardId, jobCardId), notInArray(lotTasks.status, TERMINAL_TASK), eq(lotTasks.isExternal, false))))
         .map(r => r.id)
-      if (!ids.length) throw new AppError('This operation has no open work to plan — release the work order first', 422)
+      if (!ids.length) throw new AppError('This operation has no open work to plan — release the batch first', 422)
       const { op, task: first } = await lockTask(tx, ids[0], 'planned')
       if (op.workType !== 'MACHINE') throw noMachine(op, first.taskNo)
       const tasks = await lockTasks(tx, ids)
       if (new Set(tasks.map(t => t.lotId)).size > 1) {
-        throw new AppError('This operation runs in more than one lot — plan each lot from the work order board', 422)
+        throw new AppError('This operation runs in more than one lot — plan each lot from the batch board', 422)
       }
       const pieces = new Map<string, TaskPiece[]>()
       for (const t of tasks) pieces.set(t.id, (await taskPieces(tx, t)).filter(r => MOVABLE.includes(r.state)))
@@ -373,8 +373,8 @@ export const plannerHandlers = {
       const [m] = await tx.select({ code: machines.code }).from(machines).where(eq(machines.id, machineId)).limit(1)
       if (!m) throw new AppError('Machine not found', 404)
       const onMachine = and(eq(lotTasks.machineId, machineId), notInArray(lotTasks.status, TERMINAL_TASK))
-      // Same lock order as every task action (work order, then task): their work orders first, in id order —
-      // locking the tasks first deadlocks with an action that recomputes a work order of this queue
+      // Same lock order as every task action (batch, then task): their batches first, in id order —
+      // locking the tasks first deadlocks with an action that recomputes a batch of this queue
       const locked = new Set<string>()
       const lockWorkOrders = async (woIds: string[]) => {
         for (const id of [...new Set(woIds)].filter(w => !locked.has(w)).sort()) {
@@ -388,7 +388,7 @@ export const plannerHandlers = {
         .where(onMachine)
         .orderBy(asc(lotTasks.queueRank), asc(lotTasks.createdAt), asc(lotTasks.id))
         .for('update')
-      // A task assigned to the machine meanwhile: its work order too (rare)
+      // A task assigned to the machine meanwhile: its batch too (rare)
       await lockWorkOrders(queue.map(q => q.woId))
       const wanted = [...new Set(taskIds)]
       const missing = wanted.filter(id => !queue.some(q => q.id === id))

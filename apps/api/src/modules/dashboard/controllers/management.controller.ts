@@ -12,7 +12,7 @@ import { DAY_MS, OPEN_WO, startOfToday, machineStatusCounts, outstandingAmount, 
 export const managementController = {
   /**
    * The management dashboard, all real figures (one parallel batch of grouped queries):
-   *   - work orders: active, overdue, due within 2 days
+   *   - batches: active, overdue, due within 2 days
    *   - machines: running / idle / down now
    *   - today: piece results at every operation (OK / rejected → rejection %), downtime minutes, breakdown
    *     tickets, pieces dispatched
@@ -72,7 +72,7 @@ export const managementController = {
       const ok = Number(pieces?.ok ?? 0)
       const rejected = Number(pieces?.rejected ?? 0)
       const attention = [
-        { key: 'overdue', label: 'Work orders past their due date', count: Number(overdueWo.total), to: '/production/work-orders', tone: 'red' },
+        { key: 'overdue', label: 'Batches past their due date', count: Number(overdueWo.total), to: '/production/work-orders', tone: 'red' },
         { key: 'down', label: downMachines.length ? `Machines down: ${downMachines.map(m => m.code).join(', ')}` : 'Machines down', count: downMachines.length, to: '/production/live', tone: 'red' },
         { key: 'vendor', label: 'Outside work late back from the vendor', count: Number(vendorLate?.total ?? 0), to: '/production/work-orders', tone: 'amber' },
         { key: 'staleStops', label: 'Machines stopped for over 12 h', count: Number(staleStops?.total ?? 0), to: '/production/live', tone: 'amber' },
@@ -106,7 +106,7 @@ export const managementController = {
     } catch (err) { next(err) }
   },
 
-  /** Open work orders due within 5 days (or overdue), soonest first, with item, customer and progress */
+  /** Open batches due within 5 days (or overdue), soonest first, with item, customer and progress */
   deliveryRisk: async (_req: Request, res: Response, next: NextFunction) => {
     try {
       const now = new Date()

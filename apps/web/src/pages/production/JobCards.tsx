@@ -270,7 +270,7 @@ export default function JobCards() {
   const columns: ColumnDef<JobCardRow>[] = [
     { accessorKey: 'jcNo', header: 'JC#', cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span> },
     {
-      id: 'wo', header: 'WO#',
+      id: 'wo', header: 'Batch',
       cell: ({ row }) => row.original.woNo
         ? <Link to={`/production/work-orders/${row.original.woId}`} onClick={(e) => e.stopPropagation()} className="font-mono font-medium text-primary hover:underline">{row.original.woNo}</Link>
         : dash, accessorFn: (record) => record?.woNo},

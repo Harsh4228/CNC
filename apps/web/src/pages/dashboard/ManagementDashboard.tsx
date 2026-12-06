@@ -1,5 +1,5 @@
 // Management dashboard: what a production manager needs at a glance, all real figures.
-//   1. Key numbers (each opens its page): work orders, overdue, machines running, pieces today, downtime, dispatched,
+//   1. Key numbers (each opens its page): batches, overdue, machines running, pieces today, downtime, dispatched,
 //      receivables (costing roles)
 //   2. Needs attention (things to act on now)  |  Delivery risk (orders due soon, with progress)
 //   3. Machines now (job, operator, what runs on which piece)  |  Shop overhead (costing roles)
@@ -145,7 +145,7 @@ export default function ManagementDashboard() {
       {/* ── 1. Key numbers ── */}
       {data && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <Stat to="/production/work-orders" label="Active work orders" value={data.activeWorkOrders} icon={Factory}
+          <Stat to="/production/work-orders" label="Active batches" value={data.activeWorkOrders} icon={Factory}
             sub={data.atRiskWorkOrders ? `${data.atRiskWorkOrders} due within 2 days` : 'released / in progress'} />
           <Stat to="/production/work-orders" label="Overdue orders" value={data.overdueWorkOrders} icon={CalendarClock}
             tone={data.overdueWorkOrders ? 'bad' : 'good'} sub={data.overdueWorkOrders ? 'past the due date' : 'none overdue'} />

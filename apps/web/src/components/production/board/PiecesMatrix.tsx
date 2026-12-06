@@ -64,7 +64,7 @@ export function PiecesMatrix({ woId }: { woId: string }) {
   if (!all.length) {
     return (
       <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-        No pieces yet — pieces (serials) are created when the work order is released.
+        No pieces yet — pieces (serials) are created when the batch is released.
       </div>
     )
   }

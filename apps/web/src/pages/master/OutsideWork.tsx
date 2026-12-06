@@ -1,7 +1,7 @@
 // Master → Outside work. The item's routing is ideal (every setup in the shop); when a lot comes, this screen decides
 // per setup where THIS lot is done — in the shop or at a vendor — from the numbers: shop hours and cost for the lot,
 // how busy the machines are, and each vendor's price and days.
-//   Plan a lot      one work order: shop vs vendors per setup, choose, see what the plan costs
+//   Plan a lot      one batch: shop vs vendors per setup, choose, see what the plan costs
 //   Vendor rates    one item: the vendors of each setup (₹ / pc, days) and the default for new lots
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -43,15 +43,15 @@ export default function OutsideWork() {
 
         <TabsContent value="plan" className="mt-4 space-y-4">
           <div className="max-w-xl">
-            <SearchPicker ariaLabel="Work order" value={woId} options={woOptions} placeholder="Choose the work order / lot…"
-              emptyText="No open work order" onChange={v => set({ wo: v || null })} />
+            <SearchPicker ariaLabel="Batch" value={woId} options={woOptions} placeholder="Choose the batch / lot…"
+              emptyText="No open batch" onChange={v => set({ wo: v || null })} />
           </div>
           {woId
             ? <LotPlan key={woId} woId={woId} onGoToRates={() => {
                 const wo = wos.find(w => w.id === woId)
                 set({ tab: 'rates', item: wo?.itemId ?? null })
               }} />
-            : <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Choose an open work order to plan where each setup of its lot is done.</p>}
+            : <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Choose an open batch to plan where each setup of its lot is done.</p>}
         </TabsContent>
 
         <TabsContent value="rates" className="mt-4 space-y-4">

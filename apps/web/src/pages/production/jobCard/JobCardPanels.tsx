@@ -285,7 +285,7 @@ function machineLabel(t: TaskSummary) {
   return [t.machine.code, t.machine.name].filter(Boolean).join(' · ')
 }
 
-/** The tasks of this operation (from the work order board) */
+/** The tasks of this operation (from the batch board) */
 export function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: string; woNo?: string }) {
   const tasks = op.tasks
   const { can } = usePermissions()
@@ -300,7 +300,7 @@ export function OperationTasks({ op, woId, woNo }: { op: BoardOperation; woId: s
           <CardTitle>Tasks</CardTitle>
           <CardDescription>
             Each task is a set of pieces on one machine. Change its machine or share its pieces across several machines with "Change machine(s)"; split or move pieces on the{' '}
-            <Link to={`/production/work-orders/${woId}`} className="font-medium text-primary hover:underline">work order {woNo ?? ''}</Link>.
+            <Link to={`/production/work-orders/${woId}`} className="font-medium text-primary hover:underline">batch {woNo ?? ''}</Link>.
           </CardDescription>
         </div>
         {waitingQc && (

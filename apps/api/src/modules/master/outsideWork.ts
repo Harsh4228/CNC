@@ -1,9 +1,9 @@
 // Master → Outside work. The item's routing is the ideal way to make it (every setup in the shop). When a lot comes,
 // the planner decides per setup where THIS lot is done: in the shop or at a vendor — because the machines are full,
 // the vendor is faster, or the vendor's price leaves more profit. This module gives the numbers for that decision and
-// switches a setup of a work order to a vendor (or back) while it has not started.
+// switches a setup of a batch to a vendor (or back) while it has not started.
 //   • vendor rates: per setup of an item, several vendors with ₹ per piece and days for a lot
-//   • lot plan: per setup of a work order — shop hours and cost for the lot, how busy that machine type is, each
+//   • lot plan: per setup of a batch — shop hours and cost for the lot, how busy that machine type is, each
 //     vendor's cost and days for the lot, and the cheaper / faster choice
 import { Request, Response, NextFunction } from 'express'
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm'
@@ -76,7 +76,7 @@ export const outsideWorkController = {
     } catch (err) { next(err) }
   },
 
-  /** GET /master/outside/work-orders — open work orders to plan */
+  /** GET /master/outside/work-orders — open batches to plan */
   workOrders: async (_req: Request, res: Response, next: NextFunction) => {
     try {
       const rows = await db.select({
@@ -155,7 +155,7 @@ const lotPlan = async (woId: string) => {
     id: workOrders.id, woNo: workOrders.woNo, lotNo: workOrders.lotNo, status: workOrders.status, qty: workOrders.qty,
     itemId: workOrders.itemId, itemCode: items.code, itemName: items.name,
   }).from(workOrders).innerJoin(items, eq(items.id, workOrders.itemId)).where(eq(workOrders.id, woId)).limit(1)
-  if (!wo) throw new AppError('Work order not found', 404)
+  if (!wo) throw new AppError('Batch not found', 404)
   const qty = Math.max(1, Math.round(n(wo.qty)))
 
   const cards = await db.select({
@@ -250,7 +250,7 @@ const lotPlan = async (woId: string) => {
 
 // ── Decision ─────────────────────────────────────────────────────────────────
 
-/** One setup of a work order to a vendor (or back to the shop) — only while it has not started */
+/** One setup of a batch to a vendor (or back to the shop) — only while it has not started */
 const decideStep = async (woId: string, jobCardId: string, outside: boolean, vendorId: string | null) => db.transaction(async tx => {
   const [c] = await tx.select({
     id: jobCards.id, woId: jobCards.woId, status: jobCards.status, sequence: jobCards.sequence, skippedAt: jobCards.skippedAt,
@@ -260,9 +260,9 @@ const decideStep = async (woId: string, jobCardId: string, outside: boolean, ven
     .innerJoin(operations, eq(operations.id, jobCards.operationId))
     .leftJoin(routingOperations, eq(routingOperations.id, jobCards.routingOperationId))
     .where(and(eq(jobCards.id, jobCardId), eq(jobCards.woId, woId))).for('update', { of: jobCards }).limit(1)
-  if (!c) throw new AppError('That setup is not on this work order — reload', 404)
-  if (!(OPEN_WO as readonly string[]).includes(c.woStatus)) throw new AppError(`The work order is ${c.woStatus.toLowerCase()}`, 409)
-  if (c.skippedAt) throw new AppError(`Op ${c.sequence} is skipped on this work order`, 409)
+  if (!c) throw new AppError('That setup is not on this batch — reload', 404)
+  if (!(OPEN_WO as readonly string[]).includes(c.woStatus)) throw new AppError(`The batch is ${c.woStatus.toLowerCase()}`, 409)
+  if (c.skippedAt) throw new AppError(`Op ${c.sequence} is skipped on this batch`, 409)
   if (c.status === 'COMPLETED' || c.status === 'IN_PROGRESS') throw new AppError(`Op ${c.sequence} has started — it stays where it is`, 409)
   const tasks = await tx.select({ id: lotTasks.id, status: lotTasks.status, qtyOk: lotTasks.qtyOk, qtyRejected: lotTasks.qtyRejected, sentAt: lotTasks.sentAt })
     .from(lotTasks).where(and(eq(lotTasks.jobCardId, jobCardId), ne(lotTasks.status, 'CANCELLED')))
@@ -275,7 +275,7 @@ const decideStep = async (woId: string, jobCardId: string, outside: boolean, ven
     const [v] = await tx.select({ id: vendors.id }).from(vendors).where(eq(vendors.id, vendorId)).limit(1)
     if (!v) throw new AppError('Vendor not found', 404)
   }
-  // The work order's own copy of the step; its tasks (one per lot) follow
+  // The batch's own copy of the step; its tasks (one per lot) follow
   await tx.update(jobCards).set(outside
     ? { isExternal: true, workType: 'OUTSIDE', vendorId, machineId: null }
     : { isExternal: false, workType: kind === 'MANUAL' ? 'MANUAL' : 'MACHINE', vendorId: null })

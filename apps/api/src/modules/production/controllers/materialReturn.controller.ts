@@ -1,4 +1,4 @@
-// Return challans: the customer's material sent back as it is (from a work order part-way, or a store lot never issued).
+// Return challans: the customer's material sent back as it is (from a batch part-way, or a store lot never issued).
 import { Request, Response, NextFunction } from 'express'
 import { success } from '@/utils/response'
 import { hasAnyPermission } from '@/modules/access/rolePermissions'

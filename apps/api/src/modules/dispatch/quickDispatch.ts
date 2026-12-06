@@ -1,8 +1,8 @@
 // Dispatch → New Dispatch Note, starting from the customer (not the sales order):
-// 1. readyGoods: everything of that customer in finished goods, per item and batch (their job-work items, work orders
+// 1. readyGoods: everything of that customer in finished goods, per item and batch (their job-work items, batches
 //    of their orders or made from their material; optionally our stock items with no customer);
 // 2. openOrderLines: their open order lines with what is still pending — each item goes against one, picked for them;
-// 3. createQuick: the note(s). An item with no order goes on a job-work order made on the spot at the rate typed. One
+// 3. createQuick: the note(s). An item with no order goes on a job-batch made on the spot at the rate typed. One
 //    note per order (the invoice is made from a note, and a note belongs to one order); "goods leave now" dispatches.
 // 4. notePrintData: the printed dispatch challan (company layout): part code, drawing, material, batch, their challan.
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
@@ -15,7 +15,7 @@ import { companyDetails } from '@/modules/sales/controllers/quotation.controller
 import { makeOrder } from './jobWorkBilling'
 import { dispatchNoteTx } from './controllers/dispatchNote.controller'
 
-/** The customer's goods: their job-work items, work orders of their orders, or made from their material */
+/** The customer's goods: their job-work items, batches of their orders, or made from their material */
 const ofCustomer = (customerId: string) => sql`(
   so.customer_id = ${customerId}
   or (w.so_id is null and i.customer_id = ${customerId})
@@ -54,7 +54,7 @@ export const openOrderLines = async (customerId: string) => {
 export interface QuickDispatchInput {
   customerId: string
   lines: { finishedGoodsId: string; qty: number }[]
-  /** Per item: the order line it goes against, or none (a job-work order is made at unitPrice) */
+  /** Per item: the order line it goes against, or none (a job-batch is made at unitPrice) */
   against: { itemId: string; soItemId: string | null; unitPrice?: number | null }[]
   customerPoNo?: string | null
   dispatchNow?: boolean
@@ -83,7 +83,7 @@ export const createQuick = async (input: QuickDispatchInput, userId: string | nu
   const itemIds = [...new Set(fgRows.map(f => f.itemId))]
   const qtyOfItem = (itemId: string) => wanted.filter(l => fgRows.find(f => f.id === l.finishedGoodsId)?.itemId === itemId).reduce((t, l) => t + l.qty, 0)
 
-  // Each item goes against an order line of this customer, or on a job-work order made now
+  // Each item goes against an order line of this customer, or on a job-batch made now
   const soItemOf = new Map<string, { soItemId: string; soId: string }>()
   const noOrder: { itemId: string; qty: number; unitPrice: number }[] = []
   for (const itemId of itemIds) {
@@ -99,7 +99,7 @@ export const createQuick = async (input: QuickDispatchInput, userId: string | nu
       if (qtyOfItem(itemId) > pending + 1e-9) throw new AppError(`${it?.code}: ${line.soNo} has only ${pending} pending — send less, or choose "No order" for the rest on another note`, 422)
       soItemOf.set(itemId, { soItemId: line.id, soId: line.soId })
     } else {
-      if (!(Number(a?.unitPrice) > 0)) throw new AppError(`${it?.code}: no order — give the rate per piece (a job-work order is made with it)`, 422)
+      if (!(Number(a?.unitPrice) > 0)) throw new AppError(`${it?.code}: no order — give the rate per piece (a job-batch is made with it)`, 422)
       noOrder.push({ itemId, qty: qtyOfItem(itemId), unitPrice: Number(a!.unitPrice) })
     }
   }
@@ -110,7 +110,7 @@ export const createQuick = async (input: QuickDispatchInput, userId: string | nu
     })
     for (const l of lines) {
       soItemOf.set(l.itemId, { soItemId: l.id, soId: so.id })
-      // The work orders of these goods belong to the order now
+      // The batches of these goods belong to the order now
       const woIds = [...new Set(fgRows.filter(f => f.itemId === l.itemId).map(f => f.woId))]
       await tx.update(workOrders).set({ soId: so.id, soItemId: l.id }).where(and(inArray(workOrders.id, woIds), isNull(workOrders.soId)))
     }

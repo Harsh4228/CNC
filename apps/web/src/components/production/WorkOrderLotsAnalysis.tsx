@@ -22,7 +22,7 @@ const m = (v: number | null | undefined) => (v === null || v === undefined ? '�
 const errMsg = (e: unknown) => apiMessage(e) || 'Something went wrong'
 
 /**
- * Work order → lots (pieces numbered 1…n) and the time analysis: per operation, actual setup and run time per
+ * Batch → lots (pieces numbered 1…n) and the time analysis: per operation, actual setup and run time per
  * piece from the operators' activity timers against the routing plan, and — for roles that see costs — what
  * the time cost at the machine-type rate (actual cost per piece vs planned).
  */
@@ -31,7 +31,7 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
   const { can } = usePermissions()
   const { data: lots = [] , error: tableReadError0, refetch: retryReadTable0 } = useQuery<ProductionLot[]>({ queryKey: ['wo-lots', woId], queryFn: () => productionApi.getLots(woId) })
   const { data: analysis , error: tableReadError1, refetch: retryReadTable1 } = useQuery<TimeAnalysis>({ queryKey: ['wo-time-analysis', woId], queryFn: () => productionApi.getTimeAnalysis(woId) })
-  // Live: pieces and timers on this work order
+  // Live: pieces and timers on this batch
   useLiveEvents(['piece-completed', 'lot-created', 'job-activity', 'job-completed'], (_e, d) => {
     if (d.woId !== woId) return
     void qc.invalidateQueries({ queryKey: ['wo-lots', woId] })
@@ -113,7 +113,7 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
         <Card>
           <CardContent className="flex items-center gap-3 py-6 text-sm text-muted-foreground">
             <Timer className="h-5 w-5 shrink-0" />
-            No time booked yet — setup and cycle times appear here once operators run their activity timers on this work order.
+            No time booked yet — setup and cycle times appear here once operators run their activity timers on this batch.
           </CardContent>
         </Card>
       )}
@@ -193,7 +193,7 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
       <Modal open={open} onOpenChange={setOpen} title="New production lot" size="sm"
         footer={<><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           <Button disabled={!Number(qty) || create.isPending} onClick={() => create.mutate()}>Create lot</Button></>}>
-        <FormField label="Number of pieces" hint={`${woQty - inLots} pieces of this work order are not in a lot yet`}>
+        <FormField label="Number of pieces" hint={`${woQty - inLots} pieces of this batch are not in a lot yet`}>
           <Input type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
         </FormField>
       </Modal>

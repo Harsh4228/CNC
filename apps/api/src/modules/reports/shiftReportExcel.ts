@@ -47,15 +47,15 @@ export const operatorReportExcel = async (r: OperatorShiftReport) => {
   table(ws, 'Breaks', ['Type', 'From', 'To', 'Machine'], r.breaks.map(b => [
     words(b.type), clock(b.start), clock(b.end), b.machineRunning ? 'Kept running' : `Stopped${b.stopReason ? ` (${words(b.stopReason)})` : ''}`,
   ]))
-  table(ws, 'Jobs worked', ['Work order', 'Item', 'Operation', 'Machine', 'Task', 'Time', 'Setup (actual / planned min)', 'Planned cycle min', 'OK', 'Rejected', 'Rework'],
+  table(ws, 'Jobs worked', ['Batch', 'Item', 'Operation', 'Machine', 'Task', 'Time', 'Setup (actual / planned min)', 'Planned cycle min', 'OK', 'Rejected', 'Rework'],
     r.jobs.map(j => [j.woNo, j.itemCode, j.operationName, j.machineCode, j.taskNo, hm(j.totalMin), `${j.actualSetupMin} / ${j.plannedSetupMin ?? '—'}`, j.plannedCycleMin, j.piecesOk, j.piecesRejected, j.piecesRework]))
-  table(ws, 'Pieces', ['Serial', 'Result', 'Machine', 'Work order', 'Operation', 'Started', 'Finished', 'Reason'],
+  table(ws, 'Pieces', ['Serial', 'Result', 'Machine', 'Batch', 'Operation', 'Started', 'Finished', 'Reason'],
     r.pieces.map(p => [p.serialNo, p.result, p.machineCode, p.woNo, p.operationName, clock(p.startedAt), clock(p.completedAt), p.rejectReason]))
   table(ws, 'Handovers', ['Direction', 'Kind', 'Machine', 'Outgoing stopped', 'Incoming started', 'Gap (min)', 'Mid-cycle', 'Notes'],
     r.handovers.map(h => [h.direction === 'IN' ? 'Took over' : 'Handed over', words(h.kind), h.machineCode, clock(h.endedAt), clock(h.startedAt), h.gapMin, h.midCycle ? 'Yes' : '', h.notes]))
   table(ws, 'Machine stops during the shift', ['Machine', 'Reason', 'From', 'To', 'Notes'],
     r.downtimes.map(d => [d.machineCode, words(d.reason), stamp(d.start), stamp(d.end), d.notes]))
-  table(ws, 'Timeline', ['From', 'To', 'Minutes', 'What', 'Detail', 'Machine', 'Piece', 'Work order'],
+  table(ws, 'Timeline', ['From', 'To', 'Minutes', 'What', 'Detail', 'Machine', 'Piece', 'Batch'],
     r.timeline.map(t => [clock(t.start), clock(t.end), t.minutes, words(t.category), words(t.label), t.machineCode, t.piece, t.workOrder]))
   checksTable(ws, r.checks)
   widths(ws)

@@ -63,7 +63,7 @@ export function RunsOnDialog({ open, onOpenChange, value, types, onPick }: {
       onOpenChange={onOpenChange}
       size="lg"
       title="Runs on"
-      description="Any machine, any machine of a type, or one exact machine. Work orders of an exact machine go straight to its queue."
+      description="Any machine, any machine of a type, or one exact machine. Batches of an exact machine go straight to its queue."
       footer={<>
         <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button onClick={pick}>Select</Button>

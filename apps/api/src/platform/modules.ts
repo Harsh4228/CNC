@@ -22,7 +22,7 @@ const DESCRIPTIONS: Record<string, string> = {
   engineering: 'Drawings, dimensions, process planning, NC programs',
   procurement: 'Purchase requests, purchase orders, vendor follow-up',
   stores: 'Material stock, GRN, issues, material requests',
-  production: 'Work orders, planning board, job cards, live board',
+  production: 'Batches, planning board, job cards, live board',
   shopfloor: 'Operator tablet panel: tasks, timers, pieces, measurements',
   quality: 'Inspections, first-off, NCR, quality reports',
   toolroom: 'Tool and insert stock, tool life, regrinds',

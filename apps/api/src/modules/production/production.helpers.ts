@@ -1,4 +1,4 @@
-// Shared by the work order / job card controllers: status lists, progress figures, where().
+// Shared by the batch / job card controllers: status lists, progress figures, where().
 import { and, SQL } from 'drizzle-orm'
 import { workOrders } from '@/db/schema'
 

@@ -12,7 +12,7 @@ const positiveQty = z.coerce.number().positive('Quantity must be greater than 0'
 export const workOrderParams = idParams
 export const jobCardParams = idParams
 
-// ── Work orders ──────────────────────────────────────────────────────────────
+// ── Batches ──────────────────────────────────────────────────────────────
 const workOrderShape = {
   itemId: uuid,
   soId: optUuid.optional(),
@@ -21,7 +21,7 @@ const workOrderShape = {
   dueDate: optDate.optional(),
   priority: z.enum(woPriorityEnum.enumValues).optional(),
   notes: optText(5000).optional(),
-  /** The production lot number for this work order (unique); blank = generated at release */
+  /** The production lot number for this batch (unique); blank = generated at release */
   lotNo: z.preprocess(v => (typeof v === 'string' && !v.trim() ? null : v),
     z.string().trim().max(50).regex(/^[A-Za-z0-9][A-Za-z0-9/_.-]*$/, 'Letters, digits and - / _ . only').nullable()).optional(),
 }
@@ -30,7 +30,7 @@ const datesInOrder = (d: { startDate?: Date | null; dueDate?: Date | null }) =>
   !d.startDate || !d.dueDate || d.dueDate >= d.startDate
 const datesMessage = { message: 'Due date must be on or after the start date', path: ['dueDate'] }
 
-/** One operation row supplied by the manager at work order creation time. */
+/** One operation row supplied by the manager at batch creation time. */
 const woOperationRow = z.object({
   /** The routing operation id (null if manually added outside the routing). */
   routingOperationId: optUuid.optional(),
@@ -51,7 +51,7 @@ export const createWorkOrderBody = z
     itemId: uuid.optional(),
     qty: positiveQty.optional(),
     soItemId: optUuid.optional(),
-    /** Make work order from Item Stock: issue the quantity from this item lot at once */
+    /** Make batch from Item Stock: issue the quantity from this item lot at once */
     fromItemLotId: optUuid.optional(),
     /** Operations the manager selected (pre-loaded from routing, editable). If provided, job cards are created immediately. */
     operations: z.array(woOperationRow).min(1).optional(),
@@ -64,11 +64,11 @@ export const updateWorkOrderBody = z.object(workOrderShape).partial().refine(dat
 
 export const cancelWorkOrderBody = z.object({ reason: optText(1000).optional() })
 
-// ── Changing a released work order's route (this order only; the item's routing stays) ──
+// ── Changing a released batch's route (this order only; the item's routing stays) ──
 export const jobCardParams2 = z.object({ id: uuid, jobCardId: uuid })
 /** Skip operations: why is required (it is shown on the board and the job card) */
 export const skipOperationsBody = z.object({ jobCardIds: z.array(uuid).min(1).max(100), reason: reqText(500) })
-/** Finish the work order after this operation: every later operation is skipped */
+/** Finish the batch after this operation: every later operation is skipped */
 export const finishAfterBody = z.object({ jobCardId: uuid, reason: reqText(500) })
 export const addOperationBody = z.object({
   operationId: uuid,
@@ -119,7 +119,7 @@ export const updateJobCardBody = z.object({
 export const schedulingQuery = emptyObject
 
 /**
- * Quality report of a work order: setting approval of a setup (first 1–50 pieces), in-process of a setup (all pieces)
+ * Quality report of a batch: setting approval of a setup (first 1–50 pieces), in-process of a setup (all pieces)
  * or the final inspection (all pieces, every drawing dimension). The setup is a job card, or a routing step before release.
  */
 export const inspectionSheetQuery = z.object({
@@ -139,7 +139,7 @@ export const createLotBody = z.object({
   qty: z.coerce.number().int().min(1).max(5000),
   materialLotId: optUuid.optional(),
   notes: optText(1000).optional(),
-  /** More pieces than the work order (planners only) */
+  /** More pieces than the batch (planners only) */
   allowExcess: z.boolean().optional(),
 })
 
@@ -162,7 +162,7 @@ export type JobWorkListQuery = z.infer<typeof jobWorkListQuery>
 export type UpdateChallan = z.infer<typeof updateChallanBody>
 export type Itc04Query = z.infer<typeof itc04Query>
 
-/** A challan typed in by hand (opening balance: goods already at a vendor; or sent outside a work order) */
+/** A challan typed in by hand (opening balance: goods already at a vendor; or sent outside a batch) */
 export const manualChallanBody = z.object({
   vendorId: uuid,
   itemId: uuid,

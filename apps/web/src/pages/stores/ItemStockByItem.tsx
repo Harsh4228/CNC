@@ -117,7 +117,7 @@ export function ItemStockByItem() {
   )
 }
 
-/** Customers' material lying with us 180+ days (red from 365): lots in the store and pieces still in open work orders */
+/** Customers' material lying with us 180+ days (red from 365): lots in the store and pieces still in open batches */
 function AgeingBanner() {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)

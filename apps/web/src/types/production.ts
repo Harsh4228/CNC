@@ -1,4 +1,4 @@
-// Task-based production (docs/production-tasks.md): work order → operations → lots → tasks → pieces.
+// Task-based production (docs/production-tasks.md): batch → operations → lots → tasks → pieces.
 // API: apps/api/src/modules/production/tasks.queries.ts (reads) and tasks.service.ts (actions).
 import type { ActivityType, MachineStatus, MachineType, ProductionLot } from './index'
 
@@ -114,7 +114,7 @@ export interface TaskSummary {
   workType?: 'MACHINE' | 'MANUAL' | 'OUTSIDE'
   /** Outside work: days the vendor usually takes */
   vendorDays?: number | null
-  /** The operation is held on this work order: nothing new starts here */
+  /** The operation is held on this batch: nothing new starts here */
   heldAt?: string | null
   holdReason?: string | null
   vendor: { id: string; name: string | null } | null
@@ -163,15 +163,15 @@ export interface BoardOperation {
   isExternal: boolean
   /** MACHINE | MANUAL (in-house, no machine) | OUTSIDE (vendor) */
   workType?: 'MACHINE' | 'MANUAL' | 'OUTSIDE'
-  /** Skipped on this work order: out of the route */
+  /** Skipped on this batch: out of the route */
   skippedAt?: string | null
   skipReason?: string | null
-  /** Held on this work order: nothing new starts there */
+  /** Held on this batch: nothing new starts there */
   heldAt?: string | null
   holdReason?: string | null
   status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'ON_HOLD'
   totals: StateTotals
-  /** Empty for legacy work orders */
+  /** Empty for legacy batches */
   tasks: TaskSummary[]
 }
 

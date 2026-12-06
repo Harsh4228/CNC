@@ -1,4 +1,4 @@
-// Dialogs with a typed answer: override first-off (reason), cancel a work order (reason), move to finished goods (qty).
+// Dialogs with a typed answer: override first-off (reason), cancel a batch (reason), move to finished goods (qty).
 import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { AlertTriangle, PackageCheck } from 'lucide-react'
@@ -52,20 +52,20 @@ export function CancelWorkOrderDialog({ open, woId, woNo, onClose }: { open: boo
       refresh()
       onClose()
     },
-    onError: (e) => toast({ title: 'Could not cancel the work order', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: 'Could not cancel the batch', description: errMsg(e), variant: 'destructive' }),
   })
   return (
     <Modal open={open} onOpenChange={(o) => { if (!o) onClose() }} title={`Cancel ${woNo}?`}
       footer={<>
         <Button variant="outline" onClick={onClose}>Keep it</Button>
         <Button variant="destructive" onClick={() => cancel.mutate()} disabled={cancel.isPending || reason.trim().length < 3}>
-          {cancel.isPending ? 'Cancelling…' : 'Cancel work order'}
+          {cancel.isPending ? 'Cancelling…' : 'Cancel batch'}
         </Button>
       </>}>
       <div className="space-y-3">
         <div className="flex gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           <AlertTriangle className="h-5 w-5 shrink-0" />
-          <p>Every open task of this work order is cancelled, running timers stop and the machines are freed. This cannot be undone.</p>
+          <p>Every open task of this batch is cancelled, running timers stop and the machines are freed. This cannot be undone.</p>
         </div>
         <FormField label="Reason" required>
           <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={1000} placeholder="Why is it cancelled?" autoFocus />

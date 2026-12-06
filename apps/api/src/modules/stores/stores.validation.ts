@@ -60,7 +60,7 @@ export const issueMaterialSchema = z
     quantity: optPosQty,
   })
   .refine(v => v.qtyIssued !== undefined || v.quantity !== undefined, { path: ['qtyIssued'], message: 'Quantity is required' })
-  .refine(v => !!v.jobCardId !== !!v.woId, { path: ['jobCardId'], message: 'Choose the job card or the work order' })
+  .refine(v => !!v.jobCardId !== !!v.woId, { path: ['jobCardId'], message: 'Choose the job card or the batch' })
   .transform(({ quantity, qtyIssued, materialLotId, ...v }) => ({
     ...v,
     materialLotId: materialLotId ?? null,

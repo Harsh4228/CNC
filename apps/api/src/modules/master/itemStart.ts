@@ -1,5 +1,5 @@
-// How an item starts, and what follows from it (pure rules, shared by item save, work order release and quoting):
-//   BAR      cut from the shop's bar: material is issued to the work order (input weight × quantity)
+// How an item starts, and what follows from it (pure rules, shared by item save, batch release and quoting):
+//   BAR      cut from the shop's bar: material is issued to the batch (input weight × quantity)
 //   BOUGHT   a casting / blank bought ready to machine: item stock is issued; its purchase price replaces raw material
 //   CUSTOMER the customer's part (every job-work item): item stock is issued; no material cost
 //   not set  as before this existed: item stock is issued, quotes cost the raw material
@@ -19,7 +19,7 @@ export const normaliseStartFrom = (
 }
 
 /**
- * Bar a work order needs, in the material's unit: input weight × quantity for a material kept in kg, one piece per
+ * Bar a batch needs, in the material's unit: input weight × quantity for a material kept in kg, one piece per
  * part for a cut piece kept in pieces. Null when it cannot be worked out (no input weight, or another unit).
  */
 export const barNeedForWorkOrder = (materialUnit: string | null | undefined, inputKg: number | null, woQty: number): number | null => {

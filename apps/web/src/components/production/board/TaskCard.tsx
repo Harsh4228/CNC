@@ -1,4 +1,4 @@
-// One task = some pieces of a lot at one operation, on one machine, by one operator. Used on the work order
+// One task = some pieces of a lot at one operation, on one machine, by one operator. Used on the batch
 // board and the machine queues; the parent supplies the action menu items.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'

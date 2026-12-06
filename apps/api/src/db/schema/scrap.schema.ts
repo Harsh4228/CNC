@@ -40,7 +40,7 @@ export const scrapLedger = pgTable('scrap_ledger', {
   typeIdx: index('scrap_ledger_type_idx').on(t.scrapTypeId, t.createdAt),
   woIdx: index('scrap_ledger_wo_idx').on(t.woId),
   soIdx: index('scrap_ledger_so_idx').on(t.soId),
-  // Completing a work order twice must not book its scrap twice
+  // Completing a batch twice must not book its scrap twice
   producedOnce: uniqueIndex('scrap_ledger_produced_once').on(t.woId, t.source).where(sql`${t.txnType} = 'PRODUCED' and ${t.woId} is not null`),
 }))
 

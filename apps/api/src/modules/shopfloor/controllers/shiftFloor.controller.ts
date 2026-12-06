@@ -3,7 +3,7 @@
 //   handover (operator → operator, shift → shift, late start; the operator OR a supervisor records it, and whoever
 //   did not record it is notified), urgent stop (stop now, keep the piece or send it to rework),
 //   P1 pre-empt (supervisor: pause what runs, put the P1 task first in the machine's queue).
-// Every write is one transaction that locks the work order and task like the other task actions.
+// Every write is one transaction that locks the batch and task like the other task actions.
 import { Request, Response, NextFunction, RequestHandler } from 'express'
 import { and, asc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
 import { db } from '@/config/database'

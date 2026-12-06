@@ -1,5 +1,5 @@
-// Quality reports of a work order (print / save as PDF), laid out like the shop's paper forms:
-//   - FINAL INSPECTION REPORT of the work order: every dimension of the item's drawing × every piece
+// Quality reports of a batch (print / save as PDF), laid out like the shop's paper forms:
+//   - FINAL INSPECTION REPORT of the batch: every dimension of the item's drawing × every piece
 //   - per setup: SETTING APPROVAL REPORT (F QA 11, first trial pieces) and INPROCESS INSPECTION REPORT PIECE WISE (F QA 13)
 //   - the whole pack in one PDF (plus the saved F-QA-11 reports when filled)
 // Blank to fill in by hand, or filled with the readings recorded (out of limits in red). Before release the setups
@@ -143,7 +143,7 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
             ))}
           </div>
 
-          {/* Final inspection: the whole work order */}
+          {/* Final inspection: the whole batch */}
           <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
             <ListChecks className="h-5 w-5 shrink-0 text-primary" />
             <div className="min-w-0 flex-1">

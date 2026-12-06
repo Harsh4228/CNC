@@ -1,11 +1,11 @@
-// Changing a released work order's route — the customer changes their mind after the routing was set:
+// Changing a released batch's route — the customer changes their mind after the routing was set:
 //   - skip operations ("finish after operation N" = skip every later one): their open work is cancelled, the
 //     pieces go from the operation before to the one after, and the last operation left finishes the order
 //     (pieces OK there are finished goods → dispatch)
 //   - restore a skipped operation (while nothing after it has started)
 //   - add an operation at a point the pieces have not reached yet (machine / in-house / outside work)
 //   - hold one operation (nothing new starts there) and release it, while the rest of the order runs on
-// The item's routing is never changed: this is this work order only.
+// The item's routing is never changed: this is this batch only.
 import { and, asc, eq, inArray, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { finishedGoods, jobCards, lotTasks, operations, pieceOperations, productionLots, productionPieces, vendors } from '@/db/schema'
@@ -20,7 +20,7 @@ import {
 } from './taskEngine'
 import { TERMINAL_TASK } from './taskRules'
 
-/** Work order statuses whose route may still change */
+/** Batch statuses whose route may still change */
 const CHANGEABLE = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']
 /** Piece states at an operation that mean work is going on there */
 const BUSY = ['IN_PROCESS', 'AT_VENDOR', 'REWORK']
@@ -28,7 +28,7 @@ const BUSY = ['IN_PROCESS', 'AT_VENDOR', 'REWORK']
 const lockChangeable = async (tx: Db, woId: string) => {
   const wo = await lockWorkOrder(tx, woId)
   if (!CHANGEABLE.includes(wo.status)) throw new AppError(`${wo.woNo} is ${wo.status.toLowerCase().replace('_', ' ')} — its operations can no longer change`, 409)
-  if ((await workOrderMode(woId, tx)) !== 'tasks') throw new AppError(`${wo.woNo} is an older work order without tasks — its route cannot be changed here`, 409)
+  if ((await workOrderMode(woId, tx)) !== 'tasks') throw new AppError(`${wo.woNo} is an older batch without tasks — its route cannot be changed here`, 409)
   return wo
 }
 
@@ -71,16 +71,16 @@ const startedAt = async (tx: Db, jobCardIds: string[]) => {
   return Number(r?.n ?? 0)
 }
 
-/** Skip operations of a work order. "Finish after operation N" passes every later operation. */
+/** Skip operations of a batch. "Finish after operation N" passes every later operation. */
 export async function skipOperations(woId: string, jobCardIds: string[], reason: string, userId: string | null, conn: Db = db) {
   const result = await conn.transaction(async (tx) => {
     const wo = await lockChangeable(tx, woId)
     const cards = await cardsOf(tx, woId)
     const chosen = cards.filter(c => jobCardIds.includes(c.id) && !c.skippedAt)
     if (!chosen.length) throw new AppError('Nothing to skip — the operations are already skipped', 409)
-    if (chosen.length !== jobCardIds.filter(id => cards.some(c => c.id === id && !c.skippedAt)).length) throw new AppError('Operation not found on this work order', 404)
+    if (chosen.length !== jobCardIds.filter(id => cards.some(c => c.id === id && !c.skippedAt)).length) throw new AppError('Operation not found on this batch', 404)
     const left = cards.filter(c => !c.skippedAt && !jobCardIds.includes(c.id))
-    if (!left.length) throw new AppError(`Keep at least one operation on ${wo.woNo} — to stop it altogether, cancel the work order`, 422)
+    if (!left.length) throw new AppError(`Keep at least one operation on ${wo.woNo} — to stop it altogether, cancel the batch`, 422)
 
     // Work going on there must be finished (or moved) first
     const busy = await tx.select({ jobCardId: pieceOperations.jobCardId, n: sql<number>`count(*)::int` }).from(pieceOperations)
@@ -113,11 +113,11 @@ export async function skipOperations(woId: string, jobCardIds: string[], reason:
   return result
 }
 
-/** Skip every operation after this one: the pieces OK here become the finished pieces of the work order. */
+/** Skip every operation after this one: the pieces OK here become the finished pieces of the batch. */
 export async function finishAfter(woId: string, jobCardId: string, reason: string, userId: string | null, conn: Db = db) {
   const cards = await cardsOf(conn, woId)
   const at = cards.find(c => c.id === jobCardId)
-  if (!at) throw new AppError('Operation not found on this work order', 404)
+  if (!at) throw new AppError('Operation not found on this batch', 404)
   if (at.skippedAt) throw new AppError(`${label(at)} is skipped — finish after an operation that is still done`, 409)
   const later = cards.filter(c => c.sequence > at.sequence && !c.skippedAt).map(c => c.id)
   if (!later.length) throw new AppError(`${label(at)} is already the last operation`, 409)
@@ -130,7 +130,7 @@ export async function restoreOperation(woId: string, jobCardId: string, conn: Db
     const wo = await lockChangeable(tx, woId)
     const cards = await cardsOf(tx, woId)
     const card = cards.find(c => c.id === jobCardId)
-    if (!card) throw new AppError('Operation not found on this work order', 404)
+    if (!card) throw new AppError('Operation not found on this batch', 404)
     if (!card.skippedAt) throw new AppError(`${label(card)} is not skipped`, 409)
     const later = cards.filter(c => c.sequence > card.sequence && !c.skippedAt).map(c => c.id)
     if (await startedAt(tx, later)) {
@@ -175,7 +175,7 @@ export interface AddOperationInput {
   notes?: string | null
 }
 
-/** A new operation on this work order only, at a point the pieces have not reached yet. */
+/** A new operation on this batch only, at a point the pieces have not reached yet. */
 export async function addOperation(woId: string, input: AddOperationInput, conn: Db = db) {
   const result = await conn.transaction(async (tx) => {
     const wo = await lockChangeable(tx, woId)
@@ -190,7 +190,7 @@ export async function addOperation(woId: string, input: AddOperationInput, conn:
 
     const cards = await cardsOf(tx, woId)
     const after = input.afterJobCardId ? cards.find(c => c.id === input.afterJobCardId) : null
-    if (input.afterJobCardId && !after) throw new AppError('Operation not found on this work order', 404)
+    if (input.afterJobCardId && !after) throw new AppError('Operation not found on this batch', 404)
     const position = after ? cards.indexOf(after) + 1 : 0
     // Nothing may have started after the insert point: the pieces must still pass through the new operation
     const laterLive = cards.slice(position).filter(c => !c.skippedAt).map(c => c.id)
@@ -230,7 +230,7 @@ export async function holdOperation(woId: string, jobCardId: string, hold: boole
     const wo = await lockChangeable(tx, woId)
     const [card] = await tx.select({ id: jobCards.id, jcNo: jobCards.jcNo, skippedAt: jobCards.skippedAt, heldAt: jobCards.heldAt })
       .from(jobCards).where(and(eq(jobCards.id, jobCardId), eq(jobCards.woId, woId))).limit(1)
-    if (!card) throw new AppError('Operation not found on this work order', 404)
+    if (!card) throw new AppError('Operation not found on this batch', 404)
     if (card.skippedAt) throw new AppError(`${card.jcNo} is skipped`, 409)
     await tx.update(jobCards).set(hold ? { heldAt: card.heldAt ?? new Date(), holdReason: reason } : { heldAt: null, holdReason: null })
       .where(eq(jobCards.id, jobCardId))

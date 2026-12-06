@@ -115,7 +115,7 @@ const operatorHandlers = {
     announce('task-started', { taskId, woId: result.woId, machineId: result.machineId, operatorId: actor.operatorId })
     success(res, result, 'Task started')
   }),
-  /** Pause with a downtime reason (BREAKDOWN raises a maintenance ticket). Allowed while the work order is on hold. */
+  /** Pause with a downtime reason (BREAKDOWN raises a maintenance ticket). Allowed while the batch is on hold. */
   pause: handle(async (req, res) => {
     const body = bodyOf<PauseTaskBody>(req)
     const taskId = req.params.id
@@ -186,7 +186,7 @@ const operatorHandlers = {
       const answer = (completed: boolean, status: TaskStatus, remainingPieces = 0, splitTo: { id: string; taskNo: string } | null = null, message?: string) => ({
         completed, id: task.id, taskNo: task.taskNo, status, remainingPieces, splitTo, message, woId: task.woId, machineId: task.machineId,
       })
-      // Double tap / retry, or finished with its work order
+      // Double tap / retry, or finished with its batch
       if (task.status === 'DONE') return answer(true, 'DONE')
       assertWoOpen(wo)
       assertTaskOpen(task, 'finished')
@@ -547,7 +547,7 @@ const operatorHandlers = {
     const { taskChanged } = result
     success(res, { timeline: await views.taskTimeline(req.params.id), taskChanged }, 'Timer started')
   }),
-  /** Stops the timer of the task (nothing running) at the operator's tap. Allowed while the work order is on hold. */
+  /** Stops the timer of the task (nothing running) at the operator's tap. Allowed while the batch is on hold. */
   stopActivity: handle(async (req, res) => {
     const body = bodyOf<TaskStopActivityBody>(req)
     const taskId = req.params.id

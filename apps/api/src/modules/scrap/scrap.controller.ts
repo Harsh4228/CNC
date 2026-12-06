@@ -106,7 +106,7 @@ export const scrapController = {
     } catch (err) { next(err) }
   },
 
-  /** One order: expected per line, and what was produced by which work order. */
+  /** One order: expected per line, and what was produced by which batch. */
   orderDetail: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const soId = req.params.id

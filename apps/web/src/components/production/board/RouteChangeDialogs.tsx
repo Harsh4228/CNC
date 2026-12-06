@@ -1,4 +1,4 @@
-// Changing a released work order's route (this order only — the item's routing stays as it is):
+// Changing a released batch's route (this order only — the item's routing stays as it is):
 // skip an operation, finish the order after an operation (every later one skipped), hold an operation, and add
 // a new operation (machine / in-house / outside work) at a point the pieces have not reached yet.
 import { useEffect, useState } from 'react'
@@ -42,7 +42,7 @@ export function RouteReasonDialog({ woId, action, later, onClose }: {
     onSuccess: () => {
       toast({
         title: action?.kind === 'skip' ? `${op?.name ?? 'Operation'} skipped`
-          : action?.kind === 'finish' ? `The work order now finishes after ${op?.name ?? 'this operation'}`
+          : action?.kind === 'finish' ? `The batch now finishes after ${op?.name ?? 'this operation'}`
             : `${op?.name ?? 'Operation'} on hold`,
         description: action?.kind === 'finish' ? 'Pieces OK there are finished — move them to finished goods and dispatch.' : undefined,
       })
@@ -64,16 +64,16 @@ export function RouteReasonDialog({ woId, action, later, onClose }: {
       </>}>
       <div className="space-y-3 text-sm">
         {action.kind === 'skip' && (
-          <p>Its open tasks are cancelled and the pieces go straight from the operation before it to the one after it. Pieces already done there keep their record. Only this work order changes — the item's routing stays.</p>
+          <p>Its open tasks are cancelled and the pieces go straight from the operation before it to the one after it. Pieces already done there keep their record. Only this batch changes — the item's routing stays.</p>
         )}
         {action.kind === 'finish' && (
           <>
-            <p>These operations are skipped on this work order:</p>
+            <p>These operations are skipped on this batch:</p>
             <ul className="list-inside list-disc text-muted-foreground">{later.map((o) => <li key={o.id}>{opName(o)}</li>)}</ul>
-            <p>Pieces OK at <b>{op.name}</b> become the finished pieces: move them to finished goods and dispatch. Once every piece is OK there, the work order completes.</p>
+            <p>Pieces OK at <b>{op.name}</b> become the finished pieces: move them to finished goods and dispatch. Once every piece is OK there, the batch completes.</p>
           </>
         )}
-        {action.kind === 'hold' && <p>Nothing new can be started at this operation until it is released. The rest of the work order goes on.</p>}
+        {action.kind === 'hold' && <p>Nothing new can be started at this operation until it is released. The rest of the batch goes on.</p>}
         <FormField label={needsReason ? 'Why' : 'Why (optional)'}>
           <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus
             placeholder={action.kind === 'hold' ? 'e.g. Waiting for the customer to confirm the drawing' : 'e.g. Customer will do the plating themselves'} />
@@ -84,7 +84,7 @@ export function RouteReasonDialog({ woId, action, later, onClose }: {
   )
 }
 
-/** A new operation on this work order, after `after` (null = at the start) */
+/** A new operation on this batch, after `after` (null = at the start) */
 export function AddOperationDialog({ woId, open, after, operations, onClose }: {
   woId: string
   open: boolean
@@ -121,8 +121,8 @@ export function AddOperationDialog({ woId, open, after, operations, onClose }: {
   })
   const live = operations.filter((o) => !o.skippedAt)
   return (
-    <Modal open={open} onOpenChange={(o) => { if (!o) onClose() }} title="Add an operation to this work order" size="md"
-      description="Only this work order changes — the item's routing stays as it is."
+    <Modal open={open} onOpenChange={(o) => { if (!o) onClose() }} title="Add an operation to this batch" size="md"
+      description="Only this batch changes — the item's routing stays as it is."
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button disabled={!operationId || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Adding…' : 'Add operation'}</Button>

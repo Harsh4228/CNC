@@ -1,5 +1,5 @@
 // Dispatch → Finished Goods → Ready to move: every batch whose pieces passed their last operation and are not in
-// finished goods yet, across all work orders. Move one batch (all or some pieces) or everything at once; the
+// finished goods yet, across all batches. Move one batch (all or some pieces) or everything at once; the
 // pieces then appear in finished goods, ready for a dispatch note.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'

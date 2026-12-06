@@ -1,6 +1,6 @@
 // Production lots, numbered pieces and the operator's activity timeline.
 //
-//  Lot:   a batch of a work order (e.g. 50 of 100), cut from one raw-material lot / heat → PL-26-00007.
+//  Lot:   a batch of a batch (e.g. 50 of 100), cut from one raw-material lot / heat → PL-26-00007.
 //  Piece: 1, 2, 3 … inside the lot → serial PL-26-00007-009. The same piece passes every operation (job card).
 //         A piece may start an operation once it is OK at the previous in-house operation (outsourced steps
 //         are passed through); a rejected piece stops.
@@ -24,14 +24,14 @@ import { emitToRoom } from '@/sockets'
 import { resumeJobCard, resolveShiftId, logPieces, findLegacyJobCard, assertOwner, assertStatus, type Actor } from './shopfloorOps'
 import { addTasksForNewLot } from '@/modules/production/taskEngine'
 
-/** Activities done on one piece — they need the piece when the work order has lots */
+/** Activities done on one piece — they need the piece when the batch has lots */
 export const PIECE_ACTIVITIES: ActivityType[] = ['LOADING', 'CYCLE', 'UNLOADING', 'INSPECTION', 'DEBURRING']
 /** Per piece, part of the run time (handling + cutting + checking at the machine) */
 const RUN_ACTIVITIES: ActivityType[] = ['LOADING', 'CYCLE', 'UNLOADING', 'INSPECTION', 'DEBURRING']
 const SETUP_ACTIVITIES: ActivityType[] = ['SETUP', 'FIRST_PIECE']
 const MAX_LOT_PIECES = 5000
 
-/** Live updates for every screen showing this work (operator tablets, job card, work order, dashboard) */
+/** Live updates for every screen showing this work (operator tablets, job card, batch, dashboard) */
 const announce = (event: string, data: Record<string, unknown>) => {
   emitToRoom('shopfloor', event, data)
   emitToRoom('dashboard', event, data)
@@ -44,20 +44,20 @@ const seconds = (from: Date, to: Date) => Math.max(0, Math.round((to.getTime() -
 
 export interface CreateLotInput { qty: number; materialLotId?: string | null; notes?: string | null; allowExcess?: boolean }
 
-/** New production lot with pieces 1…qty. Lots of a work order may not add up to more than its quantity. */
+/** New production lot with pieces 1…qty. Lots of a batch may not add up to more than its quantity. */
 export const createLot = async (woId: string, input: CreateLotInput, createdBy: string | null) => {
   const qty = Math.floor(input.qty)
   if (qty < 1 || qty > MAX_LOT_PIECES) throw new AppError(`A lot holds 1 to ${MAX_LOT_PIECES} pieces`, 422)
   const [wo] = await db.select({ id: workOrders.id, woNo: workOrders.woNo, qty: workOrders.qty, status: workOrders.status, itemId: workOrders.itemId })
     .from(workOrders).where(eq(workOrders.id, woId)).limit(1)
-  if (!wo) throw new AppError('Work order not found', 404)
-  if (!['RELEASED', 'IN_PROGRESS'].includes(wo.status)) throw new AppError(`Lots can be added to a released work order (this one is ${wo.status})`, 400)
+  if (!wo) throw new AppError('Batch not found', 404)
+  if (!['RELEASED', 'IN_PROGRESS'].includes(wo.status)) throw new AppError(`Lots can be added to a released batch (this one is ${wo.status})`, 400)
 
   const [{ inLots }] = await db.select({ inLots: sql<number>`coalesce(sum(${productionLots.qty}), 0)::int` })
     .from(productionLots).where(eq(productionLots.woId, woId))
   const room = Number(wo.qty) - Number(inLots)
   if (qty > room && !input.allowExcess) {
-    throw new AppError(`The work order is for ${Number(wo.qty)} pcs and ${inLots} are already in lots — at most ${Math.max(room, 0)} more`, 422)
+    throw new AppError(`The batch is for ${Number(wo.qty)} pcs and ${inLots} are already in lots — at most ${Math.max(room, 0)} more`, 422)
   }
   if (input.materialLotId) {
     const [ml] = await db.select({ id: materialLots.id }).from(materialLots).where(eq(materialLots.id, input.materialLotId)).limit(1)
@@ -65,16 +65,16 @@ export const createLot = async (woId: string, input: CreateLotInput, createdBy: 
   }
 
   return db.transaction(async (tx) => {
-    // Checked again with the work order locked: a completion / cancel or another lot that committed meanwhile
+    // Checked again with the batch locked: a completion / cancel or another lot that committed meanwhile
     const [locked] = await tx.select({ qty: workOrders.qty, status: workOrders.status })
       .from(workOrders).where(eq(workOrders.id, woId)).for('update')
-    if (!locked) throw new AppError('Work order not found', 404)
-    if (!['RELEASED', 'IN_PROGRESS'].includes(locked.status)) throw new AppError(`Lots can be added to a released work order (this one is ${locked.status})`, 400)
+    if (!locked) throw new AppError('Batch not found', 404)
+    if (!['RELEASED', 'IN_PROGRESS'].includes(locked.status)) throw new AppError(`Lots can be added to a released batch (this one is ${locked.status})`, 400)
     const [{ nowInLots }] = await tx.select({ nowInLots: sql<number>`coalesce(sum(${productionLots.qty}), 0)::int` })
       .from(productionLots).where(eq(productionLots.woId, woId))
     const roomNow = Number(locked.qty) - Number(nowInLots)
     if (qty > roomNow && !input.allowExcess) {
-      throw new AppError(`The work order is for ${Number(locked.qty)} pcs and ${nowInLots} are already in lots — at most ${Math.max(roomNow, 0)} more`, 422)
+      throw new AppError(`The batch is for ${Number(locked.qty)} pcs and ${nowInLots} are already in lots — at most ${Math.max(roomNow, 0)} more`, 422)
     }
     // Batch number: <customer part code>-<count of that part's batches>-<batch size>
     const lotNo = await nextBatchNumber(tx, await partCodeOf(tx, wo.itemId), qty)
@@ -87,13 +87,13 @@ export const createLot = async (woId: string, input: CreateLotInput, createdBy: 
       const inserted = await tx.insert(productionPieces).values(rows.slice(i, i + 500)).returning({ id: productionPieces.id })
       pieceIds.push(...inserted.map(p => p.id))
     }
-    // Task-based work order: the new lot gets a task at every operation
+    // Task-based batch: the new lot gets a task at every operation
     const tasks = await addTasksForNewLot(tx, woId, lot.id, pieceIds)
     return { ...lot, pieces: qty, tasks: tasks.length }
   }).then((lot) => { announce('lot-created', { woId, lotId: lot.id }); return lot })
 }
 
-/** Lots of a work order with how many pieces are in each state. */
+/** Lots of a batch with how many pieces are in each state. */
 export const listLots = async (woId: string) => {
   const lots = await db
     .select({
@@ -123,7 +123,7 @@ type OpStatus = 'IN_PROCESS' | 'OK' | 'REJECTED' | 'REWORK'
 /** What a piece can do at this operation */
 export type PieceState = OpStatus | 'AVAILABLE' | 'WAITING_PREVIOUS' | 'REJECTED_EARLIER'
 
-/** The job cards of the work order, and the in-house operation before this one (null = first). */
+/** The job cards of the batch, and the in-house operation before this one (null = first). */
 const operationChain = async (tx: Db, woId: string, sequence: number) => {
   const chain = await tx
     .select({ id: jobCards.id, sequence: jobCards.sequence, isExternal: jobCards.isExternal, jcNo: jobCards.jcNo, operationName: operations.name })
@@ -148,7 +148,7 @@ const loadJob = async (jobCardId: string) => {
   return jc
 }
 
-/** Every piece of the work order's lots with its state at this operation. */
+/** Every piece of the batch's lots with its state at this operation. */
 export const jobPieces = async (jobCardId: string) => {
   const jc = await loadJob(jobCardId)
   const { previous } = await operationChain(db, jc.woId, jc.sequence)
@@ -174,7 +174,7 @@ export const jobPieces = async (jobCardId: string) => {
   const withState = pieces.map(p => {
     const op = here.get(p.id)
     let state: PieceState
-    // QUEUED (task-based work orders) reads like no row yet; AT_VENDOR like in process
+    // QUEUED (task-based batches) reads like no row yet; AT_VENDOR like in process
     if (op && op.status !== 'QUEUED') state = op.status === 'AT_VENDOR' ? 'IN_PROCESS' : op.status
     else if (p.status === 'REJECTED' || p.status === 'SCRAPPED' || p.status === 'RETURNED') state = 'REJECTED_EARLIER'
     else if (!previous || before.get(p.id)?.status === 'OK') state = 'AVAILABLE'
@@ -220,7 +220,7 @@ export interface ActivityInput { activity: ActivityType; pieceId?: string | null
 
 /**
  * Starts an activity (ending the running one). The job must be started; a paused job resumes. Per-piece
- * activities need a piece the operation may work on, once the work order has lots.
+ * activities need a piece the operation may work on, once the batch has lots.
  */
 export const startActivity = async (jobCardId: string, actor: Actor, input: ActivityInput) => {
   const jc = await findLegacyJobCard(jobCardId)
@@ -237,7 +237,7 @@ export const startActivity = async (jobCardId: string, actor: Actor, input: Acti
     if (needsPiece && !pieceId && state.lots.length) throw new AppError('Select the piece you are working on first', 422)
     if (pieceId) {
       const piece = state.pieces.find(p => p.id === pieceId)
-      if (!piece) throw new AppError('That piece does not belong to this work order', 422)
+      if (!piece) throw new AppError('That piece does not belong to this batch', 422)
       if (!canWorkOn(piece.state)) {
         throw new AppError(piece.state === 'WAITING_PREVIOUS'
           ? `Piece ${piece.pieceNo} is not finished at the previous operation yet`
@@ -296,7 +296,7 @@ export const completePiece = async (jobCardId: string, pieceId: string, actor: A
   const job = await loadJob(jobCardId)
   const state = await jobPieces(jobCardId)
   const piece = state.pieces.find(p => p.id === pieceId)
-  if (!piece) throw new AppError('That piece does not belong to this work order', 422)
+  if (!piece) throw new AppError('That piece does not belong to this batch', 422)
   if (piece.state === 'OK' || piece.state === 'REJECTED') {
     throw new AppError(`Piece ${piece.pieceNo} is already recorded ${piece.state === 'OK' ? 'OK' : 'rejected'} at this operation`, 409)
   }
@@ -436,7 +436,7 @@ export const jobTimeline = async (jobCardId: string) => {
 }
 
 /**
- * Work order time analysis: per operation the actual setup, run time per piece and losses against the
+ * Batch time analysis: per operation the actual setup, run time per piece and losses against the
  * routing plan, and what that time cost at the machine-type rate — the basis for actual cost vs quote.
  */
 export const workOrderTimeAnalysis = async (woId: string) => {

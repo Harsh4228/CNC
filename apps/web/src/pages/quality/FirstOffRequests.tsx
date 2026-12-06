@@ -112,7 +112,7 @@ export default function FirstOffRequests() {
                       }
                   },
                   {
-                      id: 'woId', header: "Work order", accessorFn: (r) => [r?.woNo, r?.taskNo, ` · ${r?.lotNo}`]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
+                      id: 'woId', header: "Batch", accessorFn: (r) => [r?.woNo, r?.taskNo, ` · ${r?.lotNo}`]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row }) => {
                           const r = row.original;
                           return <div className="whitespace-nowrap"><Link to={`/production/work-orders/${r.woId}`} className="font-mono text-sm font-medium text-primary hover:underline">{r.woNo}</Link><span className="block text-xs text-muted-foreground">{r.taskNo}{r.lotNo ? ` · ${r.lotNo}` : ''}</span></div>;
                       }

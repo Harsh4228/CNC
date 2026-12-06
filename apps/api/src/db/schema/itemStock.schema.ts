@@ -69,7 +69,7 @@ export const itemLots = pgTable('item_lots', {
   customerIdx: index('item_lots_customer_idx').on(t.customerId),
 }))
 
-/** Stock handed to a work order for machining. */
+/** Stock handed to a batch for machining. */
 export const itemIssues = pgTable('item_issues', {
   id: uuid('id').primaryKey().defaultRandom(),
   lotId: uuid('lot_id').notNull().references(() => itemLots.id),
@@ -95,7 +95,7 @@ export const itemStockLedger = pgTable('item_stock_ledger', {
   txnType: itemTxnTypeEnum('txn_type').notNull(),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
   balanceAfter: numeric('balance_after', { precision: 12, scale: 3 }).notNull(),
-  // What caused it: the inward receipt, or the work order it was issued to
+  // What caused it: the inward receipt, or the batch it was issued to
   referenceType: varchar('reference_type', { length: 30 }),
   referenceId: uuid('reference_id'),
   referenceNo: varchar('reference_no', { length: 50 }),

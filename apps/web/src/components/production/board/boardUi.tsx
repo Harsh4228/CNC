@@ -1,4 +1,4 @@
-// Shared look of the planner screens (work order board, machine queues): badges, colours, piece-state icons and
+// Shared look of the planner screens (batch board, machine queues): badges, colours, piece-state icons and
 // the query keys every action refreshes. One place, so a status looks the same on every screen.
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, X, RotateCcw, Circle, Hourglass, Play, Truck, Minus, type LucideIcon } from 'lucide-react'
@@ -9,7 +9,7 @@ import type { FirstOffStatus, TaskPieceState, TaskStatus, WoPriority, WoStatus }
 /** The API's message (AppError / validation), else a generic text */
 export const errMsg = (e: unknown): string => errorText(e) ?? 'Something went wrong'
 
-/** Task actions are accepted only while the work order is live */
+/** Task actions are accepted only while the batch is live */
 export const WO_LIVE: WoStatus[] = ['RELEASED', 'IN_PROGRESS']
 export const TASK_CLOSED: TaskStatus[] = ['DONE', 'CANCELLED']
 
@@ -154,7 +154,7 @@ export const toNum = (v: string | number | null | undefined) => Number(v ?? 0) |
 export const todayIso = () => new Date().toISOString().slice(0, 10)
 export const isoDate = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : '')
 
-/** A Sales Order line, as the work order page and the SO page use it */
+/** A Sales Order line, as the batch page and the SO page use it */
 export interface SoLine {
   id: string
   itemId: string
@@ -165,7 +165,7 @@ export interface SoLine {
 
 export interface WoOfLine { id: string; woNo: string; qty: string; status: string; soItemId?: string | null }
 
-/** Qty of a line already on (not cancelled) work orders */
+/** Qty of a line already on (not cancelled) batches */
 export const qtyOnWorkOrders = (wos: WoOfLine[], soItemId: string) =>
   wos.filter((w) => w.soItemId === soItemId && w.status !== 'CANCELLED').reduce((s, w) => s + toNum(w.qty), 0)
 

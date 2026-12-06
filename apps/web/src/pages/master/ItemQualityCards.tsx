@@ -16,7 +16,7 @@ const errMsg = (e: unknown) => apiMessage(e)
 
 /**
  * DRAFT → RELEASED. Release needs an approved primary drawing and an approved routing; only released
- * items can be quoted or put into a work order.
+ * items can be quoted or put into a batch.
  */
 export function ItemReleaseBar({ item }: { item: Item }) {
   const qc = useQueryClient()
@@ -44,7 +44,7 @@ export function ItemReleaseBar({ item }: { item: Item }) {
         <p className="flex items-center gap-2 font-medium">
           {released
             ? <><CheckCircle className="h-4 w-4 text-green-600" />Released{item.releasedAt ? ` ${formatDate(item.releasedAt)}` : ''} — can be quoted and produced</>
-            : <><AlertTriangle className="h-4 w-4 text-amber-600" />Draft — not yet available for quotes or work orders</>}
+            : <><AlertTriangle className="h-4 w-4 text-amber-600" />Draft — not yet available for quotes or batches</>}
         </p>
         {!released && blockers.length > 0 && (
           <ul className="ml-6 list-disc text-xs text-amber-900">{blockers.map(b => <li key={b}>{b}</li>)}</ul>
@@ -52,7 +52,7 @@ export function ItemReleaseBar({ item }: { item: Item }) {
       </div>
       {released ? (
         <RevertButton what="item release" permission="items.revert" isPending={unrelease.isPending}
-          consequence="The item goes back to Draft: it cannot be quoted or put into a work order until it is released again."
+          consequence="The item goes back to Draft: it cannot be quoted or put into a batch until it is released again."
           onRevert={(reason) => unrelease.mutate(reason)} />
       ) : editing ? (
         <Button size="sm" disabled={release.isPending || blockers.length > 0} title={blockers.length ? blockers.join(' · ') : undefined}

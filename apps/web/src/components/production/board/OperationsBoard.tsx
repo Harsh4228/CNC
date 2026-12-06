@@ -1,4 +1,4 @@
-// "Operations" tab of the work order board: one row per operation in routing order, its totals and task cards,
+// "Operations" tab of the batch board: one row per operation in routing order, its totals and task cards,
 // and the planner's task actions (assign, split, move pieces, merge, send / receive, override first-off).
 import { useState } from 'react'
 import { CircleSlash, Cpu, FlagTriangleRight, GitMerge, MoreVertical, MoveRight, PackageOpen, PauseCircle, PlayCircle, Plus, RotateCcw, Scissors, ShieldAlert, Truck, UserCog } from 'lucide-react'
@@ -41,7 +41,7 @@ function Total({ label, value, cls }: { label: string; value: number; cls?: stri
 
 export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId: string; operations: BoardOperation[]; woStatus: WoStatus; canEdit: boolean }) {
   const [action, setAction] = useState<{ kind: Action; task: TaskSummary } | null>(null)
-  // Route of this work order: skip / finish after / hold / restore / add an operation (also while it is on hold)
+  // Route of this batch: skip / finish after / hold / restore / add an operation (also while it is on hold)
   const routeEditable = canEdit && (WO_LIVE.includes(woStatus) || woStatus === 'ON_HOLD') && operations.some((o) => o.tasks.length)
   const [routeAction, setRouteAction] = useState<RouteAction | null>(null)
   const [adding, setAdding] = useState<{ after: BoardOperation | null } | null>(null)
@@ -59,7 +59,7 @@ export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId:
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={`Change ${op.name ?? 'operation'} on this work order`}><MoreVertical className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={`Change ${op.name ?? 'operation'} on this batch`}><MoreVertical className="h-4 w-4" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
           {op.skippedAt ? (
@@ -120,8 +120,8 @@ export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId:
         <p className="font-medium">No operations yet</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {woStatus === 'PLANNED'
-            ? 'Release the work order to create its operations and tasks (one task per operation with all pieces).'
-            : 'This work order has no operations.'}
+            ? 'Release the batch to create its operations and tasks (one task per operation with all pieces).'
+            : 'This batch has no operations.'}
         </p>
       </div>
     )
@@ -131,7 +131,7 @@ export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId:
     <>
       {!live && woStatus !== 'PLANNED' && (
         <p className="mb-3 rounded-md border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800">
-          {woStatus === 'ON_HOLD' ? 'The work order is on hold — resume it to change tasks.' : 'This work order is closed for changes.'}
+          {woStatus === 'ON_HOLD' ? 'The batch is on hold — resume it to change tasks.' : 'This batch is closed for changes.'}
         </p>
       )}
       <ol className="relative space-y-4">

@@ -1,6 +1,6 @@
 // Live shop-floor updates: one socket per browser tab, joined to the shop-floor and dashboard channels.
 // Screens subscribe to the events they show (a timer started, a piece finished, a lot created…) and refresh
-// at once — operator tablets, the job card page and the work order page all stay in step.
+// at once — operator tablets, the job card page and the batch page all stay in step.
 import { useEffect, useRef } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { useAuthStore } from '@/stores/auth.store'
@@ -74,7 +74,7 @@ const connect = () => {
   socket.on('connect', () => {
     socket?.emit('join-shopfloor')
     socket?.emit('join-dashboard')
-    // Production / quality screens (work orders, first-off requests); a server without these rooms ignores them
+    // Production / quality screens (batches, first-off requests); a server without these rooms ignores them
     socket?.emit('join-production')
     socket?.emit('join-quality')
     // Every screen: "data of an area changed" after any save, edit or delete in the company

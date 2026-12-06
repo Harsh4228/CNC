@@ -30,9 +30,9 @@ type Lot = {
   holdReason: string | null; heldAt: string | null; ageDays: number
   /** Sent back to the customer from this lot (return challans) */
   returns?: { id: string; returnNo: string; qty: number; date: string }[]
-  /** Issued from this lot to open work orders: which work order, which production lot, how many */
+  /** Issued from this lot to open batches: which batch, which production lot, how many */
   inProduction: { woId: string; woNo: string; lotNo: string | null; status: string; qty: number }[]
-  /** Every batch made from this lot (work orders it fed, finished ones too) */
+  /** Every batch made from this lot (batches it fed, finished ones too) */
   batches?: { woId: string; woNo: string; batchNo: string | null; status: string; qty: number; ok: number; rejected: number; woQty: number; ready: number; inFg: number; dispatched: number; fgTotal: number; returned: number }[]
 }
 type IssueForm = { woId: string; qty: string }
@@ -97,7 +97,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
     queryFn: () => storesApi.getItemLots({ itemId, owner: owner === 'ALL' ? undefined : owner, stock, ...tableQuery.params }),
   })
 
-  // Open work orders of the lot's item (the incoming item is the item being made)
+  // Open batches of the lot's item (the incoming item is the item being made)
   const { data: wos } = useQuery({
     queryKey: ['item-lot-wos', issuing?.itemId],
     queryFn: () => productionApi.getWorkOrders({ itemId: issuing!.itemId, pageSize: 50 }),
@@ -216,7 +216,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
           </Button>
           {canPlan ? (
             <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE' || Number(r.qtyAvailable) <= 0} onClick={() => setMaking(r)}>
-              <Factory className="mr-1 h-3 w-3" />Make work order
+              <Factory className="mr-1 h-3 w-3" />Make batch
             </Button>
           ) : null}
           {canCorrect && r.status === 'AVAILABLE' && Number(r.qtyAvailable) > 0 && (
@@ -270,7 +270,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
         open={!!holding}
         onOpenChange={(o) => { if (!o) setHolding(null) }}
         title={`Hold lot ${holding?.lotNo ?? ''}`}
-        description="Nothing is issued or made into a work order from it until you release it. It can still go back to the customer."
+        description="Nothing is issued or made into a batch from it until you release it. It can still go back to the customer."
         footer={<>
           <Button variant="outline" onClick={() => setHolding(null)}>Cancel</Button>
           <Button onClick={() => hold.mutate()} disabled={hold.isPending || holdReason.trim().length < 3}><Pause className="mr-2 h-4 w-4" />{hold.isPending ? 'Saving…' : 'Hold'}</Button>
@@ -293,7 +293,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
         </>}
       >
         <div className="space-y-4">
-          <FormField label="Quantity going back" required hint="Pieces already issued to a work order go back from the work order (Return to customer there)">
+          <FormField label="Quantity going back" required hint="Pieces already issued to a batch go back from the batch (Return to customer there)">
             <div className="flex gap-2">
               <Input type="number" min={0} max={Number(returning?.qtyAvailable ?? 0)} value={returnQty} onChange={(e) => setReturnQty(e.target.value)} className="h-10 w-40 text-lg font-semibold" />
               <Button type="button" variant="ghost" onClick={() => setReturnQty(String(Number(returning?.qtyAvailable ?? 0)))}>All</Button>
@@ -309,7 +309,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
       <Modal
         open={!!issuing}
         onOpenChange={(o) => { if (!o) setIssuing(null) }}
-        title="Issue to work order"
+        title="Issue to batch"
         description={issuing ? `${issuing.itemCode} · Lot ${issuing.lotNo} · Available ${formatQty(issuing.qtyAvailable, issuing.unit)}` : ''}
         footer={
           <>
@@ -319,11 +319,11 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
         }
       >
         <div className="space-y-4">
-          <FormField label="Work order" required error={errors.woId?.message}>
-            <Controller control={control} name="woId" rules={{ required: 'Select the work order' }}
+          <FormField label="Batch" required error={errors.woId?.message}>
+            <Controller control={control} name="woId" rules={{ required: 'Select the batch' }}
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger><SelectValue placeholder={openWos.length ? 'Select work order' : 'No open work order for this item'} /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder={openWos.length ? 'Select batch' : 'No open batch for this item'} /></SelectTrigger>
                   <SelectContent>
                     {openWos.map((w: any) => <SelectItem key={w.id} value={w.id}>{w.woNo} · {formatQty(w.qty, issuing?.unit)}</SelectItem>)}
                   </SelectContent>
@@ -365,7 +365,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
 }
 
 /**
- * Item Stock → Make work order: a work order for this item with the quantity and the production lot number the
+ * Item Stock → Make batch: a batch for this item with the quantity and the production lot number the
  * planner enters; the pieces leave this stock lot at once and show under "In production".
  */
 function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () => void }) {
@@ -402,14 +402,14 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
       onClose()
       navigate(`/production/work-orders/${wo.id}`)
     },
-    onError: (e: { response?: { data?: { message?: string } } }) => toast({ title: 'Work order not created', description: e?.response?.data?.message, variant: 'destructive' }),
+    onError: (e: { response?: { data?: { message?: string } } }) => toast({ title: 'Batch not created', description: e?.response?.data?.message, variant: 'destructive' }),
   })
 
   return (
     <Modal
       open={!!lot}
       onOpenChange={(o) => { if (!o) onClose() }}
-      title="Make work order (batch)"
+      title="Make batch (batch)"
       description={lot ? `${lot.itemCode} · ${lot.itemName} · from stock lot ${lot.lotNo} (${formatQty(lot.qtyAvailable, lot.unit)} available)` : ''}
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -419,7 +419,7 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField label={`Quantity (${lot?.unit ?? 'pcs'})`} required error={qty ? qtyError : undefined} hint="Taken out of this stock lot now">
-            <Input aria-label="Work order quantity" type="number" min="1" step={whole ? 1 : 0.001} value={qty} onChange={(e) => setQty(e.target.value)} />
+            <Input aria-label="Batch quantity" type="number" min="1" step={whole ? 1 : 0.001} value={qty} onChange={(e) => setQty(e.target.value)} />
           </FormField>
           <FormField label="Batch no." error={lotError}
             hint={next ? `Leave blank → ${next.batchNo} (customer part code - batch count - batch size). Pieces, tasks, finished goods and dispatch carry it` : 'Leave blank for the automatic number: customer part code - batch count - batch size'}>
@@ -438,7 +438,7 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
           </FormField>
         </div>
         <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-          The batch no. is fixed now and used everywhere (pieces' serials, operator panel, finished goods, dispatch). The operations come from the item's routing when you release the work order. Stock goes down now and shows here under "In production" until the work order is done.
+          The batch no. is fixed now and used everywhere (pieces' serials, operator panel, finished goods, dispatch). The operations come from the item's routing when you release the batch. Stock goes down now and shows here under "In production" until the batch is done.
         </p>
       </div>
     </Modal>

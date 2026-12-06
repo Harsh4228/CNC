@@ -1,5 +1,5 @@
 // Dispatch → Return Challans: every challan of material that went out as it is — the customer's material back
-// ("Jobwork In Issue": from a work order part-way, a store lot unworked, or rejected at the gate) and our own goods
+// ("Jobwork In Issue": from a batch part-way, a store lot unworked, or rejected at the gate) and our own goods
 // sent as they are ("Delivery Challan", with their tax invoice). Print, e-way bill and billing from one list.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -14,7 +14,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { productionApi, type MaterialReturnRow } from '@/lib/api'
 import { cn, formatDate } from '@/lib/utils'
 
-const SOURCES = { ALL: 'All', WORK_ORDER: 'From work orders (part-way)', LOT: 'From store lots (unworked)', INWARD_REJECT: 'Rejected at the gate' } as const
+const SOURCES = { ALL: 'All', WORK_ORDER: 'From batches (part-way)', LOT: 'From store lots (unworked)', INWARD_REJECT: 'Rejected at the gate' } as const
 type SourceKey = keyof typeof SOURCES
 
 export default function ReturnChallans() {
@@ -53,7 +53,7 @@ export default function ReturnChallans() {
         <p className="rounded-lg border border-destructive/40 p-6 text-center text-sm text-destructive">Could not load the challans.</p>
       ) : !rows.length ? (
         <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          No return challan yet. They are made from a work order (Send to customer as it is), a store lot (Return to customer) or an inward receipt (Return rejected).
+          No return challan yet. They are made from a batch (Send to customer as it is), a store lot (Return to customer) or an inward receipt (Return rejected).
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
@@ -83,7 +83,7 @@ export default function ReturnChallans() {
                       <p className="text-xs text-muted-foreground">{r.reason}</p>
                     </td>
                     <td className="px-3 py-2 text-xs">
-                      {r.source === 'WORK_ORDER' && r.woId && <>Work order <Link to={`/production/work-orders/${r.woId}`} className="font-mono text-primary hover:underline">{r.woNo}</Link></>}
+                      {r.source === 'WORK_ORDER' && r.woId && <>Batch <Link to={`/production/work-orders/${r.woId}`} className="font-mono text-primary hover:underline">{r.woNo}</Link></>}
                       {r.source === 'LOT' && <>Store lot <span className="font-mono">{r.lotNo}</span> (unworked)</>}
                       {r.source === 'INWARD_REJECT' && <>Rejected at the gate{r.receiptNo ? <> · <span className="font-mono">{r.receiptNo}</span></> : ''}</>}
                       <p className="mt-0.5 text-muted-foreground">{r.lines.map((l) => `${l.qty} ${l.stage.toLowerCase()}`).join(', ')}</p>

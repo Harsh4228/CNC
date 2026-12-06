@@ -1,4 +1,4 @@
-// Stores → Stock → an item → Batches (/stores/stock/item/:itemId/batches?batch=<work order id>): every batch of the
+// Stores → Stock → an item → Batches (/stores/stock/item/:itemId/batches?batch=<batch id>): every batch of the
 // item on the left (running first), the chosen one in full on the right — which incoming lot it was made from
 // (owner, their challan, heat no.), its pieces, each operation, outside work, finished goods, dispatches and returns.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -107,7 +107,7 @@ export default function ItemBatches() {
       {isLoading ? <MachineLoader label="Loading batches…" /> : error ? (
         <p className="rounded-lg border border-destructive/40 p-6 text-center text-sm text-destructive">Could not load the batches.</p>
       ) : !all.length ? (
-        <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">No batch of this item yet. Make a work order from a lot (Make work order) to start one.</p>
+        <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">No batch of this item yet. Make a batch from a lot (Make batch) to start one.</p>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           {/* All batches */}
@@ -120,7 +120,7 @@ export default function ItemBatches() {
             )}
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Batch, work order, lot, challan, heat no…" className="pl-9" aria-label="Search batches" />
+              <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Batch, batch, lot, challan, heat no…" className="pl-9" aria-label="Search batches" />
             </div>
             <div className="flex gap-1">
               {(['ALL', 'RUNNING', 'DONE'] as const).map((k) => (
@@ -172,7 +172,7 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
           <WoStatusBadge status={b.status} className="px-3 py-1 text-sm" />
           <DeleteBatchButton b={b} blocked={n(fg.moved) > 0 ? 'Pieces are already in finished goods / dispatched' : undefined} />
           <Link to={`/production/work-orders/${b.woId}`} className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-            Work order {b.woNo}<ExternalLink className="h-3.5 w-3.5" />
+            Batch {b.woNo}<ExternalLink className="h-3.5 w-3.5" />
           </Link>
         </div>
         <div className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
@@ -291,7 +291,7 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
   )
 }
 
-/** Delete a batch: the work order is cancelled and what it took goes back to its lots */
+/** Delete a batch: the batch is cancelled and what it took goes back to its lots */
 function DeleteBatchButton({ b, blocked }: { b: Batch; blocked?: string }) {
   const can = usePermissions().can('stores.edit')
   const qc = useQueryClient()
@@ -313,7 +313,7 @@ function DeleteBatchButton({ b, blocked }: { b: Batch; blocked?: string }) {
         <Trash2 className="mr-1 h-3.5 w-3.5" />Delete batch
       </Button>
       <Modal open={open} onOpenChange={setOpen} title={`Delete batch ${batchNoOf(b)}?`}
-        description="Its work order is cancelled and every piece it took goes back to the lot it came from."
+        description="Its batch is cancelled and every piece it took goes back to the lot it came from."
         footer={<>
           <Button variant="outline" onClick={() => setOpen(false)}>Keep it</Button>
           <Button variant="destructive" disabled={reason.trim().length < 2 || del.isPending} onClick={() => del.mutate()}>{del.isPending ? 'Deleting…' : 'Delete batch'}</Button>

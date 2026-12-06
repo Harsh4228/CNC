@@ -99,7 +99,7 @@ const navGroups: NavGroup[] = [
         label: 'Production', icon: Factory, module: 'production',
         children: [
           { label: 'Live Board',      href: '/production/live',           icon: Monitor,      module: 'production' },
-          { label: 'Work Orders',     href: '/production/work-orders',    icon: Clipboard,    module: 'production' },
+          { label: 'Batches',     href: '/production/work-orders',    icon: Clipboard,    module: 'production' },
           { label: 'Job Cards',       href: '/production/job-cards',      icon: FileText,     module: 'production' },
           { label: 'Machine Queues',  href: '/production/machine-queues', icon: ListOrdered,  module: 'production' },
           { label: 'Scheduling',      href: '/production/scheduling',     icon: CalendarDays, module: 'production' },

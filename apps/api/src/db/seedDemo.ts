@@ -8,7 +8,7 @@
  *   3.  Raw-material lots with stock (for operator material-issuance panel)
  *   4.  Item receipts + lots for every released item that has no stock yet
  *   5.  For each released item that has an approved routing and no open WO:
- *         • Create a PLANNED work order (qty 10)
+ *         • Create a PLANNED batch (qty 10)
  *         • Issue the item stock to it
  *         • Release it  →  job cards, production lot, 10 pieces, 1 task per op
  *   6.  Assign the first machining task of each new WO to a machine + operator
@@ -316,9 +316,9 @@ async function seedDemo() {
       log(`  ✓ ${itm.code} (${itm.name}) — lot ${lot.lotNo}, qty 50 pcs`)
     }
 
-    // ── 5. Work orders: one per released item with no open/released WO ────────
+    // ── 5. Batches: one per released item with no open/released WO ────────
     log('')
-    log('── 5. Work orders')
+    log('── 5. Batches')
 
     const openWoStatuses = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
     const existingOpenWos = await db

@@ -1,4 +1,4 @@
-// Stores → Stock → an item → Batches: every batch (work order and its production lots) of one item with everything
+// Stores → Stock → an item → Batches: every batch (batch and its production lots) of one item with everything
 // about it in one answer — the incoming lots it was made from (owner, their challan, heat no.), the pieces (OK,
 // rejected for material / in machining, open, returned), each operation (where it ran, OK / rejected), job-work
 // challans to vendors, finished goods, the dispatch notes and invoices it went out on, and the return challans.
@@ -14,7 +14,7 @@ import { recordItemMovement } from '../itemStockLedger'
 import { round3 } from '../stores.helpers'
 
 /**
- * Delete a batch: its work order is cancelled and every piece issued to it goes back to the lot it came from
+ * Delete a batch: its batch is cancelled and every piece issued to it goes back to the lot it came from
  * (a minus issue row + a stock movement, the same as Return to store). Refused once pieces went to finished goods
  * or are out at a vendor on an open job-work challan — those have to come back first.
  */
@@ -73,7 +73,7 @@ export const itemBatchesController = {
                so.so_no as "soNo", so.id as "soId", so.customer_po_no as "customerPoNo", coalesce(c.name, ic.name) as "customerName",
                (select min(jc.started_at) from job_cards jc where jc.wo_id = w.id) as "startedAt",
                (select max(jc.completed_at) from job_cards jc where jc.wo_id = w.id and w.status in ('COMPLETED', 'CLOSED')) as "finishedAt",
-               -- Batch numbers: the production lots of the work order
+               -- Batch numbers: the production lots of the batch
                coalesce((select json_agg(json_build_object('lotNo', pl.lot_no, 'qty', pl.qty, 'status', pl.status) order by pl.created_at)
                  from production_lots pl where pl.wo_id = w.id), '[]'::json) as "batchLots",
                -- The incoming lots it was made from (net of what went back to the store)

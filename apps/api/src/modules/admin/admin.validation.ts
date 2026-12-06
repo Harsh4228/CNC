@@ -44,7 +44,7 @@ export const TENANT_SETTING_KEYS = {
   timezone: 'TIMEZONE',
   /** 'true' = an NC simulation PASS must be signed by someone other than the code's author (engineering/ncVerification) */
   nc_sim_second_person: 'NC_SIM_SECOND_PERSON',
-  /** 'true' = a work order is released only when every machining step has a released NC program or work instruction (engineering/controlDocuments) */
+  /** 'true' = a batch is released only when every machining step has a released NC program or work instruction (engineering/controlDocuments) */
   release_needs_control_doc: 'RELEASE_NEEDS_CONTROL_DOC',
   /** HSN printed for in-house parts (items have no HSN field of their own any more; an older item's code still wins) */
   default_hsn: 'DEFAULT_HSN',

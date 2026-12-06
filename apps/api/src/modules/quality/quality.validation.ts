@@ -139,7 +139,7 @@ export const traceabilityQuery = z.object({
 export const listSettingApprovalsQuery = listQueryWith({
   status: optEnum(settingApprovalStatusEnum.enumValues),
   machineId: optQueryUuid,
-  /** Reports of one work order (its job cards or its tasks) */
+  /** Reports of one batch (its job cards or its tasks) */
   woId: optQueryUuid,
   dateFrom: optQueryDate,
   dateTo: optQueryDate,

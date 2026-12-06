@@ -112,8 +112,8 @@ export const finishedGoodsController = {
     try {
       const data = req.body as CreateFinishedGoods
       const [wo] = await db.select({ itemId: workOrders.itemId }).from(workOrders).where(eq(workOrders.id, data.woId)).limit(1)
-      if (!wo) throw new AppError('Work order not found', 404)
-      if (wo.itemId !== data.itemId) throw new AppError('Item does not match the work order', 400)
+      if (!wo) throw new AppError('Batch not found', 404)
+      if (wo.itemId !== data.itemId) throw new AppError('Item does not match the batch', 400)
       const [fg] = await db.insert(finishedGoods).values(data)
         .returning({ id: finishedGoods.id, lotNo: finishedGoods.lotNo, qty: finishedGoods.qty, status: finishedGoods.status })
       success(res, fg, 'Finished goods received', 201)

@@ -227,7 +227,7 @@ export const ncProgramVersions = pgTable('nc_program_versions', {
   /** Who last put code into this version (upload, editor, AI, CAM placeholder) — the checker must be someone else */
   codeUpdatedBy: uuid('code_updated_by'),
   /**
-   * Sent for prove-out: the next work order runs this draft on the machine, and the first-off approval of that
+   * Sent for prove-out: the next batch runs this draft on the machine, and the first-off approval of that
    * run proves it (PROVEN). Cleared when the code changes.
    */
   trialRequestedAt: timestamp('trial_requested_at'),

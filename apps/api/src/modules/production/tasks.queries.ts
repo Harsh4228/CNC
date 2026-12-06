@@ -1,4 +1,4 @@
-// Read models of task-based production (docs/production-tasks.md §4): work order board, pieces matrix, machine
+// Read models of task-based production (docs/production-tasks.md §4): batch board, pieces matrix, machine
 // queues, the operator's queue, task detail and the QC first-off list. TaskSummary is the one card shape all of
 // them use. Piece states come from taskRules.classifyPiece (same rule as the actions).
 import { drawingRevOf } from '@/modules/master/master.types'
@@ -101,7 +101,7 @@ const toSummary = (r: SummaryRow, c: StateCounts = emptyCounts()) => ({
   workType: r.workType,
   /** Outside work: days the vendor usually takes */
   vendorDays: r.vendorDays,
-  /** The operation is held on this work order: nothing new starts (the reason shows on the tablet) */
+  /** The operation is held on this batch: nothing new starts (the reason shows on the tablet) */
   heldAt: r.heldAt, holdReason: r.holdReason,
   vendor: r.vendorId ? { id: r.vendorId, name: r.vendorName } : null,
   dueDate: r.dueDate, priority: r.priority, startedAt: r.startedAt, completedAt: r.completedAt,
@@ -120,7 +120,7 @@ export const loadSummaries = async (where: SQL | undefined, orderBy: SQL[], limi
 const byQueue = [asc(lotTasks.queueRank), asc(lotTasks.createdAt), asc(lotTasks.id)]
 const byUrgency = [priorityRank, asc(workOrders.dueDate), asc(lotTasks.sequence), asc(lotTasks.createdAt)]
 
-// ── Work order board / pieces matrix ─────────────────────────────────────────
+// ── Batch board / pieces matrix ─────────────────────────────────────────
 
 const loadWorkOrder = async (woId: string) => {
   const [wo] = await db
@@ -139,7 +139,7 @@ const loadWorkOrder = async (woId: string) => {
     .leftJoin(vendors, eq(salesOrders.customerId, vendors.id))
     .where(eq(workOrders.id, woId))
     .limit(1)
-  if (!wo) throw new AppError('Work order not found', 404)
+  if (!wo) throw new AppError('Batch not found', 404)
   const qty = Number(wo.qty ?? 0)
   const done = Number(wo.qtyCompleted ?? 0)
   return {
@@ -185,7 +185,7 @@ const pieceTotals = async (woId: string) => {
   return { total, ok, rejected, returned, open: Math.max(0, total - ok - rejected - returned) }
 }
 
-/** Board: per operation (stepper order) its totals and task cards. Legacy work orders: job-card totals, no tasks. */
+/** Board: per operation (stepper order) its totals and task cards. Legacy batches: job-card totals, no tasks. */
 export const workOrderBoard = async (woId: string) => {
   const wo = await loadWorkOrder(woId)
   const mode = await workOrderMode(woId)
@@ -208,7 +208,7 @@ export const workOrderBoard = async (woId: string) => {
     return {
       id: c.id, jcNo: c.jcNo, sequence: c.sequence, name: c.name, machineType: c.workType === 'MACHINE' ? c.machineType : null, isExternal: c.isExternal,
       workType: c.workType,
-      /** Skipped on this work order (out of the route) / held (nothing new starts there) */
+      /** Skipped on this batch (out of the route) / held (nothing new starts there) */
       skippedAt: c.skippedAt, skipReason: c.skipReason, heldAt: c.heldAt, holdReason: c.holdReason,
       status: c.status, totals, tasks: own,
     }
@@ -250,7 +250,7 @@ export const workOrderPieces = async (woId: string) => {
       cards.forEach((c, i) => {
         const here = byKey.get(`${p.id}:${c.id}`)
         const prev = i > 0 ? byKey.get(`${p.id}:${cards[i - 1].id}`) : undefined
-        // No row (older work orders): not started there
+        // No row (older batches): not started there
         const state = classifyPiece({ opStatus: here?.status ?? 'QUEUED', pieceStatus: p.status, prevStatus: prev?.status ?? null, hasPrev: i > 0 })
         ops[c.id] = { state, taskId: here?.taskId ?? null, taskNo: here?.taskNo ?? null }
       })

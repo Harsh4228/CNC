@@ -144,7 +144,7 @@ export default function Login() {
             {/* Feature bullets */}
             <ul className="space-y-3">
               {[
-                'Real-time work order tracking',
+                'Real-time batch tracking',
                 'Live machine status & OEE',
                 'Quality & first-off management',
                 'Integrated stores & dispatch',

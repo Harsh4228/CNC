@@ -1,4 +1,4 @@
-// API calls: Production planning (work orders, tasks, job work). Import from '@/lib/api', not from this file.
+// API calls: Production planning (batches, tasks, job work). Import from '@/lib/api', not from this file.
 import type { SchedulePlan, CanDeliver } from '@/types/schedule'
 import api from './client'
 import type { ProductionLot, TimeAnalysis } from '@/types'
@@ -12,7 +12,7 @@ export interface MaterialReturnRow {
   valuePerPiece: string; woId: string | null; itemLotId: string | null; customerId: string; customerName: string; itemId: string; itemCode: string; itemName: string
   unit: string | null; hsnCode: string | null; woNo: string | null; lotNo: string | null; lines: { stage: string; qty: number }[]
   receiptLineId: string | null; invoiceId: string | null; invoiceNo: string | null; itemType: string | null
-  /** Where it came from: a work order part-way, a store lot unworked, rejected at the gate */
+  /** Where it came from: a batch part-way, a store lot unworked, rejected at the gate */
   source?: 'WORK_ORDER' | 'LOT' | 'INWARD_REJECT'; receiptNo?: string | null
 }
 export interface ReturnStages {
@@ -30,21 +30,21 @@ export const productionApi = {
     api.post('/production/scheduling/pin', { jobCardId, start }).then((r) => r.data),
   canDeliver: (params: { itemId: string; qty: number; by: string }): Promise<CanDeliver> =>
     api.get('/production/scheduling/can-deliver', { params }).then((r) => r.data),
-  /** Production lots of a work order (pieces numbered 1…n) */
+  /** Production lots of a batch (pieces numbered 1…n) */
   getLots: (woId: string): Promise<ProductionLot[]> => api.get(`/production/work-orders/${woId}/lots`).then((r) => r.data),
   createLot: (woId: string, data: { qty: number; materialLotId?: string | null; notes?: string; allowExcess?: boolean }) =>
     api.post(`/production/work-orders/${woId}/lots`, data).then((r) => r.data),
   /** Actual time per operation vs the routing plan */
   getWorkOrderJobCards: (woId: string) => api.get(`/production/work-orders/${woId}/job-cards`).then((r) => r.data),
   getTimeAnalysis: (woId: string): Promise<TimeAnalysis> => api.get(`/production/work-orders/${woId}/time-analysis`).then((r) => r.data),
-  /** Items that have work orders (same filters), with counts — Work Orders page */
+  /** Items that have batches (same filters), with counts — Batches page */
   getWorkOrdersByItem: (params?: Record<string, unknown>) =>
     api.get('/production/work-orders/by-item', { params }).then((r) => r.data),
   getWorkOrders: (params?: Record<string, unknown>) =>
     api.get('/production/work-orders', { params }).then((r) => r.data),
   getStockToPlan: (itemId: string, soId?: string) =>
     api.get('/production/work-orders/stock-to-plan', { params: { itemId, soId: soId || undefined } }).then((r) => r.data),
-  /** The bar of a work order whose item starts from bar: needed and issued so far */
+  /** The bar of a batch whose item starts from bar: needed and issued so far */
   getWorkOrderMaterial: (id: string) => api.get(`/production/work-orders/${id}/material`).then((r) => r.data),
   getWorkOrder: (id: string) =>
     api.get(`/production/work-orders/${id}`).then((r) => r.data),
@@ -66,7 +66,7 @@ export const productionApi = {
   // ── Tasks: board, pieces matrix, planning, machine queues, first-off, outsourcing (docs/production-tasks.md) ──
   /**
    * Quality report data: setting approval (first n pieces) or in-process (all) of one setup — a job card, or a routing
-   * step before release — or the final inspection of the work order ('final', every drawing dimension)
+   * step before release — or the final inspection of the batch ('final', every drawing dimension)
    */
   getInspectionSheet: (woId: string, setup: { jobCardId?: string | null; routingOperationId?: string | null }, pieces: number | 'all' | 'final') =>
     api.get(`/production/work-orders/${woId}/inspection-sheet`, {
@@ -82,13 +82,13 @@ export const productionApi = {
   /** Pieces OK at the last operation → finished goods; qty omitted = all available; expectedMoved = FG total shown (a retry is refused) */
   moveToFinishedGoods: (woId: string, data: { qty?: number; storageLocation?: string; expectedMoved?: number } = {}): Promise<FinishedGoodsResult> =>
     api.post(`/production/work-orders/${woId}/finished-goods`, data).then((r) => r.data),
-  /** Every batch with pieces done at the last operation, not in finished goods yet (all work orders) */
+  /** Every batch with pieces done at the last operation, not in finished goods yet (all batches) */
   getFinishedGoodsReady: (): Promise<{ woId: string; woNo: string; status: string; qty: number; dueDate: string | null; itemId: string; itemCode: string; itemName: string; unit: string | null; customerName: string | null; soNo: string | null; lastOperation: string; batchNo: string | null; okAtLast: number; moved: number; ready: number }[]> =>
     api.get('/production/finished-goods/ready').then((r) => r.data),
-  /** The batch no. a new work order of this item would get (<customer part code>-<batch count>-<batch size>) */
+  /** The batch no. a new batch of this item would get (<customer part code>-<batch count>-<batch size>) */
   getNextBatchNo: (itemId: string, qty: number): Promise<{ batchNo: string }> =>
     api.get('/production/batch-number/next', { params: { itemId, qty } }).then((r) => r.data),
-  /** Return to customer: what can go back from the work order, stage by stage */
+  /** Return to customer: what can go back from the batch, stage by stage */
   getReturnStages: (woId: string): Promise<ReturnStages> => api.get(`/production/work-orders/${woId}/return-stages`).then((r) => r.data),
   returnToCustomer: (woId: string, data: unknown) => api.post(`/production/work-orders/${woId}/return-to-customer`, data).then((r) => r.data),
   getMaterialReturns: (params: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; search?: string } = {}): Promise<MaterialReturnRow[]> =>
@@ -101,7 +101,7 @@ export const productionApi = {
   splitTask: (taskId: string, data: { pieceIds?: string[]; count?: number; machineId?: string | null; operatorId?: string | null; expectedPieceCount?: number }): Promise<SplitResult> =>
     api.post(`/production/tasks/${taskId}/split`, data).then((r) => r.data),
   /** Plan machines: one operation (job card) onto machines; machineId null = any machine. Counts add up to its pieces not started */
-  // ── Changing a released work order's route (this order only; the item's routing stays) ──
+  // ── Changing a released batch's route (this order only; the item's routing stays) ──
   /** Skip operations: their open work is cancelled, pieces go from the operation before to the one after */
   skipOperations: (woId: string, data: { jobCardIds: string[]; reason: string }) =>
     api.post(`/production/work-orders/${woId}/operations/skip`, data).then((r) => r.data),

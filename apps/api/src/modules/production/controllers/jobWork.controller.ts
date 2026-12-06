@@ -50,7 +50,7 @@ const shape = <T extends { qtySent: string; qtyReceived: string; qtyRejected: st
 export const jobWorkController = {
   /**
    * POST /job-work/challans — a challan typed in by hand: goods already at a vendor when the company started using
-   * the system (opening balance for ITC-04), or sent outside a work order. Receipts against it: receiveManual.
+   * the system (opening balance for ITC-04), or sent outside a batch. Receipts against it: receiveManual.
    */
   createManual: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -85,7 +85,7 @@ export const jobWorkController = {
       const result = await db.transaction(async (tx) => {
         const [c] = await tx.select().from(jobWorkChallans).where(eq(jobWorkChallans.id, req.params.id)).for('update').limit(1)
         if (!c) throw new AppError('Challan not found', 404)
-        if (c.taskId) throw new AppError('This challan belongs to a work order: receive the pieces on the work order board', 409)
+        if (c.taskId) throw new AppError('This challan belongs to a batch: receive the pieces on the batch board', 409)
         if (c.status !== 'OPEN') throw new AppError('Everything on this challan is already back', 409)
         const open = num(c.qtySent) - num(c.qtyReceived) - num(c.qtyRejected)
         if (d.okQty + d.rejectedQty > open + 1e-9) throw new AppError(`Only ${open} are still at the vendor on this challan`, 400)

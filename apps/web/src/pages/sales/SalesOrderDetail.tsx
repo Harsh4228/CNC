@@ -45,7 +45,7 @@ export default function SalesOrderDetail() {
     enabled: !!id,
   })
 
-  // Work orders raised against this SO, grouped per line
+  // Batches raised against this SO, grouped per line
   const { can, canEdit } = usePermissions()
   const canPlan = can('production.edit')
   const { data: soWos = [] } = useQuery<LineWo[]>({
@@ -290,7 +290,7 @@ export default function SalesOrderDetail() {
                                                 <div className="px-2 py-2">
                                                   <div className="flex flex-wrap items-center gap-2 text-xs">
                                                     <span className="flex items-center gap-1 font-medium text-muted-foreground">
-                                                      <Factory className="h-3.5 w-3.5"/>Work orders · {onWos.toLocaleString()} of {qty.toLocaleString()} pcs planned
+                                                      <Factory className="h-3.5 w-3.5"/>Batches · {onWos.toLocaleString()} of {qty.toLocaleString()} pcs planned
                                                     </span>
                                                     {lineWos.map((w) => (<Link key={w.id} to={`/production/work-orders/${w.id}`} className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 hover:border-primary">
                                                         <span className="font-mono font-semibold text-primary">{w.woNo}</span>
@@ -299,7 +299,7 @@ export default function SalesOrderDetail() {
                                                       </Link>))}
                                                     {lineWos.length === 0 && <span className="text-muted-foreground">none yet</span>}
                                                     {mayRaiseWo && (<Button size="sm" variant="outline" className="ml-auto h-7" onClick={() => navigate(`/production/work-orders/new?soId=${id}&soItemId=${item.id}`)}>
-                                                        <Plus className="mr-1 h-3.5 w-3.5"/>Create work order
+                                                        <Plus className="mr-1 h-3.5 w-3.5"/>Create batch
                                                       </Button>)}
                                                   </div>
                                                 </div>

@@ -1,6 +1,6 @@
-// New work order — select item, edit operations (pre-loaded from routing), then create.
+// New batch — select item, edit operations (pre-loaded from routing), then create.
 // Manager can remove unused operations, add extras, and reorder before submitting.
-// Job cards are created immediately along with the work order.
+// Job cards are created immediately along with the batch.
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -258,7 +258,7 @@ export default function WorkOrderNew() {
     onSuccess: (wo: { id: string; woNo: string; jobCards?: { id: string }[] }) => {
       const jcCount = wo?.jobCards?.length ?? 0
       toast({
-        title: `Work order ${wo?.woNo ?? ''} created`,
+        title: `Batch ${wo?.woNo ?? ''} created`,
         description: jcCount
           ? `${jcCount} operation${jcCount !== 1 ? 's' : ''} ready. Release it to start production.`
           : 'Release it to create the tasks for the shop floor.',
@@ -266,7 +266,7 @@ export default function WorkOrderNew() {
       refresh()
       navigate(wo?.id ? `/production/work-orders/${wo.id}` : '/production/work-orders')
     },
-    onError: (e) => toast({ title: 'Could not create the work order', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: 'Could not create the batch', description: errMsg(e), variant: 'destructive' }),
   })
 
   // ── Derived display ───────────────────────────────────────────────────────────
@@ -286,21 +286,21 @@ export default function WorkOrderNew() {
 
   return (
     <FormPage
-      title="New Work Order"
-      description={so ? `${so.soNo}${so.customer?.name ? ` · ${so.customer.name}` : ''}` : 'Create a work order and define its operations in one step.'}
-      breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: 'New' }]}
+      title="New Batch"
+      description={so ? `${so.soNo}${so.customer?.name ? ` · ${so.customer.name}` : ''}` : 'Create a batch and define its operations in one step.'}
+      breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' }, { label: 'New' }]}
       backTo={presetSo ? `/sales/orders/${presetSo}` : '/production/work-orders'}
       onSubmit={(e) => {
         e.preventDefault(); setShowErrors(true)
         if (!valid) return
-        // More pieces than are free in stock (others already promised to work orders): ask before making it
+        // More pieces than are free in stock (others already promised to batches): ask before making it
         const want = Number(qty) || 0
         if (stock && stock.startFrom !== 'BAR' && want > stock.free
-          && !window.confirm(`Only ${stock.free} ${stock.unit} of ${stock.itemCode} are free in stock (${stock.committed} already promised to other work orders). Make a work order for ${want} anyway?`)) return
+          && !window.confirm(`Only ${stock.free} ${stock.unit} of ${stock.itemCode} are free in stock (${stock.committed} already promised to other batches). Make a batch for ${want} anyway?`)) return
         create.mutate()
       }}
       saving={create.isPending}
-      submitLabel="Create Work Order"
+      submitLabel="Create Batch"
     >
       <div className="grid gap-6">
 
@@ -313,7 +313,7 @@ export default function WorkOrderNew() {
                 onChange={(v) => { setSoId(v); setLineId(''); setTouchedQty(false); if (!v) setItemId('') }}
                 options={soOptions}
                 loading={soLoading}
-                clearLabel="No Sales Order (standalone work order)"
+                clearLabel="No Sales Order (standalone batch)"
                 emptyText="No open Sales Order"
               />
             </WithAdd>
@@ -338,7 +338,7 @@ export default function WorkOrderNew() {
 
           {line && (
             <div className="rounded-md border bg-muted/40 p-3 text-sm sm:col-span-2">
-              Line qty <b>{toNum(line.qty)}</b> · already on work orders <b>{onWos}</b> · still to plan{' '}
+              Line qty <b>{toNum(line.qty)}</b> · already on batches <b>{onWos}</b> · still to plan{' '}
               <b className={remaining ? 'text-green-700' : 'text-amber-700'}>{remaining}</b>
               {!remaining && <span className="text-amber-700"> — the whole line is planned; enter a quantity to make more.</span>}
             </div>
@@ -360,7 +360,7 @@ export default function WorkOrderNew() {
           {itemId && stock && (
             <div className="rounded-md border bg-muted/40 p-3 text-sm sm:col-span-2">
               {stock.startFrom === 'BAR' ? (
-                <>{stock.itemCode} starts from bar: after creating the work order, issue its material under <b>Issued vs made</b>, then release it.</>
+                <>{stock.itemCode} starts from bar: after creating the batch, issue its material under <b>Issued vs made</b>, then release it.</>
               ) : (
                 <>
                   Available in stock — {stock.itemCode}:{' '}
@@ -368,8 +368,8 @@ export default function WorkOrderNew() {
                   <span className="text-muted-foreground"> ({stock.ownerType === 'CUSTOMER'
                     ? (stock.ownStock ? `${stock.customerStock ?? 0} customer's + ${stock.ownStock} own` : "customer's stock")
                     : 'own stock'})</span>
-                  {stock.committed > 0 && <span className="text-muted-foreground"> · {stock.committed} promised to other work orders, <b className={stock.free ? 'text-green-700' : 'text-destructive'}>{stock.free} free</b></span>}
-                  {Number(qty) > stock.free && <p className="mt-1 text-xs font-semibold text-destructive">{Number(qty)} pcs is more than the {stock.free} free — check that this work order is not made twice.</p>}
+                  {stock.committed > 0 && <span className="text-muted-foreground"> · {stock.committed} promised to other batches, <b className={stock.free ? 'text-green-700' : 'text-destructive'}>{stock.free} free</b></span>}
+                  {Number(qty) > stock.free && <p className="mt-1 text-xs font-semibold text-destructive">{Number(qty)} pcs is more than the {stock.free} free — check that this batch is not made twice.</p>}
                   {!!stock.elsewhere && (
                     <p className="mt-1 text-xs text-amber-800">
                       {stock.elsewhere} {stock.unit} more of {stock.itemCode} are in stock but not counted here — they belong to another customer than this order's.
@@ -410,7 +410,7 @@ export default function WorkOrderNew() {
             <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </FormField>
 
-          <FormField label="Batch no." hint="Leave empty: customer part code - batch count - batch size (e.g. PI1729-12-20), given when the work order is made">
+          <FormField label="Batch no." hint="Leave empty: customer part code - batch count - batch size (e.g. PI1729-12-20), given when the batch is made">
             <Input aria-label="Batch number" className="font-mono uppercase" value={lotNo} maxLength={50}
               onChange={(e) => setLotNo(e.target.value.toUpperCase())} placeholder="e.g. PI1729-2611-01" />
           </FormField>

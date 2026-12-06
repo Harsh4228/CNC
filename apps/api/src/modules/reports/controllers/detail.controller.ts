@@ -12,7 +12,7 @@ import type { DetailFilter } from '../reports.types'
 export const detailController = {
   /**
    * Every production entry (who logged how many good / rejected pieces, when, on which machine, job card,
-   * work order and item — with reject reasons and the piece serials finished in that entry) and every
+   * batch and item — with reject reasons and the piece serials finished in that entry) and every
    * downtime entry (who, machine, reason, duration, maintenance ticket) matching the filter.
    */
   list: async (req: Request, res: Response, next: NextFunction) => {

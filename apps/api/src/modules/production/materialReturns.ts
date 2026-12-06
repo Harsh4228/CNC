@@ -1,15 +1,15 @@
 // Customer's material sent back to the customer on a return challan (GST rule 55). Two sources:
 //
-// - A work order (the customer stops the batch part-way and takes the pieces as they are). Pieces are grouped by
+// - A batch (the customer stops the batch part-way and takes the pieces as they are). Pieces are grouped by
 //   the stage they reached: not started, done up to an operation, finished but not in finished goods, in finished
 //   goods. Pieces in process, at a vendor or in rework must be recorded / received first.
 //     · Unfinished pieces become RETURNED (out of production); their work still queued is removed, and a task with
-//       nothing left closes. The work order completes on its own once no piece is open.
+//       nothing left closes. The batch completes on its own once no piece is open.
 //     · Finished pieces stay OK (they were made): they leave through a finished goods entry with status RETURNED,
 //       so "ready to move" and "in finished goods" stay right.
 //     · Rejected pieces of a job-work item (the customer's material) can go back too: material defects (reject reason
 //       MATERIAL — the customer's fault) and our machining rejects. They stay rejected and carry the return; they are
-//       not our scrap (the work order's rejection scrap is corrected if it was already booked).
+//       not our scrap (the batch's rejection scrap is corrected if it was already booked).
 // - A store lot of the customer's own stock, never issued: the lot goes down and the item ledger gets a RETURN.
 // - Pieces rejected on arrival (inward line): they never entered stock; the challan only sends them back.
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
@@ -67,7 +67,7 @@ const transportOf = (h: ReturnHeader) => ({
   transportName: h.transportName ?? null, loadingName: h.loadingName ?? null, loadingTime: h.loadingTime ?? null,
 })
 
-/** Unfinished pieces of the work order with the stage each reached; busy ones counted apart. */
+/** Unfinished pieces of the batch with the stage each reached; busy ones counted apart. */
 const unfinishedPieces = async (tx: Db, woId: string) => {
   const cards = await tx.select({ id: jobCards.id, sequence: jobCards.sequence, jcNo: jobCards.jcNo, name: operations.name })
     .from(jobCards).leftJoin(operations, eq(jobCards.operationId, operations.id))
@@ -97,7 +97,7 @@ const unfinishedPieces = async (tx: Db, woId: string) => {
   return { cards, busy, byStage }
 }
 
-/** Rejected pieces of the work order not sent back yet: material defects and the rest */
+/** Rejected pieces of the batch not sent back yet: material defects and the rest */
 const rejectedPieces = async (tx: Db, woId: string) => {
   const rows = await tx.select({ id: productionPieces.id, material: sql<boolean>`${MATERIAL_DEFECT_SQL}` })
     .from(productionPieces).innerJoin(productionLots, eq(productionPieces.lotId, productionLots.id))
@@ -106,11 +106,11 @@ const rejectedPieces = async (tx: Db, woId: string) => {
   return { material: rows.filter(r => r.material).map(r => r.id), other: rows.filter(r => !r.material).map(r => r.id) }
 }
 
-/** What can go back to the customer from this work order, stage by stage. */
+/** What can go back to the customer from this batch, stage by stage. */
 export const workOrderReturnStages = async (woId: string, tx: Db = db) => {
   const [wo] = await tx.select({ id: workOrders.id, woNo: workOrders.woNo, status: workOrders.status, itemId: workOrders.itemId, unit: items.unit, itemCode: items.code, itemName: items.name, itemType: items.itemType })
     .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).where(eq(workOrders.id, woId)).limit(1)
-  if (!wo) throw new AppError('Work order not found', 404)
+  if (!wo) throw new AppError('Batch not found', 404)
   const { cards, busy, byStage } = await unfinishedPieces(tx, woId)
   const room = await finishedGoodsRoom(tx, woId)
   const [fg] = await tx.select({ qty: sql<string>`coalesce(sum(${finishedGoods.qty}), 0)` }).from(finishedGoods)
@@ -185,8 +185,8 @@ const closeEmptiedTasks = async (tx: Db, taskIds: string[]) => {
 }
 
 /**
- * The work order's rejection scrap after rejected pieces went back to the customer: if it was booked already
- * (work order completed), the pieces now returned come off it as an adjustment. In a savepoint — scrap already sold
+ * The batch's rejection scrap after rejected pieces went back to the customer: if it was booked already
+ * (batch completed), the pieces now returned come off it as an adjustment. In a savepoint — scrap already sold
  * cannot go below zero, and that must never stop the return.
  */
 export const resyncRejectionScrap = async (tx: Db, woId: string, userId: string | null, note: string) => {
@@ -214,7 +214,7 @@ export const resyncRejectionScrap = async (tx: Db, woId: string, userId: string 
   }
 }
 
-/** Pieces of a work order back to the customer: `lines` = how many from which stage. */
+/** Pieces of a batch back to the customer: `lines` = how many from which stage. */
 export async function returnFromWorkOrder(
   woId: string,
   input: ReturnHeader & { lines: { stage: string; qty: number }[]; rates?: { stage: string; unitPrice: number }[] | null },
@@ -228,7 +228,7 @@ export async function returnFromWorkOrder(
         ? `${wo.woNo} is not released — send the issued stock back to its lot (Stores → Stock), then return it from the lot`
         : `${wo.woNo} is ${wo.status.toLowerCase()} — nothing can be returned from it`, 409)
     }
-    if ((await workOrderMode(woId, tx)) !== 'tasks') throw new AppError(`${wo.woNo} is an older work order without tasks — return its pieces by hand`, 409)
+    if ((await workOrderMode(woId, tx)) !== 'tasks') throw new AppError(`${wo.woNo} is an older batch without tasks — return its pieces by hand`, 409)
     const view = await workOrderReturnStages(woId, tx)
     const want = new Map<string, number>()
     for (const l of input.lines) if (l.qty > 0) want.set(l.stage, (want.get(l.stage) ?? 0) + l.qty)
@@ -397,7 +397,7 @@ const listColumns = {
   customerId: materialReturns.customerId, customerName: vendors.name, itemId: materialReturns.itemId, itemCode: items.code, itemName: items.name,
   unit: items.unit, hsnCode: items.hsnCode, itemType: items.itemType, woNo: workOrders.woNo, lotNo: itemLots.lotNo, createdAt: materialReturns.createdAt,
   receiptLineId: materialReturns.receiptLineId,
-  /** Where it came from: a work order part-way, a store lot unworked, or rejected at the gate */
+  /** Where it came from: a batch part-way, a store lot unworked, or rejected at the gate */
   source: sql<'WORK_ORDER' | 'LOT' | 'INWARD_REJECT'>`case when ${materialReturns.woId} is not null then 'WORK_ORDER' when ${materialReturns.itemLotId} is not null then 'LOT' else 'INWARD_REJECT' end`,
   receiptNo: sql<string | null>`(select r.receipt_no from item_receipt_lines rl join item_receipts r on r.id = rl.receipt_id where rl.id = ${materialReturns.receiptLineId})`,
   /** The bill for the work done, when made and not cancelled */
@@ -405,7 +405,7 @@ const listColumns = {
   invoiceNo: sql<string | null>`(select i.inv_no from invoices i where i.id = ${materialReturns.invoiceId} and i.status <> 'CANCELLED')`,
 }
 
-/** Return challans, newest first (optionally of one work order, lot, item or customer) */
+/** Return challans, newest first (optionally of one batch, lot, item or customer) */
 export const listReturns = async (q: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; search?: string; limit?: number }) => {
   const rows = await db.select(listColumns).from(materialReturns)
     .innerJoin(vendors, eq(materialReturns.customerId, vendors.id))

@@ -107,7 +107,7 @@ export default function JobExecution() {
     return () => { if (timerRef.current) clearInterval(timerRef.current) }
   }, [jc?.status, jc?.startedAt])
 
-  // Task-based work order (docs/production-tasks.md): this job card is an operation whose work is in tasks —
+  // Task-based batch (docs/production-tasks.md): this job card is an operation whose work is in tasks —
   // the operator opens a task instead (job-card actions are refused by the API for these)
   const { can } = usePermissions()
   const { data: board, isError: boardFailed, refetch: refetchBoard, isFetching: boardFetching } = useQuery({
@@ -122,7 +122,7 @@ export default function JobExecution() {
   const taskOperation = board?.mode === 'tasks' ? board.operations.find((o) => o.id === id) ?? null : null
   const taskMode = board?.mode === 'tasks'
 
-  // Piece mode: the work order has lots → counts come from piece results, not the quantity log
+  // Piece mode: the batch has lots → counts come from piece results, not the quantity log
   const { data: pieceData } = useQuery<JobPieces>({ queryKey: ['job-pieces', id], queryFn: () => shopfloorApi.getJobPieces(id), enabled: !!id })
   const pieceMode = (pieceData?.lots.length ?? 0) > 0
   const openPieces = (pieceData?.pieces ?? []).filter((p) => p.state === 'AVAILABLE' || p.state === 'IN_PROCESS' || p.state === 'REWORK').length
@@ -308,7 +308,7 @@ export default function JobExecution() {
 
           <div className="grid grid-cols-2 gap-2 text-sm">
             <div className="rounded-lg bg-slate-50 border p-2.5">
-              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Work Order</p>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Batch</p>
               <p className="font-semibold text-foreground mt-0.5 font-mono">{jc?.workOrder?.woNo}</p>
             </div>
             <div className="rounded-lg bg-slate-50 border p-2.5">
@@ -357,12 +357,12 @@ export default function JobExecution() {
           )}
         </div>
 
-        {/* === Could not tell how this work order is worked === */}
+        {/* === Could not tell how this batch is worked === */}
         {boardUnknown && (
           <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="flex-1">
-              <p className="font-semibold">Could not load the work order</p>
+              <p className="font-semibold">Could not load the batch</p>
               <p>Check the connection and try again.</p>
             </div>
             <Button variant="outline" className="h-11" disabled={boardFetching} onClick={() => refetchBoard()}>
@@ -371,7 +371,7 @@ export default function JobExecution() {
           </div>
         )}
 
-        {/* === Task-based work order: open its tasks instead === */}
+        {/* === Task-based batch: open its tasks instead === */}
         {taskMode && (
           <div className="rounded-xl border-2 border-blue-300 bg-blue-50 p-4 space-y-3">
             <div className="flex items-start gap-2 text-blue-950">
@@ -873,7 +873,7 @@ export default function JobExecution() {
 
           {pieceMode && openPieces > 0 && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              <b>{openPieces} piece{openPieces === 1 ? '' : 's'}</b> of this work order still to do at this operation. Finish the job card only if
+              <b>{openPieces} piece{openPieces === 1 ? '' : 's'}</b> of this batch still to do at this operation. Finish the job card only if
               no more pieces will be made here.
             </div>
           )}

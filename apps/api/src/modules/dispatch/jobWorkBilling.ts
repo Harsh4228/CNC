@@ -1,11 +1,11 @@
 // Job work without a sales order: the customer sent their material on a challan, we machined it, and there is no
 // order in the software to dispatch or bill against.
 //
-// - Dispatch: the finished goods of the customer's job-work items whose work orders have no order become a job-work
-//   sales order in one step (quantity and rate per item, the customer's challans as the reference). Its work orders
+// - Dispatch: the finished goods of the customer's job-work items whose batches have no order become a job-work
+//   sales order in one step (quantity and rate per item, the customer's challans as the reference). Its batches
 //   are linked to it, and the normal dispatch note → invoice → e-way bill flow follows.
 // - Billing pieces returned part-way (return challan): one invoice for the work done, a rate per stage. The work
-//   order's own order line is used when there is one; otherwise a job-work order is made for the bill only (the
+//   order's own order line is used when there is one; otherwise a job-batch is made for the bill only (the
 //   pieces already left on the return challan, so its quantity counts as delivered).
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -25,7 +25,7 @@ import { money, round } from './dispatch.helpers'
 
 const DAY_MS = 86_400_000
 
-/** Work orders of this customer's material with no order: the item is theirs, or their lots were issued to it */
+/** Batches of this customer's material with no order: the item is theirs, or their lots were issued to it */
 const customerWoSql = (customerId: string) => sql`(
   ${items.customerId} = ${customerId}
   or exists (select 1 from item_issues ii join item_lots l on l.id = ii.lot_id where ii.wo_id = ${workOrders.id} and l.customer_id = ${customerId}))`
@@ -53,7 +53,7 @@ export const jobWorkReady = async (customerId: string) => {
   return rows
 }
 
-/** A job-work sales order for a customer: lines, status, and the open work orders of those items linked to it */
+/** A job-work sales order for a customer: lines, status, and the open batches of those items linked to it */
 export const makeOrder = async (tx: Db, o: { customerId: string; customerPoNo: string | null; notes: string; lines: { itemId: string; qty: number; unitPrice: number; delivered?: boolean }[]; userId: string | null }) => {
   const soNo = await generateNumber('SALES_ORDER', tx)
   const [so] = await tx.insert(salesOrders).values({
@@ -86,7 +86,7 @@ export const createJobWorkOrder = async (input: { customerId: string; customerPo
       customerPoNo: input.customerPoNo?.trim() || (challans.length ? `Challan ${challans.join(', ')}`.slice(0, 100) : null),
       notes: 'Job work — order made at dispatch from the customer\'s finished goods (no order was entered)',
     })
-    // The work orders that made these goods now belong to the order (their finished goods dispatch against it)
+    // The batches that made these goods now belong to the order (their finished goods dispatch against it)
     for (const line of lines) {
       const wos = await tx.select({ id: workOrders.id }).from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id))
         .where(and(eq(workOrders.itemId, line.itemId), isNull(workOrders.soId), customerWoSql(input.customerId)))
@@ -125,7 +125,7 @@ export const billReturnTx = async (tx: Db, returnId: string, input: BillInput, u
     })
     if (!billed.length) throw new AppError('Give a rate for at least one line', 422)
 
-    // The order the bill goes on: the work order's own line, else a job-work order for this bill (already delivered)
+    // The order the bill goes on: the batch's own line, else a job-batch for this bill (already delivered)
     let soId = r.soId
     let soItemId = r.soItemId
     if (!soId) {
@@ -158,7 +158,7 @@ export const billReturnTx = async (tx: Db, returnId: string, input: BillInput, u
       qty: String(l.qty), unitPrice: String(l.unitPrice), taxPct: String(l.taxPct), amount: money(l.amount),
     })))
     await tx.update(materialReturns).set({ invoiceId: invoice.id }).where(eq(materialReturns.id, r.id))
-    // The billed pieces left with the challan: they count as dispatched on the work order's own order line
+    // The billed pieces left with the challan: they count as dispatched on the batch's own order line
     if (r.soItemId) {
       const billedQty = billed.reduce((t, b) => t + b.qty, 0)
       await tx.update(soItems).set({ qtyDispatched: sql`least(${soItems.qty}, ${soItems.qtyDispatched} + ${billedQty})` }).where(eq(soItems.id, r.soItemId))
@@ -169,7 +169,7 @@ export const billReturnTx = async (tx: Db, returnId: string, input: BillInput, u
 }
 
 /**
- * What pieces of a work order really cost so far, per operation reached: the actual cost per piece of every operation
+ * What pieces of a batch really cost so far, per operation reached: the actual cost per piece of every operation
  * done up to it (time booked on the shop floor × the machine type's hourly rate, setup spread over the pieces done
  * there) plus, for our own material, the raw material per piece. byJobCard[op] = a piece done up to that operation;
  * notStarted = a piece nothing was done on. The company's default margin comes along (cost + margin = the rate).
@@ -178,7 +178,7 @@ export const stageCosts = async (woId: string) => {
   const [w] = await db.select({ itemType: items.itemType, inputKg: items.stockWeightKg, materialRate: materials.unitCost, materialCode: materials.code })
     .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).leftJoin(materials, eq(items.rawMaterialId, materials.id))
     .where(eq(workOrders.id, woId)).limit(1)
-  if (!w) throw new AppError('Work order not found', 404)
+  if (!w) throw new AppError('Batch not found', 404)
   const analysis = await workOrderTimeAnalysis(woId)
   const ops = analysis.operations as { id: string; sequence: number; operationName: string | null; jcNo: string; external?: boolean; actualCostPerPiece?: number | null; piecesDone?: number }[]
   // Our own material is part of what the pieces cost; the customer's is not

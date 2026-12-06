@@ -4,7 +4,7 @@
 // A feature that is switched off:
 //   - disappears from the menu and its screens open the 403 page (web app: company.disabledFeatures);
 //   - refuses every change on its API paths (POST / PUT / PATCH / DELETE → 403 FEATURE_DISABLED);
-//   - stays readable (GET), because other screens look its records up — a work order still shows its sales order.
+//   - stays readable (GET), because other screens look its records up — a batch still shows its sales order.
 // Paths are prefixes: `web` of the web app's routes, `api` of the API under /api/v1.
 // Features of a module that is off are off anyway; `required` ones cannot be switched off (others depend on them).
 
@@ -55,7 +55,7 @@ export const FEATURES: FeatureDef[] = [
 
   // Production
   f('production', 'live', 'Live board', ['/production/live', '/live'], ['/production/live']),
-  f('production', 'work-orders', 'Work orders', ['/production/work-orders']),
+  f('production', 'work-orders', 'Batches', ['/production/work-orders']),
   f('production', 'job-cards', 'Job cards', ['/production/job-cards']),
   f('production', 'machine-queues', 'Machine queues', ['/production/machine-queues']),
   f('production', 'scheduling', 'Scheduling & capacity', ['/production/scheduling'], ['/production/scheduling', '/production/capacity']),

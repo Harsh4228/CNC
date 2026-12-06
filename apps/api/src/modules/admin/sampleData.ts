@@ -59,7 +59,7 @@ export const loadSampleData = async (userId?: string) => {
 }
 
 /**
- * Removes the sample records. Anything already used by real work (a work order on the sample item, a job on a
+ * Removes the sample records. Anything already used by real work (a batch on the sample item, a job on a
  * sample machine…) cannot be deleted without breaking that work, so it is deactivated instead.
  */
 export const removeSampleData = async (userId?: string) => {

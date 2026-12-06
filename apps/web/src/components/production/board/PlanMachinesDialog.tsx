@@ -1,5 +1,5 @@
-// Plan machines: every setup (operation) of a work order onto one or more machines, with how many pieces each
-// machine makes. Opened from the work order card, the job card card and the work order board.
+// Plan machines: every setup (operation) of a batch onto one or more machines, with how many pieces each
+// machine makes. Opened from the batch card, the job card card and the batch board.
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Cog, Shuffle } from 'lucide-react'
@@ -172,7 +172,7 @@ export function PlanMachinesDialog({ woId, open, onClose, focusJobCardId }: {
     >
       {isLoading || !board ? <MachineLoader label="Loading setups..." size="sm" /> : !ops.length ? (
         <p className="py-8 text-center text-sm text-muted-foreground">
-          {board.wo.status === 'PLANNED' ? 'Release the work order first: its setups and pieces are made on release.' : 'This work order has no machine setups.'}
+          {board.wo.status === 'PLANNED' ? 'Release the batch first: its setups and pieces are made on release.' : 'This batch has no machine setups.'}
         </p>
       ) : (
         <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">

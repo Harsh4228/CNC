@@ -163,7 +163,7 @@ export const engineeringApi = {
     api.post(`/engineering/routing-operations/${routingOpId}/generate-setup-plan`, data, NO_RETRY).then((r) => r.data as AiJobStart),
   approveSetupPlan: (programId: string, versionId: string, setupPlan: unknown) =>
     api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/approve-setup-plan`, { setupPlan }, NO_RETRY).then((r) => r.data),
-  /** Prove-out: the next work order runs the verified draft; the first-off approval of that run proves it */
+  /** Prove-out: the next batch runs the verified draft; the first-off approval of that run proves it */
   sendForProveOut: (programId: string, versionId: string) =>
     api.post(`/engineering/nc-programs/${programId}/versions/${versionId}/send-for-prove-out`, {}, NO_RETRY).then((r) => r.data),
   withdrawProveOut: (programId: string, versionId: string) =>

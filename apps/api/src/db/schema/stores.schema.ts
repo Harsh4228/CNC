@@ -49,7 +49,7 @@ export const stockLedger = pgTable('stock_ledger', {
 export const materialIssues = pgTable('material_issues', {
   id: uuid('id').primaryKey().defaultRandom(),
   issueNo: varchar('issue_no', { length: 50 }).notNull().unique(),
-  // Issued to one job card, or (bar for a work order, before its job cards exist) to the work order
+  // Issued to one job card, or (bar for a batch, before its job cards exist) to the batch
   jobCardId: uuid('job_card_id'),
   woId: uuid('wo_id'),
   materialLotId: uuid('material_lot_id').notNull().references(() => materialLots.id),

@@ -31,7 +31,7 @@ export function JobLiveStatus({ jobCardId, woId, machineName, onChanged }: { job
   const { data } = useQuery<JobPieces>({ queryKey: ['job-pieces', jobCardId], queryFn: () => shopfloorApi.getJobPieces(jobCardId) })
   const { data: timeline } = useQuery<JobTimeline>({ queryKey: ['job-timeline', jobCardId], queryFn: () => shopfloorApi.getJobTimeline(jobCardId) })
   useLiveEvents(['job-activity', 'piece-completed', 'lot-created', 'job-started', 'job-completed', 'machine-status-changed'], (_e, d) => {
-    // This job card, or its work order (a piece finished at the previous operation becomes ready here)
+    // This job card, or its batch (a piece finished at the previous operation becomes ready here)
     if (d.jobCardId === jobCardId || (!!woId && d.woId === woId)) {
       void qc.invalidateQueries({ queryKey: ['job-pieces', jobCardId] })
       void qc.invalidateQueries({ queryKey: ['job-timeline', jobCardId] })
@@ -71,7 +71,7 @@ export function JobLiveStatus({ jobCardId, woId, machineName, onChanged }: { job
         </div>
 
         {data.lots.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No lot yet — pieces are counted by quantity on this work order.</p>
+          <p className="text-sm text-muted-foreground">No lot yet — pieces are counted by quantity on this batch.</p>
         ) : data.lots.map((l) => {
           const pieces = data.pieces.filter((p) => p.lotId === l.id)
           const ok = pieces.filter((p) => p.state === 'OK').length

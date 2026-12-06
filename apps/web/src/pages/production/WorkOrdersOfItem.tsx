@@ -1,5 +1,5 @@
-// Work Orders → an item (/production/work-orders/item/:itemId): every work order of that item, line by line —
-// running first, then released / on hold / planned, then finished; newest first in each. A row opens the work order.
+// Batches → an item (/production/work-orders/item/:itemId): every batch of that item, line by line —
+// running first, then released / on hold / planned, then finished; newest first in each. A row opens the batch.
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -42,7 +42,7 @@ export default function WorkOrdersOfItem() {
   const [planning, setPlanning] = useState<WORow | null>(null)
   const del = usePermanentDelete<WORow>('work-orders', { document: true })
 
-  // All of the item's work orders (the counts above come from them); the chip only narrows the table
+  // All of the item's batches (the counts above come from them); the chip only narrows the table
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['work-orders', 'of-item', itemId],
     queryFn: () => productionApi.getWorkOrders({ itemId, pageSize: 500 }),
@@ -57,10 +57,10 @@ export default function WorkOrdersOfItem() {
     mutationFn: (id: string) => productionApi.releaseWorkOrder(id),
     onSuccess: (r) => {
       refresh()
-      toast({ title: `${r?.workOrder?.woNo ?? 'Work order'} released`, description: `${r?.tasks?.length ?? 0} tasks created (one per operation, all ${r?.lot?.qty ?? ''} pcs in lot ${r?.lot?.lotNo ?? ''}).` })
+      toast({ title: `${r?.workOrder?.woNo ?? 'Batch'} released`, description: `${r?.tasks?.length ?? 0} tasks created (one per operation, all ${r?.lot?.qty ?? ''} pcs in lot ${r?.lot?.lotNo ?? ''}).` })
       setReleasing(null)
     },
-    onError: (e) => toast({ title: 'Could not release the work order', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: 'Could not release the batch', description: errMsg(e), variant: 'destructive' }),
   })
 
   const count = (pred: (w: WORow) => boolean) => all.filter(pred).length
@@ -71,16 +71,16 @@ export default function WorkOrdersOfItem() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title={item?.name ?? 'Work orders of the item'}
+        title={item?.name ?? 'Batches of the item'}
         description={item ? itemRefParts(item).map(([l, v]) => `${l} ${v}`).join(' · ') : undefined}
-        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }, { label: item?.code ?? 'Item' }]}
+        breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' }, { label: item?.code ?? 'Item' }]}
         backHref="/production/work-orders"
         actions={canEdit ? <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button> : undefined}
       />
 
-      {isLoading ? <MachineLoader label="Loading work orders…" /> : error ? (
+      {isLoading ? <MachineLoader label="Loading batches…" /> : error ? (
         <div className="rounded-lg border border-destructive/40 p-6 text-center text-sm">
-          <p className="text-destructive">Could not load the work orders of this item.</p>
+          <p className="text-destructive">Could not load the batches of this item.</p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => { void refetch() }}>Try again</Button>
         </div>
       ) : (
@@ -92,7 +92,7 @@ export default function WorkOrdersOfItem() {
             <MiniStat label="Completed" value={count((w) => w.status === 'COMPLETED')} icon={CheckCircle2} tone="amber" />
           </div>
           {openQty > 0 && (
-            <p className="text-sm">Open work orders: <b className="tabular-nums text-emerald-700">{openOk}</b> <span className="text-muted-foreground">of</span> <b className="tabular-nums">{openQty}</b> <span className="text-muted-foreground">pcs OK so far</span></p>
+            <p className="text-sm">Open batches: <b className="tabular-nums text-emerald-700">{openOk}</b> <span className="text-muted-foreground">of</span> <b className="tabular-nums">{openQty}</b> <span className="text-muted-foreground">pcs OK so far</span></p>
           )}
 
           <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +111,7 @@ export default function WorkOrdersOfItem() {
           </div>
 
           {shown.length === 0 ? (
-            <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">No work order of this item {status === 'ALL' ? 'yet' : 'in this status'}.</p>
+            <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">No batch of this item {status === 'ALL' ? 'yet' : 'in this status'}.</p>
           ) : (
             <ItemWorkOrdersTable wos={shown} canEdit={canEdit}
               selectable={!!del.button} isSelected={(id) => del.selection.isSelected(id)} toggle={(w) => del.selection.toggle(w)}

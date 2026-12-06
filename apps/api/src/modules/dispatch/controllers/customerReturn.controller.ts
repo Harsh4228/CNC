@@ -220,7 +220,7 @@ export const customerReturnController = {
           const problem = decisionProblem(received, d, line.itemCode)
           if (problem) throw new AppError(problem, 400)
 
-          // The dispatched stock row tells which work order the pieces were made on
+          // The dispatched stock row tells which batch the pieces were made on
           const [fg] = await tx.select({ woId: finishedGoods.woId, jobCardId: finishedGoods.jobCardId, inspectionId: finishedGoods.inspectionId })
             .from(finishedGoods).where(eq(finishedGoods.id, line.fgId)).limit(1)
           const stock = (qty: number, status: 'AVAILABLE' | 'ON_HOLD', where: string) => fg && qty > 0

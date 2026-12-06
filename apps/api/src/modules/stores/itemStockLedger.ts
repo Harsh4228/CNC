@@ -61,9 +61,9 @@ export const recordItemMovement = async (tx: Tx, e: LedgerEntry) => {
 }
 
 /**
- * What a new work order of this item may still plan. The owner follows the item: a job-work item is the sales order's
+ * What a new batch of this item may still plan. The owner follows the item: a job-work item is the sales order's
  * customer's stock (else the item's own customer), an in-house item is the shop's. free = on hand − what the other open
- * work orders of that item and owner still need and haven't been issued yet.
+ * batches of that item and owner still need and haven't been issued yet.
  */
 export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: string | null, excludeWoId?: string) => {
   const [item] = await tx
@@ -112,7 +112,7 @@ export const stockToPlan = async (tx: Tx | typeof db, itemId: string, soId: stri
   }
 }
 
-/** Item stock handed to a work order so far. */
+/** Item stock handed to a batch so far. */
 export const issuedQtyForWo = async (tx: Tx | typeof import('@/config/database').db, woId: string) => {
   const [row] = await tx
     .select({ total: sql<string>`coalesce(sum(${itemIssues.qty}), 0)` })

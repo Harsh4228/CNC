@@ -27,9 +27,9 @@ import { ReturnChallansList, ReturnToCustomerDialog } from '@/components/product
 import { PriorityBadge, QtyBar, WoStatusBadge, errMsg, isWoOverdue, toNum, useRefreshProduction } from '@/components/production/board/boardUi'
 
 /**
- * Work order board: header (quantities, progress, due, status, hold / resume / cancel / finished goods), then the
+ * Batch board: header (quantities, progress, due, status, hold / resume / cancel / finished goods), then the
  * operations in routing order with their task cards, the pieces matrix and the time & cost analysis.
- * Work orders released before tasks existed (mode 'legacy') keep the older job-card view.
+ * Batches released before tasks existed (mode 'legacy') keep the older job-card view.
  */
 export default function WorkOrderDetail() {
   const { id = '' } = useParams<{ id: string }>()
@@ -40,12 +40,12 @@ export default function WorkOrderDetail() {
     refetchInterval: 15_000,
   })
 
-  if (isLoading) return <MachineLoader label="Loading work order..." />
+  if (isLoading) return <MachineLoader label="Loading batch..." />
   if (isError || !board) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Work order" breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' }]} />
-        <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-800">Could not load the work order: {errMsg(error)}</div>
+        <PageHeader title="Batch" breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' }]} />
+        <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-800">Could not load the batch: {errMsg(error)}</div>
       </div>
     )
   }
@@ -107,9 +107,9 @@ function Board({ board }: { board: WorkOrderBoard }) {
       <PageHeader
         title={wo.woNo}
         description={[wo.item.name, itemRefsText(wo.item)].filter(Boolean).join(' — ')}
-        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' },
+        breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' },
           ...(wo.item?.id ? [{ label: wo.item.code ?? wo.item.name ?? 'Item', href: `/production/work-orders/item/${wo.item.id}` }] : []), { label: wo.woNo }]}
-        // Back to the item's work orders (where it was opened from), else the list
+        // Back to the item's batches (where it was opened from), else the list
         backHref={wo.item?.id ? `/production/work-orders/item/${wo.item.id}` : '/production/work-orders'}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -190,7 +190,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
         </TabsContent>
         <TabsContent value="pieces" className="mt-4">
           {wo.status === 'PLANNED' && !board.pieces.total
-            ? <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">Release the work order to create its pieces (serial numbers).</div>
+            ? <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">Release the batch to create its pieces (serial numbers).</div>
             : <PiecesMatrix woId={wo.id} />}
         </TabsContent>
         <TabsContent value="issued" className="mt-4">
@@ -239,7 +239,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
   )
 }
 
-/** Work orders released before tasks existed: job cards (older screens) */
+/** Batches released before tasks existed: job cards (older screens) */
 function LegacyWorkOrder({ id }: { id: string }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -252,10 +252,10 @@ function LegacyWorkOrder({ id }: { id: string }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['work-order', id] })
       qc.invalidateQueries({ queryKey: ['wo-board', id] })
-      toast({ title: 'WO cancelled' })
+      toast({ title: 'Batch cancelled' })
       setConfirmCancel(false)
     },
-    onError: (e) => toast({ title: 'Could not cancel the work order', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: 'Could not cancel the batch', description: errMsg(e), variant: 'destructive' }),
   })
 
   // Completed qty and progress are derived from job cards by the API
@@ -266,7 +266,7 @@ function LegacyWorkOrder({ id }: { id: string }) {
       <PageHeader
         title={`WO: ${wo?.woNo || ''}`}
         description={wo?.item?.name}
-        breadcrumbs={[{ label: 'Production' }, { label: 'Work Orders', href: '/production/work-orders' },
+        breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' },
           ...(wo?.item?.id ? [{ label: wo.item.code ?? wo.item.name ?? 'Item', href: `/production/work-orders/item/${wo.item.id}` }] : []), { label: wo?.woNo || '' }]}
         backHref={wo?.item?.id ? `/production/work-orders/item/${wo.item.id}` : '/production/work-orders'}
         actions={
@@ -277,12 +277,12 @@ function LegacyWorkOrder({ id }: { id: string }) {
       />
 
       <p className="rounded-md border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800">
-        This work order was released before tasks existed — it is run on its job cards.
+        This batch was released before tasks existed — it is run on its job cards.
       </p>
 
       <div className="grid gap-6 md:grid-cols-3">
         <Card>
-          <CardHeader><CardTitle>WO Details</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Batch Details</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between"><span className="text-muted-foreground">Item</span><span className="font-medium">{wo?.item?.name}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Planned Qty</span><span>{wo?.qty}</span></div>
@@ -375,8 +375,8 @@ function LegacyWorkOrder({ id }: { id: string }) {
       <ConfirmDialog
         open={confirmCancel}
         onOpenChange={setConfirmCancel}
-        title="Cancel Work Order"
-        description="Are you sure you want to cancel this work order?"
+        title="Cancel Batch"
+        description="Are you sure you want to cancel this batch?"
         onConfirm={() => cancelMutation.mutate()}
         isLoading={cancelMutation.isPending}
         confirmLabel="Cancel WO"

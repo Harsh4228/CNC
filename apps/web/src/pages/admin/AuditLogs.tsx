@@ -111,7 +111,7 @@ export default function AuditLogs() {
             <SelectItem value="">All Entities</SelectItem>
             <SelectItem value="Customer">Customer</SelectItem>
             <SelectItem value="SalesOrder">Sales Order</SelectItem>
-            <SelectItem value="WorkOrder">Work Order</SelectItem>
+            <SelectItem value="WorkOrder">Batch</SelectItem>
             <SelectItem value="Invoice">Invoice</SelectItem>
             <SelectItem value="User">User</SelectItem>
             <SelectItem value="PurchaseOrder">Purchase Order</SelectItem>

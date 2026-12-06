@@ -1,5 +1,5 @@
-// One item's work orders, line by line (Work Orders → an item): running first, then released / on hold / planned,
-// then finished; newest first in each (the API's order). A row opens the work order.
+// One item's batches, line by line (Batches → an item): running first, then released / on hold / planned,
+// then finished; newest first in each (the API's order). A row opens the batch.
 import { AlertTriangle, Cpu, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatDate, cn } from '@/lib/utils'
@@ -35,7 +35,7 @@ export function ItemWorkOrdersTable({ wos, canEdit, selectable, isSelected, togg
         <thead>
           <tr className="border-b text-left text-xs text-muted-foreground">
             {selectable && <th className="w-8 px-3 py-2" />}
-            <th className="px-3 py-2">Work order</th><th className="px-3 py-2">For</th><th className="px-3 py-2">Status</th>
+            <th className="px-3 py-2">Batch</th><th className="px-3 py-2">For</th><th className="px-3 py-2">Status</th>
             <th className="px-3 py-2">Pieces</th><th className="px-3 py-2">Due</th><th className="px-3 py-2">Priority</th><th className="px-3 py-2" />
           </tr>
         </thead>

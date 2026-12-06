@@ -133,7 +133,7 @@ router.post('/nc-programs/:id/versions/:vId/file', edit, ...uploadFile, validate
 router.post('/nc-programs/:id/versions/:vId/fill-placeholder', edit, validate({ params: ncVersionParams, body: fillPlaceholderSchema }), ncProgram.fillPlaceholder)
 // Simulation sign-off (file optional)
 router.post('/nc-programs/:id/versions/:vId/simulation', approve, ...uploadFile, validate({ params: ncVersionParams, body: recordSimulationSchema }), ncProgram.recordSimulation)
-// Prove-out: the next work order runs the verified draft; the first-off approval of that run proves it
+// Prove-out: the next batch runs the verified draft; the first-off approval of that run proves it
 router.post('/nc-programs/:id/versions/:vId/send-for-prove-out', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.sendForProveOut)
 router.post('/nc-programs/:id/versions/:vId/withdraw-prove-out', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.withdrawProveOut)
 // Edit as new version: a proven / released version's code + setup plan → a new DRAFT (or the open draft)

@@ -21,7 +21,7 @@ export const scrapPerPiece = (inputKg: number | null | undefined, finishKg: numb
   return { machiningKg: round3(i - f), rejectionKg: round3(i) }
 }
 
-/** Scrap a finished work order yields: good pieces give machining scrap, rejected pieces their full input weight. */
+/** Scrap a finished batch yields: good pieces give machining scrap, rejected pieces their full input weight. */
 export const scrapForWorkOrder = (perPiece: ScrapPerPiece, goodPieces: number, rejectedPieces: number) => ({
   machiningKg: round3(perPiece.machiningKg * Math.max(goodPieces, 0)),
   rejectionKg: round3(perPiece.rejectionKg * Math.max(rejectedPieces, 0)),

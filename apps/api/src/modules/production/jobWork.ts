@@ -2,7 +2,7 @@
 // inside their transaction, so a challan exists exactly when pieces really left, and receipts follow the pieces.
 //
 // - Send: one challan per send. Our number (typed, or the next JW-… when left blank) must be unique.
-//   Value per piece = the sales order rate of the work order's line, else the item's latest invoiced rate, else 0
+//   Value per piece = the sales order rate of the batch's line, else the item's latest invoiced rate, else 0
 //   (shown as "set the value" on the challan screen; it can be corrected while the challan is open).
 // - Receive: OK and rejected pieces are booked on the task's open challans, oldest first. A challan whose pieces
 //   are all back closes. Pieces sent before challans were recorded have no challan and are skipped.
@@ -73,7 +73,7 @@ export interface SendChallanInput {
 export const createChallanOnSend = async (tx: Db, s: SendChallanInput) => {
   const [wo] = await tx.select({ itemId: workOrders.itemId, hsnCode: items.hsnCode, unit: items.unit })
     .from(workOrders).innerJoin(items, eq(workOrders.itemId, items.id)).where(eq(workOrders.id, s.woId)).limit(1)
-  if (!wo) throw new AppError('Work order not found', 404)
+  if (!wo) throw new AppError('Batch not found', 404)
   const typed = s.challanNo?.trim()
   if (typed) {
     const [used] = await tx.select({ id: jobWorkChallans.id }).from(jobWorkChallans).where(eq(jobWorkChallans.challanNo, typed)).limit(1)

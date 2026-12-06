@@ -1,5 +1,5 @@
-// Production lots of a work order: pieces numbered 1…n (serial = lot no. + piece no.). Planners, and operators at
-// the machine; only planners may make more pieces than the work order (allowExcess).
+// Production lots of a batch: pieces numbered 1…n (serial = lot no. + piece no.). Planners, and operators at
+// the machine; only planners may make more pieces than the batch (allowExcess).
 import { Request, Response, NextFunction } from 'express'
 import type { z } from 'zod'
 import { success } from '@/utils/response'

@@ -3,9 +3,9 @@
 // The actions themselves (release, assign, split, take, start, pause, finish, pieces, timers, first-off,
 // outsourcing, finished goods) are in controllers/task.controller.ts and controllers/workOrder.controller.ts.
 //
-// Every write runs in ONE transaction that locks the work order and then the task(s) (SELECT … FOR UPDATE) — all
-// writes of a work order queue behind each other, so double clicks and retries cannot double-count. Task,
-// operation and work order totals are recomputed from the piece rows in the same transaction (recomputeWorkOrder).
+// Every write runs in ONE transaction that locks the batch and then the task(s) (SELECT … FOR UPDATE) — all
+// writes of a batch queue behind each other, so double clicks and retries cannot double-count. Task,
+// operation and batch totals are recomputed from the piece rows in the same transaction (recomputeWorkOrder).
 // Texts, locks, task context, pieces of a task, machines / operators / timers.
 import { and, asc, desc, eq, inArray, isNotNull, isNull, like, lt, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
@@ -69,13 +69,13 @@ export const lockWorkOrder = async (tx: Db, woId: string) => {
     .from(workOrders)
     .where(eq(workOrders.id, woId))
     .for('update')
-  if (!wo) throw new AppError('Work order not found', 404)
+  if (!wo) throw new AppError('Batch not found', 404)
   return wo
 }
 
 export const assertWoOpen = (wo: { woNo: string; status: WoStatus }) => {
   const text = WO_BLOCK_TEXT[wo.status]
-  if (text) throw new AppError(`Work order ${wo.woNo} ${text}`, 409)
+  if (text) throw new AppError(`Batch ${wo.woNo} ${text}`, 409)
 }
 
 export const assertTaskOpen = (task: Task, action: string) => {
@@ -122,13 +122,13 @@ export const loadOperation = async (tx: Db, jobCardId: string) => {
 export type Operation = Awaited<ReturnType<typeof loadOperation>>
 
 export interface ContextOptions {
-  /** Allowed while the work order is on hold / cancelled (actions that only stop work) */
+  /** Allowed while the batch is on hold / cancelled (actions that only stop work) */
   anyWoStatus?: boolean
   /** Allowed on a finished / cancelled task */
   anyTaskStatus?: boolean
 }
 
-/** Locks the task's work order, then the task; checks both may still change. */
+/** Locks the task's batch, then the task; checks both may still change. */
 export const lockTask = async (tx: Db, taskId: string, action: string, opts: ContextOptions = {}) => {
   const [ref] = await tx.select({ woId: lotTasks.woId }).from(lotTasks).where(eq(lotTasks.id, taskId)).limit(1)
   if (!ref) throw new AppError('Task not found', 404)
@@ -139,9 +139,9 @@ export const lockTask = async (tx: Db, taskId: string, action: string, opts: Con
   if (!opts.anyTaskStatus) assertTaskOpen(task, action)
   const op = await loadOperation(tx, task.jobCardId)
   // A skipped operation takes no more work; a held one takes nothing new until it is released
-  if (op.skippedAt && !opts.anyTaskStatus) throw new AppError(`${op.jcNo} is skipped on this work order — nothing more is done there`, 409)
+  if (op.skippedAt && !opts.anyTaskStatus) throw new AppError(`${op.jcNo} is skipped on this batch — nothing more is done there`, 409)
   if (op.heldAt && HELD_BLOCKS.includes(action)) {
-    throw new AppError(`${op.jcNo} is on hold${op.holdReason ? `: ${op.holdReason}` : ''} — release it on the work order first`, 409)
+    throw new AppError(`${op.jcNo} is on hold${op.holdReason ? `: ${op.holdReason}` : ''} — release it on the batch first`, 409)
   }
   return { wo, task, op }
 }
@@ -149,7 +149,7 @@ export const lockTask = async (tx: Db, taskId: string, action: string, opts: Con
 /** What a held operation refuses: anything that starts or moves work there */
 const HELD_BLOCKS = ['started', 'taken', 'resumed', 'worked on', 'timed', 'sent']
 
-/** Locks several tasks of one work order (in id order, so two requests never wait on each other). */
+/** Locks several tasks of one batch (in id order, so two requests never wait on each other). */
 export const lockTasks = async (tx: Db, taskIds: string[]) => {
   const rows = await tx.select().from(lotTasks).where(inArray(lotTasks.id, taskIds)).orderBy(asc(lotTasks.id)).for('update')
   return taskIds.map((id) => {

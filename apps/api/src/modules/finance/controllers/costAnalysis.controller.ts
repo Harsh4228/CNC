@@ -33,7 +33,7 @@ export const costAnalysisController = {
           .where(eq(quotationItems.quotationId, so.quotationId))
         : [{ total: '0' }]
 
-      // Material cost = qty issued × material unit cost, for this order's work orders (issued to them or their job cards)
+      // Material cost = qty issued × material unit cost, for this order's batches (issued to them or their job cards)
       const [material] = await db
         .select({ total: sql<string>`coalesce(sum(${materialIssues.qtyIssued} * coalesce(${materials.unitCost}, 0)), 0)` })
         .from(materialIssues)
