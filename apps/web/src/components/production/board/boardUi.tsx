@@ -85,10 +85,10 @@ export function PriorityBadge({ priority, className }: { priority: string; class
 
 const MACHINE_STATUS: Record<string, { label: string; dot: string }> = {
   RUNNING: { label: 'Running', dot: 'bg-green-500' },
-  IDLE: { label: 'Idle', dot: 'bg-slate-400' },
-  BREAKDOWN: { label: 'Breakdown', dot: 'bg-red-500' },
-  MAINTENANCE: { label: 'Maintenance', dot: 'bg-amber-500' },
-  OFFLINE: { label: 'Offline', dot: 'bg-gray-300' },
+  IDLE: { label: 'Idle', dot: 'bg-red-400' },
+  BREAKDOWN: { label: 'Breakdown', dot: 'bg-red-600' },
+  MAINTENANCE: { label: 'Maintenance', dot: 'bg-red-500' },
+  OFFLINE: { label: 'Offline', dot: 'bg-red-300' },
 }
 
 export function MachineStatusDot({ status }: { status: string | null | undefined }) {

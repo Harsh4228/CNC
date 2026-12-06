@@ -47,8 +47,9 @@ export const jobCardController = {
           itemName: items.name,
           itemCode: items.code,
           operationName: operations.name,
-          machineName: machines.name,
-          operatorName: employees.name,
+          // Machines and operators are planned on the job card's tasks: theirs when the card itself has none
+          machineName: sql<string | null>`coalesce(${machines.name}, (select string_agg(distinct m.name, ', ') from lot_tasks t join machines m on m.id = t.machine_id where t.job_card_id = ${jobCards.id} and t.status <> 'CANCELLED'))`,
+          operatorName: sql<string | null>`coalesce(${employees.name}, (select string_agg(distinct e.name, ', ') from lot_tasks t join employees e on e.id = t.operator_id where t.job_card_id = ${jobCards.id} and t.status <> 'CANCELLED'))`,
         })
         .from(jobCards)
         .leftJoin(workOrders, eq(jobCards.woId, workOrders.id))
@@ -110,9 +111,9 @@ export const jobCardController = {
           itemCode: items.code,
           drawingNo: items.drawingNo,
           operationName: operations.name,
-          machineName: machines.name,
-          machineCode: machines.code,
-          operatorName: employees.name,
+          machineName: sql<string | null>`coalesce(${machines.name}, (select string_agg(distinct m.name, ', ') from lot_tasks t join machines m on m.id = t.machine_id where t.job_card_id = ${jobCards.id} and t.status <> 'CANCELLED'))`,
+          machineCode: sql<string | null>`coalesce(${machines.code}, (select string_agg(distinct m.code, ', ') from lot_tasks t join machines m on m.id = t.machine_id where t.job_card_id = ${jobCards.id} and t.status <> 'CANCELLED'))`,
+          operatorName: sql<string | null>`coalesce(${employees.name}, (select string_agg(distinct e.name, ', ') from lot_tasks t join employees e on e.id = t.operator_id where t.job_card_id = ${jobCards.id} and t.status <> 'CANCELLED'))`,
         })
         .from(jobCards)
         .leftJoin(workOrders, eq(jobCards.woId, workOrders.id))

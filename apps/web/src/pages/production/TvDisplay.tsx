@@ -12,18 +12,18 @@ import { BrandLogo } from '@/components/shared/BrandLogo'
 
 const STATUS_BADGE: Record<MachineStatus, string> = {
   RUNNING:     'text-emerald-400 bg-emerald-900/40',
-  IDLE:        'text-slate-400 bg-slate-700/60',
-  BREAKDOWN:   'text-red-400 bg-red-900/40',
-  MAINTENANCE: 'text-amber-400 bg-amber-900/40',
-  OFFLINE:     'text-slate-500 bg-slate-800/60',
+  IDLE:        'text-red-300 bg-red-900/40',
+  BREAKDOWN:   'text-red-400 bg-red-900/60',
+  MAINTENANCE: 'text-red-300 bg-red-900/40',
+  OFFLINE:     'text-red-300 bg-red-950/60',
 }
 
 const STATUS_DOT: Record<MachineStatus, string> = {
   RUNNING:     'bg-emerald-400',
-  IDLE:        'bg-slate-500',
-  BREAKDOWN:   'bg-red-500',
-  MAINTENANCE: 'bg-amber-400',
-  OFFLINE:     'bg-slate-700',
+  IDLE:        'bg-red-400',
+  BREAKDOWN:   'bg-red-600',
+  MAINTENANCE: 'bg-red-500',
+  OFFLINE:     'bg-red-300',
 }
 
 const DOWNTIME_LABEL: Record<string, string> = {

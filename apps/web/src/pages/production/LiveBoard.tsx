@@ -53,18 +53,18 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
 
 const STATUS_BADGE: Record<MachineStatus, string> = {
   RUNNING:     'text-emerald-700 bg-emerald-100',
-  IDLE:        'text-muted-foreground bg-muted',
-  BREAKDOWN:   'text-red-700 bg-red-100',
-  MAINTENANCE: 'text-amber-700 bg-amber-100',
-  OFFLINE:     'text-muted-foreground bg-muted/50',
+  IDLE:        'text-red-700 bg-red-100',
+  BREAKDOWN:   'text-red-800 bg-red-200',
+  MAINTENANCE: 'text-red-700 bg-red-100',
+  OFFLINE:     'text-red-600 bg-red-50',
 }
 
 const STATUS_DOT: Record<MachineStatus, string> = {
   RUNNING:     'bg-emerald-500',
-  IDLE:        'bg-slate-400',
-  BREAKDOWN:   'bg-red-500',
-  MAINTENANCE: 'bg-amber-500',
-  OFFLINE:     'bg-slate-300',
+  IDLE:        'bg-red-400',
+  BREAKDOWN:   'bg-red-600',
+  MAINTENANCE: 'bg-red-500',
+  OFFLINE:     'bg-red-300',
 }
 
 const DOWNTIME_LABEL: Record<string, string> = {

@@ -116,7 +116,7 @@ function JcTile({ jc, onClick, onPlan }: { jc: JobCardRow; onClick: () => void; 
           <span className="truncate max-w-[120px]">{jc.operatorName}</span>
         )}
         {!jc.machineName && !jc.operatorName && (
-          <span className="italic text-muted-foreground/60">No machine assigned</span>
+          <span className="italic text-muted-foreground/60">{jc.status === 'IN_PROGRESS' ? 'Running — hand work, no machine' : 'No machine planned yet'}</span>
         )}
       </div>
       {onPlan && (

@@ -18,10 +18,10 @@ type Operator = { id: string; code: string; name: string; designation?: string; 
 
 const STATUS_COLOR: Record<string, string> = {
   RUNNING: 'bg-emerald-500',
-  IDLE: 'bg-slate-400',
-  BREAKDOWN: 'bg-red-500',
-  MAINTENANCE: 'bg-amber-500',
-  OFFLINE: 'bg-slate-300',
+  IDLE: 'bg-red-400',
+  BREAKDOWN: 'bg-red-600',
+  MAINTENANCE: 'bg-red-500',
+  OFFLINE: 'bg-red-300',
 }
 
 export default function TabletLogin() {

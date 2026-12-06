@@ -217,7 +217,7 @@ export function PlanMachinesDialog({ woId, open, onClose, focusJobCardId }: {
                         sub={<>
                           <span className="block truncate">{t.name}</span>
                           <span className="mt-1 inline-flex items-center gap-1.5">
-                            <span className={cn('h-2 w-2 rounded-full', t.status === 'RUNNING' ? 'bg-green-500' : t.status === 'BREAKDOWN' ? 'bg-red-500' : 'bg-slate-400')} />
+                            <span className={cn('h-2 w-2 rounded-full', t.status === 'RUNNING' ? 'bg-green-500' : t.status === 'BREAKDOWN' ? 'bg-red-600' : 'bg-red-400')} />
                             {humanize(t.status)} · {t.jobs ? `${t.jobs} job${t.jobs === 1 ? '' : 's'}, ${t.pcs} pcs waiting` : 'free'}
                           </span>
                           {t.pockets ? <span className="mt-0.5 block">{t.pockets} tool pockets</span> : null}

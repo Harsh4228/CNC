@@ -44,10 +44,10 @@ interface RiskRow {
 
 const STATUS: Record<string, { dot: string; ring: string; label: string }> = {
   RUNNING: { dot: 'bg-emerald-500', ring: 'border-emerald-200 bg-emerald-50/50', label: 'Running' },
-  IDLE: { dot: 'bg-slate-400', ring: 'border-border bg-card', label: 'Idle' },
-  BREAKDOWN: { dot: 'bg-red-500', ring: 'border-red-300 bg-red-50/60', label: 'Breakdown' },
-  MAINTENANCE: { dot: 'bg-amber-500', ring: 'border-amber-200 bg-amber-50/60', label: 'Maintenance' },
-  OFFLINE: { dot: 'bg-slate-300', ring: 'border-border bg-muted/30', label: 'Offline' },
+  IDLE: { dot: 'bg-red-400', ring: 'border-red-200 bg-red-50/50', label: 'Idle' },
+  BREAKDOWN: { dot: 'bg-red-600', ring: 'border-red-300 bg-red-50/60', label: 'Breakdown' },
+  MAINTENANCE: { dot: 'bg-red-500', ring: 'border-red-200 bg-red-50/60', label: 'Maintenance' },
+  OFFLINE: { dot: 'bg-red-300', ring: 'border-red-200 bg-red-50/40', label: 'Offline' },
 }
 
 const hm = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m` : `${min}m`)

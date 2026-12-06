@@ -23,7 +23,7 @@ interface Props {
 }
 
 const STATUS_TONE: Record<string, string> = {
-  IDLE: 'text-emerald-700', RUNNING: 'text-blue-700', BREAKDOWN: 'text-red-700', MAINTENANCE: 'text-amber-700', OFFLINE: 'text-slate-500',
+  RUNNING: 'text-emerald-700', IDLE: 'text-red-600', BREAKDOWN: 'text-red-700', MAINTENANCE: 'text-red-700', OFFLINE: 'text-red-500',
 }
 
 /** Which machine will you run it on? Big buttons, machines of the step's type only. */

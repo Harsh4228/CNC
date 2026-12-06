@@ -18,8 +18,9 @@ import { usePermissions } from '@/hooks/usePermissions'
 
 /** Coloured strip along the top of a card, by machine status */
 const STRIP: Record<string, string> = {
-  RUNNING: 'bg-blue-500', IDLE: 'bg-slate-300 dark:bg-slate-600', BREAKDOWN: 'bg-red-500',
-  MAINTENANCE: 'bg-amber-500', OFFLINE: 'bg-slate-500',
+  // Running green · idle or stopped red
+  RUNNING: 'bg-emerald-500', IDLE: 'bg-red-400', BREAKDOWN: 'bg-red-600',
+  MAINTENANCE: 'bg-red-500', OFFLINE: 'bg-red-300',
 }
 const STATUSES = ['ALL', 'RUNNING', 'IDLE', 'BREAKDOWN', 'MAINTENANCE', 'OFFLINE'] as const
 

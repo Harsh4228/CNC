@@ -9,9 +9,9 @@ import type { MachineConnectionStatus, MachineSignalState } from '@/types/machin
 
 const TONE: Record<MachineSignalState, string> = {
   RUNNING: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  IDLE: 'border-amber-200 bg-amber-50 text-amber-900',
-  ALARM: 'border-red-200 bg-red-50 text-red-800',
-  OFF: 'border-slate-200 bg-slate-50 text-slate-700',
+  IDLE: 'border-red-200 bg-red-50 text-red-800',
+  ALARM: 'border-red-300 bg-red-100 text-red-900',
+  OFF: 'border-red-200 bg-red-50 text-red-700',
 }
 const ICON: Record<MachineSignalState, typeof CircleDot> = { RUNNING: CircleDot, IDLE: PauseCircle, ALARM: AlertTriangle, OFF: PowerOff }
 
