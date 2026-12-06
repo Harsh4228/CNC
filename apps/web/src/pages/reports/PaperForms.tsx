@@ -47,6 +47,10 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
   // Minutes the operator accounted for in the hour (every time column), and what is left: the hour − booked − break / absent
   const booked = (f: Pick<OperatorFormRow, 'toolChangeMin' | 'loadingMin' | 'settingMin' | 'machineMin' | 'measurementMin' | 'ptoMin' | 'otherWorkMin'>) =>
     Math.round((f.toolChangeMin + f.loadingMin + f.settingMin + f.machineMin + f.measurementMin + f.ptoMin + f.otherWorkMin) * 10) / 10
+  // Over the routing's plan for what was done in the hour: red, with the plan on hover
+  const vs = (actual: number, plan?: number | null) => plan && actual > plan + 0.05
+    ? <span className="font-bold text-red-600" title={`Plan ${plan} min — ${Math.round((actual - plan) * 10) / 10} min over`}>{n(actual)}<span className="block text-2xs font-normal">plan {plan}</span></span>
+    : n(actual)
   const lost = (v: number) => v > 0.05 ? <b className="text-red-600">{n(v)}</b> : n(v)
   return (
     <div className="paper-form">
@@ -69,10 +73,10 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
                   <td className={TD}>{n(f.toolRejQty)}</td>
                   <td className={TD}>{n(f.proTimeMin)}</td>
                   <td className={TD}>{n(f.toolChangeMin)}</td>
-                  <td className={TD}>{n(f.loadingMin)}</td>
-                  <td className={TD}>{n(f.settingMin)}</td>
-                  <td className={TD}>{n(f.machineMin)}</td>
-                  <td className={TD}>{n(f.measurementMin)}</td>
+                  <td className={TD}>{vs(f.loadingMin, f.plan?.loadingMin)}</td>
+                  <td className={TD}>{vs(f.settingMin, f.plan?.settingMin)}</td>
+                  <td className={TD}>{vs(f.machineMin, f.plan?.machineMin)}</td>
+                  <td className={TD}>{vs(f.measurementMin, f.plan?.measurementMin)}</td>
                   <td className={TD}>{n(f.ptoMin)}</td>
                   <td className={TD}>{n(f.otherWorkMin)}</td>
                   <td className={`${TD} font-semibold`}>{n(booked(f))}</td>
@@ -95,7 +99,7 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
         </table>
       </div>
       <p className="mt-1 text-2xs text-slate-600">
-        Times in minutes. Each hour: BOOKED + BREAK / ABSENT + NOT BOOKED = HOUR. NOT BOOKED is time with no timer, no stop reason and no break — ask the operator where it went.
+        Times in minutes. Each hour: BOOKED + BREAK / ABSENT + NOT BOOKED = HOUR. NOT BOOKED is time with no timer, no stop reason and no break — ask the operator where it went. A red time ran over the routing's plan for the pieces done (plan shown under it).
         {r.form.rows.some(f => !f.ok) && <b className="text-red-600"> A red row does not add up to its hour.</b>}
       </p>
     </div>

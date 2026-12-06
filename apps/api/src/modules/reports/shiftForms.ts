@@ -24,6 +24,10 @@ export interface FormLogInfo {
   setup: string | null
   /** Standard time of one piece (routing cycle time), minutes */
   plannedCycleMin: number | null
+  /** Planned setting (whole setup), loading + unloading and measuring of one piece — routing */
+  plannedSetupMin?: number | null
+  plannedLoadMin?: number | null
+  plannedMeasureMin?: number | null
 }
 
 export interface FormPiece { at: number; status: string; rejectReason: string | null }
@@ -57,6 +61,8 @@ export interface OperatorFormRow {
   breakMin: number
   notPresentMin: number
   notBookedMin: number
+  /** Planned minutes for what was done in the hour (routing × pieces); a time column above its plan shows red */
+  plan: { settingMin: number | null; loadingMin: number | null; machineMin: number | null; measurementMin: number | null }
   /** The columns add up to the hour exactly */
   ok: boolean
 }
@@ -118,6 +124,12 @@ export const operatorFormRows = (a: OperatorFormInput): OperatorFormRow[] => {
       proTimeMin: proTime,
       toolChangeMin: mins(toolChange), loadingMin: mins(loading), settingMin: mins(setting), machineMin: mins(machine), measurementMin: mins(measurement),
       ptoMin: mins(pto), otherWorkMin: mins(otherWork), breakMin: mins(breakMs), notPresentMin: mins(notPresent), notBookedMin: mins(notBooked),
+      plan: (() => {
+        const pcs = done.filter(p => p.status === 'OK' || p.status === 'REJECTED').length
+        const top = used[0]
+        const per = (v?: number | null) => (v && pcs ? round1(v * pcs) : null)
+        return { settingMin: top?.plannedSetupMin ?? null, loadingMin: per(top?.plannedLoadMin), machineMin: per(proTime), measurementMin: per(top?.plannedMeasureMin) }
+      })(),
       ok: rowMs === counted,
     }
   })

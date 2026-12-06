@@ -64,6 +64,7 @@ export const operatorShiftReport = async (operatorId: string, date: string, shif
       machineId: jobTimeLogs.machineId, machineCode: machines.code, taskId: jobTimeLogs.taskId, taskNo: lotTasks.taskNo, woNo: workOrders.woNo,
       itemCode: items.code, operationName: operations.name, pieceId: jobTimeLogs.pieceId, serialNo: productionPieces.serialNo,
       plannedCycleMin: routingOperations.cycleTimeMin, plannedSetupMin: routingOperations.setupTimeMin, notes: jobTimeLogs.notes,
+      plannedLoadMin: routingOperations.loadUnloadTimeMin, plannedUnloadMin: routingOperations.unloadTimeMin, plannedMeasureMin: routingOperations.measureTimeMin,
       lotNo: productionLots.lotNo, sequence: jobCards.sequence, partNo: items.drawingNo, customerPartNo: items.customerPartNo,
     })
       .from(jobTimeLogs)
@@ -177,6 +178,9 @@ export const operatorShiftReport = async (operatorId: string, date: string, shif
   const ordinal = (n: number | null) => (n === null ? null : n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
   const logInfo = new Map<string, FormLogInfo>(logs.map(l => [l.id, {
     partNumber: l.customerPartNo || l.partNo || l.itemCode || '', batchNo: l.lotNo, setup: ordinal(l.sequence), plannedCycleMin: l.plannedCycleMin === null ? null : Number(l.plannedCycleMin),
+    plannedSetupMin: l.plannedSetupMin === null ? null : Number(l.plannedSetupMin),
+    plannedLoadMin: l.plannedLoadMin === null && l.plannedUnloadMin === null ? null : Number(l.plannedLoadMin ?? 0) + Number(l.plannedUnloadMin ?? 0),
+    plannedMeasureMin: l.plannedMeasureMin === null ? null : Number(l.plannedMeasureMin),
   }]))
   const form = operatorFormRows({
     slots: hourSlots(win, win.scheduledBreak), segments: c.segments, effEnd, logInfo,

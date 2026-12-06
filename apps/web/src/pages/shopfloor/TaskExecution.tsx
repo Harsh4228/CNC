@@ -48,6 +48,12 @@ const WO_BLOCKED: Record<string, MessageKey> = {
   PLANNED: 'task.wo.PLANNED', ON_HOLD: 'task.wo.ON_HOLD', CANCELLED: 'task.wo.CANCELLED', CLOSED: 'task.wo.CLOSED', COMPLETED: 'task.wo.COMPLETED',
 }
 
+/** Planned minutes per timer from the routing step (setup for the setup, the rest per piece) */
+const plannedTimes = (op: { setupTimeMin?: string | null; cycleTimeMin?: string | null; loadUnloadTimeMin?: string | null; unloadTimeMin?: string | null; measureTimeMin?: string | null } | null | undefined) => {
+  const n = (v?: string | null) => (v != null && Number(v) > 0 ? Number(v) : undefined)
+  return { SETUP: n(op?.setupTimeMin), CYCLE: n(op?.cycleTimeMin), LOADING: n(op?.loadUnloadTimeMin), UNLOADING: n(op?.unloadTimeMin), INSPECTION: n(op?.measureTimeMin) }
+}
+
 export default function TaskExecution() {
   const { id = '' } = useParams<{ id: string }>()
   return <TaskScreen key={id} id={id} />
@@ -852,6 +858,7 @@ function TaskScreen({ id }: { id: string }) {
             loadPieces={pieces.filter((p) => SELECTABLE.includes(p.state) && !p.lockedReason)}
             onPiecePicked={(p) => setSelected([p.id])}
             onChanged={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
+            planned={plannedTimes(data.operation)}
           />
           </div>
 

@@ -64,6 +64,8 @@ interface Props {
   loadPieces?: TaskPiece[]
   /** The piece picked for Load becomes the selected piece on the screen */
   onPiecePicked?: (piece: TaskPiece) => void
+  /** Planned minutes per activity (from the routing): the running clock turns red once it goes past */
+  planned?: Partial<Record<ActivityType, number>>
 }
 
 /** Clock for the narrow timer column: m:ss under an hour, "2h 05m" from an hour */
@@ -99,10 +101,14 @@ const STRIP: { key: ActivityType; label: string; icon: typeof Wrench; perPiece?:
  * A tap shows at once (the clock runs from the tap) while the server books it in the background; the server's
  * answer then replaces it. Clocks count on the server's clock (lib/serverClock), like the start times they show.
  */
-export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged, variant = 'card', grid = false, idleSince, timers, loadPieces, onPiecePicked }: Props) {
+export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop = canAct, hasMachine = true, onChanged, variant = 'card', grid = false, idleSince, timers, loadPieces, onPiecePicked, planned }: Props) {
   const qc = useQueryClient()
   const current = timeline.current
   const runningSec = useElapsedSec(current?.startedAt)
+  // Past the routing's planned time: the clock goes red and says by how much
+  const planMin = current ? planned?.[current.activity] ?? null : null
+  const overSec = planMin ? runningSec - planMin * 60 : 0
+  const over = overSec > 0
   // Idle: since the last timer ended, else since the task started
   const lastEnd = timeline.recent.find((r) => !r.running && r.endedAt)?.endedAt ?? null
   const idleSec = useElapsedSec(current ? null : lastEnd ?? idleSince ?? null)
@@ -198,7 +204,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     // The running button: same name (admin timers), else same activity (a timer started without a name)
     const isRunning = (x: WorkTimer) => !!current && (current.label ? current.label === x.label : current.activity === x.category)
     const runningBtn = buttons.find(isRunning)
-    const tone = runningBtn ? TIMER_TONE[runningBtn.color] : current ? TONE[current.activity] : started ? 'bg-slate-500' : 'bg-slate-300'
+    const tone = over ? 'bg-red-600 animate-pulse' : runningBtn ? TIMER_TONE[runningBtn.color] : current ? TONE[current.activity] : started ? 'bg-slate-500' : 'bg-slate-300'
     return (
       <div className={grid ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-5' : 'flex min-w-0 gap-1.5 lg:h-full lg:min-h-0 lg:flex-col'}>
         <Modal open={!!askLoad} onOpenChange={(o) => { if (!o) setAskLoad(null) }} title="Which piece are you loading?"
@@ -224,6 +230,8 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
           </span>
           <span className={cn('whitespace-nowrap font-mono font-black leading-tight tabular-nums', grid ? 'text-2xl' : 'text-base')}>
             {current ? short(runningSec) : started ? short(idleSec) : '--:--'}
+            {over && <span className="block text-xs font-bold">+{short(overSec)} over (plan {planMin} min)</span>}
+            {!over && planMin ? <span className="block text-xs opacity-80">plan {planMin} min</span> : null}
           </span>
         </div>
         {/* One tap per timer; tap another to switch, tap the lit one again to stop (idle) */}
@@ -265,7 +273,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
         </p>
       </div>
 
-      <div className={cn('rounded-xl p-4 text-center text-white', current ? TONE[current.activity] : 'bg-slate-400')}>
+      <div className={cn('rounded-xl p-4 text-center text-white', over ? 'bg-red-600 animate-pulse' : current ? TONE[current.activity] : 'bg-slate-400')}>
         {current ? (
           <>
             <p className="text-sm uppercase tracking-widest opacity-90">

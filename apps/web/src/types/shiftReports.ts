@@ -99,6 +99,8 @@ export interface OperatorFormRow {
   proTimeMin: number | null
   toolChangeMin: number; loadingMin: number; settingMin: number; machineMin: number; measurementMin: number; ptoMin: number
   otherWorkMin: number; breakMin: number; notPresentMin: number; notBookedMin: number
+  /** Planned minutes for the hour's work (routing × pieces): a time over its plan shows red */
+  plan?: { settingMin: number | null; loadingMin: number | null; machineMin: number | null; measurementMin: number | null }
   ok: boolean
 }
 export interface OperatorFormTotals {
