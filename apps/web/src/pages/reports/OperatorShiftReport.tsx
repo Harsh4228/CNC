@@ -102,7 +102,7 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
             <Stat label="Not present" value={hm(r.summary.notPresentMin)}
               hint={r.summary.lateStartMin ? `started ${clock(r.summary.arrivedAt, tz)} (${hm(r.summary.lateStartMin)} late)` : r.summary.leftAt ? `left ${clock(r.summary.leftAt, tz)}` : 'late start / handed over'} />
             <Stat label="Waiting / tool change / other" value={hm(r.summary.lossMin)} tone={r.summary.lossMin > 0 ? 'warn' : undefined} />
-            <Stat label="Unbooked" value={hm(r.summary.unbookedMin)} hint="no timer, no break" tone={r.summary.unbookedMin > 30 ? 'warn' : undefined} />
+            <Stat label="Not booked (lost)" value={hm(r.summary.unbookedMin)} hint="no timer, no stop reason, no break — where did it go?" tone={r.summary.unbookedMin > 30 ? 'bad' : r.summary.unbookedMin > 0 ? 'warn' : undefined} />
           </div>
 
           <Card>

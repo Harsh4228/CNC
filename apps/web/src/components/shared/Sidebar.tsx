@@ -217,6 +217,7 @@ const navGroups: NavGroup[] = [
           // Most used first: the shift and hourly sheets, then the inspection reports
           { label: 'Operator Shift',   href: '/reports/operator-shift',   icon: UserCheck,  module: 'reports' },
           { label: 'Machine Hourly',   href: '/reports/machine-hourly',   icon: Gauge,      module: 'reports' },
+          { label: 'Production Time',  href: '/reports/production-time',  icon: Clock,      module: 'reports' },
           { label: 'Setting Approval', href: '/reports/setting-approval', icon: ClipboardCheck, module: 'reports' },
           { label: 'In-process Inspection', href: '/reports/in-process',  icon: ClipboardCheck, module: 'reports' },
           { label: 'Final Inspection', href: '/reports/final-inspection', icon: ClipboardCheck, module: 'reports' },

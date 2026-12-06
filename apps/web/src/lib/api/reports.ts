@@ -37,6 +37,9 @@ export const reportsApi = {
   getDetail: (params: Record<string, unknown>) =>
     api.get('/reports/detail', { params }).then((r) => r.data),
   /** One operator, one shift: where the time went, jobs, pieces, breaks, handovers */
+  /** Operator time by item / lot / batch / piece / operator (job timers) */
+  productionTime: (params: { groupBy: string; from?: string; to?: string; itemId?: string; woId?: string; operatorId?: string }) =>
+    api.get('/reports/production-time', { params }).then((r) => r.data),
   operatorShift: (params: { operatorId: string; date: string; shiftId: string }) =>
     api.get('/reports/operator-shift', { params }).then((r) => r.data as import('@/types/shiftReports').OperatorShiftReport),
   /** One machine, one shift, hour by hour */

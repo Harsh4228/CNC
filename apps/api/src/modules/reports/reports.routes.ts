@@ -5,6 +5,7 @@ import { oeeQuery, detailQuery, operatorShiftQuery, machineHourlyQuery, myShiftQ
 import { oeeController as oee } from './controllers/oee.controller'
 import { detailController as detail } from './controllers/detail.controller'
 import { shiftReportController as shiftReport } from './controllers/shiftReport.controller'
+import { productionTimeController, productionTimeQuery } from './productionTime'
 
 const router = Router()
 
@@ -17,6 +18,8 @@ router.get('/oee', viewer, validate({ query: oeeQuery }), oee.report)
 router.get('/detail', viewer, validate({ query: detailQuery }), detail.list)
 
 // Operator shift report and machine hourly report (JSON, or format=xlsx for Excel)
+// Operator time by item / lot / batch / piece / operator (job timers)
+router.get('/production-time', viewer, validate({ query: productionTimeQuery }), productionTimeController.list)
 router.get('/operator-shift', viewer, validate({ query: operatorShiftQuery }), shiftReport.operator)
 // The operator's own report on the shop-floor screen (operators do not hold reports.view)
 router.get('/my-shift', requirePermission('shopfloor.operate'), validate({ query: myShiftQuery }), shiftReport.mine)

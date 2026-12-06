@@ -345,6 +345,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'reports/daily-production',  element: <ProtectedRoute module="reports">{lp(() => import('@/pages/shopfloor/DailyProductionReport'))}</ProtectedRoute> },
     { path: 'reports/downtime',          element: <ProtectedRoute module="reports">{lp(() => import('@/pages/shopfloor/MachineDowntimeReport'))}</ProtectedRoute> },
     { path: 'master/shifts',             element: <ProtectedRoute module="master/shifts">{lp(() => import('@/pages/master/Shifts'))}</ProtectedRoute> },
+    { path: 'reports/production-time',   element: <ProtectedRoute module="reports">{lp(() => import('@/pages/reports/ProductionTimeReport'))}</ProtectedRoute> },
     { path: 'reports/operator-shift',    element: <ProtectedRoute module="reports">{lp(() => import('@/pages/reports/OperatorShiftReport'))}</ProtectedRoute> },
     { path: 'reports/setting-approval',  element: <ProtectedRoute module="reports">{lp(() => import('@/pages/reports/SettingApprovalReportPage'))}</ProtectedRoute> },
     { path: 'reports/in-process',        element: <ProtectedRoute module="reports">{lp(() => import('@/pages/reports/InProcessReportPage'))}</ProtectedRoute> },

@@ -41,9 +41,13 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
   const tz = r.window.timeZone
   const t: OperatorFormTotals = r.form.totals
   const head = ['TIME', 'PART NUMBER', 'BATCH NO', 'SETUP', 'TARGET QTY/HR', 'ACTUAL QTY/HR', 'PART REJ QTY', 'TOOL & INSERT REJ QTY', 'PRO TIME',
-    'INSERT & TOOL CHANGE TIME', 'LOADING TIME', 'PART & TOOLS SETTING TIME', 'M/C TIME', 'MEASUREMENT TIME', 'PTO TOTAL TIME', 'TOTAL TIME']
+    'INSERT & TOOL CHANGE TIME', 'LOADING TIME', 'PART & TOOLS SETTING TIME', 'M/C TIME', 'MEASUREMENT TIME', 'PTO TOTAL TIME', 'OTHER WORK', 'BOOKED', 'BREAK / ABSENT', 'NOT BOOKED (LOST)', 'HOUR']
   const COLS = head.length
   const isLunch = (f: OperatorFormRow) => f.isBreak && f.breakMin >= f.countedMin
+  // Minutes the operator accounted for in the hour (every time column), and what is left: the hour − booked − break / absent
+  const booked = (f: Pick<OperatorFormRow, 'toolChangeMin' | 'loadingMin' | 'settingMin' | 'machineMin' | 'measurementMin' | 'ptoMin' | 'otherWorkMin'>) =>
+    Math.round((f.toolChangeMin + f.loadingMin + f.settingMin + f.machineMin + f.measurementMin + f.ptoMin + f.otherWorkMin) * 10) / 10
+  const lost = (v: number) => v > 0.05 ? <b className="text-red-600">{n(v)}</b> : n(v)
   return (
     <div className="paper-form">
       <FormTitle title="DAILY OPERATOR REPORT" left={['Operator', r.operator.name]} date={r.window.date} shift={r.window.shiftName} tz={tz} />
@@ -70,6 +74,10 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
                   <td className={TD}>{n(f.machineMin)}</td>
                   <td className={TD}>{n(f.measurementMin)}</td>
                   <td className={TD}>{n(f.ptoMin)}</td>
+                  <td className={TD}>{n(f.otherWorkMin)}</td>
+                  <td className={`${TD} font-semibold`}>{n(booked(f))}</td>
+                  <td className={TD}>{n(f.breakMin + f.notPresentMin)}</td>
+                  <td className={`${TD} ${f.notBookedMin > 0.05 ? 'bg-red-50' : ''}`}>{lost(f.notBookedMin)}</td>
                   <td className={`${TD} font-semibold`}>{f.countedMin}</td>
                 </tr>
               ))}
@@ -80,13 +88,14 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
               <td className={TD}>{n(t.actualQty)}</td><td className={TD}>{n(t.partRejQty)}</td><td className={TD}>{n(t.toolRejQty)}</td>
               <td className={TD}>{n(t.proTimeMin)}</td><td className={TD}>{n(t.toolChangeMin)}</td><td className={TD}>{n(t.loadingMin)}</td>
               <td className={TD}>{n(t.settingMin)}</td><td className={TD}>{n(t.machineMin)}</td><td className={TD}>{n(t.measurementMin)}</td>
-              <td className={TD}>{n(t.ptoMin)}</td><td className={TD}>{t.totalMin}</td>
+              <td className={TD}>{n(t.ptoMin)}</td><td className={TD}>{n(t.otherWorkMin)}</td><td className={TD}>{n(booked(t))}</td>
+              <td className={TD}>{n(t.breakMin + t.notPresentMin)}</td><td className={TD}>{lost(t.notBookedMin)}</td><td className={TD}>{t.totalMin}</td>
             </tr>
           </tfoot>
         </table>
       </div>
       <p className="mt-1 text-2xs text-slate-600">
-        Times in minutes. Not on the form: breaks {t.breakMin} · not present {t.notPresentMin} · not booked {t.notBookedMin} · other work (deburring etc.) {t.otherWorkMin}.
+        Times in minutes. Each hour: BOOKED + BREAK / ABSENT + NOT BOOKED = HOUR. NOT BOOKED is time with no timer, no stop reason and no break — ask the operator where it went.
         {r.form.rows.some(f => !f.ok) && <b className="text-red-600"> A red row does not add up to its hour.</b>}
       </p>
     </div>

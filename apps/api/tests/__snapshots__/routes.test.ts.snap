@@ -630,6 +630,7 @@ exports[`routes of every module stay the same 1`] = `
   "reports/reports.routes.ts": [
     "GET /oee  handlers=3",
     "GET /detail  handlers=3",
+    "GET /production-time  handlers=3",
     "GET /operator-shift  handlers=3",
     "GET /my-shift  handlers=3",
     "GET /machine-hourly  handlers=3",
