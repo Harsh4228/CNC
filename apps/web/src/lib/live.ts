@@ -17,6 +17,8 @@ export type LiveEvent =
   | 'piece-claims'
   // Machine connection: the machine's own state changed; a stop needs the operator's reason; the reason was given
   | 'machine-signal' | 'stop-reason-needed' | 'stop-reason-given'
+  // Someone signs in as this user on another tablet: this screen is asked Allow / Deny
+  | 'login-takeover-request'
 
 export interface LivePayload {
   taskId?: string
@@ -31,6 +33,10 @@ export interface LivePayload {
   clientId?: string | null
   /** Machine connection: the stop waiting for a reason */
   downtimeId?: string
+  /** Sign-in on another screen waiting for this one's answer */
+  requestId?: string
+  machineName?: string
+  expiresInSec?: number
 }
 
 export { LIVE_CLIENT_ID } from './liveClientId'

@@ -11,7 +11,7 @@ import { setOwnEmail } from './ownEmail'
 import { mfaStatus, startMfaSetup, enableMfa, disableMfa, regenerateRecoveryCodes } from './mfa'
 import {
   ownEmailSchema, forgotPasswordSchema, resetPasswordSchema, resetTokenQuery, loginMfaSchema, mfaCodeSchema, mfaPasswordSchema,
-  loginSchema, tabletLoginSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
+  loginSchema, tabletLoginSchema, takeoverIdParams, takeoverAnswerSchema, sessionBodySchema, changePasswordSchema, setInitialPasswordSchema,
   createUserSchema, updateUserSchema, listUsersQuery, userIdParams, emptyQuery,
 } from './auth.validation'
 
@@ -74,5 +74,8 @@ router.put('/users/:id', authenticate, requirePermission('admin.users'), validat
 router.get('/tablet/machines',  validate({ query: emptyQuery }), tabletAuthController.listMachines)
 router.get('/tablet/operators', validate({ query: emptyQuery }), tabletAuthController.listOperators)
 router.post('/tablet/login', validate({ body: tabletLoginSchema }), tabletAuthController.tabletLogin)
+// Already signed in on another screen: the new tablet waits for that screen's answer; the signed-in screen answers
+router.get('/tablet/takeover/:id', validate({ params: takeoverIdParams }), tabletAuthController.takeoverStatus)
+router.post('/takeover/:id', authenticate, validate({ params: takeoverIdParams, body: takeoverAnswerSchema }), tabletAuthController.answerTakeover)
 
 export default router

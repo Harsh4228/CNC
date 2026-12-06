@@ -47,8 +47,12 @@ export const authApi = {
     api.get('/auth/tablet/machines').then((r) => r.data),
   tabletOperators: (): Promise<{ id: string; code: string; name: string; designation?: string }[]> =>
     api.get('/auth/tablet/operators').then((r) => r.data),
-  tabletLogin: (machineId: string, machinePin: string, employeeId: string, operatorPin: string): Promise<any> =>
-    api.post('/auth/tablet/login', { machineId, machinePin, employeeId, operatorPin }).then((r) => r.data),
+  tabletLogin: (machineId: string, machinePin: string, employeeId: string, operatorPin: string, takeoverId?: string): Promise<any> =>
+    api.post('/auth/tablet/login', { machineId, machinePin, employeeId, operatorPin, takeoverId: takeoverId ?? null }).then((r) => r.data),
+  /** Signed in on another screen: what that screen answered (PENDING · ALLOWED · DENIED · TIMED_OUT · EXPIRED) */
+  takeoverStatus: (id: string): Promise<{ status: string }> => api.get(`/auth/tablet/takeover/${id}`).then((r) => r.data),
+  /** The signed-in screen answers a sign-in elsewhere (allow signs this screen out) */
+  answerTakeover: (id: string, allow: boolean): Promise<{ status: string }> => api.post(`/auth/takeover/${id}`, { allow }).then((r) => r.data),
 }
 
 // ─── Roles & Permissions (Admin → Roles & Permissions) ──────────────────────

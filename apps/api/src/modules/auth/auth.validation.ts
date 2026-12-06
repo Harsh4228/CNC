@@ -30,7 +30,11 @@ export const tabletLoginSchema = z.object({
   machinePin: z.string().regex(/^\d{4,6}$/, 'Invalid PIN'),
   employeeId: z.string().uuid(),
   operatorPin: z.string().regex(/^\d{4,6}$/, 'Invalid PIN'),
+  /** Signing in again after the other screen allowed it (or did not answer in time) */
+  takeoverId: z.string().uuid().optional().nullable(),
 })
+export const takeoverIdParams = z.object({ id: z.string().uuid() })
+export const takeoverAnswerSchema = z.object({ allow: z.boolean() })
 
 export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Username is required').max(255).optional(),

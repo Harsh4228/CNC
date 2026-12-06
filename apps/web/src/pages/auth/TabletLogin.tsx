@@ -86,12 +86,28 @@ function TabletSignIn({ companyName, onChangeCompany }: { companyName: string; o
     setStep(4)
   }
 
+  // Waiting for the screen this operator is already signed in on to allow this sign-in
+  const [waiting, setWaiting] = useState(false)
   const verifyOperatorPin = async (pin: string) => {
     if (!selectedMachine || !selectedOperator) return
     setLoading(true)
     setPinError(null)
     try {
-      const response = await authApi.tabletLogin(selectedMachine.id, machinePin, selectedOperator.id, pin)
+      let response = await authApi.tabletLogin(selectedMachine.id, machinePin, selectedOperator.id, pin)
+      // Signed in on another screen: that screen is asked (Allow / Deny); wait for its answer, then sign in
+      if (response?.takeover?.requestId) {
+        const id: string = response.takeover.requestId
+        setWaiting(true)
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 2000))
+          const { status } = await authApi.takeoverStatus(id)
+          if (status === 'DENIED') throw { response: { data: { message: `${selectedOperator.name} is signed in on another screen and it said no to this sign-in.` } } }
+          if (status === 'EXPIRED') throw { response: { data: { message: 'The request ran out — enter your PIN again.' } } }
+          if (status === 'ALLOWED' || status === 'TIMED_OUT') break
+        }
+        setWaiting(false)
+        response = await authApi.tabletLogin(selectedMachine.id, machinePin, selectedOperator.id, pin, id)
+      }
       startSession(response)
       // Remember the machine so OperatorHome/OperatorLayout can display it
       if (selectedMachine) {
@@ -103,6 +119,7 @@ function TabletSignIn({ companyName, onChangeCompany }: { companyName: string; o
       }
       navigate('/shopfloor')
     } catch (err: any) {
+      setWaiting(false)
       setPinError(err?.response?.data?.message || t('login.invalidPin'))
       setLoading(false)
     }
@@ -227,6 +244,12 @@ function TabletSignIn({ companyName, onChangeCompany }: { companyName: string; o
               <div className="flex items-center gap-2 text-muted-foreground mb-4">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span className="text-sm">{t('login.signingIn')}</span>
+              </div>
+            )}
+            {waiting && (
+              <div className="mb-3 rounded-lg border-2 border-amber-300 bg-amber-50 p-3 text-center text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                <b>{selectedOperator?.name}</b> is signed in on another screen. Asking that screen to allow this sign-in…
+                <span className="block text-xs">If nobody answers within a minute, you are signed in here.</span>
               </div>
             )}
             <NumPad onComplete={verifyOperatorPin} loading={loading} error={pinError} label={t('login.yourPinLabel')} />

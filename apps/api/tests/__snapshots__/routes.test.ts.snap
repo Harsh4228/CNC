@@ -78,6 +78,8 @@ exports[`routes of every module stay the same 1`] = `
     "GET /tablet/machines  handlers=2",
     "GET /tablet/operators  handlers=2",
     "POST /tablet/login  handlers=2",
+    "GET /tablet/takeover/:id  handlers=2",
+    "POST /takeover/:id  handlers=3",
   ],
   "dashboard/dashboard.routes.ts": [
     "GET /management  handlers=3",
