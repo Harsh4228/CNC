@@ -2,7 +2,12 @@
 //   OperatorPaperForm  — "Daily operator report" (front sheet): part, qty, rejects, time columns, PTO total
 //   MachinePaperForm   — "Daily machine idle time / down time codes" (back sheet)
 // The column headings are the ones printed on the sheet; the figures are minutes.
-import { clock } from '@/lib/shiftReportFormat'
+import { useState } from 'react'
+import { clockAmPm } from '@/lib/shiftReportFormat'
+import { BookStopDialog, type BookStopSlot } from './BookStopDialog'
+
+/** An hour of the paper forms on the 12-hour clock: 08:30-09:30 am, 12:30-01:30 pm */
+const span = (a: string, b: string, tz: string) => { const x = clockAmPm(a, tz), y = clockAmPm(b, tz); return x.slice(-2) === y.slice(-2) ? `${x.slice(0, 5)}-${y}` : `${x}-${y}` }
 import type {
   MachineFormRow, MachineFormTotals, MachineHourlyReport, OperatorFormRow, OperatorFormTotals, OperatorShiftReport,
 } from '@/types/shiftReports'
@@ -30,14 +35,16 @@ function FormTitle({ title, left, date, shift, tz }: { title: string; left: [str
 function Lunch({ cols, row, tz }: { cols: number; row: { start: string; end: string; countedMin: number }; tz: string }) {
   return (
     <tr className="bg-sky-50">
-      <td className={TD}>{clock(row.start, tz)}-{clock(row.end, tz)}</td>
-      <td className={`${TD} font-semibold tracking-wide`} colSpan={cols - 2}>{clock(row.start, tz)} to {clock(row.end, tz)} LUNCH TIME</td>
+      <td className={TD}>{span(row.start, row.end, tz)}</td>
+      <td className={`${TD} font-semibold tracking-wide`} colSpan={cols - 2}>{clockAmPm(row.start, tz)} to {clockAmPm(row.end, tz)} LUNCH TIME</td>
       <td className={`${TD} font-semibold`}>{row.countedMin}</td>
     </tr>
   )
 }
 
-export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
+/** `shiftId` + `canBook`: an hour with lost time gets a Book button (why the machine stood, booked afterwards) */
+export function OperatorPaperForm({ r, shiftId, canBook }: { r: OperatorShiftReport; shiftId?: string; canBook?: boolean }) {
+  const [booking, setBooking] = useState<BookStopSlot | null>(null)
   const tz = r.window.timeZone
   const t: OperatorFormTotals = r.form.totals
   const head = ['TIME', 'PART NUMBER', 'BATCH NO', 'SETUP', 'TARGET QTY/HR', 'ACTUAL QTY/HR', 'PART REJ QTY', 'TOOL & INSERT REJ QTY', 'PRO TIME',
@@ -63,7 +70,7 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
               ? <Lunch key={f.start} cols={COLS} row={f} tz={tz} />
               : (
                 <tr key={f.start} className={f.ok ? '' : 'bg-red-50'}>
-                  <td className={`${TD} whitespace-nowrap`}>{clock(f.start, tz)}-{clock(f.end, tz)}</td>
+                  <td className={`${TD} whitespace-nowrap`}>{span(f.start, f.end, tz)}</td>
                   <td className={TDL}>{f.partNumber}</td>
                   <td className={TD}>{f.batchNo}</td>
                   <td className={TD}>{f.setup}</td>
@@ -81,7 +88,12 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
                   <td className={TD}>{n(f.otherWorkMin)}</td>
                   <td className={`${TD} font-semibold`}>{n(booked(f))}</td>
                   <td className={TD}>{n(f.breakMin + f.notPresentMin)}</td>
-                  <td className={`${TD} ${f.notBookedMin > 0.05 ? 'bg-red-50' : ''}`}>{lost(f.notBookedMin)}</td>
+                  <td className={`${TD} ${f.notBookedMin > 0.05 ? 'bg-red-50' : ''}`}>{lost(f.notBookedMin)}
+                    {canBook && shiftId && f.notBookedMin >= 1 && (
+                      <button type="button" className="mt-0.5 block w-full rounded border border-red-300 bg-white px-1 text-2xs font-semibold text-red-700 hover:bg-red-100 print:hidden"
+                        onClick={() => setBooking({ start: f.start, end: f.end, lostMin: Math.round(f.notBookedMin) })}>Book why</button>
+                    )}
+                  </td>
                   <td className={`${TD} font-semibold`}>{f.countedMin}</td>
                 </tr>
               ))}
@@ -102,6 +114,7 @@ export function OperatorPaperForm({ r }: { r: OperatorShiftReport }) {
         Times in minutes. Each hour: BOOKED + BREAK / ABSENT + NOT BOOKED = HOUR. NOT BOOKED is time with no timer, no stop reason and no break — ask the operator where it went. A red time ran over the routing's plan for the pieces done (plan shown under it).
         {r.form.rows.some(f => !f.ok) && <b className="text-red-600"> A red row does not add up to its hour.</b>}
       </p>
+      {shiftId && <BookStopDialog slot={booking} operatorId={r.operator.id} shiftId={shiftId} tz={tz} onClose={() => setBooking(null)} />}
     </div>
   )
 }
@@ -124,7 +137,7 @@ export function MachinePaperForm({ r }: { r: MachineHourlyReport }) {
               ? <Lunch key={f.start} cols={COLS} row={f} tz={tz} />
               : (
                 <tr key={f.start} className={f.ok ? '' : 'bg-red-50'}>
-                  <td className={`${TD} whitespace-nowrap`}>{clock(f.start, tz)}-{clock(f.end, tz)}</td>
+                  <td className={`${TD} whitespace-nowrap`}>{span(f.start, f.end, tz)}</td>
                   <td className={TDL}>{f.remark}</td>
                   <td className={TD}>{n(f.airFaultMin)}</td>
                   <td className={TD}>{n(f.powerCutMin)}</td>

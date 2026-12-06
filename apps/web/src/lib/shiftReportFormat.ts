@@ -4,6 +4,10 @@
 export const clock = (iso: string | null | undefined, tz: string) =>
   iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }) : '—'
 
+/** 12-hour clock with am / pm: 01:30 pm */
+export const clockAmPm = (iso: string | null | undefined, tz: string) =>
+  iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase() : '—'
+
 /** 1 h 05 m  (minutes in, may be fractional) */
 export const hm = (min: number | null | undefined) => {
   if (min === null || min === undefined) return '—'

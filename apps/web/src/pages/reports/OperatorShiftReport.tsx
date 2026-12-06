@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useToast } from '@/components/ui/use-toast'
 import { masterApi, reportsApi } from '@/lib/api'
+import { usePermissions } from '@/hooks/usePermissions'
 import { CATEGORY_STYLE, CATEGORY_TEXT, PLANT_TZ, clock, hm, saveBlob, todayIn, words } from '@/lib/shiftReportFormat'
 import { ReportPickers, ShiftHeader, Stat, ChecksPanel, TimeBar, PrintStyles, ViewSwitch, type ShiftOption } from './ShiftReportFrame'
 import { OperatorPaperForm } from './PaperForms'
@@ -23,6 +24,9 @@ export default function OperatorShiftReport() {
   const { toast } = useToast()
   const [operatorId, setOperatorId] = useState('')
   const [shiftId, setShiftId] = useState('')
+  // Booking a stop afterwards is a supervisor's job (logging downtime for an operator)
+  const perms = usePermissions()
+  const canBook = perms.can('shopfloor.operate') && perms.can('production.edit')
   const [date, setDate] = useState(() => todayIn(PLANT_TZ))
   const [excelBusy, setExcelBusy] = useState(false)
 
@@ -69,13 +73,14 @@ export default function OperatorShiftReport() {
       {report.isLoading && ready && <MachineLoader label="Loading report..." />}
       {report.isError && <Alert variant="destructive"><AlertDescription>{errText(report.error)}</AlertDescription></Alert>}
 
-      {r && <OperatorShiftReportBody r={r} />}
+      {r && <OperatorShiftReportBody r={r} shiftId={shiftId} canBook={canBook} />}
     </div>
   )
 }
 
 /** The report itself: header, paper form / detail switch and every table. Shared with the operator's own report. */
-export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportData; title?: string }) {
+/** shiftId + canBook (supervisors): hours with lost time get a Book why button */
+export function OperatorShiftReportBody({ r, title, shiftId, canBook }: { r: OperatorShiftReportData; title?: string; shiftId?: string; canBook?: boolean }) {
   const [view, setView] = useState<'form' | 'detail'>('form')
   const tz = r.window.timeZone ?? PLANT_TZ
   const bar = useMemo(() => r.timeline.map(t => ({
@@ -86,7 +91,7 @@ export function OperatorShiftReportBody({ r, title }: { r: OperatorShiftReportDa
         <div className="report-sheet space-y-4">
           <ShiftHeader title={title ?? `${r.operator.name} (${r.operator.code})`} window={r.window} />
           <ViewSwitch value={view} onChange={setView} />
-          {view === 'form' && <OperatorPaperForm r={r} />}
+          {view === 'form' && <OperatorPaperForm r={r} shiftId={shiftId} canBook={canBook} />}
           {view === 'form' && <ChecksPanel checks={r.checks} allOk={r.allChecksOk} />}
           {view === 'detail' && <>
 
