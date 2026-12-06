@@ -1,7 +1,9 @@
 // Item page tabs that only show records linked to the item: NC programs, PPAP documents, production history.
 // Each loads its list when its tab is opened.
 import { useQuery } from '@tanstack/react-query'
-import { FileCode, ClipboardCheck, History, Download } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { FileCode, ClipboardCheck, History, Download, Eye, Upload } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,8 +13,10 @@ import { formatDate, getFileUrl } from '@/lib/utils'
 
 interface NcProgramRow {
   id: string; programNo: string; machine?: { name: string } | null; description?: string | null
-  currentVersion?: { version: number; filePath?: string | null } | null; createdAt: string; isActive: boolean
+  currentVersion?: { id?: string; version: number; filePath?: string | null } | null; createdAt: string; isActive: boolean
+  routingOperationId?: string | null
 }
+interface RoutingStep { id: string; sequence: number; isExternal?: boolean; machineType?: string | null; operation?: { name?: string } | null }
 interface PpapRow {
   id: string; docType: string; customer?: { name: string } | null; submittedAt?: string | null; approvedAt?: string | null
   status: string; notes?: string | null
@@ -27,73 +31,80 @@ interface ProductionSummary { total?: number; totalQty?: number | string; totalC
 /** Lists come back as an array or as a page ({ items }) */
 const listOf = <T,>(d: unknown): T[] => (Array.isArray(d) ? d : ((d as { items?: T[] } | null)?.items ?? []))
 
+/** NC programs of the item, setup by setup: each setup of the routing with its programs (released version to view /
+ * download) and an Upload button that opens the upload with the item and that setup already picked. */
 export function ItemNcPrograms({ itemId }: { itemId: string }) {
-  const { data: rows = [], error, refetch } = useQuery({
+  const { data: rows = [], error, refetch, isLoading } = useQuery({
     queryKey: ['item-nc-programs', itemId],
-    queryFn: () => engineeringApi.getNCPrograms({ itemId }),
+    queryFn: () => engineeringApi.getNCPrograms({ itemId, pageSize: 200 }),
     select: (d: unknown) => listOf<NcProgramRow>(d),
   })
+  const { data: steps = [] } = useQuery({
+    queryKey: ['item-routing-ops', itemId],
+    queryFn: () => masterApi.getItemRouting(itemId),
+    select: (d: any) => ((d?.operations ?? []) as RoutingStep[]).filter(o => !o.isExternal).sort((a, b) => a.sequence - b.sequence),
+  })
+  const onStep = (id: string | null) => rows.filter(r => (r.routingOperationId ?? null) === id)
+  const loose = rows.filter(r => !r.routingOperationId || !steps.some(s => s.id === r.routingOperationId))
+  const uploadTo = (stepId?: string) => `/engineering/nc-programs/new?itemId=${itemId}${stepId ? `&step=${stepId}` : ''}`
+  const programLine = (prog: NcProgramRow) => {
+    const v = prog.currentVersion
+    const fileUrl = getFileUrl(v?.filePath)
+    return (
+      <div key={prog.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-3 py-2 text-sm first:border-t-0">
+        <span className="font-mono font-semibold">{prog.programNo}</span>
+        <span className="text-muted-foreground">{prog.description || '—'}</span>
+        <span className="text-xs text-muted-foreground">{prog.machine?.name ?? 'Any machine'}</span>
+        {v ? <Badge variant="outline">Released v{v.version}</Badge> : <Badge variant="secondary">No released version yet</Badge>}
+        {!prog.isActive && <Badge variant="secondary">Inactive</Badge>}
+        <div className="ml-auto flex gap-2">
+          {v?.id && <Button asChild size="sm" variant="outline" className="h-7"><Link to={`/engineering/nc-programs/${prog.id}/versions/${v.id}`}><Eye className="mr-1 h-3.5 w-3.5" />View</Link></Button>}
+          {fileUrl && <Button asChild size="sm" variant="outline" className="h-7"><a href={fileUrl} download target="_blank" rel="noreferrer"><Download className="mr-1 h-3.5 w-3.5" />Download</a></Button>}
+          {!v && <Button asChild size="sm" variant="outline" className="h-7"><Link to="/engineering/nc-programs">Versions</Link></Button>}
+        </div>
+      </div>
+    )
+  }
   return (
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2">
             <FileCode className="h-5 w-5" />
-            NC Programs
+            NC Programs — setup wise
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          {rows.length === 0 ? (
+        <CardContent className="space-y-3">
+          {error ? (
+            <div className="text-sm text-destructive">Could not load the NC programs. <button className="underline" onClick={() => { void refetch() }}>Try again</button></div>
+          ) : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !steps.length && !rows.length ? (
             <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
               <FileCode className="mb-2 h-8 w-8 opacity-40" />
-              <p className="text-sm">No NC programs linked to this item.</p>
+              <p className="text-sm">No machining setups in the routing yet — add the setups on the Routing tab, then upload each one&apos;s program here.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <DataTable<NcProgramRow, unknown> error={error ? String(error) : undefined} onRetry={() => { void refetch() }} tableId="pages-master-item-detail-detail-1" data={rows} columns={[
-                  {
-                      id: 'programNo', header: "Program No.", accessorFn: (prog) => prog?.programNo, cell: ({ row }) => {
-                          const prog = row.original;
-                          return <div className="py-2 font-mono text-xs font-medium">{prog.programNo}</div>;
-                      }
-                  },
-                  {
-                      id: 'machine', header: "Machine", accessorFn: (prog) => prog?.machine?.name, cell: ({ row }) => {
-                          const prog = row.original;
-                          return <div className="py-2">{prog.machine?.name ?? '-'}</div>;
-                      }
-                  },
-                  {
-                      id: 'description', header: "Description", accessorFn: (prog) => prog?.description, cell: ({ row }) => {
-                          const prog = row.original;
-                          return <div className="py-2 max-w-xs truncate text-muted-foreground">{prog.description || '—'}</div>;
-                      }
-                  },
-                  {
-                      id: 'column3', header: "Current Version", accessorFn: (prog) => { const currentVersion = prog?.currentVersion; return `v${currentVersion?.version}`; }, cell: ({ row }) => {
-                          const prog = row.original;
-                          const currentVersion = prog.currentVersion;
-                          const fileUrl = getFileUrl(currentVersion?.filePath);
-                          return <div className="py-2 font-mono text-xs">{currentVersion ? `v${currentVersion.version}` : '—'}{fileUrl && (<a href={fileUrl} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-primary hover:underline">
-                                                <Download className="h-3.5 w-3.5"/>
-                                              </a>)}</div>;
-                      }
-                  },
-                  {
-                      id: 'createdAt', header: "Created", accessorFn: (prog) => prog?.createdAt, cell: ({ row }) => {
-                          const prog = row.original;
-                          return <div className="py-2 text-muted-foreground">{formatDate(prog.createdAt)}</div>;
-                      }
-                  },
-                  {
-                      id: 'isActive', header: "Status", accessorFn: (prog) => prog?.isActive ? 'Active' : 'Inactive', cell: ({ row }) => {
-                          const prog = row.original;
-                          return <div className="py-2"><Badge variant={prog.isActive ? 'outline' : 'secondary'}>
-                                              {prog.isActive ? 'Active' : 'Inactive'}
-                                            </Badge></div>;
-                      }
-                  }
-              ]} />
-            </div>
+            <>
+              {steps.map(s => {
+                const progs = onStep(s.id)
+                return (
+                  <div key={s.id} className="rounded-lg border">
+                    <div className="flex flex-wrap items-center gap-2 bg-muted/40 px-3 py-2">
+                      <span className="font-semibold">Setup {s.sequence}</span>
+                      <span>{s.operation?.name ?? ''}</span>
+                      {s.machineType && <span className="text-xs text-muted-foreground">({s.machineType})</span>}
+                      <span className="text-xs text-muted-foreground">{progs.length ? `${progs.length} program${progs.length > 1 ? 's' : ''}` : 'no program yet'}</span>
+                      <Button asChild size="sm" className="ml-auto h-7"><Link to={uploadTo(s.id)}><Upload className="mr-1 h-3.5 w-3.5" />Upload program</Link></Button>
+                    </div>
+                    {progs.length ? progs.map(programLine) : <p className="px-3 py-2 text-sm text-muted-foreground">Upload this setup&apos;s program with the button above.</p>}
+                  </div>
+                )
+              })}
+              {loose.length > 0 && (
+                <div className="rounded-lg border">
+                  <div className="bg-muted/40 px-3 py-2 font-semibold">Not on a current setup</div>
+                  {loose.map(programLine)}
+                </div>
+              )}
+            </>
           )}
         </CardContent>
       </Card>

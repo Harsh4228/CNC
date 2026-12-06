@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { FormPage } from '@/components/shared/FormPage'
@@ -28,9 +28,11 @@ type UploadForm = {
 export default function NCProgramForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const [params] = useSearchParams()
 
   const { register, handleSubmit, control, watch, formState: { errors } } = useForm<UploadForm>({
-    defaultValues: { itemId: '', routingOperationId: '', controller: 'FANUC', programNo: '', description: '', notes: '', file: null },
+    // Opened from an item's NC Programs tab: that item and setup come picked
+    defaultValues: { itemId: params.get('itemId') ?? '', routingOperationId: params.get('step') ?? '', controller: 'FANUC', programNo: '', description: '', notes: '', file: null },
   })
   const itemId = watch('itemId')
 
@@ -56,7 +58,9 @@ export default function NCProgramForm() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['nc-programs'] })
       toast({ title: 'Uploaded as a draft version', description: 'Prove it out on the machine, then release it (Versions).' })
-      navigate('/engineering/nc-programs')
+      void qc.invalidateQueries({ queryKey: ['item-nc-programs'] })
+      // Came from the item's NC Programs tab: back there
+      if (params.get('itemId')) navigate(-1); else navigate('/engineering/nc-programs')
     },
     onError: (e: unknown) => toast({ title: 'Upload failed', description: apiMessage(e), variant: 'destructive' }),
   })

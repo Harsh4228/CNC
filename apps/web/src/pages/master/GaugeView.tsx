@@ -152,7 +152,8 @@ export default function GaugeView() {
         </section>
       </div>
 
-      <RecordPhotoPanel entity="gauge" id={g.id} canEdit={canEdit('master/gauges')} />
+      {/* Photos in a compact box, as on tools and inserts */}
+      <div className="max-w-md"><RecordPhotoPanel entity="gauge" id={g.id} canEdit={canEdit('master/gauges')} /></div>
 
       {seeLogs && (
         <section className="rounded-xl border bg-card p-4">
