@@ -60,6 +60,8 @@ function Section({ title, children, empty }: { title: string; children: React.Re
 const th = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
 const td = 'px-3 py-2 align-top'
 
+const all0 = (d: { batches: Batch[] } | undefined) => d?.batches ?? []
+
 export default function ItemBatches() {
   const { itemId = '' } = useParams<{ itemId: string }>()
   const [params, setParams] = useSearchParams()
@@ -70,7 +72,10 @@ export default function ItemBatches() {
     queryFn: () => storesApi.getItemBatches(itemId) as Promise<{ item: { id: string; code: string; name: string; unit: string | null; customerPartNo: string | null; drawingNo: string | null }; batches: Batch[] }>,
     enabled: !!itemId,
   })
-  const all = data?.batches ?? []
+  // Opened from a lot's Batches button: only the batches made from that lot
+  const lotId = params.get('lot')
+  const lotNo = all0(data).flatMap((b) => b.sourceLots).find((l) => l.lotId === lotId)?.lotNo
+  const all = (data?.batches ?? []).filter((b) => !lotId || b.sourceLots.some((l) => l.lotId === lotId))
   const list = useMemo(() => all.filter((b) => {
     if (show === 'RUNNING' && !RUNNING.includes(b.status)) return false
     if (show === 'DONE' && RUNNING.includes(b.status)) return false
@@ -102,6 +107,12 @@ export default function ItemBatches() {
         <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           {/* All batches */}
           <div className="space-y-2">
+            {lotId && (
+              <div className="flex items-center justify-between rounded-md border border-primary/40 bg-primary/5 px-2 py-1 text-sm">
+                <span>From lot <b className="font-mono">{lotNo ?? '…'}</b> only</span>
+                <button type="button" className="text-xs text-primary hover:underline" onClick={() => { const p = new URLSearchParams(params); p.delete('lot'); setParams(p) }}>Show all batches</button>
+              </div>
+            )}
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Batch, work order, lot, challan, heat no…" className="pl-9" aria-label="Search batches" />

@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Factory, PackageCheck, Pause, Play, Send, Undo2 } from 'lucide-react'
+import { Factory, Layers, PackageCheck, Pause, Play, Send, Undo2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
@@ -170,38 +170,25 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
         </div>
       ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {
-      // The batches made from this lot: batch no. (opens the work order), pieces taken, OK / rejected, status
-      id: 'batches', header: 'Batches made from it', size: 300,
+      // One button: opens the Batches page showing only the batches made from this lot (details live there)
+      id: 'batches', header: 'Batches', size: 170,
       cell: ({ row: { original: r } }) => {
         const list = r.batches ?? []
         if (!list.length) return <span className="text-xs text-muted-foreground">None yet</span>
+        const running = list.filter((b) => !['COMPLETED', 'CLOSED', 'CANCELLED'].includes(b.status)).length
+        const ready = list.filter((b) => b.ready > 0)
         return (
-          <div className="space-y-1 text-xs">
-            {list.map((b) => (
-              <div key={b.woId} className="rounded border px-2 py-1">
-                <div className="flex items-center justify-between gap-2">
-                  <Link to={`/stores/stock/item/${r.itemId}/batches?batch=${b.woId}`} title="Open the batch: lots, operations, dispatches, returns" className="font-mono font-semibold text-primary hover:underline" onClick={(e) => e.stopPropagation()}>{b.batchNo ?? b.woNo}</Link>
-                  <WoStatusBadge status={b.status} />
-                </div>
-                <p className="text-muted-foreground">
-                  <Link to={`/production/work-orders/${b.woId}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{b.woNo}</Link> · took <b className="text-foreground">{formatQty(b.qty, r.unit)}</b> · <span className="font-semibold text-emerald-700">{b.ok} OK</span>
-                  {b.rejected > 0 && <span className="font-semibold text-red-600"> · {b.rejected} rej</span>} of {b.woQty}
-                </p>
-                {/* Where the finished pieces are: ready to move (done, not in FG yet), in finished goods, dispatched */}
-                {(b.ready > 0 || b.inFg > 0 || b.dispatched > 0 || b.returned > 0) && (
-                  <div className="mt-1 flex flex-wrap items-center gap-1">
-                    {b.ready > 0 && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">{b.ready} ready to move</span>}
-                    {b.inFg > 0 && <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">{b.inFg} in finished goods</span>}
-                    {b.dispatched > 0 && <span className="rounded bg-blue-100 px-1.5 py-0.5 font-semibold text-blue-900 dark:bg-blue-950/50 dark:text-blue-200">{b.dispatched} dispatched</span>}
-                    {b.returned > 0 && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">{b.returned} returned to customer</span>}
-                    {b.ready > 0 && canPlan && (
-                      <Button variant="outline" size="sm" className="ml-auto h-6 px-2 text-xs" onClick={(e) => { e.stopPropagation(); setMoving(b) }}>
-                        <PackageCheck className="mr-1 h-3 w-3" />Move to FG
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
+          <div className="space-y-1">
+            <Button asChild variant="outline" size="sm" className="h-7" onClick={(e) => e.stopPropagation()}>
+              <Link to={`/stores/stock/item/${r.itemId}/batches?lot=${r.id}`} title="Open this lot's batches: operations, finished goods, dispatches, returns">
+                <Layers className="mr-1 h-3.5 w-3.5" />Batches ({list.length})
+              </Link>
+            </Button>
+            <p className="text-xs text-muted-foreground">{running ? `${running} running` : 'all done'}</p>
+            {canPlan && ready.map((b) => (
+              <Button key={b.woId} variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={(e) => { e.stopPropagation(); setMoving(b) }}>
+                <PackageCheck className="mr-1 h-3 w-3" />Move {b.ready} to FG
+              </Button>
             ))}
           </div>
         )
