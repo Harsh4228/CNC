@@ -4,7 +4,7 @@
 // The column headings are the ones printed on the sheet; the figures are minutes.
 import { useState } from 'react'
 import { clockAmPm } from '@/lib/shiftReportFormat'
-import { BookStopDialog, type BookStopSlot } from './BookStopDialog'
+import { FillTimeDialog, type FillSlot } from './FillTimeDialog'
 
 /** An hour of the paper forms on the 12-hour clock: 08:30-09:30 am, 12:30-01:30 pm */
 const span = (a: string, b: string, tz: string) => { const x = clockAmPm(a, tz), y = clockAmPm(b, tz); return x.slice(-2) === y.slice(-2) ? `${x.slice(0, 5)}-${y}` : `${x}-${y}` }
@@ -42,9 +42,9 @@ function Lunch({ cols, row, tz }: { cols: number; row: { start: string; end: str
   )
 }
 
-/** `shiftId` + `canBook`: an hour with lost time gets a Book button (why the machine stood, booked afterwards) */
+/** `shiftId` + `canBook`: an hour with lost time gets Fill time (what was done / why it stood, written afterwards) */
 export function OperatorPaperForm({ r, shiftId, canBook }: { r: OperatorShiftReport; shiftId?: string; canBook?: boolean }) {
-  const [booking, setBooking] = useState<BookStopSlot | null>(null)
+  const [booking, setBooking] = useState<FillSlot | null>(null)
   const tz = r.window.timeZone
   const t: OperatorFormTotals = r.form.totals
   const head = ['TIME', 'PART NUMBER', 'BATCH NO', 'SETUP', 'TARGET QTY/HR', 'ACTUAL QTY/HR', 'PART REJ QTY', 'TOOL & INSERT REJ QTY', 'PRO TIME',
@@ -91,7 +91,7 @@ export function OperatorPaperForm({ r, shiftId, canBook }: { r: OperatorShiftRep
                   <td className={`${TD} ${f.notBookedMin > 0.05 ? 'bg-red-50' : ''}`}>{lost(f.notBookedMin)}
                     {canBook && shiftId && f.notBookedMin >= 1 && (
                       <button type="button" className="mt-0.5 block w-full rounded border border-red-300 bg-white px-1 text-2xs font-semibold text-red-700 hover:bg-red-100 print:hidden"
-                        onClick={() => setBooking({ start: f.start, end: f.end, lostMin: Math.round(f.notBookedMin) })}>Book why</button>
+                        onClick={() => setBooking({ start: f.start, end: f.end, lostMin: Math.round(f.notBookedMin) })}>Fill time</button>
                     )}
                   </td>
                   <td className={`${TD} font-semibold`}>{f.countedMin}</td>
@@ -114,7 +114,7 @@ export function OperatorPaperForm({ r, shiftId, canBook }: { r: OperatorShiftRep
         Times in minutes. Each hour: BOOKED + BREAK / ABSENT + NOT BOOKED = HOUR. NOT BOOKED is time with no timer, no stop reason and no break — ask the operator where it went. A red time ran over the routing's plan for the pieces done (plan shown under it).
         {r.form.rows.some(f => !f.ok) && <b className="text-red-600"> A red row does not add up to its hour.</b>}
       </p>
-      {shiftId && <BookStopDialog slot={booking} operatorId={r.operator.id} shiftId={shiftId} tz={tz} onClose={() => setBooking(null)} />}
+      {shiftId && <FillTimeDialog slot={booking} operatorId={r.operator.id} shiftId={shiftId} date={r.window.date} tz={tz} onClose={() => setBooking(null)} />}
     </div>
   )
 }
