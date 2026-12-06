@@ -31,7 +31,7 @@ export default function ReturnChallans() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Return Challans" description="Material that went out as it is: the customer's material back (Jobwork In Issue) and our own goods sent as they are (Delivery Challan)"
+      <PageHeader title="Return Challans" description="Material that went out as it is: the customer's material back (Jobwork In Issue), our own goods sent as they are (Delivery Challan), and bought goods back to the supplier (purchase return)"
         breadcrumbs={[{ label: 'Dispatch' }, { label: 'Return Challans' }]} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-sm">
@@ -75,7 +75,7 @@ export default function ReturnChallans() {
                   <tr key={r.id} className="align-top">
                     <td className="px-3 py-2">
                       <Link to={`/dispatch/return-challans/${r.id}/print`} className="font-mono font-semibold text-primary hover:underline">{r.returnNo}</Link>
-                      <p className="text-xs text-muted-foreground">{formatDate(r.returnDate)} · {jobWork ? 'Jobwork In Issue' : 'Delivery Challan'}</p>
+                      <p className="text-xs text-muted-foreground">{formatDate(r.returnDate)} · {r.returnType === 'SUPPLIER' ? 'Return to supplier' : jobWork ? 'Jobwork In Issue' : 'Delivery Challan'}</p>
                     </td>
                     <td className="px-3 py-2">
                       <p className="font-medium">{r.customerName}</p>
@@ -85,12 +85,15 @@ export default function ReturnChallans() {
                     <td className="px-3 py-2 text-xs">
                       {r.source === 'WORK_ORDER' && r.woId && <>Batch <Link to={`/production/work-orders/${r.woId}`} className="font-mono text-primary hover:underline">{r.woNo}</Link></>}
                       {r.source === 'LOT' && <>Store lot <span className="font-mono">{r.lotNo}</span> (unworked)</>}
+                      {r.source === 'MATERIAL_LOT' && <>Raw material lot <span className="font-mono">{r.lotNo ?? ''}</span> back to supplier</>}
+                      {r.source === 'GRN_REJECT' && <>Rejected on GRN, back to supplier</>}
                       {r.source === 'INWARD_REJECT' && <>Rejected at the gate{r.receiptNo ? <> · <span className="font-mono">{r.receiptNo}</span></> : ''}</>}
                       <p className="mt-0.5 text-muted-foreground">{r.lines.map((l) => `${l.qty} ${l.stage.toLowerCase()}`).join(', ')}</p>
                     </td>
                     <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.qty}</td>
                     <td className="px-3 py-2 text-xs">
                       {r.invoiceNo ? <Link to="/dispatch/invoices" className="font-semibold text-emerald-700 hover:underline">Invoice {r.invoiceNo}</Link>
+                        : r.returnType === 'SUPPLIER' ? <span className="text-muted-foreground">Purchase return — debit note in Purchase → Debit Notes</span>
                         : r.source !== 'WORK_ORDER' ? <span className="text-muted-foreground">Nothing to bill — no work was done</span>
                         : canBill ? <button type="button" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline" onClick={() => setBilling(r)}><Receipt className="h-3.5 w-3.5" />Bill work done</button>
                         : <span className="font-semibold text-amber-700">Work done not billed</span>}

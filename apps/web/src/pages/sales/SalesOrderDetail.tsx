@@ -118,7 +118,7 @@ export default function SalesOrderDetail() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`SO: ${so?.soNo || ''}`}
+        title={`${(so as { isJobWork?: boolean } | undefined)?.isJobWork ? 'Job Work Order' : 'SO'}: ${so?.soNo || ''}`}
         description={so?.customer?.name}
         breadcrumbs={[
           { label: 'Sales' },

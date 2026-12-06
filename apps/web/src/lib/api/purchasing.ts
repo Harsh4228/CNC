@@ -127,6 +127,9 @@ export const storesApi = {
   /** Pieces rejected on arrival back to the customer (return challan) */
   returnInwardRejects: (receiptLineId: string, data: unknown) => api.post(`/stores/item-receipt-lines/${receiptLineId}/return-rejected`, data).then((r) => r.data),
   /** The customer's stock, never issued, back to the customer (return challan) */
+  /** Purchase return: raw material back to the supplier, from a lot or a GRN line's rejected quantity */
+  returnMaterialLotToSupplier: (lotId: string, data: unknown) => api.post(`/stores/material-lots/${lotId}/return-to-supplier`, data).then((r) => r.data),
+  returnGrnRejects: (grItemId: string, data: unknown) => api.post(`/stores/gr-items/${grItemId}/return-rejected`, data).then((r) => r.data),
   returnLotToCustomer: (lotId: string, data: unknown) => api.post(`/stores/item-lots/${lotId}/return-to-customer`, data).then((r) => r.data),
   adjustItemLot: (lotId: string, delta: number, reason: string) => api.post(`/stores/item-lots/${lotId}/adjust`, { delta, reason }).then((r) => r.data),
   getItemStockLedger: (params?: Record<string, unknown>) => api.get('/stores/item-stock-ledger', { params }).then((r) => r.data),

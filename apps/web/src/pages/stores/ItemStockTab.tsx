@@ -225,10 +225,11 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
           {canCorrect && r.status === 'QUARANTINE' && (
             <Button variant="outline" size="sm" disabled={release.isPending} onClick={() => release.mutate(r)}><Play className="mr-1 h-3 w-3" />Release</Button>
           )}
-          {canCorrect && r.ownerType === 'CUSTOMER' && (
+          {/* Customer's lot → back to the customer; our bought lot → back to the supplier (purchase return) */}
+          {canCorrect && (
             <Button variant="outline" size="sm" disabled={!['AVAILABLE', 'QUARANTINE'].includes(r.status) || Number(r.qtyAvailable) <= 0}
               onClick={() => { setReturnQty(''); setReturnHead(emptyReturnHeader()); setReturning(r) }}>
-              <Undo2 className="mr-1 h-3 w-3" />Return to customer
+              <Undo2 className="mr-1 h-3 w-3" />{r.ownerType === 'CUSTOMER' ? 'Return to customer' : 'Return to supplier'}
             </Button>
           )}
           {canCorrect && <Button variant="ghost" size="sm" onClick={() => { setDelta(''); setReason(''); setCorrecting(r) }}>Correct</Button>}
@@ -283,7 +284,7 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
       <Modal
         open={!!returning}
         onOpenChange={(o) => { if (!o) setReturning(null) }}
-        title="Return to customer (unworked)"
+        title={returning?.ownerType === 'CUSTOMER' ? 'Return to customer (unworked)' : 'Return to supplier (purchase return)'}
         description={returning ? `${returning.itemCode} · Lot ${returning.lotNo} · ${returning.customerName ?? ''} · Available ${formatQty(returning.qtyAvailable, returning.unit)}` : ''}
         footer={<>
           <Button variant="outline" onClick={() => setReturning(null)}>Cancel</Button>

@@ -13,7 +13,7 @@ export interface MaterialReturnRow {
   unit: string | null; hsnCode: string | null; woNo: string | null; lotNo: string | null; lines: { stage: string; qty: number }[]
   receiptLineId: string | null; invoiceId: string | null; invoiceNo: string | null; itemType: string | null
   /** Where it came from: a batch part-way, a store lot unworked, rejected at the gate */
-  source?: 'WORK_ORDER' | 'LOT' | 'INWARD_REJECT'; receiptNo?: string | null
+  source?: 'WORK_ORDER' | 'LOT' | 'INWARD_REJECT' | 'MATERIAL_LOT' | 'GRN_REJECT'; returnType?: 'CUSTOMER' | 'SUPPLIER'; receiptNo?: string | null
 }
 export interface ReturnStages {
   woId: string; woNo: string; status: string; returnable: boolean; busy: number; alreadyReturned: number

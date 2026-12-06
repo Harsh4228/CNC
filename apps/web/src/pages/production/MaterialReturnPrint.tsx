@@ -31,7 +31,9 @@ export default function MaterialReturnPrint() {
   if (isLoading) return <MachineLoader label="Loading challan…" />
   if (error || !c) return <div className="p-10 text-center text-destructive">Unable to load the challan.</div>
 
-  const jobWork = c.itemType === 'JOB_WORK'
+  // Our bought goods back to the supplier (purchase return)
+  const toSupplier = (c as { returnType?: string }).returnType === 'SUPPLIER'
+  const jobWork = !toSupplier && c.itemType === 'JOB_WORK'
   const rate = Number(c.valuePerPiece) || 0
   const material = c.materialSpec || c.materialName
   // Their challans the material came on, as the paper challan writes them
@@ -56,7 +58,7 @@ export default function MaterialReturnPrint() {
 
   return (
     <ChallanPrint
-      title={jobWork ? 'Jobwork In Issue' : 'Delivery Challan'}
+      title={toSupplier ? 'Delivery Challan — Return to Supplier' : jobWork ? 'Jobwork In Issue' : 'Delivery Challan'}
       copies={['Original', 'Duplicate', 'Triplicate']}
       company={c.company}
       party={{ name: c.customerName, address: c.customerAddress, gstin: c.customerGstin, reference: theirs.map((t) => t.challanNo).join(', ') || c.salesOrder?.poNo || null }}
@@ -72,11 +74,13 @@ export default function MaterialReturnPrint() {
       lines={lines}
       grandTotal={total}
       note={[`${c.qty} NOS ${c.lines.map((l) => l.stage.toUpperCase()).join(', ')}`, c.reason, c.notes].filter(Boolean).join(' · ')}
-      terms={jobWork
+      terms={toSupplier
+        ? ['Goods returned to the supplier (purchase return); our debit note follows.', 'Our responsibility cease as soon as the goods left our premises.', `"Subject to '${city}' Jurisdiction City. E.&.O.E."`]
+        : jobWork
         ? ['This is Job Work only.', 'Our responsibility cease as soon as the goods left our premises.', `"Subject to '${city}' Jurisdiction City. E.&.O.E."`]
         : ['Goods sent in their present state; billed on our tax invoice.', 'Our responsibility cease as soon as the goods left our premises.', `"Subject to '${city}' Jurisdiction City. E.&.O.E."`]}
-      backTo={c.woId ? `/production/work-orders/${c.woId}` : '/stores/stock'}
-      toolbar={jobWork ? <EwayBillButton url={`/production/material-returns/${id}/eway-bill`} className="inline-flex h-10 items-center gap-1 rounded-md border bg-white px-3 text-sm font-medium hover:bg-muted disabled:opacity-50" /> : null}
+      backTo={c.woId ? `/production/work-orders/${c.woId}` : toSupplier ? '/procurement/grn' : '/stores/stock'}
+      toolbar={jobWork || (toSupplier && c.itemId) ? <EwayBillButton url={`/production/material-returns/${id}/eway-bill`} className="inline-flex h-10 items-center gap-1 rounded-md border bg-white px-3 text-sm font-medium hover:bg-muted disabled:opacity-50" /> : null}
     />
   )
 }

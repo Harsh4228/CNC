@@ -113,6 +113,8 @@ export const billReturnTx = async (tx: Db, returnId: string, input: BillInput, u
       .where(eq(materialReturns.id, returnId)).for('update', { of: materialReturns }).limit(1)
     if (!r) throw new AppError('Return challan not found', 404)
     if (!r.woId) throw new AppError(`${r.returnNo} sent back material we never worked on — there is nothing to bill`, 422)
+    const itemId = r.itemId
+    if (!itemId) throw new AppError(`${r.returnNo} has no item to bill`, 422)
     if (r.invoiceId) {
       const [inv] = await tx.select({ invNo: invoices.invNo, status: invoices.status }).from(invoices).where(eq(invoices.id, r.invoiceId)).limit(1)
       if (inv && inv.status !== 'CANCELLED') throw new AppError(`${r.returnNo} is already billed on ${inv.invNo}`, 409)
@@ -133,7 +135,7 @@ export const billReturnTx = async (tx: Db, returnId: string, input: BillInput, u
       const { so, lines: made } = await makeOrder(tx, {
         customerId: r.customerId, userId, customerPoNo: `Return challan ${r.returnNo}`,
         notes: `Job work billed on return challan ${r.returnNo} (pieces returned part-way)`,
-        lines: [{ itemId: r.itemId, qty, unitPrice: round(billed.reduce((s, b) => s + b.qty * b.unitPrice, 0) / qty, 4), delivered: true }],
+        lines: [{ itemId, qty, unitPrice: round(billed.reduce((s, b) => s + b.qty * b.unitPrice, 0) / qty, 4), delivered: true }],
       })
       soId = so.id
       soItemId = made[0].id
@@ -154,7 +156,7 @@ export const billReturnTx = async (tx: Db, returnId: string, input: BillInput, u
       notes: input.notes ?? `Work done on pieces returned part-way — return challan ${r.returnNo}`, status: 'DRAFT', createdBy: userId,
     }).returning({ id: invoices.id, invNo: invoices.invNo, totalAmount: invoices.totalAmount })
     await tx.insert(invoiceItems).values(invLines.map(l => ({
-      invoiceId: invoice.id, soItemId, itemId: r.itemId, hsnCode: hsn, description: `${l.stage} (returned on ${r.returnNo})`,
+      invoiceId: invoice.id, soItemId, itemId, hsnCode: hsn, description: `${l.stage} (returned on ${r.returnNo})`,
       qty: String(l.qty), unitPrice: String(l.unitPrice), taxPct: String(l.taxPct), amount: money(l.amount),
     })))
     await tx.update(materialReturns).set({ invoiceId: invoice.id }).where(eq(materialReturns.id, r.id))

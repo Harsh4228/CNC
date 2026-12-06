@@ -6,7 +6,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { useSearchParams } from 'react-router-dom'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, SlidersHorizontal } from 'lucide-react'
+import { Eye, SlidersHorizontal, Undo2 } from 'lucide-react'
+import { SupplierReturnDialog, type SupplierReturnSource } from '@/components/stores/SupplierReturnDialog'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
@@ -51,6 +52,7 @@ type StatusForm = { status: string }
 
 /** Material lots: receipts, status and adjustments. The "Material lots" tab of Stores → Stock. */
 export function MaterialLotsTab() {
+  const [toSupplier, setToSupplier] = useState<SupplierReturnSource | null>(null)
   const del = usePermanentDelete('material-lots', { document: true })
   const tableQuery = useTableQuery('pages-stores-material-lots-tab')
 
@@ -177,6 +179,12 @@ export function MaterialLotsTab() {
           <Button variant="ghost" size="sm" onClick={() => openStatus(row.original)} title="Change status">
             <SlidersHorizontal className="h-3.5 w-3.5" />
           </Button>
+          {row.original.grId && Number(row.original.qtyAvailable) > 0 && (
+            <Button variant="outline" size="sm" className="h-7 px-2 text-xs" title="Send back to the supplier it was bought from (purchase return)"
+              onClick={() => setToSupplier({ kind: 'lot', id: row.original.id, label: `${row.original.material?.code ?? ''} · Lot ${row.original.lotNo}${row.original.grnNo ? ` · ${row.original.grnNo}` : ''}`, max: Number(row.original.qtyAvailable), unit: row.original.unit })}>
+              <Undo2 className="mr-1 h-3 w-3" />Return to supplier
+            </Button>
+          )}
         </div>
       ),
     },
@@ -290,6 +298,7 @@ export function MaterialLotsTab() {
           />
         </FormField>
       </Modal>
+      <SupplierReturnDialog source={toSupplier} onClose={() => setToSupplier(null)} />
     </div>
   )
 }

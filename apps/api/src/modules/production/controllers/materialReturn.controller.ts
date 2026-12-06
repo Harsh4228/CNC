@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from 'express'
 import { success } from '@/utils/response'
 import { hasAnyPermission } from '@/modules/access/rolePermissions'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
-import { getReturn, listReturns, returnFromLot, returnFromWorkOrder, returnInwardRejects, workOrderReturnStages } from '../materialReturns'
+import { getReturn, listReturns, returnFromLot, returnFromWorkOrder, returnInwardRejects, returnMaterialToSupplier, workOrderReturnStages } from '../materialReturns'
 
 type Handler = (req: Request, res: Response) => Promise<unknown>
 const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next) }
@@ -25,6 +25,16 @@ export const materialReturnController = {
   fromInwardRejects: wrap(async (req, res) => {
     const r = await returnInwardRejects(req.params.id, req.body, req.user!.userId)
     success(res, r, `${r.qty} rejected pieces go back on ${r.returnNo}`, 201)
+  }),
+  /** POST /material-lots/:id/return-to-supplier (stores) — raw material back to the vendor (purchase return) */
+  materialLotToSupplier: wrap(async (req, res) => {
+    const r = await returnMaterialToSupplier({ materialLotId: req.params.id }, req.body, req.user!.userId)
+    success(res, r, `${r.qty} go back to the supplier on ${r.returnNo}`, 201)
+  }),
+  /** POST /gr-items/:id/return-rejected (stores) — raw material rejected on a GRN back to the vendor */
+  grnRejectsToSupplier: wrap(async (req, res) => {
+    const r = await returnMaterialToSupplier({ grItemId: req.params.id }, req.body, req.user!.userId)
+    success(res, r, `${r.qty} rejected go back to the supplier on ${r.returnNo}`, 201)
   }),
   list: wrap(async (req, res) => success(res, await listReturns(req.query as never))),
   get: wrap(async (req, res) => success(res, { ...(await getReturn(req.params.id)), company: await companyDetails() })),

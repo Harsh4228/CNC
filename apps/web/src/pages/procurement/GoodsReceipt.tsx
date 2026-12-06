@@ -5,8 +5,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { usePermissions } from '@/hooks/usePermissions'
 import ItemInward from '@/pages/stores/ItemInward'
+import { SupplierReturnDialog, type SupplierReturnSource } from '@/components/stores/SupplierReturnDialog'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, PackageCheck, CheckCircle, XCircle, Plus, Printer, X } from 'lucide-react'
+import { Eye, PackageCheck, CheckCircle, XCircle, Plus, Printer, Undo2, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
@@ -51,6 +52,8 @@ const RANGES: { label: string; range: () => [Date, Date] }[] = [
 
 export default function GoodsReceipt() {
   const canStores = usePermissions().can('stores.view')
+  const canStoresEdit = usePermissions().can('stores.edit')
+  const [toSupplier, setToSupplier] = useState<SupplierReturnSource | null>(null)
   const [tabParams, setTabParams] = useSearchParams()
   const tab = tabParams.get('tab') === 'customer' ? 'customer' : 'vendor'
   const del = usePermanentDelete('goods-receipts', { document: true })
@@ -305,6 +308,13 @@ export default function GoodsReceipt() {
                       {item.rejectionReason && (
                         <p className="mt-1 text-xs text-destructive">Rejection: {item.rejectionReason}</p>
                       )}
+                      {/* Rejected raw material back to the supplier (rejected parts go back from the Customer material / inward line) */}
+                      {rejected > 0 && item.material && !item.itemId && canStoresEdit && (
+                        <Button size="sm" variant="outline" className="mt-2 h-7 text-xs"
+                          onClick={() => setToSupplier({ kind: 'grnReject', id: item.id, label: `${item.material?.code ?? ''} rejected on ${grnDetail.grnNo}`, max: rejected, unit: item.material?.unit })}>
+                          <Undo2 className="mr-1 h-3 w-3" />Return rejected to supplier
+                        </Button>
+                      )}
                       {item.lotId && (
                         <p className="mt-1 text-xs text-muted-foreground flex items-center gap-1">
                           <PackageCheck className="h-3 w-3" />Stock lot created
@@ -319,6 +329,7 @@ export default function GoodsReceipt() {
         ) : null}
       </Modal>
       </>}
+      <SupplierReturnDialog source={toSupplier} onClose={() => setToSupplier(null)} />
     </div>
   )
 }

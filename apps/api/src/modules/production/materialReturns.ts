@@ -17,6 +17,7 @@ import { db } from '@/config/database'
 import {
   finishedGoods, itemLots, itemReceipts, items, jobCards, lotTasks, materialReturnLines, materialReturns, operations,
   pieceOperations, productionLots, productionPieces, salesOrders, workOrders, vendors, itemReceiptLines, scrapLedger,
+  materialLots, materials, goodsReceipts, grItems, stockLedger,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
@@ -330,10 +331,14 @@ export async function returnFromLot(lotId: string, input: ReturnHeader & { qty: 
   return db.transaction(async (tx) => {
     const [lot] = await tx.select({
       id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId,
-      qtyAvailable: itemLots.qtyAvailable, status: itemLots.status, unit: items.unit,
-    }).from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id)).where(eq(itemLots.id, lotId)).for('update', { of: itemLots }).limit(1)
+      qtyAvailable: itemLots.qtyAvailable, status: itemLots.status, unit: items.unit, senderId: itemReceipts.vendorId, senderCustomer: itemReceipts.customerId,
+    }).from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id)).innerJoin(itemReceipts, eq(itemLots.receiptId, itemReceipts.id))
+      .where(eq(itemLots.id, lotId)).for('update', { of: itemLots }).limit(1)
     if (!lot) throw new AppError('Lot not found', 404)
-    if (lot.ownerType !== 'CUSTOMER' || !lot.customerId) throw new AppError(`${lot.lotNo} is our own stock — it goes back to the supplier as a purchase return, not on a customer return challan`, 422)
+    // The customer's material goes back to the customer; our own bought stock goes back to the supplier it came from
+    const toSupplier = lot.ownerType !== 'CUSTOMER'
+    const partyId = toSupplier ? (lot.senderId ?? lot.senderCustomer) : lot.customerId
+    if (!partyId) throw new AppError(`${lot.lotNo}: who it came from is not known — it cannot go back on a challan`, 422)
     // A lot on hold can go back too (often the reason it is held)
     if (lot.status !== 'AVAILABLE' && lot.status !== 'QUARANTINE') throw new AppError(`Lot ${lot.lotNo} is ${lot.status.toLowerCase()}`, 409)
     assertWholeQty(lot.unit, input.qty, 'Return quantity')
@@ -342,11 +347,11 @@ export async function returnFromLot(lotId: string, input: ReturnHeader & { qty: 
 
     const returnNo = await returnNumber(tx, input.returnNo)
     const [ret] = await tx.insert(materialReturns).values({
-      returnNo, returnDate: input.returnDate ?? new Date(), customerId: lot.customerId, itemId: lot.itemId, itemLotId: lot.id, qty: String(input.qty),
-      valuePerPiece: (await valuePerPiece(tx, NO_WO, lot.itemId)).toFixed(2),
+      returnNo, returnDate: input.returnDate ?? new Date(), customerId: partyId, returnType: toSupplier ? 'SUPPLIER' : 'CUSTOMER', itemId: lot.itemId, itemLotId: lot.id, qty: String(input.qty),
+      valuePerPiece: (toSupplier ? await purchaseRate(tx, { lotId: lot.id }) : await valuePerPiece(tx, NO_WO, lot.itemId)).toFixed(2),
       reason: input.reason, ...transportOf(input), notes: input.notes ?? null, createdBy: userId,
     }).returning({ id: materialReturns.id })
-    await tx.insert(materialReturnLines).values({ returnId: ret.id, stage: `Unworked, from store lot ${lot.lotNo}`, qty: String(input.qty) })
+    await tx.insert(materialReturnLines).values({ returnId: ret.id, stage: toSupplier ? `Returned to supplier, from lot ${lot.lotNo}` : `Unworked, from store lot ${lot.lotNo}`, qty: String(input.qty) })
     const left = Math.round((have - input.qty) * 1000) / 1000
     await tx.update(itemLots).set({ qtyAvailable: String(left), ...(left === 0 ? { status: 'DEPLETED' as const } : {}) }).where(eq(itemLots.id, lot.id))
     await recordItemMovement(tx, {
@@ -369,19 +374,22 @@ export async function returnInwardRejects(receiptLineId: string, input: ReturnHe
   return db.transaction(async (tx) => {
     const [l] = await tx.select({
       id: itemReceiptLines.id, itemId: itemReceiptLines.itemId, reason: itemReceiptLines.rejectionReason, unit: items.unit,
-      source: itemReceipts.source, customerId: itemReceipts.customerId, receiptNo: itemReceipts.receiptNo, challanNo: itemReceipts.challanNo,
+      source: itemReceipts.source, customerId: itemReceipts.customerId, vendorId: itemReceipts.vendorId, receiptNo: itemReceipts.receiptNo, challanNo: itemReceipts.challanNo,
     }).from(itemReceiptLines)
       .innerJoin(itemReceipts, eq(itemReceiptLines.receiptId, itemReceipts.id))
       .innerJoin(items, eq(itemReceiptLines.itemId, items.id))
       .where(eq(itemReceiptLines.id, receiptLineId)).for('update', { of: itemReceiptLines }).limit(1)
     if (!l) throw new AppError('Inward line not found', 404)
-    if (l.source !== 'CUSTOMER' || !l.customerId) throw new AppError(`${l.receiptNo} came from a vendor — rejected goods go back to the vendor as a purchase return`, 422)
+    // From a customer: back to the customer · from a vendor (bought): back to the supplier (purchase return)
+    const toSupplier = l.source !== 'CUSTOMER'
+    const partyId = toSupplier ? (l.vendorId ?? l.customerId) : l.customerId
+    if (!partyId) throw new AppError(`${l.receiptNo}: who sent it is not known`, 422)
     assertWholeQty(l.unit, input.qty, 'Return quantity')
     const pending = await inwardRejectsPending(tx, receiptLineId)
     if (input.qty <= 0 || input.qty > pending + 1e-9) throw new AppError(pending ? `Only ${pending} rejected pieces of this line are still with us` : 'The rejected pieces of this line have already gone back', 422)
     const returnNo = await returnNumber(tx, input.returnNo)
     const [ret] = await tx.insert(materialReturns).values({
-      returnNo, returnDate: input.returnDate ?? new Date(), customerId: l.customerId, itemId: l.itemId, receiptLineId, qty: String(input.qty),
+      returnNo, returnDate: input.returnDate ?? new Date(), customerId: partyId, returnType: toSupplier ? 'SUPPLIER' : 'CUSTOMER', itemId: l.itemId, receiptLineId, qty: String(input.qty),
       valuePerPiece: (await valuePerPiece(tx, NO_WO, l.itemId)).toFixed(2),
       reason: input.reason, ...transportOf(input), notes: input.notes ?? null, createdBy: userId,
     }).returning({ id: materialReturns.id })
@@ -394,11 +402,15 @@ const listColumns = {
   id: materialReturns.id, returnNo: materialReturns.returnNo, returnDate: materialReturns.returnDate, qty: materialReturns.qty,
   reason: materialReturns.reason, vehicleNo: materialReturns.vehicleNo, transporter: materialReturns.transporter, notes: materialReturns.notes,
   valuePerPiece: materialReturns.valuePerPiece, woId: materialReturns.woId, itemLotId: materialReturns.itemLotId,
-  customerId: materialReturns.customerId, customerName: vendors.name, itemId: materialReturns.itemId, itemCode: items.code, itemName: items.name,
-  unit: items.unit, hsnCode: items.hsnCode, itemType: items.itemType, woNo: workOrders.woNo, lotNo: itemLots.lotNo, createdAt: materialReturns.createdAt,
+  customerId: materialReturns.customerId, customerName: vendors.name, itemId: materialReturns.itemId,
+  // Raw material back to the supplier has no item: its material code / name / unit instead
+  itemCode: sql<string>`coalesce(${items.code}, (select m.code from materials m where m.id = ${materialReturns.materialId}))`,
+  itemName: sql<string>`coalesce(${items.name}, (select m.name from materials m where m.id = ${materialReturns.materialId}))`,
+  unit: sql<string | null>`coalesce(${items.unit}, (select m.unit from materials m where m.id = ${materialReturns.materialId}))`, hsnCode: items.hsnCode,
+  returnType: materialReturns.returnType, materialId: materialReturns.materialId, itemType: items.itemType, woNo: workOrders.woNo, lotNo: itemLots.lotNo, createdAt: materialReturns.createdAt,
   receiptLineId: materialReturns.receiptLineId,
   /** Where it came from: a batch part-way, a store lot unworked, or rejected at the gate */
-  source: sql<'WORK_ORDER' | 'LOT' | 'INWARD_REJECT'>`case when ${materialReturns.woId} is not null then 'WORK_ORDER' when ${materialReturns.itemLotId} is not null then 'LOT' else 'INWARD_REJECT' end`,
+  source: sql<'WORK_ORDER' | 'LOT' | 'INWARD_REJECT' | 'MATERIAL_LOT' | 'GRN_REJECT'>`case when ${materialReturns.woId} is not null then 'WORK_ORDER' when ${materialReturns.itemLotId} is not null then 'LOT' when ${materialReturns.materialLotId} is not null then 'MATERIAL_LOT' when ${materialReturns.grItemId} is not null then 'GRN_REJECT' else 'INWARD_REJECT' end`,
   receiptNo: sql<string | null>`(select r.receipt_no from item_receipt_lines rl join item_receipts r on r.id = rl.receipt_id where rl.id = ${materialReturns.receiptLineId})`,
   /** The bill for the work done, when made and not cancelled */
   invoiceId: sql<string | null>`(select i.id from invoices i where i.id = ${materialReturns.invoiceId} and i.status <> 'CANCELLED')`,
@@ -406,10 +418,10 @@ const listColumns = {
 }
 
 /** Return challans, newest first (optionally of one batch, lot, item or customer) */
-export const listReturns = async (q: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; search?: string; limit?: number }) => {
+export const listReturns = async (q: { returnType?: string; woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; search?: string; limit?: number }) => {
   const rows = await db.select(listColumns).from(materialReturns)
     .innerJoin(vendors, eq(materialReturns.customerId, vendors.id))
-    .innerJoin(items, eq(materialReturns.itemId, items.id))
+    .leftJoin(items, eq(materialReturns.itemId, items.id))
     .leftJoin(workOrders, eq(materialReturns.woId, workOrders.id))
     .leftJoin(itemLots, eq(materialReturns.itemLotId, itemLots.id))
     .where(and(
@@ -418,6 +430,7 @@ export const listReturns = async (q: { woId?: string; itemLotId?: string; itemId
       q.itemId ? eq(materialReturns.itemId, q.itemId) : undefined,
       q.customerId ? eq(materialReturns.customerId, q.customerId) : undefined,
       q.receiptLineId ? eq(materialReturns.receiptLineId, q.receiptLineId) : undefined,
+      q.returnType ? eq(materialReturns.returnType, q.returnType) : undefined,
       q.search ? sql`(${materialReturns.returnNo} ilike ${'%' + q.search + '%'} or ${items.code} ilike ${'%' + q.search + '%'} or ${items.name} ilike ${'%' + q.search + '%'} or ${vendors.name} ilike ${'%' + q.search + '%'})` : undefined,
     ))
     .orderBy(sql`${materialReturns.returnDate} desc, ${materialReturns.createdAt} desc`).limit(q.limit ?? 500)
@@ -439,7 +452,7 @@ export const getReturn = async (id: string) => {
   })
     .from(materialReturns)
     .innerJoin(vendors, eq(materialReturns.customerId, vendors.id))
-    .innerJoin(items, eq(materialReturns.itemId, items.id))
+    .leftJoin(items, eq(materialReturns.itemId, items.id))
     .leftJoin(workOrders, eq(materialReturns.woId, workOrders.id))
     .leftJoin(itemLots, eq(materialReturns.itemLotId, itemLots.id))
     .where(eq(materialReturns.id, id)).limit(1)
@@ -457,8 +470,84 @@ export const getReturn = async (id: string) => {
       .innerJoin(itemReceipts, eq(itemReceiptLines.receiptId, itemReceipts.id)).where(eq(itemReceiptLines.id, r.receiptLineId)).limit(1)
     if (rc) inward.push({ ...rc, lotNo: '' })
   }
+  // Raw material back to the supplier: the vendor's challan / GRN it came on
+  const grnOf = async (where: ReturnType<typeof eq>) => {
+    const [g] = await db.select({ challanNo: goodsReceipts.challanNo, challanDate: goodsReceipts.challanDate, grnNo: goodsReceipts.grnNo }).from(goodsReceipts).where(where).limit(1)
+    if (g) inward.push({ challanNo: g.challanNo ?? g.grnNo, challanDate: g.challanDate, lotNo: g.grnNo } as (typeof inward)[number])
+  }
+  const [mr] = await db.select({ lotId: materialReturns.materialLotId, grItemId: materialReturns.grItemId }).from(materialReturns).where(eq(materialReturns.id, id)).limit(1)
+  if (mr?.lotId) await grnOf(sql`${goodsReceipts.id} = (select ml.gr_id from material_lots ml where ml.id = ${mr.lotId})`)
+  if (mr?.grItemId) await grnOf(sql`${goodsReceipts.id} = (select gi.gr_id from gr_items gi where gi.id = ${mr.grItemId})`)
   const [so] = r.woId
     ? await db.select({ soNo: salesOrders.soNo, poNo: salesOrders.customerPoNo }).from(workOrders).innerJoin(salesOrders, eq(workOrders.soId, salesOrders.id)).where(eq(workOrders.id, r.woId)).limit(1)
     : []
   return { ...r, qty: Number(r.qty), lines: lines.map(l => ({ stage: l.stage, qty: Number(l.qty) })), inwardChallans: inward, salesOrder: so ?? null }
+}
+
+/** The purchase rate of what goes back to the supplier: the PO line it was received against (0 when bought without a PO) */
+const purchaseRate = async (tx: Db, by: { lotId?: string; grItemId?: string }) => {
+  const [r] = await tx.select({ p: sql<string | null>`(select pi.unit_price from gr_items gi join po_items pi on pi.id = gi.po_item_id where ${by.grItemId ? sql`gi.id = ${by.grItemId}` : sql`gi.lot_id = ${by.lotId ?? NO_WO}`} limit 1)` }).from(sql`(select 1) x`)
+  return Number(r?.p ?? 0)
+}
+
+/** Material on a GRN line still to go back: rejected − already returned to the supplier */
+export const grnRejectsPending = async (tx: Db, grItemId: string) => {
+  const [l] = await tx.select({ rejected: grItems.qtyRejected }).from(grItems).where(eq(grItems.id, grItemId)).limit(1)
+  const [r] = await tx.select({ qty: sql<string>`coalesce(sum(${materialReturns.qty}), 0)` }).from(materialReturns).where(eq(materialReturns.grItemId, grItemId))
+  return Math.max(0, Math.round((Number(l?.rejected ?? 0) - Number(r?.qty ?? 0)) * 1000) / 1000)
+}
+
+const rawBalance = async (tx: Db, materialId: string) => {
+  const [r] = await tx.select({ q: sql<string>`coalesce(sum(${materialLots.qtyAvailable}), 0)` }).from(materialLots).where(eq(materialLots.materialId, materialId))
+  return Number(r?.q ?? 0)
+}
+
+/**
+ * Raw material back to the supplier (purchase return): from accepted stock (a material lot — stock goes down, ledger RETURN)
+ * or the quantity rejected on the GRN (never entered stock — the challan only sends it back).
+ */
+export async function returnMaterialToSupplier(src: { materialLotId?: string; grItemId?: string }, input: ReturnHeader & { qty: number }, userId: string) {
+  return db.transaction(async (tx) => {
+    if (src.materialLotId) {
+      const [lot] = await tx.select({
+        id: materialLots.id, lotNo: materialLots.lotNo, materialId: materialLots.materialId, qtyAvailable: materialLots.qtyAvailable, status: materialLots.status,
+        vendorId: goodsReceipts.vendorId, grnNo: goodsReceipts.grnNo,
+      }).from(materialLots).leftJoin(goodsReceipts, eq(materialLots.grId, goodsReceipts.id))
+        .where(eq(materialLots.id, src.materialLotId)).for('update', { of: materialLots }).limit(1)
+      if (!lot) throw new AppError('Material lot not found', 404)
+      if (!lot.vendorId) throw new AppError(`${lot.lotNo} did not come on a GRN from a supplier — it cannot go back to one`, 422)
+      const have = Number(lot.qtyAvailable)
+      if (input.qty <= 0 || input.qty > have + 1e-9) throw new AppError(`Only ${have} in ${lot.lotNo}`, 422)
+      const returnNo = await returnNumber(tx, input.returnNo)
+      const [ret] = await tx.insert(materialReturns).values({
+        returnNo, returnDate: input.returnDate ?? new Date(), customerId: lot.vendorId, returnType: 'SUPPLIER', materialId: lot.materialId, materialLotId: lot.id,
+        valuePerPiece: (await purchaseRate(tx, { lotId: lot.id })).toFixed(2), qty: String(input.qty), reason: input.reason, ...transportOf(input), notes: input.notes ?? null, createdBy: userId,
+      }).returning({ id: materialReturns.id })
+      await tx.insert(materialReturnLines).values({ returnId: ret.id, stage: `Returned to supplier, from lot ${lot.lotNo} (${lot.grnNo ?? ''})`, qty: String(input.qty) })
+      const left = Math.round((have - input.qty) * 1000) / 1000
+      await tx.update(materialLots).set({ qtyAvailable: String(left), ...(left === 0 ? { status: 'DEPLETED' as const } : {}) }).where(eq(materialLots.id, lot.id))
+      await tx.insert(stockLedger).values({
+        materialId: lot.materialId, lotId: lot.id, txnType: 'RETURN', qty: String(-input.qty), referenceId: ret.id, referenceType: 'PURCHASE_RETURN',
+        txnDate: new Date(), balanceAfter: String(await rawBalance(tx, lot.materialId)), notes: `${returnNo}: ${input.reason}`, createdBy: userId,
+      })
+      return { id: ret.id, returnNo, qty: input.qty, lotNo: lot.lotNo, balance: left }
+    }
+    if (!src.grItemId) throw new AppError('Pick the lot or the GRN line', 422)
+    // A PO line names its material on the PO line; a direct line on itself
+    const [g] = await tx.select({ id: grItems.id, materialId: sql<string | null>`coalesce(${grItems.materialId}, (select pi.material_id from po_items pi where pi.id = ${grItems.poItemId}))`,
+      reason: grItems.rejectionReason, vendorId: goodsReceipts.vendorId, grnNo: goodsReceipts.grnNo, itemId: grItems.itemId })
+      .from(grItems).innerJoin(goodsReceipts, eq(grItems.grId, goodsReceipts.id)).where(eq(grItems.id, src.grItemId)).for('update', { of: grItems }).limit(1)
+    if (!g) throw new AppError('GRN line not found', 404)
+    if (!g.materialId || g.itemId) throw new AppError('Rejected parts of this GRN go back from their inward line (Goods Receipt → Customer material tab)', 422)
+    if (!g.vendorId) throw new AppError(`${g.grnNo} has no supplier`, 422)
+    const pending = await grnRejectsPending(tx, g.id)
+    if (input.qty <= 0 || input.qty > pending + 1e-9) throw new AppError(pending ? `Only ${pending} rejected on this line are still with us` : 'The rejected material of this line has already gone back', 422)
+    const returnNo = await returnNumber(tx, input.returnNo)
+    const [ret] = await tx.insert(materialReturns).values({
+      returnNo, returnDate: input.returnDate ?? new Date(), customerId: g.vendorId, returnType: 'SUPPLIER', materialId: g.materialId, grItemId: g.id,
+      valuePerPiece: (await purchaseRate(tx, { grItemId: g.id })).toFixed(2), qty: String(input.qty), reason: input.reason, ...transportOf(input), notes: input.notes ?? null, createdBy: userId,
+    }).returning({ id: materialReturns.id })
+    await tx.insert(materialReturnLines).values({ returnId: ret.id, stage: `Rejected on ${g.grnNo}${g.reason ? ` — ${g.reason}` : ''}`, qty: String(input.qty) })
+    return { id: ret.id, returnNo, qty: input.qty, pending: Math.round((pending - input.qty) * 1000) / 1000 }
+  })
 }

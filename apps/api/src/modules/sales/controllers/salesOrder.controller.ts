@@ -133,6 +133,7 @@ export const salesOrderController = {
           deliveryDate: soItems.deliveryDate,
           itemName: items.name,
           itemCode: items.code,
+          itemType: items.itemType,
         })
         .from(soItems)
         .leftJoin(items, eq(soItems.itemId, items.id))
@@ -160,6 +161,8 @@ export const salesOrderController = {
         totalAmount,
         customer: { id: so.customerId, name: customerName, gstNumber: customerGstNumber },
         items: lines,
+        // Every line a job-work item (the customer's material, we charge the machining): shown as a Job Work Order
+        isJobWork: itemRows.length > 0 && itemRows.every(r => r.itemType === 'JOB_WORK'),
         summary: { totalAmount, totalQty, dispatchedQty, remainingQty: totalQty - dispatchedQty, dispatchPct: pct(dispatchedQty, totalQty) },
       })
     } catch (err) { next(err) }

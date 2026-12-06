@@ -3,17 +3,27 @@
 // order (pieces at whatever stage they reached: not started, done up to an operation, finished, from finished goods)
 // or from one store lot (never issued). The pieces returned carry the return (production_pieces.return_id).
 import { pgTable, uuid, varchar, timestamp, numeric, text, index, integer } from 'drizzle-orm/pg-core'
-import { vendors, items } from './master.schema'
+import { vendors, items, materials } from './master.schema'
 import { workOrders, jobCards } from './production.schema'
 import { itemLots, itemReceiptLines } from './itemStock.schema'
+import { materialLots } from './stores.schema'
+import { grItems } from './procurement.schema'
 
 export const materialReturns = pgTable('material_returns', {
   id: uuid('id').primaryKey().defaultRandom(),
   /** RC-26-00001: our challan serial (unique, GST rule 55) */
   returnNo: varchar('return_no', { length: 100 }).notNull().unique(),
   returnDate: timestamp('return_date').notNull(),
+  /** The party it goes to: the customer (their material) or, on a return to supplier, the vendor */
   customerId: uuid('customer_id').notNull().references(() => vendors.id),
-  itemId: uuid('item_id').notNull().references(() => items.id),
+  /** CUSTOMER: their material back (rule 55) · SUPPLIER: our bought goods back to the vendor (purchase return) */
+  returnType: varchar('return_type', { length: 20 }).notNull().default('CUSTOMER'),
+  /** The item returned; empty when raw material goes back (materialId) */
+  itemId: uuid('item_id').references(() => items.id),
+  /** Raw material back to the supplier: the material, the lot it leaves (accepted stock) or the GRN line (rejected at the gate) */
+  materialId: uuid('material_id').references(() => materials.id),
+  materialLotId: uuid('material_lot_id').references(() => materialLots.id),
+  grItemId: uuid('gr_item_id').references(() => grItems.id),
   woId: uuid('wo_id').references(() => workOrders.id),
   itemLotId: uuid('item_lot_id').references(() => itemLots.id),
   /** Rejected on arrival: the inward line whose rejected pieces go back (they never entered stock) */
