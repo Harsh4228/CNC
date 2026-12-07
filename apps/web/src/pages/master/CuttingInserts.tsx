@@ -95,12 +95,13 @@ export default function CuttingInserts() {
       cell: ({ row }) => {
         const i = row.original
         return (
-          <span className="whitespace-nowrap">
-            {onShelf(i.currentStock)}
-            {i.minStockQty > 0 && <span className="text-xs text-muted-foreground"> / min {i.minStockQty}</span>}
-            {usedNotEntered(i.currentStock) > 0 && <span className="ml-1.5 text-xs text-amber-700">{usedNotEntered(i.currentStock)} used, not entered</span>}
-            {isLow(i) && <span className="ml-1.5 inline-flex items-center gap-1 text-xs font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Low</span>}
-          </span>
+          // One line each (stock, used not entered, low) so the cell never runs into the next column
+          <div className="min-w-[7rem] leading-tight">
+            <p className="whitespace-nowrap"><span className="font-semibold tabular-nums">{onShelf(i.currentStock)}</span>
+              {i.minStockQty > 0 && <span className="text-xs text-muted-foreground"> / min {i.minStockQty}</span>}</p>
+            {usedNotEntered(i.currentStock) > 0 && <p className="text-xs text-amber-700">{usedNotEntered(i.currentStock)} used, not entered</p>}
+            {isLow(i) && <p className="inline-flex items-center gap-1 text-xs font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Low stock</p>}
+          </div>
         )
       },
     },
