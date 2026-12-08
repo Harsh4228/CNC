@@ -259,7 +259,7 @@ export interface Item {
   photoPath?: string | null
   /** How many photos the item has */
   photoCount?: number
-  /** IN_HOUSE (GI####) or JOB_WORK (GJ####, customer-supplied material). Fixed at creation. */
+  /** IN_HOUSE (GJ-1001…) or JOB_WORK (GJ-101…, customer-supplied material). Fixed at creation. */
   itemType?: ItemType
   /** JOB_WORK only: ₹ per piece charged instead of material */
   handlingCharge?: string | null

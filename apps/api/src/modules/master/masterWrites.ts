@@ -58,7 +58,7 @@ export const newToolValues = (data: ToolInsert): ToolInsert =>
 // ── Items ────────────────────────────────────────────────────────────────────
 type NewItemFields = Omit<ItemInsert, 'code' | 'itemType'> & { itemType: ItemType; code?: string | null }
 
-/** Inserts an item with its generated code (GI#### / GJ####) and the type rules applied. Returns its id and code. */
+/** Inserts an item with its generated code (itemCode.ts) and the type rules applied. Returns its id and code. */
 export const insertItem = async (tx: Db, fields: NewItemFields) => {
   const { handlingCharge, startFrom, boughtPricePerPiece } = await prepareNewItem(fields)
   const { code: typed, ...rest } = fields

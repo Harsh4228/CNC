@@ -1,20 +1,16 @@
-// Run: bun test   (from apps/api) — item codes (GI#### / GJ####) and the rules that follow from an item's type
+// Run: bun test   (from apps/api) — item codes (GJ-…) and the rules that follow from an item's type
 import { test, expect } from 'bun:test'
-import { formatItemCode, ITEM_PREFIX } from '../src/modules/master/itemCode'
+import { formatItemCode, ITEM_FIRST_NUMBER } from '../src/modules/master/itemCode'
 import { normaliseHandling } from '../src/modules/master/itemRules'
 import { createItemSchema, updateItemSchema, jobWorkNeedsCustomer } from '../src/modules/master/master.validation'
 import { computeQuotationLine } from '../src/modules/sales/quotationLine'
 
 const CUSTOMER = 'c4a1e7d2-5b8f-4e3a-9c6d-2f1b0a9e8d7c'
 
-test('codes are four digits and simply grow past 9999', () => {
-  expect(formatItemCode('IN_HOUSE', 1)).toBe('GI0001')
-  expect(formatItemCode('JOB_WORK', 1)).toBe('GJ0001')
-  expect(formatItemCode('IN_HOUSE', 42)).toBe('GI0042')
-  expect(formatItemCode('IN_HOUSE', 9999)).toBe('GI9999')
-  expect(formatItemCode('IN_HOUSE', 10000)).toBe('GI10000')
-  expect(formatItemCode('JOB_WORK', 123456)).toBe('GJ123456')
-  expect(ITEM_PREFIX).toEqual({ IN_HOUSE: 'GI', JOB_WORK: 'GJ' })
+test('job-work items are numbered from GJ-101, own products from GJ-1001', () => {
+  expect(formatItemCode(ITEM_FIRST_NUMBER.JOB_WORK)).toBe('GJ-101')
+  expect(formatItemCode(ITEM_FIRST_NUMBER.IN_HOUSE)).toBe('GJ-1001')
+  expect(formatItemCode(10000)).toBe('GJ-10000')
 })
 
 test('a new item must say whether it is in-house or job work; its part code is typed or left empty (generated)', () => {

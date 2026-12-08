@@ -17,7 +17,7 @@ export const machineStatusEnum = pgEnum('machine_status', ['RUNNING', 'IDLE', 'B
 export const operationTypeEnum = pgEnum('operation_type', ['MACHINING', 'INSPECTION', 'QUALITY_CHECK', 'EXTERNAL', 'DEBURRING', 'ASSEMBLY'])
 export const materialTypeEnum = pgEnum('material_type', ['RAW_MATERIAL', 'CONSUMABLE', 'SPARE_PART'])
 export const materialOwnerEnum = pgEnum('material_owner', ['OWN', 'CUSTOMER'])
-// IN_HOUSE (GI####): made from the shop's own material. JOB_WORK (GJ####): the customer supplies the material, the shop only machines it.
+// IN_HOUSE (GJ-1001…): made from the shop's own material. JOB_WORK (GJ-101…): the customer supplies the material, the shop only machines it.
 export const itemTypeEnum = pgEnum('item_type', ['IN_HOUSE', 'JOB_WORK'])
 // How an item starts: cut from the shop's bar, or a part that arrives ready to machine (a bought casting / blank).
 // A job-work item always starts from the customer's part. Not set = decided per batch, as before this existed.
@@ -222,7 +222,7 @@ export const machineCosts = pgTable('machine_costs', {
 export const items = pgTable('items', {
   id: uuid('id').primaryKey().defaultRandom(),
   code: varchar('code', { length: 50 }).notNull().unique(),
-  // Fixed when the item is created (the code prefix follows it); items made before it existed are IN_HOUSE
+  // Fixed when the item is created (the number series follows it); items made before it existed are IN_HOUSE
   itemType: itemTypeEnum('item_type').notNull().default('IN_HOUSE'),
   startFrom: itemStartFromEnum('start_from'),
   // Printed on the tax invoice (HSN / SAC)

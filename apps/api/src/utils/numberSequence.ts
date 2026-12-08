@@ -79,7 +79,7 @@ const dayOfCounter = (key: string) => {
 /**
  * The number a counter gives for running number `n`, exactly as the next save would make it (Admin → Settings →
  * Auto counters). Documents: their format with the company prefix; batches of a part: "<part>-<n>-<batch size>" (the
- * size is the batch's own, so '*' stands for it); master codes (GI0007, VEN00012…): prefix + padded number.
+ * size is the batch's own, so '*' stands for it); master codes (GJ-1007, VEN00012…): prefix + padded number.
  */
 export const formatCounter = async (row: { entityType: string; prefix: string; padLength: number }, n: number, tx: Db = db): Promise<string> => {
   const base = row.entityType.split('@')[0]

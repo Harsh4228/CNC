@@ -20,7 +20,7 @@ export const itemRefParts = (i: ItemRefSource | null | undefined): [string, stri
   return parts
 }
 
-/** "Part GJ0003 · Cust PI-1729 · Drg 2-060-089 Rev C.1" */
+/** "Part GJ-103 · Cust PI-1729 · Drg 2-060-089 Rev C.1" */
 export const itemRefsText = (i: ItemRefSource | null | undefined) => itemRefParts(i).map(([l, v]) => `${l} ${v}`).join(' · ')
 
 export function ItemRefs({ item, className, hideCode }: { item: ItemRefSource | null | undefined; className?: string; hideCode?: boolean }) {

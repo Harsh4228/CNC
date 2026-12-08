@@ -176,7 +176,7 @@ const SPECS: MasterSpec[] = [
     schema: createItemSchema, codeGenerated: true, notInSheet: ['bom', 'drawingIds', 'primaryDrawingId', 'hsnCode', 'code'],
     extraErrors: d => (jobWorkNeedsCustomer(d as { itemType: string; customerId?: string | null }) ? [] : [`Customer: ${JOB_WORK_CUSTOMER_MSG}`]),
     columns: [
-      generatedCode('item', 'GI0001'),
+      generatedCode('item', 'GJ-1001'),
       { key: 'itemType', header: 'Item type', help: `IN_HOUSE (your own material) or JOB_WORK (customer's material). Cannot be changed later.`, example: 'IN_HOUSE', type: 'enum', options: itemTypeEnum.enumValues },
       // In the order of the item form: product name, product number, drawing ID, customer first; category last
       { key: 'name', header: 'Product name', help: 'Part name', example: 'Pump shaft' },
