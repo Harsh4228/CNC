@@ -260,13 +260,13 @@ export default function ItemForm() {
       if (created?.id) await attachFiles(created.id, revisionId, created.code)
       if (analysis && res?.item?.id) {
         toast({ title: 'Item created from drawing', description: 'Review the dimensions, then plan the process.' })
-        navigate(`/master/items/${res.item.id}?tab=drawings&mode=edit`)
+        navigate(`/master/items/${res.item.id}?tab=drawings`)
       } else if (drawingFile && revisionId && created?.id) {
         toast({ title: 'Item saved with its drawing', description: 'Add the dimensions here — by hand or from Excel.' })
-        navigate(`/master/items/${created.id}?tab=dimensions&mode=edit`)
+        navigate(`/master/items/${created.id}?tab=dimensions`)
       } else {
         toast({ title: 'Item saved' })
-        navigate(res?.id ? `/master/items/${res.id}?mode=edit` : '/master/items')
+        navigate('/master/items')
       }
     },
     onError: (error: unknown) => toast({ title: 'Not saved', description: apiMessage(error) ?? (error as Error)?.message, variant: 'destructive' }),
