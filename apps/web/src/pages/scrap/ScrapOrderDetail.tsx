@@ -14,7 +14,7 @@ type Line = {
   itemId: string; itemCode: string; itemName: string; qty: number; scrapKgPerPiece: number | null; expectedKg: number | null
   scrapTypeName: string | null; gap: string | null
 }
-type Produced = { id: string; createdAt: string; qtyKg: string; source: 'MACHINING' | 'REJECTION' | null; pieces: string | null; woNo: string | null; itemCode: string | null; scrapTypeName: string }
+type Produced = { id: string; createdAt: string; qtyKg: string; source: 'MACHINING' | 'REJECTION' | 'OFFCUT' | null; pieces: string | null; woNo: string | null; itemCode: string | null; scrapTypeName: string }
 type Detail = OrderRow & { lines: Line[]; produced: Produced[] }
 
 const Stat = ({ label, value, tone }: { label: string; value: string; tone?: string }) => (

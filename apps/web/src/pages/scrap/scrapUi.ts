@@ -17,4 +17,4 @@ export const TXN_COLOR: Record<string, string> = {
   ADJUSTMENT: 'bg-yellow-100 text-yellow-800',
 }
 
-export const SOURCE_LABEL: Record<string, string> = { MACHINING: 'Machining', REJECTION: 'Rejected pieces' }
+export const SOURCE_LABEL: Record<string, string> = { MACHINING: 'Machining', REJECTION: 'Rejected pieces', OFFCUT: 'Bar leftover ends' }

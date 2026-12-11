@@ -11,7 +11,7 @@ import { formatDateTime } from '@/lib/utils'
 import { kg, SOURCE_LABEL, TXN_COLOR } from './scrapUi'
 
 type Row = {
-  id: string; createdAt: string; txnType: 'PRODUCED' | 'SOLD' | 'ADJUSTMENT'; source: 'MACHINING' | 'REJECTION' | null
+  id: string; createdAt: string; txnType: 'PRODUCED' | 'SOLD' | 'ADJUSTMENT'; source: 'MACHINING' | 'REJECTION' | 'OFFCUT' | null
   qtyKg: string; balanceAfter: string; pieces: string | null; notes: string | null
   scrapTypeName: string; woNo: string | null; soNo: string | null; saleNo: string | null; itemCode: string | null; doneBy: string | null
 }
