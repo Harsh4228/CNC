@@ -126,7 +126,7 @@ router.get('/usage', validate({ query: z.object({ month: z.string().regex(/^\d{4
               coalesce(sum(input_tokens + cache_read_tokens + cache_write_tokens), 0)::bigint as input, coalesce(sum(output_tokens), 0)::bigint as output,
               coalesce(sum(cost_usd * usd_inr), 0)::float as cost_inr, coalesce(sum(billed_inr), 0)::float as billed_inr,
               count(*) filter (where not priced)::int as unpriced
-            from ai_usage where created_at >= ${from} and created_at < ${to}`) as unknown as Record<string, unknown>[]
+            from ai_usage where created_at >= ${from.toISOString()}::timestamp and created_at < ${to.toISOString()}::timestamp`) as unknown as Record<string, unknown>[]
           return r
         })
         const cost = n(u.cost_inr), billed = n(u.billed_inr)

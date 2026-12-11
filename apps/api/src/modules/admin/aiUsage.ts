@@ -26,6 +26,8 @@ const n = (v: unknown) => Number(v ?? 0)
 export const aiUsageReport = async (month = currentMonth()) => {
   const { from, to } = monthRange(month)
   const tz = companyTimeZone()
+  // Plain-SQL dates go as text (the driver cannot send a Date there); the column holds UTC
+  const fromTs = from.toISOString(), toTs = to.toISOString()
   const inMonth = and(gte(aiUsage.createdAt, from), lt(aiUsage.createdAt, to))
   const [[tot], kinds, people, days, recent, months] = await Promise.all([
     db.select({
@@ -36,14 +38,14 @@ export const aiUsageReport = async (month = currentMonth()) => {
       .from(aiUsage).where(inMonth).groupBy(aiUsage.kind).orderBy(desc(sql`sum(${aiUsage.billedInr})`)),
     db.execute(sql`select u.id as "userId", coalesce(e.name, u.username, 'Unknown') as name, count(*)::int as calls, coalesce(sum(a.billed_inr), 0)::float as inr
       from ai_usage a left join users u on u.id = a.user_id left join employees e on e.id = u.employee_id
-      where a.created_at >= ${from} and a.created_at < ${to} group by u.id, e.name, u.username order by 4 desc`),
-    db.execute(sql`select to_char(a.created_at at time zone ${tz}, 'YYYY-MM-DD') as day, count(*)::int as calls, coalesce(sum(a.billed_inr), 0)::float as inr
-      from ai_usage a where a.created_at >= ${from} and a.created_at < ${to} group by 1 order by 1`),
+      where a.created_at >= ${fromTs}::timestamp and a.created_at < ${toTs}::timestamp group by u.id, e.name, u.username order by 4 desc`),
+    db.execute(sql`select to_char((a.created_at at time zone 'UTC') at time zone ${tz}, 'YYYY-MM-DD') as day, count(*)::int as calls, coalesce(sum(a.billed_inr), 0)::float as inr
+      from ai_usage a where a.created_at >= ${fromTs}::timestamp and a.created_at < ${toTs}::timestamp group by 1 order by 1`),
     db.execute(sql`select a.created_at as "createdAt", coalesce(e.name, u.username, '') as who, a.kind, a.task,
         (a.input_tokens + a.cache_read_tokens + a.cache_write_tokens)::int as "inputTokens", a.output_tokens::int as "outputTokens", a.billed_inr::float as inr
       from ai_usage a left join users u on u.id = a.user_id left join employees e on e.id = u.employee_id
-      where a.created_at >= ${from} and a.created_at < ${to} order by a.created_at desc limit 60`),
-    db.execute(sql`select distinct to_char(created_at at time zone ${tz}, 'YYYY-MM') as month from ai_usage order by 1 desc limit 12`),
+      where a.created_at >= ${fromTs}::timestamp and a.created_at < ${toTs}::timestamp order by a.created_at desc limit 60`),
+    db.execute(sql`select distinct to_char((created_at at time zone 'UTC') at time zone ${tz}, 'YYYY-MM') as month from ai_usage order by 1 desc limit 12`),
   ])
   const cap = maybeTenant()?.aiMonthlyCapInr ?? null
   const used = n(tot?.inr)
