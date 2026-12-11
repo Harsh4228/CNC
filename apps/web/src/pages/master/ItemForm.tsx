@@ -411,7 +411,63 @@ export default function ItemForm() {
       submitLabel={analysis ? 'Create Item with Drawing' : 'Save'}
       card={false}
     >
-          {/* ── Drawing first ───────────────────────────────────────── */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* Type (small, left) and Product name share one row */}
+            <div className="flex flex-col gap-4 md:col-span-2 md:flex-row">
+              <FormField label="Item type" required error={errors.itemType?.message} className="md:w-44 md:shrink-0">
+                <Controller
+                  name="itemType"
+                  control={control}
+                  render={({ field }) => (
+                    <Select value={field.value ?? ''} onValueChange={field.onChange}>
+                      <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="IN_HOUSE">In-house</SelectItem>
+                        <SelectItem value="JOB_WORK">Job work</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </FormField>
+              <FormField label="Product name" required error={errors.name?.message} className="md:flex-1">
+                <Input {...register('name')} autoComplete="off" placeholder="e.g. Pump shaft" />
+              </FormField>
+            </div>
+            {/* The fields that identify the part, then whose part it is */}
+            <FormField label="Part code" hint={!itemType ? 'Choose the item type first — the code is made for you.'
+              : isAutoCode ? 'Made for you — this is the code the item gets. Type your own code instead if you have one. It cannot be changed later.'
+                : 'Your own code. Clear it to get the automatic one back. It cannot be changed later.'} error={errors.code?.message}>
+              <div className="flex items-center gap-2">
+                <Input {...register('code', { onChange: () => setCodeTouched(true) })} autoComplete="off" placeholder="Choose the item type first" className="font-mono font-semibold" />
+                {isAutoCode && <span className="shrink-0 rounded bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">Automatic</span>}
+              </div>
+            </FormField>
+            <FormField label="Customer part code" hint="The customer's own part number" error={errors.customerPartNo?.message}>
+              <Input {...register('customerPartNo')} placeholder="Customer's own number" />
+            </FormField>
+            <FormField label="Drawing no." hint="Carried to its drawing when you upload one" error={errors.drawingNo?.message}><Input {...register('drawingNo')} placeholder="Drawing number" /></FormField>
+            {customerField}
+            {drawingFile
+              ? <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
+              : <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
+            {drawingFile && <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
+            <FormField label="Unit" error={errors.unit?.message}>
+              <Select value={watch('unit') || 'PCS'} onValueChange={(v) => setValue('unit', v, { shouldDirty: true })}>
+                <SelectTrigger aria-label="Unit"><SelectValue /></SelectTrigger>
+                <SelectContent>{ITEM_UNITS.map((u) => <SelectItem key={u.code} value={u.code}>{u.code} — {u.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </FormField>
+            <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts} jobWork={itemType === 'JOB_WORK'}
+              rawMaterial={matchedMaterial} requireMaterial
+              drawingWeights={analysis?.extraction.part.estimatedWeightKg ? [{ label: 'Drawing', weightKg: Math.round(analysis.extraction.part.estimatedWeightKg * 1000) / 1000 }] : []} />
+            <DuplicateItemWarning customerPartNo={watch('customerPartNo')} excludeId={undefined} />
+            <FormField label="Description" error={errors.description?.message} className="md:col-span-2">
+              <Input {...register('description')} placeholder="Brief description…" />
+            </FormField>
+            <FormField label="Category" hint="Optional grouping, e.g. Shafts" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
+          </div>
+
+          {/* ── Drawing and supporting files, below the fields ───────────── */}
           {(
             <div className="rounded-md border border-dashed p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -535,61 +591,6 @@ export default function ItemForm() {
             )
           )}
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* Type (small, left) and Product name share one row */}
-            <div className="flex flex-col gap-4 md:col-span-2 md:flex-row">
-              <FormField label="Item type" required error={errors.itemType?.message} className="md:w-44 md:shrink-0">
-                <Controller
-                  name="itemType"
-                  control={control}
-                  render={({ field }) => (
-                    <Select value={field.value ?? ''} onValueChange={field.onChange}>
-                      <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="IN_HOUSE">In-house</SelectItem>
-                        <SelectItem value="JOB_WORK">Job work</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-              <FormField label="Product name" required error={errors.name?.message} className="md:flex-1">
-                <Input {...register('name')} autoComplete="off" placeholder="e.g. Pump shaft" />
-              </FormField>
-            </div>
-            {/* The fields that identify the part, then whose part it is */}
-            <FormField label="Part code" hint={!itemType ? 'Choose the item type first — the code is made for you.'
-              : isAutoCode ? 'Made for you — this is the code the item gets. Type your own code instead if you have one. It cannot be changed later.'
-                : 'Your own code. Clear it to get the automatic one back. It cannot be changed later.'} error={errors.code?.message}>
-              <div className="flex items-center gap-2">
-                <Input {...register('code', { onChange: () => setCodeTouched(true) })} autoComplete="off" placeholder="Choose the item type first" className="font-mono font-semibold" />
-                {isAutoCode && <span className="shrink-0 rounded bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">Automatic</span>}
-              </div>
-            </FormField>
-            <FormField label="Customer part code" hint="The customer's own part number" error={errors.customerPartNo?.message}>
-              <Input {...register('customerPartNo')} placeholder="Customer's own number" />
-            </FormField>
-            <FormField label="Drawing no." hint="Carried to its drawing when you upload one" error={errors.drawingNo?.message}><Input {...register('drawingNo')} placeholder="Drawing number" /></FormField>
-            {customerField}
-            {drawingFile
-              ? <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
-              : <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
-            {drawingFile && <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
-            <FormField label="Unit" error={errors.unit?.message}>
-              <Select value={watch('unit') || 'PCS'} onValueChange={(v) => setValue('unit', v, { shouldDirty: true })}>
-                <SelectTrigger aria-label="Unit"><SelectValue /></SelectTrigger>
-                <SelectContent>{ITEM_UNITS.map((u) => <SelectItem key={u.code} value={u.code}>{u.code} — {u.label}</SelectItem>)}</SelectContent>
-              </Select>
-            </FormField>
-            <ItemExtraFields register={register} watch={watch} setValue={setValue} showCost={canSeeCosts} jobWork={itemType === 'JOB_WORK'}
-              rawMaterial={matchedMaterial} requireMaterial
-              drawingWeights={analysis?.extraction.part.estimatedWeightKg ? [{ label: 'Drawing', weightKg: Math.round(analysis.extraction.part.estimatedWeightKg * 1000) / 1000 }] : []} />
-            <DuplicateItemWarning customerPartNo={watch('customerPartNo')} excludeId={undefined} />
-            <FormField label="Description" error={errors.description?.message} className="md:col-span-2">
-              <Input {...register('description')} placeholder="Brief description…" />
-            </FormField>
-            <FormField label="Category" hint="Optional grouping, e.g. Shafts" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
-          </div>
     </FormPage>
   )
 }
