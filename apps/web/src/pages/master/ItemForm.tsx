@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
@@ -110,6 +110,15 @@ export default function ItemForm() {
   })
   const itemType = watch('itemType')
   const jobWork = itemType === 'JOB_WORK'
+  // The code the item will get is shown filled in (not a grey hint): the user sees it is made for them, or types their own
+  const suggested = useQuery({ queryKey: ['next-item-code', itemType], enabled: !!itemType, staleTime: 0, queryFn: () => masterApi.getNextItemCode(itemType as 'IN_HOUSE' | 'JOB_WORK') })
+  const codeNow = watch('code') ?? ''
+  const [codeTouched, setCodeTouched] = useState(false)
+  const autoCode = suggested.data?.code ?? ''
+  const isAutoCode = !!autoCode && (!codeTouched || codeNow === autoCode)
+  useEffect(() => { if (autoCode && !codeTouched) setValue('code', autoCode) }, [autoCode, codeTouched, setValue])
+  // Cleared by the user: back to the automatic code
+  useEffect(() => { if (codeTouched && !codeNow.trim()) setCodeTouched(false) }, [codeTouched, codeNow])
   const customerField = (
     <FormField label="Customer" required={jobWork} error={errors.customerId?.message}>
       <Controller
@@ -224,7 +233,8 @@ export default function ItemForm() {
       // With a drawing upload the Drawing ID becomes that drawing's number (items.drawing_no mirrors the primary
       // drawing); without one it is kept on the item until a drawing is added in the Drawings tab
       const { revision, drawingNo, customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece, ...rest } = d
-      rest.code = rest.code?.trim() || undefined
+      // The shown automatic code is not "typed": the server numbers it (normally the same number)
+      rest.code = rest.code?.trim() && rest.code.trim() !== autoCode ? rest.code.trim() : undefined
       const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece }) }
       if (analysis) {
         return engineeringApi.createItemFromDrawing({
@@ -548,8 +558,13 @@ export default function ItemForm() {
               </FormField>
             </div>
             {/* The fields that identify the part, then whose part it is */}
-            <FormField label="Part code" hint={`Your own code for this part. Leave empty to number it automatically (${jobWork ? 'GJ-101' : 'GJ-1001'}…). It cannot be changed later.`} error={errors.code?.message}>
-              <Input {...register('code')} autoComplete="off" placeholder={`Automatic (${jobWork ? 'GJ-101' : 'GJ-1001'}…)`} className="font-mono" />
+            <FormField label="Part code" hint={!itemType ? 'Choose the item type first — the code is made for you.'
+              : isAutoCode ? 'Made for you — this is the code the item gets. Type your own code instead if you have one. It cannot be changed later.'
+                : 'Your own code. Clear it to get the automatic one back. It cannot be changed later.'} error={errors.code?.message}>
+              <div className="flex items-center gap-2">
+                <Input {...register('code', { onChange: () => setCodeTouched(true) })} autoComplete="off" placeholder="Choose the item type first" className="font-mono font-semibold" />
+                {isAutoCode && <span className="shrink-0 rounded bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">Automatic</span>}
+              </div>
             </FormField>
             <FormField label="Customer part code" hint="The customer's own part number" error={errors.customerPartNo?.message}>
               <Input {...register('customerPartNo')} placeholder="Customer's own number" />

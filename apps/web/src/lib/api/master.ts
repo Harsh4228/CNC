@@ -108,6 +108,8 @@ export const masterApi = {
     api.delete(`/master/machine-types/${encodeURIComponent(code)}`).then((r) => r.data),
 
   // Items
+  /** The part code the next new item of this type gets (read only) */
+  getNextItemCode: (type: 'IN_HOUSE' | 'JOB_WORK'): Promise<{ code: string }> => api.get('/master/items/next-code', { params: { type } }).then((r) => r.data),
   getItems: (params?: Record<string, unknown>) =>
     api.get('/master/items', { params }).then((r) => r.data),
   getItem: (id: string) =>

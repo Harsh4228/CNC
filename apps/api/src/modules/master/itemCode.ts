@@ -33,6 +33,17 @@ export const newItemCode = async (type: ItemType, typed: string | null | undefin
   return code
 }
 
+/**
+ * The code a new item of this type will get — shown on the form while it is made. Read only: nothing is used up (the
+ * save takes the next free one, normally the same).
+ */
+export const peekItemCode = async (type: ItemType, tx: Db = db): Promise<string> => {
+  const [row] = await tx.select({ lastNumber: numberSequences.lastNumber }).from(numberSequences).where(sql`${numberSequences.entityType} = ${COUNTER[type]}`).limit(1)
+  let n = row ? row.lastNumber + 1 : ITEM_FIRST_NUMBER[type]
+  while (await codeTaken(formatItemCode(n), tx)) n += 1
+  return formatItemCode(n)
+}
+
 /** Atomic next code (one INSERT … ON CONFLICT DO UPDATE … RETURNING): concurrent callers never share a number. */
 export const nextItemCode = async (type: ItemType, tx: Db = db): Promise<string> => {
   for (;;) {

@@ -108,6 +108,8 @@ router.get('/machines/:id/oee', byId, machine.getOEE)
 router.get('/items', list, item.list)
 // Before /items/:id (otherwise 'duplicates' would be read as an id)
 router.get('/items/duplicates', validate({ query: v.itemDuplicatesQuery }), item.duplicates)
+// The part code a new item will get (read only): shown filled in on the new item form
+router.get('/items/next-code', requirePermission('items.edit'), validate({ query: z.object({ type: z.enum(['IN_HOUSE', 'JOB_WORK']) }) }), item.nextCode)
 router.get('/items/:id', byId, item.get)
 router.post('/items', requirePermission('items.edit'), validate({ body: v.createItemSchema }), item.create)
 router.put('/items/:id', requirePermission('items.edit'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)

@@ -8,6 +8,7 @@ import {
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { redact, type RedactRules } from '@/utils/visibility'
+import { peekItemCode } from '../itemCode'
 import { itemCols, type BomInput, type ItemWithLinks, type NewItemBody } from '../master.types'
 import { listParams, role, sendPage, paginate, whereAll, searchOn, n, pct, money } from '../master.helpers'
 import { findRouting } from './routing.controller'
@@ -242,6 +243,11 @@ export const itemController = {
       const item = await findItem(req.params.id)
       success(res, redact(role(req), item, itemRules), 'Item is back to draft')
     } catch (err) { next(err) }
+  },
+
+  /** GET /items/next-code?type= — the part code the next new item of this type gets */
+  nextCode: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, { code: await peekItemCode((req.query as { type: 'IN_HOUSE' | 'JOB_WORK' }).type) }) } catch (err) { next(err) }
   },
 
   /** Items already using this code / customer part no / drawing no (warning on the item form). */

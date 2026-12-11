@@ -401,6 +401,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /machines/:id/oee  handlers=2",
     "GET /items  handlers=2",
     "GET /items/duplicates  handlers=2",
+    "GET /items/next-code  handlers=3",
     "GET /items/:id  handlers=2",
     "POST /items  handlers=3",
     "PUT /items/:id  handlers=3",
