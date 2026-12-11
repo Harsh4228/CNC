@@ -32,6 +32,10 @@ export interface TenantContext {
   readOnly: boolean
   /** The company adopted from the single-company install: its old files are directly in UPLOAD_DIR */
   legacyRootUploads: boolean
+  /** AI price adjustment for this company in % on top of the price list (0 = as listed; negative = discount) */
+  aiAdjustPct?: number
+  /** Most the company may spend on AI in a month, in ₹ (null / missing = no limit) */
+  aiMonthlyCapInr?: number | null
 }
 
 const storage = new AsyncLocalStorage<TenantContext>()

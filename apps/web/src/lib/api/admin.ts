@@ -3,6 +3,22 @@ import api, { uploadPhoto } from './client'
 import type { WorkTimer } from '@/types/production'
 import type { StopReason } from '@/types/production'
 
+// ─── AI usage (Admin → AI usage): what this company's AI use cost, in ₹ billed ───
+
+export interface AiUsageReport {
+  month: string; current: boolean; enabled: boolean
+  totals: { calls: number; inputTokens: number; outputTokens: number; billedInr: number }
+  budget: { limitInr: number | null; usedInr: number; leftInr: number | null }
+  byKind: { kind: string; calls: number; billedInr: number }[]
+  byUser: { name: string; calls: number; billedInr: number }[]
+  byDay: { day: string; calls: number; billedInr: number }[]
+  recent: { at: string; who: string; feature: string; step: string; inputTokens: number; outputTokens: number; billedInr: number }[]
+  months: string[]
+}
+export const aiUsageApi = {
+  report: (month?: string): Promise<AiUsageReport> => api.get('/admin/ai-usage', { params: month ? { month } : {} }).then((r) => r.data),
+}
+
 // ─── Top bar search (Ctrl+K) ─────────────────────────────────────────────────
 
 export interface SearchHit { kind: string; id: string; title: string; subtitle: string | null; status: string | null; href: string }

@@ -13,6 +13,7 @@ import { geminiProvider } from './gemini'
 import { openAiProvider } from './openai'
 import { PROVIDER_NAMES, type LlmProvider, type ProviderName } from './types'
 import { aiModuleOn } from '@/platform/aiModule'
+import { recordAiUsage } from '../aiMetering'
 
 const set = (v: string | undefined) => !!v && !v.startsWith('your-')
 
@@ -50,9 +51,21 @@ export function createProvider(name: ProviderName, model?: string | null): LlmPr
   if (!isProviderConfigured(name)) throw new AppError(`LLM provider "${name}" is not configured. Add ${KEY_HINT[name]} to apps/api/.env and restart the API.`, 503)
   const m = model?.trim() || defaultModel(name)
   if (name === 'claude') return claudeProvider(m)
-  if (name === 'gemini') return geminiProvider(m)
-  return openAiProvider(name, m)
+  return metered(name === 'gemini' ? geminiProvider(m) : openAiProvider(name, m))
 }
+
+/** Records the tokens of every answer of a provider that does not meter itself (Claude does, in claude.ts) */
+const metered = (p: LlmProvider): LlmProvider => ({
+  ...p,
+  async extract(req) {
+    const res = await p.extract(req)
+    await recordAiUsage({
+      task: req.task, provider: res.info.provider, model: res.info.model,
+      usage: { inputTokens: res.info.inputTokens ?? 0, outputTokens: res.info.outputTokens ?? 0 },
+    })
+    return res
+  },
+})
 
 const extractName = () => parseProvider(process.env.LLM_PROVIDER) ?? 'claude'
 

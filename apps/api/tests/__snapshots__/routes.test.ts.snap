@@ -32,6 +32,7 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /company-rules/salary  handlers=3",
     "PUT /company-rules/attendance  handlers=3",
     "PUT /company-rules/invoicing  handlers=3",
+    "GET /ai-usage  handlers=3",
     "DELETE /company-rules/:group  handlers=3",
     "GET /counters  handlers=3",
     "PUT /counters  handlers=3",

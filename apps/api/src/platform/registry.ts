@@ -37,6 +37,7 @@ export const toContext = (t: typeof tenants.$inferSelect & { dbName: string }): 
   maxUsers: t.maxUsers, maxMachines: t.maxMachines,
   storageLimitGb: t.storageLimitGb ?? null, storageUsedBytes: t.storageUsedBytes ?? 0,
   accessEndsAt: t.accessEndsAt, readOnly: false, legacyRootUploads: t.legacyRootUploads,
+  aiAdjustPct: Number(t.aiAdjustPct ?? 0), aiMonthlyCapInr: t.aiMonthlyCapInr == null ? null : Number(t.aiMonthlyCapInr),
 })
 
 const load = async (slug: string): Promise<Entry['row']> => {

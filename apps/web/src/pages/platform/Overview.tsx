@@ -10,6 +10,7 @@ export default function Overview() {
   const stats = useQuery({ queryKey: ['platform', 'stats'], queryFn: platformApi.stats })
   const pending = useQuery({ queryKey: ['platform', 'tenants', 'PENDING', ''], queryFn: () => platformApi.tenants({ status: 'PENDING' }) })
   const s = stats.data?.byStatus ?? {}
+  const aiMonth = useQuery({ queryKey: ['platform', 'ai-usage', new Date().toISOString().slice(0, 7)], queryFn: () => platformApi.aiUsage() })
 
   const tiles = [
     { label: 'Active companies', value: s.ACTIVE ?? 0, to: '/platform/companies?status=ACTIVE' },
@@ -31,6 +32,16 @@ export default function Overview() {
           </Link>
         ))}
       </div>
+      {/* AI is billed per use: this month's income beside the subscriptions */}
+      <Link to="/platform/ai" className="block rounded-xl border bg-card p-4 transition-colors hover:border-primary/40">
+        <p className="text-sm text-muted-foreground">AI income this month (billed − provider cost)</p>
+        <p className="mt-1 text-3xl font-semibold tabular-nums text-emerald-700">
+          {aiMonth.isLoading ? '…' : `₹${(aiMonth.data?.totals.marginInr ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {aiMonth.data ? `${aiMonth.data.totals.calls} AI tasks · billed ₹${aiMonth.data.totals.billedInr.toLocaleString('en-IN', { maximumFractionDigits: 2 })} · provider cost ₹${aiMonth.data.totals.costInr.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : ' '}
+        </p>
+      </Link>
 
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">

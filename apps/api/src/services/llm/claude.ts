@@ -5,6 +5,7 @@
  * Temperature: Claude rejects a temperature with thinking on, so with LLM_CLAUDE_THINKING=on (default, more
  * accurate on dense drawings) none is sent; with =off the call runs at temperature 0.
  */
+import { recordAiUsage } from '../aiMetering'
 import Anthropic from '@anthropic-ai/sdk'
 import { AppError } from '@/middleware/errorHandler'
 import { parseJsonText, retryText, schemaInstruction } from './http'
@@ -79,6 +80,12 @@ export function claudeProvider(model: string): LlmProvider {
     }
 
     const message: any = await client.beta.messages.stream(params as any).finalMessage()
+    // Billed whatever the outcome (a declined or cut-off answer was still paid for)
+    await recordAiUsage({
+      task: req.task, provider: 'claude', model: message.model ?? model,
+      usage: { inputTokens: message.usage?.input_tokens ?? 0, outputTokens: message.usage?.output_tokens ?? 0,
+        cacheReadTokens: message.usage?.cache_read_input_tokens ?? 0, cacheWriteTokens: message.usage?.cache_creation_input_tokens ?? 0 },
+    })
     if (message.stop_reason === 'refusal') throw new AppError(`Claude declined the ${req.task} request.`, 422)
     if (message.stop_reason === 'max_tokens') throw new AppError(`Claude's ${req.task} answer was cut off at ${req.maxOutputTokens} tokens. Raise LLM_MAX_OUTPUT_TOKENS.`, 502)
 

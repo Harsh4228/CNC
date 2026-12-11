@@ -6,7 +6,7 @@ import {
   Code2, ClipboardCheck, ShoppingBag, ReceiptText, Warehouse, Factory,
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send, LineChart,
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
-  Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu,
+  Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu, Sparkles,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
   PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History,
 } from 'lucide-react'
@@ -238,6 +238,7 @@ const navGroups: NavGroup[] = [
           { label: 'Audit Logs',         href: '/admin/audit-logs',  icon: BookOpen, module: 'admin/audit-logs' },
           { label: 'Settings',           href: '/admin/settings',    icon: Cog,      module: 'admin/settings' },
           { label: 'Operator panel',     href: '/admin/operator-panel', icon: Monitor, module: 'admin/settings' },
+          { label: 'AI usage',           href: '/admin/ai-usage',    icon: Sparkles, module: 'admin/settings' },
         ],
       },
     ],

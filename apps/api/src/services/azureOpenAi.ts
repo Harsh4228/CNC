@@ -11,6 +11,7 @@
  *
  * The key is read from AZURE_AI_KEY and is never logged.
  */
+import { recordAiUsage } from './aiMetering'
 import { AppError } from '@/middleware/errorHandler'
 import type Anthropic from '@anthropic-ai/sdk'
 
@@ -136,6 +137,10 @@ export async function azureChatJson(opts: {
   if (choice?.finish_reason === 'content_filter') throw new AppError(`Azure content filter blocked the ${opts.task} response.`, 422)
   if (choice?.message?.refusal) throw new AppError(`Azure model declined the ${opts.task} request.`, 422)
 
+  await recordAiUsage({
+    task: opts.task, provider: 'azure', model: String(data.model ?? azureDeployment()),
+    usage: { inputTokens: Number(data.usage?.prompt_tokens ?? 0), outputTokens: Number(data.usage?.completion_tokens ?? 0) },
+  })
   console.log(`[ai:azure] ${opts.task}: ${data.usage?.prompt_tokens ?? '?'} in / ${data.usage?.completion_tokens ?? '?'} out tokens (${data.model ?? azureDeployment()})`)
   return String(choice?.message?.content ?? '')
 }

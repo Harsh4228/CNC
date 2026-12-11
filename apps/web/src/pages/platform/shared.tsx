@@ -38,6 +38,8 @@ export const periodText = (iso: string | null) => {
 /** Platform audit actions in words */
 export const ACTION_LABELS: Record<string, string> = {
   TENANT_SIGNUP: 'Signed up',
+  AI_PRICE_CHANGED: 'AI price changed', AI_PRICE_ADDED: 'AI model added', AI_PRICE_REMOVED: 'AI model removed',
+  AI_RATE_CHANGED: 'AI USD→₹ rate changed', AI_COMPANY_BILLING_CHANGED: 'Company AI billing changed',
   TENANT_APPROVED: 'Approved',
   TENANT_PROVISIONED: 'Workspace ready',
   TENANT_PROVISION_FAILED: 'Set-up failed',

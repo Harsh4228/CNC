@@ -117,7 +117,30 @@ export interface PlatformWhatsAppSender {
   builtInTemplates: Record<'breakdown' | 'dispatch' | 'paymentReminder' | 'dailySummary', string>
 }
 
+// ── AI billing (super admin) ──
+export interface AiPriceRow {
+  model: string; provider: string; inputPerMtok: number; outputPerMtok: number; cacheReadPerMtok: number; cacheWritePerMtok: number
+  adjustPct: number; note: string | null; updatedAt: string
+}
+export interface AiCompanyUsage {
+  id: string; slug: string; name: string; adjustPct: number; monthlyCapInr: number | null; hasAi: boolean
+  calls: number; inputTokens: number; outputTokens: number; costInr: number; billedInr: number; marginInr: number; unpriced: number; error?: boolean
+}
+export interface AiUsageMonth {
+  month: string; usdInr: number
+  totals: { calls: number; inputTokens: number; outputTokens: number; costInr: number; billedInr: number; marginInr: number }
+  companies: AiCompanyUsage[]
+}
+
 export const platformApi = {
+  // AI billing
+  aiPrices: () => d<{ usdInr: number; defaultUsdInr: number; prices: AiPriceRow[] }>(http.get('/ai/prices')),
+  saveAiPrice: (model: string, b: Omit<AiPriceRow, 'model' | 'updatedAt'>) => d<null>(http.put(`/ai/prices/${encodeURIComponent(model)}`, b)),
+  removeAiPrice: (model: string) => d<null>(http.delete(`/ai/prices/${encodeURIComponent(model)}`)),
+  saveUsdInr: (rate: number) => d<{ usdInr: number }>(http.put('/ai/usd-inr', { rate })),
+  aiUsage: (month?: string) => d<AiUsageMonth>(http.get('/ai/usage', { params: month ? { month } : {} })),
+  saveCompanyAi: (id: string, b: { adjustPct: number; monthlyCapInr: number | null }) => d<null>(http.put(`/ai/companies/${id}`, b)),
+
   // Public
   signup: (input: SignupInput) => d<{ id: string; slug: string; status: TenantStatus }>(http.post('/public/signup', input)),
   publicModules: () => d<ModuleDef[]>(http.get('/public/modules')),

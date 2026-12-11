@@ -15,6 +15,7 @@
  * The key is read from ANTHROPIC_API_KEY in apps/api/.env — never hard-code it.
  */
 // Client, model choice, the schema-constrained JSON call and shared schema pieces.
+import { recordAiUsage } from '../aiMetering'
 import Anthropic from '@anthropic-ai/sdk'
 import * as fs from 'fs'
 import * as path from 'path'
@@ -124,6 +125,12 @@ export async function callJson<T>(opts: {
   } catch (err) {
     throw toAppError(err, opts.task)
   }
+  // Billed whatever the outcome (a declined or cut-off answer was still paid for)
+  await recordAiUsage({
+    task: opts.task, provider: 'claude', model: message.model ?? CLAUDE_MODEL,
+    usage: { inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens,
+      cacheReadTokens: message.usage.cache_read_input_tokens ?? 0, cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0 },
+  })
 
   if (message.stop_reason === 'refusal') {
     throw new AppError(`AI declined the ${opts.task} request. Review the drawing content and try again.`, 422)

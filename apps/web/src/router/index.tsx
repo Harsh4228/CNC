@@ -39,6 +39,7 @@ export const router = createBrowserRouter([
           { path: 'companies', element: lp(() => import('@/pages/platform/Companies')) },
           { path: 'companies/:id', element: lp(() => import('@/pages/platform/CompanyDetail')) },
           { path: 'admins', element: lp(() => import('@/pages/platform/Admins')) },
+          { path: 'ai', element: lp(() => import('@/pages/platform/AiBilling')) },
           { path: 'activity', element: lp(() => import('@/pages/platform/Activity')) },
           { path: 'branding', element: lp(() => import('@/pages/platform/Branding')) },
           { path: 'settings', element: lp(() => import('@/pages/platform/PlatformSettings')) },

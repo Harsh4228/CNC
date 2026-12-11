@@ -2,7 +2,7 @@
 // and what was done to them. Company data never lives here — each company has its own database (tenants.db_name).
 // Migrations: drizzle-platform/ (drizzle.platform.config.ts), applied at start-up by platform/migrate.ts.
 import {
-  pgTable, uuid, varchar, timestamp, boolean, text, integer, bigint, jsonb, index,
+  pgTable, uuid, varchar, timestamp, boolean, text, integer, bigint, jsonb, index, numeric,
 } from 'drizzle-orm/pg-core'
 
 export const TENANT_STATUSES = ['PENDING', 'PROVISIONING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'FAILED'] as const
@@ -49,6 +49,10 @@ export const tenants = pgTable('tenants', {
   /** Running total of uploaded file bytes; updated atomically on every upload and delete. */
   storageUsedBytes: bigint('storage_used_bytes', { mode: 'number' }).notNull().default(0),
   legacyRootUploads: boolean('legacy_root_uploads').notNull().default(false),
+  /** AI is paid per use: this company's price = the model's selling price × (1 + this %). 0 = as listed; negative = a discount. */
+  aiAdjustPct: numeric('ai_adjust_pct', { precision: 7, scale: 2 }).notNull().default('0'),
+  /** Most the company may spend on AI in a calendar month, in ₹ (null = no limit): at the limit AI tasks are refused until next month or a higher limit */
+  aiMonthlyCapInr: numeric('ai_monthly_cap_inr', { precision: 12, scale: 2 }),
   pendingAdmin: jsonb('pending_admin').$type<PendingAdmin | null>(),
 
   notes: text('notes'),
@@ -61,6 +65,25 @@ export const tenants = pgTable('tenants', {
 }, (t) => ({
   statusIdx: index('tenants_status_idx').on(t.status),
 }))
+
+/**
+ * AI price list, per model: what the AI provider charges us (USD per million tokens — the original cost, as published)
+ * and the adjustment the super admin puts on it for clients (0 = sold at cost; + = a margin; − = a discount).
+ * The margin (billed − cost) is the platform's AI income.
+ */
+export const aiPrices = pgTable('ai_prices', {
+  model: varchar('model', { length: 80 }).primaryKey(),
+  provider: varchar('provider', { length: 20 }).notNull().default('claude'),
+  /** Provider cost, USD per 1,000,000 tokens */
+  inputPerMtok: numeric('input_per_mtok', { precision: 12, scale: 4 }).notNull(),
+  outputPerMtok: numeric('output_per_mtok', { precision: 12, scale: 4 }).notNull(),
+  cacheReadPerMtok: numeric('cache_read_per_mtok', { precision: 12, scale: 4 }).notNull().default('0'),
+  cacheWritePerMtok: numeric('cache_write_per_mtok', { precision: 12, scale: 4 }).notNull().default('0'),
+  /** Clients pay the provider cost × (1 + this %) for this model */
+  adjustPct: numeric('adjust_pct', { precision: 7, scale: 2 }).notNull().default('0'),
+  note: varchar('note', { length: 200 }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
 
 export const platformAdmins = pgTable('platform_admins', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -28,6 +28,7 @@ import {
   auditLogsQuery, updateTenantSettingsSchema, updateModulesSchema, emptyQuery, emptyBody,
 } from './admin.validation'
 
+import { aiUsageController, aiUsageQuery } from './aiUsage'
 const router = Router()
 
 // Each area needs its permission (Admin → Roles & Permissions); ADMIN holds them all
@@ -72,6 +73,8 @@ router.put('/company-rules/purchase', settings, validate({ body: purchaseRulesSc
 router.put('/company-rules/salary', settings, validate({ body: salaryRulesSchema }), companyRules.saveSalary)
 router.put('/company-rules/attendance', settings, validate({ body: attendanceRulesSchema }), companyRules.saveAttendance)
 router.put('/company-rules/invoicing', settings, validate({ body: invoicingSchema }), companyRules.saveInvoicing)
+// What the company's AI use cost this month (tokens, ₹ billed, budget) — never our provider or cost
+router.get('/ai-usage', settings, validate({ query: aiUsageQuery }), aiUsageController.report)
 router.delete('/company-rules/:group', settings, validate({ params: groupParams }), companyRules.reset)
 // Auto counters: where every running number has reached; set one back only past numbers that no longer exist
 router.get('/counters', settings, validate({ query: emptyQuery }), counters.list)

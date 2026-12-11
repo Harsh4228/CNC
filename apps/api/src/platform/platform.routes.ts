@@ -19,6 +19,7 @@ import { publicCompanyBrand, getCompanyBrand, sendLogo, publicPlatformBrand, get
 import { normalizeSlug, findTenant, SLUG_RE } from './registry'
 import { requirePlatformAdmin, setPlatformCookie, clearPlatformCookie } from './adminAuth'
 import platformDefaultsRoutes from './platformDefaults'
+import aiBillingRoutes from './aiBilling'
 
 import { getHelpVideos, saveHelpVideos, VIDEO_KEYS } from '@/modules/admin/firstWeek'
 import { subdomainTenant } from './tenantMiddleware'
@@ -256,6 +257,9 @@ router.get('/modules', (_req, res) => success(res, MODULES))
 
 // Defaults for every company and the shared WhatsApp sender (Super admin → Platform settings)
 router.use('/settings', platformDefaultsRoutes)
+
+// AI billing: the price list, the ₹ rate, each company's adjustment and monthly budget, and the month's usage and income
+router.use('/ai', aiBillingRoutes)
 
 // The product's brand (Super admins → Branding)
 router.put('/branding', validate({ body: z.object({

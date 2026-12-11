@@ -379,6 +379,10 @@ export const appRoutes: RouteObject[] = [
       ),
     },
     {
+      path: 'admin/ai-usage',
+      element: <ProtectedRoute module="admin/settings">{lp(() => import('@/pages/admin/AiUsage'))}</ProtectedRoute>,
+    },
+    {
       path: 'admin/operator-panel',
       element: <ProtectedRoute module="admin/settings">{lp(() => import('@/pages/admin/OperatorPanelSettings'))}</ProtectedRoute>,
     },

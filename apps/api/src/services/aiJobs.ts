@@ -11,6 +11,7 @@
 import { randomUUID } from 'crypto'
 import { AppError } from '@/middleware/errorHandler'
 import { currentTenant } from '@/platform/context'
+import { aiContext, assertAiBudget } from './aiMetering'
 
 type JobStatus = 'running' | 'done' | 'failed'
 
@@ -98,7 +99,9 @@ export function startAiJob(kind: string, userId: string, run: () => Promise<unkn
   const job: Job = { id: randomUUID(), kind, tenant, userId, status: 'running', startedAt: Date.now() }
   jobs.set(job.id, job)
 
-  run()
+  // Who asked and for what travels with the task (the usage record says it), and a used-up monthly budget stops it first
+  const ctx = { userId, kind }
+  aiContext.run(ctx, async () => { await assertAiBudget(); return run() })
     .then(result => {
       job.status = 'done'
       job.result = result
