@@ -381,6 +381,12 @@ const materialFields = {
   unitCost: optNum,
   // The scrap type this material turns into (its price lives on the type: Scrap → Scrap types)
   scrapTypeId: optUuid,
+  // Bar stock: whole bars of a standard length that are cut into pieces (Stores → Cut bars)
+  shape: z.preprocess(v => (isBlank(v) ? null : String(v).toUpperCase()), z.enum(['ROUND', 'HEX', 'SQUARE', 'FLAT', 'PIPE', 'TUBE', 'PLATE', 'SHEET']).nullable().optional()),
+  sizeMm: optNum,
+  barLengthMm: optNum,
+  kgPerMeter: optNum,
+  minRemnantMm: optNum,
   isActive: bool.optional(),
 }
 /** Material list filter: the shop's own materials (MI…) or customers' (MJ…) — item pickers use it */

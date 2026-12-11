@@ -35,6 +35,10 @@ type LotRow = {
   isExpired?: boolean
   storageLocation: string | null
   status: string
+  barLengthMm?: string | null
+  barsReceived?: number | null
+  barsAvailable?: number | null
+  isRemnant?: boolean
   createdAt: string
   material: { id: string; code: string; name: string; materialType: string } | null
   grnNo: string | null
@@ -110,7 +114,12 @@ export function MaterialLotsTab() {
     {
       accessorKey: 'lotNo',
       header: 'Lot No.',
-      cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span>,
+      cell: ({ row: { original: r } }) => (
+        <div>
+          <span className="font-mono font-medium">{r.lotNo}</span>
+          {r.isRemnant && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Leftover</span>}
+        </div>
+      ),
     },
     {
       id: 'material',
@@ -134,6 +143,7 @@ export function MaterialLotsTab() {
         <div className="text-sm">
           <p className="text-muted-foreground">Rcvd: {formatQty(r.qtyReceived, r.unit)}</p>
           <p className="font-semibold text-foreground">Avail: {formatQty(r.qtyAvailable, r.unit)}</p>
+          {r.barsReceived ? <p className="text-xs text-muted-foreground">{r.barsAvailable ?? 0} of {r.barsReceived} bar{r.barsReceived === 1 ? '' : 's'} × {Number(r.barLengthMm)} mm</p> : null}
         </div>
       ), accessorFn: (record) => [record?.qtyReceived, record?.unit, record?.qtyAvailable].filter(value => value !== null && value !== undefined).join(' ')},
     {

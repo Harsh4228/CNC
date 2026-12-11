@@ -19,6 +19,7 @@ import { issueController as issue } from './controllers/issue.controller'
 import { materialRequestController as mreq } from './controllers/materialRequest.controller'
 import { itemStockController as itemStock } from './controllers/itemStock.controller'
 import { itemLotCertificate, materialLotCertificate } from './lotCertificates'
+import barCutRoutes from './barCut.routes'
 import { uploadFile } from '@/middleware/upload'
 import { receiveItemsSchema, issueItemSchema, returnItemSchema, adjustItemLotSchema, holdItemLotSchema, itemLotListQuery, itemReceiptListQuery, itemLedgerQuery } from './itemStock.validation'
 
@@ -42,6 +43,9 @@ router.post('/lots/:id/adjust', storeKeepers, validate({ params: idParams, body:
 router.post('/lots/:id/generate-pieces', storeKeepers, validate({ params: idParams, body: emptyBody }), piece.generate)
 router.get('/lots/:id/pieces', staff, validate({ params: idParams, query: lotPiecesQuery }), piece.listByLot)
 router.get('/job-cards/:jobCardId/pieces', staff, validate({ params: jobCardIdParams }), piece.listByJobCard)
+
+// Cutting bars into pieces (remnants, scrap, yield)
+router.use('/bar-cuts', barCutRoutes)
 
 // Stock ledger / transaction history
 router.get('/ledger', staff, validate({ query: ledgerQuery }), ledger.list)

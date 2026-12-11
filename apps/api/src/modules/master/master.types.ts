@@ -171,6 +171,7 @@ export const materialCols = {
   id: materials.id, code: materials.code, name: materials.name, materialType: materials.materialType,
   unit: materials.unit, ownerType: materials.ownerType, weightPerPieceKg: materials.weightPerPieceKg,
   unitCost: materials.unitCost, scrapTypeId: materials.scrapTypeId, isActive: materials.isActive,
+  shape: materials.shape, sizeMm: materials.sizeMm, barLengthMm: materials.barLengthMm, kgPerMeter: materials.kgPerMeter, minRemnantMm: materials.minRemnantMm,
 }
 
 export const toolCols = {

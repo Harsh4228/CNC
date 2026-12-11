@@ -28,6 +28,7 @@ export const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: numb
   SAFETY_INCIDENT: { prefix: 'SI', padLength: 5 },
   MATERIAL_ISSUE: { prefix: 'MI', padLength: 5 },
   MATERIAL_REQUEST: { prefix: 'MR', padLength: 5 },
+  BAR_CUT: { prefix: 'BC', padLength: 5 },
   LOT: { prefix: 'LOT', padLength: 6 },
   SA: { prefix: 'SA', padLength: 5 },
   PRODUCTION_LOT: { prefix: 'PL', padLength: 5 },

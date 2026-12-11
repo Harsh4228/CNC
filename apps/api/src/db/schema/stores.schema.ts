@@ -25,6 +25,13 @@ export const materialLots = pgTable('material_lots', {
   expiryDate: timestamp('expiry_date'),
   storageLocation: varchar('storage_location', { length: 255 }),
   status: lotStatusEnum('status').notNull().default('AVAILABLE'),
+  // Bar stock: the lot is `barsReceived` bars of `barLengthMm` each (qty stays in kg). A leftover kept for reuse is a
+  // lot of its own (isRemnant) whose parent is the lot it was cut from.
+  barLengthMm: numeric('bar_length_mm', { precision: 9, scale: 1 }),
+  barsReceived: integer('bars_received'),
+  barsAvailable: integer('bars_available'),
+  isRemnant: boolean('is_remnant').notNull().default(false),
+  parentLotId: uuid('parent_lot_id'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
@@ -88,3 +95,46 @@ export type MaterialLot = typeof materialLots.$inferSelect
 export type LotPiece = typeof lotPieces.$inferSelect
 export type StockLedger = typeof stockLedger.$inferSelect
 export type MaterialIssue = typeof materialIssues.$inferSelect
+
+/** One conversion of bars into pieces ("Cut bars"): who cut, where, what came out and what was left over. */
+export const barCuts = pgTable('bar_cuts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  cutNo: varchar('cut_no', { length: 50 }).notNull().unique(),
+  materialId: uuid('material_id').notNull().references(() => materials.id),
+  lotId: uuid('lot_id').notNull().references(() => materialLots.id),
+  // The batch the pieces are cut for (blank = cut for stock, no batch yet)
+  woId: uuid('wo_id'),
+  itemId: uuid('item_id'),
+  cutLengthMm: numeric('cut_length_mm', { precision: 9, scale: 3 }).notNull(),
+  barLengthMm: numeric('bar_length_mm', { precision: 9, scale: 1 }).notNull(),
+  barsUsed: integer('bars_used').notNull(),
+  piecesPlanned: integer('pieces_planned').notNull(),
+  piecesCut: integer('pieces_cut').notNull(),
+  // Required when the pieces cut differ from the plan (bad end, defect, saw change…)
+  differenceReason: varchar('difference_reason', { length: 300 }),
+  usedKg: numeric('used_kg', { precision: 12, scale: 3 }).notNull(),
+  scrapKg: numeric('scrap_kg', { precision: 12, scale: 3 }).notNull().default('0'),
+  remnantKg: numeric('remnant_kg', { precision: 12, scale: 3 }).notNull().default('0'),
+  // Where it was cut: the store saw, or a machine
+  place: varchar('place', { length: 100 }),
+  machineId: uuid('machine_id'),
+  notes: text('notes'),
+  cutBy: uuid('cut_by'),
+  cutAt: timestamp('cut_at').notNull().defaultNow(),
+}, (t) => ({
+  woIdx: index('bar_cuts_wo_idx').on(t.woId),
+  materialIdx: index('bar_cuts_material_idx').on(t.materialId),
+  cutAtIdx: index('bar_cuts_cut_at_idx').on(t.cutAt),
+}))
+
+/** One group of equal bars of a cut: `bars` bars each cut into `piecesPerBar` pieces, the leftover kept or scrapped. */
+export const barCutGroups = pgTable('bar_cut_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  cutId: uuid('cut_id').notNull().references(() => barCuts.id),
+  bars: integer('bars').notNull(),
+  piecesPerBar: integer('pieces_per_bar').notNull(),
+  leftoverMm: numeric('leftover_mm', { precision: 9, scale: 1 }).notNull(),
+  leftoverKg: numeric('leftover_kg', { precision: 12, scale: 3 }).notNull(),
+  decision: varchar('decision', { length: 10 }).notNull(), // REUSE | SCRAP | NONE (nothing left)
+  remnantLotId: uuid('remnant_lot_id'),
+})

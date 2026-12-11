@@ -20,6 +20,10 @@ export const lotColumns = {
   expiryDate: materialLots.expiryDate,
   storageLocation: materialLots.storageLocation,
   status: materialLots.status,
+  barLengthMm: materialLots.barLengthMm,
+  barsReceived: materialLots.barsReceived,
+  barsAvailable: materialLots.barsAvailable,
+  isRemnant: materialLots.isRemnant,
   grnNo: goodsReceipts.grnNo,
 }
 

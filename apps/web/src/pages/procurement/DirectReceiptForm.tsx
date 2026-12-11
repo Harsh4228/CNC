@@ -36,6 +36,9 @@ type Line = {
   rejectionReason: string
   supplierLotNo: string
   storageLocation: string
+  /** Bar stock: accepted bars and the length of each (shown for a material kept as bars) */
+  bars: string
+  barLengthMm: string
 }
 
 type Form = {
@@ -54,13 +57,13 @@ type Form = {
 /** A PO line as the PO page gets it, with what is typed for this receipt */
 interface PoLine {
   id: string; qty: string; qtyReceived: string; pendingQty: number; description: string | null
-  material: { name: string; code: string; unit: string | null } | null
+  material: { name: string; code: string; unit: string | null; shape?: string | null; barLengthMm?: string | null } | null
   item: { name: string; code: string; unit: string | null } | null
 }
-interface PoEntry { received: string; rejected: string; reason: string; heatNo: string; location: string; expiry: string; closeRest: boolean }
+interface PoEntry { received: string; rejected: string; reason: string; heatNo: string; location: string; expiry: string; closeRest: boolean; bars: string; barLengthMm: string }
 interface OpenPo { id: string; poNo: string; poDate: string; expectedDelivery: string | null; status: string; vendorId: string }
 
-const EMPTY_LINE: Line = { kind: 'ITEM', materialId: '', itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '' }
+const EMPTY_LINE: Line = { kind: 'ITEM', materialId: '', itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '', bars: '', barLengthMm: '' }
 const today = () => new Date().toISOString().slice(0, 10)
 const rowsOf = <T,>(d: unknown): T[] => (Array.isArray(d) ? d : ((d as { items?: T[] })?.items ?? []))
 const num = (v: unknown) => Number(v || 0) || 0
@@ -89,7 +92,7 @@ export default function DirectReceiptForm() {
   const canApprove = usePermissions().can('procurement.approve')
   const [params] = useSearchParams()
   // Unit / weight of each picked material, by line (the combobox hands the row back when one is picked)
-  const [picked, setPicked] = useState<Record<number, { unit: string; weightPerPieceKg?: string | null }>>({})
+  const [picked, setPicked] = useState<Record<number, { unit: string; weightPerPieceKg?: string | null; shape?: string | null; barLengthMm?: string | null }>>({})
 
   const { register, handleSubmit, control, watch, setValue, formState: { errors } } = useForm<Form>({
     defaultValues: { vendorId: '', challanNo: '', challanDate: today(), vehicleNo: '', transportName: '', transporter: '', loadingName: '', arrivalTime: '', notes: '', items: [{ ...EMPTY_LINE }] },
@@ -118,7 +121,7 @@ export default function DirectReceiptForm() {
   const [entry, setEntry] = useState<Record<string, PoEntry>>({})
   // Each PO line starts with its pending quantity (what is expected)
   useEffect(() => {
-    setEntry(Object.fromEntries(poLines.map((l) => [l.id, { received: String(num(l.pendingQty)), rejected: '', reason: '', heatNo: '', location: '', expiry: '', closeRest: false }])))
+    setEntry(Object.fromEntries(poLines.map((l) => [l.id, { received: String(num(l.pendingQty)), rejected: '', reason: '', heatNo: '', location: '', expiry: '', closeRest: false, bars: '', barLengthMm: l.material?.shape && l.material.barLengthMm ? String(Number(l.material.barLengthMm)) : '' }])))
   }, [poLines])
   const setE = (id: string, patch: Partial<PoEntry>) => setEntry((s) => ({ ...s, [id]: { ...s[id], ...patch } }))
   const [excess, setExcess] = useState<'AMEND' | 'ACCEPT'>('AMEND')
@@ -147,6 +150,7 @@ export default function DirectReceiptForm() {
         ...(l.kind === 'ITEM' ? { itemId: l.itemId } : { materialId: l.materialId }),
         qtyReceived: l.qtyReceived, qtyRejected: l.qtyRejected || 0, rejectionReason: l.rejectionReason || null,
         supplierLotNo: l.supplierLotNo || null, storageLocation: l.storageLocation || null,
+        ...(l.kind === 'MATERIAL' && l.bars ? { bars: l.bars, barLengthMm: l.barLengthMm } : {}),
       })),
     }),
     onSuccess: (grn: { grnNo: string }) => done(`${grn.grnNo} booked`, 'Received without PO. Materials are in Material Stock, items in Item Stock.'),
@@ -164,6 +168,7 @@ export default function DirectReceiptForm() {
         return {
           poItemId: l.id, qtyReceived: received, qtyAccepted: Math.max(received - rejected, 0), qtyRejected: rejected,
           rejectionReason: e?.reason || null, supplierLotNo: e?.heatNo || null, storageLocation: e?.location || null, expiryDate: e?.expiry || null,
+          ...(e?.bars ? { bars: e.bars, barLengthMm: e.barLengthMm } : {}),
         }
       }),
     }),
@@ -281,6 +286,12 @@ export default function DirectReceiptForm() {
                       <FormField label="Supplier Lot / Heat No."><Input className="font-mono" value={e.heatNo} onChange={(ev) => setE(l.id, { heatNo: ev.target.value })} /></FormField>
                       <FormField label="Storage Location"><Input value={e.location} placeholder="e.g. Bar Rack A-1" onChange={(ev) => setE(l.id, { location: ev.target.value })} /></FormField>
                       <FormField label="Expiry"><Input type="date" value={e.expiry} onChange={(ev) => setE(l.id, { expiry: ev.target.value })} /></FormField>
+                      {l.material?.shape && (
+                        <>
+                          <FormField label="Bars (accepted)" hint="Count of bars, so stock shows whole bars"><Input type="number" min={0} step={1} value={e.bars} placeholder="e.g. 20" onChange={(ev) => setE(l.id, { bars: ev.target.value })} /></FormField>
+                          <FormField label="Length of each bar (mm)"><Input type="number" min={0} step="0.1" value={e.barLengthMm} placeholder="e.g. 6096" onChange={(ev) => setE(l.id, { barLengthMm: ev.target.value })} /></FormField>
+                        </>
+                      )}
                     </div>
                     {num(e.rejected) > 0 && (
                       <FormField label="Rejection Reason" required><Input value={e.reason} onChange={(ev) => setE(l.id, { reason: ev.target.value })} placeholder="Dimension out, surface damage…" /></FormField>
@@ -379,7 +390,8 @@ export default function DirectReceiptForm() {
                             value={f.value}
                             onChange={(id, m) => {
                               f.onChange(id)
-                              setPicked((p) => ({ ...p, [i]: m ? { unit: m.unit, weightPerPieceKg: m.weightPerPieceKg } : (undefined as never) }))
+                              setPicked((p) => ({ ...p, [i]: m ? { unit: m.unit, weightPerPieceKg: m.weightPerPieceKg, shape: m.shape, barLengthMm: m.barLengthMm } : (undefined as never) }))
+                              setValue(`items.${i}.barLengthMm`, m?.shape && m.barLengthMm ? String(Number(m.barLengthMm)) : '')
                             }}
                           />
                         )}
@@ -421,6 +433,16 @@ export default function DirectReceiptForm() {
                   <FormField label="Storage Location">
                     <Input {...register(`items.${i}.storageLocation`)} placeholder="e.g. Bar Rack A-1" />
                   </FormField>
+                  {kind === 'MATERIAL' && picked[i]?.shape && (
+                    <>
+                      <FormField label="Bars (accepted)" hint="Count of bars, so stock shows whole bars">
+                        <Input type="number" min={0} step={1} placeholder="e.g. 20" {...register(`items.${i}.bars`)} />
+                      </FormField>
+                      <FormField label="Length of each bar (mm)">
+                        <Input type="number" min={0} step="0.1" placeholder="e.g. 6096" {...register(`items.${i}.barLengthMm`)} />
+                      </FormField>
+                    </>
+                  )}
                 </div>
 
                 {rejected > 0 && (

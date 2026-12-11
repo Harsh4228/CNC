@@ -1,6 +1,7 @@
 // Create / update rules of the masters that do more than insert the validated body, shared by the normal create and
 // update routes and the Excel import (masterImport.ts) — so an imported record is identical to a hand-made one.
 import { eq } from 'drizzle-orm'
+import { kgPerMeterOf } from '@/modules/stores/barCut.rules'
 import { items, machines, machineCosts, materials, tools } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { assertMachineSlot } from '@/platform/limits'
@@ -41,14 +42,23 @@ export const updateMachineFields = async (tx: Db, id: string, fields: Partial<Ma
 export const insertMaterial = async (tx: Db, data: Omit<MaterialInsert, 'code' | 'ownerType'>) => {
   const code = await nextMaterialCode('OWN', tx)
   const [mat] = await tx.insert(materials)
-    .values({ ...data, code, ownerType: 'OWN', weightPerPieceKg: isPieceUnit(data.unit) ? data.weightPerPieceKg : null })
+    .values({ ...withBarWeight(data), code, ownerType: 'OWN', weightPerPieceKg: isPieceUnit(data.unit) ? data.weightPerPieceKg : null })
     .returning({ id: materials.id, code: materials.code })
   return mat
 }
 
 /** Weight per piece only makes sense for piece units — cleared when the (new or current) unit is not one. */
-export const materialUpdateValues = (data: Partial<MaterialInsert>, currentUnit: string) =>
-  isPieceUnit(data.unit ?? currentUnit) ? data : { ...data, weightPerPieceKg: null }
+export const materialUpdateValues = (data: Partial<MaterialInsert>, currentUnit: string) => {
+  const d = withBarWeight(data)
+  return isPieceUnit(d.unit ?? currentUnit) ? d : { ...d, weightPerPieceKg: null }
+}
+
+/** A bar material with a shape and size but no typed weight per metre gets the steel one (round, hex, square). */
+const withBarWeight = <T extends Partial<MaterialInsert>>(data: T): T => {
+  if (data.kgPerMeter || !data.shape || !data.sizeMm) return data
+  const kg = kgPerMeterOf(data.shape, Number(data.sizeMm))
+  return kg ? { ...data, kgPerMeter: String(kg) } : data
+}
 
 // ── Tools ────────────────────────────────────────────────────────────────────
 /** A new tool starts with its full life remaining. */

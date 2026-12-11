@@ -249,6 +249,7 @@ export const appRoutes: RouteObject[] = [
     // Item Ledger is now the "Items" tab of Ledger; keep old bookmarks working
     { path: 'stores/item-ledger',     element: <Navigate to="/stores/ledger?tab=items" replace /> },
     { path: 'stores/customer-items',  element: <Navigate to="/stores/stock?tab=items" replace /> },
+    { path: 'stores/bar-cut',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/CutBars'))}</ProtectedRoute> },
     { path: 'stores/issuance',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/MaterialIssuance'))}</ProtectedRoute> },
     { path: 'stores/requests',  element: <ProtectedRoute module="stores/requests">{lp(() => import('@/pages/stores/MaterialRequests'))}</ProtectedRoute> },
     { path: 'stores/ledger',    element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Ledger'))}</ProtectedRoute> },

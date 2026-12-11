@@ -130,7 +130,9 @@ const getRunningBalance = async (tx: Tx, materialId: string) => {
 const bookLot = async (tx: Tx, grnId: string, createdBy: string, nextLotNo: (qty: number) => string, l: {
   materialId: string; unit: string; qtyReceived: number; qtyAccepted: number
   supplierLotNo?: string | null; expiryDate?: Date | null; storageLocation?: string | null
+  bars?: number; barLengthMm?: number
 }) => {
+  if (l.bars && !/^(kg|kgs)$/i.test(l.unit.trim())) throw new AppError('Bars can only be received for a material kept in kg', 400)
   const lotNo = nextLotNo(l.qtyAccepted)
   const balanceAfter = (await getRunningBalance(tx, l.materialId)) + l.qtyAccepted
   const [lot] = await tx
@@ -146,6 +148,7 @@ const bookLot = async (tx: Tx, grnId: string, createdBy: string, nextLotNo: (qty
       expiryDate: l.expiryDate,
       storageLocation: l.storageLocation,
       status: 'AVAILABLE',
+      ...(l.bars && l.barLengthMm ? { barLengthMm: String(l.barLengthMm), barsReceived: l.bars, barsAvailable: l.bars } : {}),
     })
     .returning({ id: materialLots.id })
   await tx.insert(stockLedger).values({

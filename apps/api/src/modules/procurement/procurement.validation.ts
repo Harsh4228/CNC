@@ -65,6 +65,9 @@ const lineFields = {
   supplierLotNo: optText(100),
   expiryDate: optDate,
   storageLocation: optText(255),
+  // Bar stock: how many accepted bars and how long each is (the lot is then kept as bars, cut in Stores → Cut bars)
+  bars: z.preprocess(v => (v === '' || v === undefined || v === null ? undefined : Number(v)), z.number().int('Whole bars only').min(1).max(100000).optional()),
+  barLengthMm: z.preprocess(v => (v === '' || v === undefined || v === null ? undefined : Number(v)), z.number().positive().max(100000).optional()),
 }
 
 type Split = { qtyReceived: number; qtyAccepted?: number; qtyRejected?: number }
@@ -74,7 +77,10 @@ const withSplit = <T extends Split>(l: T) => {
   const qtyAccepted = l.qtyAccepted ?? Math.max(l.qtyReceived - qtyRejected, 0)
   return { ...l, qtyAccepted, qtyRejected }
 }
-const splitChecks = <T extends { qtyReceived: number; qtyAccepted: number; qtyRejected: number }>(l: T, ctx: z.RefinementCtx) => {
+const splitChecks = <T extends { qtyReceived: number; qtyAccepted: number; qtyRejected: number; bars?: number; barLengthMm?: number }>(l: T, ctx: z.RefinementCtx) => {
+  if ((l.bars === undefined) !== (l.barLengthMm === undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['barLengthMm'], message: 'Give both the number of bars and the length of each bar' })
+  }
   if (l.qtyAccepted + l.qtyRejected > l.qtyReceived + 1e-9) {
     ctx.addIssue({ code: 'custom', path: ['qtyAccepted'], message: 'Accepted + rejected cannot exceed received' })
   }

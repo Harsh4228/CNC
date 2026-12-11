@@ -24,6 +24,11 @@ type MaterialRow = {
   weightPerPieceKg: string | null
   unitCost?: string | null   // absent for roles without cost access
   scrapTypeId?: string | null
+  shape?: string | null
+  sizeMm?: string | null
+  barLengthMm?: string | null
+  kgPerMeter?: string | null
+  minRemnantMm?: string | null
   isActive: boolean
 }
 
@@ -35,13 +40,32 @@ type MaterialFormData = {
   weightPerPieceKg: string
   unitCost: string
   scrapTypeId: string
+  shape: string
+  sizeMm: string
+  barLengthMm: string
+  kgPerMeter: string
+  minRemnantMm: string
   isActive: boolean
 }
+
+/** Bar stock: kept as whole bars of one length, cut into pieces in Stores → Cut bars */
+const SHAPES = [
+  { value: 'ROUND', label: 'Round bar' }, { value: 'HEX', label: 'Hex bar' }, { value: 'SQUARE', label: 'Square bar' },
+  { value: 'FLAT', label: 'Flat bar' }, { value: 'PIPE', label: 'Pipe' }, { value: 'TUBE', label: 'Tube' },
+  { value: 'PLATE', label: 'Plate' }, { value: 'SHEET', label: 'Sheet' },
+]
+const BAR_SHAPES = ['ROUND', 'HEX', 'SQUARE', 'FLAT', 'PIPE', 'TUBE']
+/** kg per metre of steel (same rule as the server): round d² × 0.00617, hex × 0.0068, square × 0.00785 */
+const steelKgPerMeter = (shape: string, size: number) => {
+  const k = { ROUND: 0.00617, HEX: 0.0068, SQUARE: 0.00785 }[shape as 'ROUND']
+  return k && size > 0 ? Math.round(size * size * k * 1000) / 1000 : null
+}
+const num = (v: string | null | undefined) => (v ? String(Number(v)) : '')
 
 const UNITS = ['KG', 'GM', 'LTR', 'ML', 'MTR', 'MM', 'NOS', 'PCS', 'SET', 'BOX', 'ROLL', 'SHEET']
 
 const EMPTY: MaterialFormData = {
-  code: '', name: '', materialType: 'RAW_MATERIAL', unit: 'KG', weightPerPieceKg: '', unitCost: '', scrapTypeId: '', isActive: true,
+  code: '', name: '', materialType: 'RAW_MATERIAL', unit: 'KG', weightPerPieceKg: '', unitCost: '', scrapTypeId: '', shape: '', sizeMm: '', barLengthMm: '', kgPerMeter: '', minRemnantMm: '', isActive: true,
 }
 
 const toForm = (m: MaterialRow): MaterialFormData => ({
@@ -52,6 +76,8 @@ const toForm = (m: MaterialRow): MaterialFormData => ({
   weightPerPieceKg: m.weightPerPieceKg ? String(Number(m.weightPerPieceKg)) : '',
   unitCost: m.unitCost ? String(Number(m.unitCost)) : '',
   scrapTypeId: m.scrapTypeId ?? '',
+  shape: m.shape ?? '',
+  sizeMm: num(m.sizeMm), barLengthMm: num(m.barLengthMm), kgPerMeter: num(m.kgPerMeter), minRemnantMm: num(m.minRemnantMm),
   isActive: m.isActive,
 })
 
@@ -82,6 +108,9 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
     defaultValues: editing ? toForm(editing) : EMPTY,
   })
   const unit = watch('unit')
+  const shape = watch('shape')
+  const sizeMm = watch('sizeMm')
+  const suggestedKgPerM = steelKgPerMeter(shape, Number(sizeMm))
   const { data: scrapTypes } = useQuery<{ id: string; name: string; ratePerKg: string | null; isActive: boolean }[]>({ queryKey: ['scrap-types'], queryFn: scrapApi.getTypes })
 
   const saveMutation = useMutation({
@@ -96,6 +125,12 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
           : { unitCost: undefined }),
         // The scrap price lives on the scrap type (Scrap → Scrap types); the material only says which type it becomes
         scrapTypeId: form.scrapTypeId || null,
+        // Bar stock fields: blank = not kept as bars
+        shape: form.shape || null,
+        sizeMm: form.shape && form.sizeMm ? form.sizeMm : null,
+        barLengthMm: form.shape && form.barLengthMm ? form.barLengthMm : null,
+        kgPerMeter: form.shape && form.kgPerMeter ? form.kgPerMeter : null,
+        minRemnantMm: form.shape && form.minRemnantMm ? form.minRemnantMm : null,
       }
       return editing ? masterApi.updateMaterial(editing.id, payload) : masterApi.createMaterial(payload)
     },
@@ -191,6 +226,44 @@ function MaterialFormBody({ editing }: { editing: MaterialRow | null }) {
             )}
           />
         </FormField>
+
+        {/* Bar stock: bought and stored as whole bars, cut into pieces by the store (Stores → Cut bars) */}
+        <div className="space-y-3 rounded-md border p-3 md:col-span-2">
+          <div>
+            <p className="text-sm font-medium">Bar stock (optional)</p>
+            <p className="text-xs text-muted-foreground">Fill this when the material is bought as bars or sheets and cut into pieces. Stock then shows whole bars and the leftovers kept for reuse.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FormField label="Shape">
+              <Controller control={control} name="shape" render={({ field }) => (
+                <Select value={field.value || 'NONE'} onValueChange={(v) => field.onChange(v === 'NONE' ? '' : v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NONE">Not kept as bars</SelectItem>
+                    {SHAPES.map((x) => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )} />
+            </FormField>
+            {shape && (
+              <>
+                <FormField label={shape === 'PLATE' || shape === 'SHEET' ? 'Thickness (mm)' : 'Size (mm)'} hint="Diameter, across flats or side">
+                  <Input {...register('sizeMm')} type="number" step="0.01" min="0" placeholder="e.g. 40" />
+                </FormField>
+                <FormField label="Standard bar length (mm)" hint="20 ft = 6096 mm · 12 ft = 3658 mm · 3 m = 3000 mm">
+                  <Input {...register('barLengthMm')} type="number" step="0.1" min="0" placeholder="e.g. 6096" />
+                </FormField>
+                <FormField label="Weight per metre (kg)"
+                  hint={suggestedKgPerM && BAR_SHAPES.includes(shape) ? `Steel: ${suggestedKgPerM} kg/m — leave empty to use it` : 'Type it for this material'}>
+                  <Input {...register('kgPerMeter')} type="number" step="0.0001" min="0" placeholder={suggestedKgPerM ? String(suggestedKgPerM) : 'e.g. 9.872'} />
+                </FormField>
+                <FormField label="Offer to keep a leftover from (mm)" hint="When cutting, a leftover this long or longer is suggested for reuse; shorter is suggested as scrap. The cutter decides.">
+                  <Input {...register('minRemnantMm')} type="number" step="1" min="0" placeholder="e.g. 150" />
+                </FormField>
+              </>
+            )}
+          </div>
+        </div>
 
         {editing && (
           <div className="flex items-center gap-3 rounded-md border px-3 py-2 md:col-span-2">

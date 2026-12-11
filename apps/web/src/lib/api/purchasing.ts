@@ -105,6 +105,10 @@ export const scrapApi = {
 }
 
 export const storesApi = {
+  // Cutting bars into pieces: plan (bars to take, pieces per bar), cut, history with yield
+  planBarCut: (params: { woId?: string; itemId?: string; materialId?: string }) => api.get('/stores/bar-cuts/plan', { params }).then((r) => r.data),
+  createBarCut: (data: unknown) => api.post('/stores/bar-cuts', data).then((r) => r.data),
+  getBarCuts: (params?: Record<string, unknown>) => api.get('/stores/bar-cuts', { params }).then((r) => r.data),
   // Items that arrive to be machined: vendor challan (own stock) or customer challan (job work)
   receiveItems: (data: unknown) => api.post('/stores/item-receipts', data).then((r) => r.data),
   getItemReceipts: (params?: Record<string, unknown>) => api.get('/stores/item-receipts', { params }).then((r) => r.data),

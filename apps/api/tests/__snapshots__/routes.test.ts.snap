@@ -787,6 +787,11 @@ exports[`routes of every module stay the same 1`] = `
     "GET /reports/daily-production  handlers=3",
     "GET /reports/downtime  handlers=3",
   ],
+  "stores/barCut.routes.ts": [
+    "GET /plan  handlers=3",
+    "GET /  handlers=3",
+    "POST /  handlers=3",
+  ],
   "stores/stores.routes.ts": [
     "GET /stock  handlers=3",
     "GET /stock/:materialId/lots  handlers=3",

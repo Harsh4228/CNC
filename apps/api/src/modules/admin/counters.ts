@@ -22,7 +22,7 @@ const LABELS: Record<string, string> = {
   ...NUMBERED_DOCUMENTS,
   JOB_CARD: 'Job card', RFQ: 'Sales RFQ', ITEM_RECEIPT: 'Item receipt', SCRAP_SALE: 'Scrap sale', ITEM_LOT: 'Item lot (item inward)',
   NCR: 'NCR', CAPA: 'CAPA', INSPECTION: 'Inspection', MAINTENANCE: 'Maintenance ticket', COMPLAINT: 'Customer complaint',
-  SAFETY_INCIDENT: 'Safety incident', MATERIAL_ISSUE: 'Material issue', MATERIAL_REQUEST: 'Material request',
+  SAFETY_INCIDENT: 'Safety incident', MATERIAL_ISSUE: 'Material issue', MATERIAL_REQUEST: 'Material request', BAR_CUT: 'Bar cut',
   LOT: 'Material lot (before L- lot numbers)', SA: 'Setting approval', PRODUCTION_LOT: 'Production lot (before batch numbers)',
   LOT_TASK: 'Task', ITEM_GI: 'Item code (in-house)', ITEM_GJ: 'Item code (job work)', OPERATION: 'Operation code',
   VENDOR_CODE: 'Vendor code', SCRAP_TYPE: 'Scrap type code',

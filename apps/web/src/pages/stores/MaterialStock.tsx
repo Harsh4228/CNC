@@ -19,6 +19,8 @@ type StockRow = {
   weightPerPieceKg: string | null
   totalAvailable: number
   lotCount: number
+  bars?: number
+  remnantLots?: number
   stockStatus: 'OK' | 'OUT'
 }
 
@@ -68,6 +70,7 @@ export function MaterialStock() {
           'font-medium'
         }>
           {formatQty(r.totalAvailable, r.unit, r.weightPerPieceKg)}
+          {!!r.bars && <span className="block text-xs font-normal text-muted-foreground">{r.bars} bar{r.bars === 1 ? '' : 's'}{r.remnantLots ? ` · ${r.remnantLots} leftover lot${r.remnantLots === 1 ? '' : 's'} kept` : ''}</span>}
         </span>
       ), accessorFn: (record) => record?.totalAvailable},
     {

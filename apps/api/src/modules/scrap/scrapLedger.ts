@@ -12,7 +12,7 @@ const round3 = (v: number) => Math.round(v * 1000) / 1000
 export interface ScrapMovement {
   scrapTypeId: string
   txnType: 'PRODUCED' | 'SOLD' | 'ADJUSTMENT'
-  source?: 'MACHINING' | 'REJECTION' | null
+  source?: 'MACHINING' | 'REJECTION' | 'OFFCUT' | null
   /** Signed: + in, − out */
   qtyKg: number
   woId?: string | null

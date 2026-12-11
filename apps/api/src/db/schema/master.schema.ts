@@ -486,6 +486,14 @@ export const materials = pgTable('materials', {
   scrapRate: numeric('scrap_rate', { precision: 12, scale: 2 }),
   // The scrap type this material turns into when machined (its price comes from the type). Replaces the per-material scrap rate.
   scrapTypeId: uuid('scrap_type_id'),
+  // Bar stock (round, hex, square, flat, pipe, tube): kept as whole bars of a standard length, cut into pieces
+  // (stores/barCut). Shape and size describe the section; kg per metre turns a length into a weight.
+  shape: varchar('shape', { length: 20 }),
+  sizeMm: numeric('size_mm', { precision: 8, scale: 2 }),
+  barLengthMm: numeric('bar_length_mm', { precision: 9, scale: 1 }),
+  kgPerMeter: numeric('kg_per_meter', { precision: 9, scale: 4 }),
+  // The cutter is offered "keep for reuse" for a leftover at least this long, otherwise "scrap" (their choice)
+  minRemnantMm: numeric('min_remnant_mm', { precision: 8, scale: 1 }),
   isActive: boolean('is_active').notNull().default(true),
 })
 

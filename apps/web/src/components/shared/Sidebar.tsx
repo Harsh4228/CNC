@@ -8,7 +8,7 @@ import {
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
   Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu, Sparkles,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
-  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History,
+  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History, Scissors,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { storesApi } from '@/lib/api'
@@ -110,6 +110,7 @@ const navGroups: NavGroup[] = [
         children: [
           { label: 'Stock',    href: '/stores/stock',    icon: Box,     module: 'stores' },
           { label: 'Material Requests', href: '/stores/requests', icon: ClipboardList, module: 'stores/requests', badge: 'material-requests' },
+          { label: 'Cut Bars', href: '/stores/bar-cut', icon: Scissors, module: 'stores' },
           { label: 'Issuance', href: '/stores/issuance', icon: Send,    module: 'stores' },
           { label: 'Ledger',   href: '/stores/ledger',   icon: Receipt, module: 'stores' },
         ],

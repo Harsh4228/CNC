@@ -65,6 +65,8 @@ const findPurchaseOrder = async (id: string) => {
       materialName: materials.name,
       materialCode: materials.code,
       materialUnit: materials.unit,
+      materialShape: materials.shape,
+      materialBarLengthMm: materials.barLengthMm,
       itemName: items.name,
       itemCode: items.code,
       itemUnit: items.unit,
@@ -74,9 +76,9 @@ const findPurchaseOrder = async (id: string) => {
     .leftJoin(items, eq(poItems.itemId, items.id))
     .where(eq(poItems.poId, id))
 
-  const lines = itemRows.map(({ materialName, materialCode, materialUnit, itemName, itemCode, itemUnit, ...i }) => ({
+  const lines = itemRows.map(({ materialName, materialCode, materialUnit, materialShape, materialBarLengthMm, itemName, itemCode, itemUnit, ...i }) => ({
     ...i,
-    material: materialName ? { name: materialName, code: materialCode, unit: materialUnit } : null,
+    material: materialName ? { name: materialName, code: materialCode, unit: materialUnit, shape: materialShape, barLengthMm: materialBarLengthMm } : null,
     item: itemName ? { name: itemName, code: itemCode, unit: itemUnit ?? 'pcs' } : null,
     // Ordered − received − closed short (the rest the vendor will not send)
     pendingQty: pendingOf(i),

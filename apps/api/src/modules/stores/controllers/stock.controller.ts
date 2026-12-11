@@ -33,6 +33,9 @@ export const stockController = {
           weightPerPieceKg: materials.weightPerPieceKg,
           totalAvailable: sql<string>`${availableQtySql}::text`,
           lotCount: sql<number>`count(case when ${materialLots.status} = 'AVAILABLE' then 1 end)::int`,
+          // Bar stock: whole bars on hand (new and leftovers kept for reuse) and the lots that are leftovers
+          bars: sql<number>`coalesce(sum(case when ${materialLots.status} = 'AVAILABLE' then ${materialLots.barsAvailable} else 0 end), 0)::int`,
+          remnantLots: sql<number>`count(case when ${materialLots.status} = 'AVAILABLE' and ${materialLots.isRemnant} then 1 end)::int`,
         })
         .from(materials)
         .leftJoin(materialLots, eq(materialLots.materialId, materials.id))

@@ -64,6 +64,7 @@ export const FEATURES: FeatureDef[] = [
   // Stores
   f('stores', 'inward', 'Item inward', ['/stores/item-inward'], ['/stores/item-receipts']),
   f('stores', 'stock', 'Stock & lots', ['/stores/stock', '/stores/lots'], ['/stores/stock', '/stores/item-stock', '/stores/lots', '/stores/item-lots']),
+  f('stores', 'bar-cut', 'Cut bars', ['/stores/bar-cut'], ['/stores/bar-cuts']),
   f('stores', 'requests', 'Material requests', ['/stores/requests'], ['/stores/material-requests']),
   f('stores', 'issuance', 'Issuance & returns', ['/stores/issuance'], ['/stores/issuance', '/stores/item-issues', '/stores/returns']),
   f('stores', 'ledger', 'Ledger', ['/stores/ledger'], ['/stores/ledger', '/stores/item-ledger', '/stores/item-stock-ledger']),

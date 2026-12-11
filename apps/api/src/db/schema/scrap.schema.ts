@@ -7,7 +7,7 @@ import { salesOrders } from './sales.schema'
 // Machining scrap (chips, turnings, cut-off ends and rejected pieces) is its own inventory, separate from material and item
 // stock. A scrap TYPE (MS, SS, brass …) carries the reference price; a material points at the type its scrap becomes.
 export const scrapTxnTypeEnum = pgEnum('scrap_txn_type', ['PRODUCED', 'SOLD', 'ADJUSTMENT'])
-export const scrapSourceEnum = pgEnum('scrap_source', ['MACHINING', 'REJECTION'])
+export const scrapSourceEnum = pgEnum('scrap_source', ['MACHINING', 'REJECTION', 'OFFCUT'])
 
 export const scrapTypes = pgTable('scrap_types', {
   id: uuid('id').primaryKey().defaultRandom(),
