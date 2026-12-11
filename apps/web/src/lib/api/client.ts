@@ -1,6 +1,7 @@
 // The API client: axios instance, sign-in renewal, retries, validation messages and AI job polling.
 // Screens import from '@/lib/api'.
 import { LIVE_CLIENT_ID } from '@/lib/liveClientId'
+import { noteOwnWrite } from '@/lib/ownChanges'
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import axiosRetry from 'axios-retry'
 import { useAuthStore } from '@/stores/auth.store'
@@ -118,6 +119,8 @@ api.interceptors.response.use(
     const sentAt = (response.config as TimedConfig)._sentAt
     const serverTime = Number(response.headers['x-server-time'])
     if (sentAt && serverTime) noteServerTime(serverTime, sentAt, Date.now())
+    // This tab changed something: the screens read it again (safety net for pages that do not refresh themselves)
+    noteOwnWrite(response.config.method, response.config.url, response.status)
     // Unwrap `{ success, data }` envelope
     if (response.data && typeof response.data === 'object' && 'data' in response.data) {
       return { ...response, data: response.data.data }

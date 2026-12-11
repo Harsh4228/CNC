@@ -100,8 +100,11 @@ const connect = () => {
  * opened. A burst of changes gives one re-read. This tab's own changes are already on its screen.
  */
 let changeTimer: ReturnType<typeof setTimeout> | undefined
-const onDataChanged = (data: { clientId?: string | null } | undefined) => {
+const onDataChanged = (data: { clientId?: string | null; area?: string } | undefined) => {
   if (data?.clientId && data.clientId === LIVE_CLIENT_ID) return
+  // The operator's taps change what the office sees (stock, batches, reports); a tablet on the operator screens has its own
+  // live events and must not re-read under the operator's finger
+  if (data?.area?.startsWith('shopfloor') && window.location.pathname.startsWith('/shopfloor')) return
   clearTimeout(changeTimer)
   changeTimer = setTimeout(() => { void queryClient.invalidateQueries() }, 800)
 }

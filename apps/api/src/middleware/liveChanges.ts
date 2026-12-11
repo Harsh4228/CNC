@@ -10,11 +10,12 @@ import { emitToCompanyRoom } from '@/sockets'
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /**
- * Not announced: sign-in / session traffic, the machine connector's signals (every few seconds), tablet taps
- * that already have their own live events, and POSTs that only read or calculate.
+ * Not announced: sign-in / session traffic, the machine connector's signals (every few seconds), and POSTs that only
+ * read or calculate. The operator's taps (/shopfloor) ARE announced: the office screens that show their result (stock,
+ * batches, reports) re-read; a tablet on the operator screens ignores them (web: lib/live.ts).
  */
 const QUIET = [
-  /^\/auth\//, /^\/connector\//, /^\/machine-connect\/signals/, /^\/shopfloor\//, /^\/notifications/,
+  /^\/auth\//, /^\/connector\//, /^\/machine-connect\/signals/, /^\/notifications/,
   /^\/engineering\/ai-/, /\/(preview|calculate[\w-]*|check[\w-]*|search|export[\w-]*|estimate[\w-]*)$/,
 ]
 
