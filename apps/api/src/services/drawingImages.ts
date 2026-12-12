@@ -5,6 +5,8 @@
  * the long side). A whole A3/A4 sheet then turns small dimension text, tolerances and table cells
  * into a few blurry pixels. Tiles keep ~2-3× more pixels per character.
  */
+import { standardFontDataUrl } from '@/services/pdfFonts'
+
 const RENDER_LONG_EDGE = 3300   // px for the whole page before tiling (~280 dpi on A4, ~200 dpi on A3)
 const OVERVIEW_LONG_EDGE = 2000
 const OVERLAP = 0.1
@@ -19,8 +21,7 @@ const pdfjs = () => (loader ??= import('pdfjs-dist/legacy/build/pdf.mjs').then(m
 
 export async function renderPdfForAi(data: Uint8Array, opts: { maxPages?: number; tiles?: boolean } = {}): Promise<RenderedPage[]> {
   const lib = await pdfjs()
-  const worker = import.meta.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
-  const task = lib.getDocument({ data, standardFontDataUrl: worker.replace('/legacy/build/pdf.worker.mjs', '/standard_fonts/'), verbosity: 0 })
+  const task = lib.getDocument({ data, standardFontDataUrl: standardFontDataUrl(), verbosity: 0 })
   const pdf = await task.promise
   const factory = (pdf as any).canvasFactory
   const out: RenderedPage[] = []

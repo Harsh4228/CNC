@@ -225,6 +225,8 @@ const AI_JOB_DEADLINE_MS = 25 * 60_000
 export async function runAiJob<T>(
   start: () => Promise<AiJobStart>,
   onProgress?: (elapsedSec: number) => void,
+  /** Where the job is asked about (a module that works without Engineering has its own address) */
+  jobsUrl = '/engineering/ai-jobs',
 ): Promise<T> {
   const { jobId } = await start()
   const begun = Date.now()
@@ -238,7 +240,7 @@ export async function runAiJob<T>(
     }
     let state: AiJobState
     try {
-      state = await api.get(`/engineering/ai-jobs/${jobId}`).then((r) => r.data as AiJobState)
+      state = await api.get(`${jobsUrl}/${jobId}`).then((r) => r.data as AiJobState)
     } catch (err) {
       // Ride out network blips while polling; a 404 means the job is gone (server restart)
       if ((err as AxiosError)?.response?.status === 404 || Date.now() - begun > 20 * 60_000) throw err

@@ -11,6 +11,7 @@
  *
  * The key is read from AZURE_AI_KEY and is never logged.
  */
+import { standardFontDataUrl } from '@/services/pdfFonts'
 import { recordAiUsage } from './aiMetering'
 import { AppError } from '@/middleware/errorHandler'
 import type Anthropic from '@anthropic-ai/sdk'
@@ -39,7 +40,7 @@ async function renderPdf(base64: string): Promise<string[]> {
   pdfjs.GlobalWorkerOptions.workerSrc = worker
   const task = pdfjs.getDocument({
     data: new Uint8Array(Buffer.from(base64, 'base64')),
-    standardFontDataUrl: worker.replace('/legacy/build/pdf.worker.mjs', '/standard_fonts/'),
+    standardFontDataUrl: standardFontDataUrl(),
     verbosity: 0,
   })
   const pdf = await task.promise

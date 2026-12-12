@@ -1,5 +1,5 @@
 import * as fs from 'fs'
-import { placeBalloons } from '../balloons/place'
+import { placeBalloons, shiftBalloonNumbers } from '../balloons/place'
 import * as path from 'path'
 import { asc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -153,6 +153,8 @@ export const getRevisionExtraction = async (revisionId: string) => {
 export const createDimension = async (revisionId: string, data: DimensionInput & { dimensionName: string; dimensionType: DimensionType }, userId?: string) => {
   await loadRevision(revisionId)
   const values = keepTypedInstrument(await recompute(revisionId, data), data.measuringInstrument)
+  // A typed number that is in use moves the others along
+  if (values.balloonNo) await shiftBalloonNumbers(db, revisionId, new Map([['new', values.balloonNo]]))
   const [dim] = await db.insert(drawingDimensions)
     // The step picked for the row stays linked (the resolver only works out values, limits and instrument)
     .values({ ...values, routingOperationId: data.routingOperationId ?? null, revisionId, source: 'MANUAL', verifiedAt: new Date(), verifiedBy: userId ?? null })
@@ -169,6 +171,9 @@ export const updateDimension = async (id: string, data: DimensionInput, userId?:
   if (Object.keys(data).length === 0) throw new AppError('Nothing to update', 400)
   const [current] = await db.select(dimensionColumns).from(drawingDimensions).where(eq(drawingDimensions.id, id)).limit(1)
   if (!current) throw new AppError('Dimension not found', 404)
+  if (data.balloonNo?.trim() && data.balloonNo.trim() !== current.balloonNo) {
+    await shiftBalloonNumbers(db, current.revisionId, new Map([[id, data.balloonNo.trim()]]))
+  }
   // Upper / lower tolerance typed separately ("+0.5" / "-0.2") → one tolerance text the resolver understands
   if ('tolerancePlus' in data || 'toleranceMinus' in data) {
     const sign = (v: string | null | undefined, neg: boolean) => {

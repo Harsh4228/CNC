@@ -88,6 +88,13 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    module: 'ballooning', label: 'Ballooning',
+    permissions: [
+      { key: 'ballooning.view', label: 'View ballooned drawings and download them', defaults: [M, Q] },
+      { key: 'ballooning.edit', label: 'Upload drawings, place, number and edit balloons', defaults: [M, Q] },
+    ],
+  },
+  {
     module: 'procurement', label: 'Purchase',
     permissions: [
       { key: 'procurement.view', label: 'View purchase orders & GRNs', defaults: [M, SK, F] },

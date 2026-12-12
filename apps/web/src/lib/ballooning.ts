@@ -1,0 +1,51 @@
+/**
+ * Balloon numbering on the screen, before it is saved (the API follows the same rule on the Dimensions tab):
+ * giving a balloon a number in use moves the ones in between, removing a balloon closes its gap.
+ * Labels that are not plain numbers ("3A") are left alone.
+ */
+export interface Numbered { key: string; balloonNo: string | null }
+
+const numberOf = (s: string | null) => /^\s*\d+\s*$/.test(s ?? '') ? Number(s) : null
+
+/** Balloon 1 first, rows without a number last. */
+export const byNumber = (a: Pick<Numbered, 'balloonNo'>, b: Pick<Numbered, 'balloonNo'>) =>
+  Number(!a.balloonNo) - Number(!b.balloonNo) || String(a.balloonNo ?? '').localeCompare(String(b.balloonNo ?? ''), undefined, { numeric: true })
+
+export const nextNumber = (rows: Numbered[]) => String(Math.max(0, ...rows.map(r => numberOf(r.balloonNo) ?? 0)) + 1)
+
+/** The number typed on one row. A number above the last one is brought down to it, so no gap appears. */
+export function moveNumber<T extends Numbered>(rows: T[], key: string, typed: string): T[] {
+  const label = typed.trim().slice(0, 10)
+  const target = numberOf(label)
+  if (!label || target === null) return rows.map(r => r.key === key ? { ...r, balloonNo: label || null } : r)
+
+  const numbered = rows.filter(r => r.key !== key && numberOf(r.balloonNo) !== null)
+    .sort((a, b) => numberOf(a.balloonNo)! - numberOf(b.balloonNo)!)
+  const pool = rows.map(r => numberOf(r.balloonNo)).filter((n): n is number => n !== null).sort((a, b) => a - b)
+  // The end of the sequence: the highest number there is (one more for a row that has none yet)
+  const own = numberOf(rows.find(r => r.key === key)?.balloonNo ?? null)
+  const to = Math.min(Math.max(1, target), (pool.at(-1) ?? 0) + (own === null ? 1 : 0))
+  const given = new Map<string, string>([[key, String(to)]])
+  if (numbered.some(r => numberOf(r.balloonNo) === to)) {
+    const at = pool.indexOf(to)
+    if (at >= 0) pool.splice(at, 1)
+    let top = Math.max(to, ...pool)
+    while (pool.length < numbered.length) pool.push(++top)
+    numbered.forEach((r, i) => given.set(r.key, String(pool[i])))
+  }
+  return rows.map(r => given.has(r.key) ? { ...r, balloonNo: given.get(r.key)! } : r)
+}
+
+/** A click on a dimension: the circle goes just above and left of it, with a line back to the click. */
+export const besideClick = (x: number, y: number) => ({
+  anchorX: x, anchorY: y,
+  x: Math.min(0.985, Math.max(0.015, x - 0.028)), y: Math.min(0.985, Math.max(0.015, y - 0.032)),
+})
+
+/** The rows without one; the numbers above it come down, unless another row still has its number. */
+export function removeRow<T extends Numbered>(rows: T[], key: string): T[] {
+  const gone = numberOf(rows.find(r => r.key === key)?.balloonNo ?? null)
+  const rest = rows.filter(r => r.key !== key)
+  if (gone === null || rest.some(r => numberOf(r.balloonNo) === gone)) return rest
+  return rest.map(r => (numberOf(r.balloonNo) ?? 0) > gone ? { ...r, balloonNo: String(numberOf(r.balloonNo)! - 1) } : r)
+}

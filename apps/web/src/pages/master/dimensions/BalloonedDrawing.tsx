@@ -1,17 +1,18 @@
 /**
- * The drawing with its balloons: one circle per dimension, numbered as in the table below (1 = top left, then
- * clockwise). Click a balloon to find its row, drag it (in Edit) to move it, "Renumber" to number 1..N again,
- * "Download" for the ballooned drawing to send to the customer or print for inspection.
+ * The drawing with its balloons: one circle per dimension, numbered as in the table (1 = top left, then
+ * clockwise). Click a balloon to find its row, drag it (in Edit) to move it, "Add balloon" then click to put a new
+ * one, "Download" for the ballooned drawing to send to the customer or print for inspection. What a change does is
+ * the screen's business: the Dimensions tab saves at once, the Ballooning screen keeps it until Save.
  */
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, CircleDot, Download, ListOrdered, ZoomIn, ZoomOut } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ChevronDown, ChevronUp, CircleDot, Download, ListOrdered, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
-import { engineeringApi } from '@/lib/api'
 import { errMsg, type Dim } from './dimensionParts'
 
 interface Spot { x: number; y: number }
+export interface PageSpot extends Spot { page: number }
 
 const spotOf = (d: Dim, side: 'balloon' | 'anchor'): Spot | null => {
   const x = side === 'balloon' ? d.balloonX : d.anchorX
@@ -50,9 +51,16 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not make the picture')), 'image/png'))
 }
 
-export function BalloonedDrawing({ revId, dims, editing, canEdit, selected, onSelect, onChanged, fileName }: {
-  revId: string; dims: Dim[]; editing: boolean; canEdit: boolean; selected: string | null
-  onSelect: (id: string) => void; onChanged: () => void; fileName: string
+export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, onSelect, onMove, onAdd, onAuto, onRenumber, busy, fileName, tall }: {
+  /** Which drawing (cache key of its page pictures) and how to get one */
+  pageKey: string; loadPage: (page: number) => Promise<{ blob: Blob; pageCount: number }>
+  dims: Dim[]; editing: boolean; selected: string | null; onSelect: (id: string) => void
+  onMove: (id: string, spot: PageSpot) => void | Promise<unknown>
+  /** A new balloon at a clicked place */
+  onAdd?: (spot: PageSpot) => void
+  /** Place the balloons that are not on the drawing / number them all again */
+  onAuto?: () => void; onRenumber?: () => void
+  busy?: boolean; fileName: string; tall?: boolean
 }) {
   const [open, setOpen] = useState(true)
   const [page, setPage] = useState(1)
@@ -61,11 +69,12 @@ export function BalloonedDrawing({ revId, dims, editing, canEdit, selected, onSe
   const [drag, setDrag] = useState<{ id: string; spot: Spot } | null>(null)
   /** A dimension without a balloon, waiting for a click on the drawing */
   const [placing, setPlacing] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const sheet = useRef<HTMLDivElement>(null)
 
   const { data: picture, error, isLoading } = useQuery({
-    queryKey: ['drawing-page', revId, page],
-    queryFn: () => engineeringApi.getDrawingPage(revId, page),
+    queryKey: ['drawing-page', pageKey, page],
+    queryFn: () => loadPage(page),
     enabled: open,
     staleTime: 600_000,
     retry: false,
@@ -77,22 +86,9 @@ export function BalloonedDrawing({ revId, dims, editing, canEdit, selected, onSe
     return () => URL.revokeObjectURL(next)
   }, [picture])
 
-  const auto = useMutation({
-    mutationFn: (renumber: boolean) => engineeringApi.autoBalloon(revId, renumber),
-    onSuccess: r => {
-      onChanged()
-      toast({
-        title: `${r.placed} of ${r.total} balloons on the drawing`,
-        description: r.placed < r.total ? 'The others could not be found: click one in the list above the drawing, then click its place.' : 'Drag any balloon that sits in the wrong place.',
-      })
-    },
-    onError: e => toast({ title: 'Not ballooned', description: errMsg(e), variant: 'destructive' }),
-  })
-  const move = useMutation({
-    mutationFn: ({ id, spot }: { id: string; spot: Spot }) => engineeringApi.moveBalloon(id, { page, ...spot }),
-    onSuccess: () => { onChanged(); setDrag(null) },
-    onError: e => { setDrag(null); toast({ title: 'Balloon not moved', description: errMsg(e), variant: 'destructive' }) },
-  })
+  const move = async (id: string, spot: Spot) => {
+    try { await onMove(id, { page, ...spot }) } finally { setDrag(null) }
+  }
 
   const unplaced = dims.filter(d => !d.balloonPage)
   const pageCount = picture?.pageCount ?? 1
@@ -127,15 +123,20 @@ export function BalloonedDrawing({ revId, dims, editing, canEdit, selected, onSe
           {open && pageCount > 1 && Array.from({ length: pageCount }, (_, i) => i + 1).map(n => (
             <Button key={n} size="sm" variant={n === page ? 'secondary' : 'ghost'} className="h-6 px-2 text-xs" onClick={() => setPage(n)}>Page {n}</Button>
           ))}
-          {canEdit && unplaced.length > 0 && (
-            <Button size="sm" variant="outline" className="h-6 text-xs" disabled={auto.isPending} onClick={() => auto.mutate(false)}>
-              <CircleDot className="mr-1 h-3 w-3" />{auto.isPending ? 'Placing…' : 'Auto balloon'}
+          {onAdd && editing && open && (
+            <Button size="sm" variant={adding ? 'default' : 'outline'} className="h-6 text-xs" onClick={() => { setAdding(v => !v); setPlacing(null) }}>
+              <Plus className="mr-1 h-3 w-3" />{adding ? 'Click on the drawing…' : 'Add balloon'}
             </Button>
           )}
-          {editing && (
-            <Button size="sm" variant="outline" className="h-6 text-xs" disabled={auto.isPending}
+          {onAuto && unplaced.length > 0 && (
+            <Button size="sm" variant="outline" className="h-6 text-xs" disabled={busy} onClick={onAuto}>
+              <CircleDot className="mr-1 h-3 w-3" />{busy ? 'Placing…' : 'Auto balloon'}
+            </Button>
+          )}
+          {onRenumber && editing && dims.length > 0 && (
+            <Button size="sm" variant="outline" className="h-6 text-xs" disabled={busy}
               title="Number 1, 2, 3… again: clockwise from the top left"
-              onClick={() => window.confirm('Number all balloons again, 1 at the top left and then clockwise? Numbers already used in reports or printed on the drawing will change.') && auto.mutate(true)}>
+              onClick={() => window.confirm('Number all balloons again, 1 at the top left and then clockwise? Numbers already used in reports or printed on the drawing will change.') && onRenumber()}>
               <ListOrdered className="mr-1 h-3 w-3" />Renumber
             </Button>
           )}
@@ -152,7 +153,7 @@ export function BalloonedDrawing({ revId, dims, editing, canEdit, selected, onSe
         </div>
       </div>
 
-      {open && canEdit && unplaced.length > 0 && (
+      {open && editing && unplaced.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5 text-xs">
           <span className="text-muted-foreground">{placing ? 'Now click its place on the drawing:' : 'Not on the drawing:'}</span>
           {unplaced.map(d => (
@@ -165,12 +166,15 @@ export function BalloonedDrawing({ revId, dims, editing, canEdit, selected, onSe
       )}
 
       {open && (
-        <div className="max-h-[70vh] overflow-auto bg-white p-2">
+        <div className={`${tall ? 'max-h-[78vh] min-h-[50vh]' : 'max-h-[70vh]'} overflow-auto bg-white p-2`}>
           {isLoading && <p className="py-10 text-center text-xs text-muted-foreground">Loading the drawing…</p>}
           {error != null && <p className="py-10 text-center text-xs text-red-700">{errMsg(error)}</p>}
           {url && (
-            <div ref={sheet} className={`relative mx-auto select-none ${placing ? 'cursor-crosshair' : ''}`} style={{ width: `${zoom * 100}%` }}
-              onClick={e => { if (placing) { move.mutate({ id: placing, spot: spotAt(e) }); setPlacing(null) } }}>
+            <div ref={sheet} className={`relative mx-auto select-none ${placing || adding ? 'cursor-crosshair' : ''}`} style={{ width: `${zoom * 100}%` }}
+              onClick={e => {
+                if (placing) { void move(placing, spotAt(e)); setPlacing(null) }
+                else if (adding) { onAdd?.({ page, ...spotAt(e) }); setAdding(false) }
+              }}>
               <img src={url} alt={`Drawing page ${page}`} className="block w-full" draggable={false} />
               <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 {dims.map(d => {
@@ -189,9 +193,9 @@ export function BalloonedDrawing({ revId, dims, editing, canEdit, selected, onSe
                     style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}
                     className={`absolute flex h-6 min-w-6 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-2 border-red-600 px-1 text-[11px] font-bold leading-none ${on ? 'z-10 scale-125 bg-red-600 text-white ring-2 ring-red-300' : 'bg-white text-red-700'} ${editing ? 'cursor-move' : ''}`}
                     onClick={e => { e.stopPropagation(); onSelect(d.id) }}
-                    onPointerDown={e => { if (editing && !placing) { e.currentTarget.setPointerCapture(e.pointerId) } }}
+                    onPointerDown={e => { if (editing && !placing && !adding) { e.currentTarget.setPointerCapture(e.pointerId) } }}
                     onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDrag({ id: d.id, spot: spotAt(e) }) }}
-                    onPointerUp={e => { if (drag?.id === d.id && e.currentTarget.hasPointerCapture(e.pointerId)) move.mutate({ id: d.id, spot: drag.spot }) }}>
+                    onPointerUp={e => { if (drag?.id === d.id && e.currentTarget.hasPointerCapture(e.pointerId)) void move(d.id, spotAt(e)) }}>
                     {d.balloonNo}
                   </button>
                 )

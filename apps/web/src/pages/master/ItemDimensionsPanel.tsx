@@ -180,6 +180,15 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     onError: (e) => toast({ title: 'Could not apply', description: errMsg(e), variant: 'destructive' }),
   })
 
+  const balloon = useMutation({
+    mutationFn: (renumber: boolean) => engineeringApi.autoBalloon(revId!, renumber),
+    onSuccess: (r) => {
+      invalidate()
+      toast({ title: `${r.placed} of ${r.total} balloons on the drawing`, description: r.placed < r.total ? 'The others could not be found: click one in the list above the drawing (in Edit), then click its place.' : 'In Edit, drag any balloon that sits in the wrong place.' })
+    },
+    onError: (e) => toast({ title: 'Not ballooned', description: errMsg(e), variant: 'destructive' }),
+  })
+
   // A new revision starts empty: offer the dimensions of an older revision of the same drawing
   const { data: copySources = [] } = useQuery({
     queryKey: ['dimension-copy-sources', revId],
@@ -259,8 +268,13 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       {titleBlock?.run && <RunInfo run={titleBlock.run} />}
       <DrawingViewer url={fileUrl} />
       {sorted.length > 0 && fileUrl && (
-        <BalloonedDrawing revId={revId} dims={sorted} editing={editing} canEdit={canEditDims} selected={picked}
-          fileName={drawing.drawingNo ?? 'drawing'} onChanged={invalidate}
+        <BalloonedDrawing pageKey={revId} loadPage={page => engineeringApi.getDrawingPage(revId, page)} dims={sorted} editing={editing} selected={picked}
+          fileName={drawing.drawingNo ?? 'drawing'} busy={balloon.isPending}
+          onAuto={canEditDims ? () => balloon.mutate(false) : undefined} onRenumber={canEditDims ? () => balloon.mutate(true) : undefined}
+          onMove={async (id, spot) => {
+            try { await engineeringApi.moveBalloon(id, spot) } catch (e) { toast({ title: 'Balloon not moved', description: errMsg(e), variant: 'destructive' }) }
+            invalidate()
+          }}
           onSelect={id => { setPicked(id); document.getElementById(`dim-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} />
       )}
       {readAi.isPending && <AiProgress label="Reading the drawing — title block, dimensions, tolerances, notes…" elapsedSec={elapsed} />}

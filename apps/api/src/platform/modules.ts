@@ -20,6 +20,7 @@ const DESCRIPTIONS: Record<string, string> = {
   costing: 'Machine rates, cost heads and every price / cost on screen',
   sales: 'RFQs, quotations, sales orders, customer complaints',
   engineering: 'Drawings, dimensions, process planning, NC programs',
+  ballooning: 'Upload a drawing, balloon every dimension, edit the numbers and download it',
   procurement: 'Purchase requests, purchase orders, vendor follow-up',
   stores: 'Material stock, GRN, issues, material requests',
   production: 'Batches, planning board, job cards, live board',

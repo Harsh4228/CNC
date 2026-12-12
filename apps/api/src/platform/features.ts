@@ -47,6 +47,9 @@ export const FEATURES: FeatureDef[] = [
   f('engineering', 'nc-programs', 'NC programs', ['/engineering/nc-programs']),
   f('engineering', 'ppap', 'PPAP', ['/engineering/ppap'], ['/engineering/ppap-documents']),
 
+  // Ballooning
+  f('ballooning', 'drawings', 'Ballooned drawings', ['/ballooning']),
+
   // Procurement
   f('procurement', 'purchase-orders', 'Purchase orders', ['/procurement/purchase-orders']),
   f('procurement', 'grn', 'Goods receipt (GRN)', ['/procurement/grn']),

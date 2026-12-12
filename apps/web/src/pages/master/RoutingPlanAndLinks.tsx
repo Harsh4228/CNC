@@ -15,6 +15,7 @@ import { Modal } from '@/components/shared/Modal'
 import { AiProgress } from '@/components/shared/AiProgress'
 import { EDITABLE, useEditMode } from '@/components/shared/EditMode'
 import { toast } from '@/components/ui/use-toast'
+import { byNumber } from '@/lib/ballooning'
 import { engineeringApi, runAiJob } from '@/lib/api'
 import type { PreviousPlanStep } from '@/lib/api/engineering'
 import { Textarea } from '@/components/ui/textarea'
@@ -221,8 +222,7 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace, focus
     queryFn: () => engineeringApi.dimensionSteps(revId!),
     enabled: !!revId,
   })
-  const dims: any[] = [...(ext?.dimensions ?? [])].sort((a, b) =>
-    String(a.balloonNo ?? '~').localeCompare(String(b.balloonNo ?? '~'), undefined, { numeric: true }))
+  const dims: any[] = [...(ext?.dimensions ?? [])].sort(byNumber)
 
   // Edit: tick dimensions, pick the setup, "Add" — they become that setup's checks (also when on another setup)
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -252,7 +252,6 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace, focus
     onError: (e) => toast({ title: 'Could not link', description: errMsg(e), variant: 'destructive' }),
   })
 
-  if (!revId || !dims.length || !ops.length) return null
   const on = (d: any): string[] => (stepsOf[d.id] ?? (d.routingOperationId ? [d.routingOperationId] : [])).filter((id: string) => ops.some(o => o.id === id))
   const linked = dims.filter(d => on(d).length).length
   const opLabel = (o: any) => `Op ${o.sequence} — ${o.operation?.name ?? '?'}${o.machineType ? ` (${o.machineType})` : ''}`
@@ -265,6 +264,7 @@ export function DimensionLinksCard({ itemId, ops, place = 'open', onPlace, focus
     setShow('ALL')
     setPicked(new Set(dims.filter(d => on(d).includes(focusStep.id)).map(d => d.id)))
   }, [focusStep]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!revId || !dims.length || !ops.length) return null
   const allShownPicked = shown.length > 0 && shown.every(d => picked.has(d.id))
   const toggle = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const toggleAll = () => setPicked(prev => {

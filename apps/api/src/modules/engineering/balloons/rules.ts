@@ -37,6 +37,31 @@ export const numberBalloons = (rows: { id: string; balloonNo: string | null; pos
   return out
 }
 
+const numberOf = (s: string | null | undefined) => /^\s*\d+\s*$/.test(s ?? '') ? Number(s) : null
+
+/**
+ * A person typed new numbers for some rows (changes: id → number). When a typed number is already used by another
+ * row, the others move along the existing numbers in their present order, so typing 3 on balloon 8 makes the old
+ * 3…7 become 4…8. Labels that are not plain numbers ("3A") are left alone. Returns only the rows that change.
+ */
+export const renumberAround = (rows: { id: string; balloonNo: string | null }[], changes: Map<string, string>): Map<string, string> => {
+  const out = new Map(changes)
+  const targets = [...changes.values()].map(numberOf).filter((n): n is number => n !== null)
+  const others = rows.filter(r => !changes.has(r.id) && numberOf(r.balloonNo) !== null)
+    .sort((a, b) => numberOf(a.balloonNo)! - numberOf(b.balloonNo)!)
+  if (!others.some(r => targets.includes(numberOf(r.balloonNo)!))) return out
+
+  const pool = rows.map(r => numberOf(r.balloonNo)).filter((n): n is number => n !== null).sort((a, b) => a - b)
+  for (const t of targets) {
+    const at = pool.indexOf(t)
+    if (at >= 0) pool.splice(at, 1)
+  }
+  let top = Math.max(0, ...pool, ...targets)
+  while (pool.length < others.length) pool.push(++top)
+  others.forEach((r, i) => { if (numberOf(r.balloonNo) !== pool[i]) out.set(r.id, String(pool[i])) })
+  return out
+}
+
 /** Where the circle starts: just above and left of the callout, not on another circle, inside the page. */
 export const balloonSpot = (anchor: { x: number; y: number }, taken: { x: number; y: number }[] = []): { x: number; y: number } => {
   const clamp = (v: number) => Math.min(0.985, Math.max(0.015, v))

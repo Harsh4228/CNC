@@ -1,4 +1,5 @@
 // Ballooning — puts every dimension of a revision on the drawing and numbers it (rules.ts).
+import { standardFontDataUrl } from '@/services/pdfFonts'
 import * as fs from 'fs'
 import * as path from 'path'
 import { asc, eq } from 'drizzle-orm'
@@ -6,7 +7,7 @@ import { db } from '@/config/database'
 import { drawingDimensions, drawingRevisions } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { loadDrawingPages } from '@/services/drawingPipeline/pages'
-import { balloonSpot, findCallout, numberBalloons, type Point, type TextItem } from './rules'
+import { balloonSpot, findCallout, numberBalloons, renumberAround, type Point, type TextItem } from './rules'
 
 type Q = Pick<typeof db, 'select' | 'update'>
 
@@ -43,7 +44,7 @@ async function textItems(filePath: string): Promise<TextItem[]> {
   try {
     const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
     lib.GlobalWorkerOptions.workerSrc = import.meta.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
-    const task = lib.getDocument({ data: new Uint8Array(await fs.promises.readFile(filePath)), verbosity: 0 })
+    const task = lib.getDocument({ data: new Uint8Array(await fs.promises.readFile(filePath)), standardFontDataUrl: standardFontDataUrl(), verbosity: 0 })
     const pdf = await task.promise
     const items: TextItem[] = []
     try {
@@ -136,6 +137,20 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
     }
   }
   return { total: placed.length, placed: placed.filter(p => p.balloonPage).length }
+}
+
+/**
+ * Makes way for numbers a person typed: writes every row that has to move (and the typed ones that exist).
+ * changes: dimension id → number; a row not saved yet goes in under its own made-up id and is not written.
+ */
+export async function shiftBalloonNumbers(q: Q, revisionId: string, changes: Map<string, string>) {
+  if (!changes.size) return
+  const rows = await q.select({ id: drawingDimensions.id, balloonNo: drawingDimensions.balloonNo })
+    .from(drawingDimensions).where(eq(drawingDimensions.revisionId, revisionId))
+  const exists = new Set(rows.map(r => r.id))
+  for (const [id, balloonNo] of renumberAround(rows, changes)) {
+    if (exists.has(id)) await q.update(drawingDimensions).set({ balloonNo }).where(eq(drawingDimensions.id, id))
+  }
 }
 
 /** A balloon dragged (or first put) on the drawing by a person. Does not change the row's verification. */

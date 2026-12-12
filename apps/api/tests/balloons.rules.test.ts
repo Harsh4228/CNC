@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { balloonSpot, findCallout, inBalloonOrder, numberBalloons, type TextItem } from '@/modules/engineering/balloons/rules'
+import { balloonSpot, findCallout, inBalloonOrder, numberBalloons, renumberAround, type TextItem } from '@/modules/engineering/balloons/rules'
 
 const at = (x: number, y: number, page = 1) => ({ page, x, y })
 
@@ -23,6 +23,23 @@ describe('ballooning rules', () => {
     const rows = [{ id: 'p', balloonNo: '7', pos: at(0.8, 0.8) }, { id: 'q', balloonNo: null, pos: at(0.2, 0.2) }]
     expect([numberBalloons(rows).get('p'), numberBalloons(rows).get('q')]).toEqual(['7', '8'])
     expect([numberBalloons(rows, true).get('q'), numberBalloons(rows, true).get('p')]).toEqual(['1', '2'])
+  })
+  const ten = Array.from({ length: 10 }, (_, i) => ({ id: `r${i + 1}`, balloonNo: String(i + 1) }))
+  const after = (changes: [string, string][], rows = ten) => {
+    const m = renumberAround(rows, new Map(changes))
+    return rows.map(r => m.get(r.id) ?? r.balloonNo).join(',')
+  }
+  test('moving a balloon up or down moves the numbers in between', () => {
+    expect(after([['r8', '3']])).toBe('1,2,4,5,6,7,8,3,9,10')
+    expect(after([['r3', '8']])).toBe('1,2,8,3,4,5,6,7,9,10')
+  })
+  test('a new balloon given a used number pushes the rest up', () => {
+    const rows = [...ten.slice(0, 4), { id: 'new', balloonNo: null as string | null }]
+    expect(after([['new', '2']], rows as typeof ten)).toBe('1,3,4,5,2')
+  })
+  test('a free number moves nothing, and a swap stays a swap', () => {
+    expect(after([['r2', '25']])).toBe('1,25,3,4,5,6,7,8,9,10')
+    expect(after([['r3', '4'], ['r4', '3']])).toBe('1,2,4,3,5,6,7,8,9,10')
   })
   test('two balloons at one spot do not sit on each other, and stay on the page', () => {
     const first = balloonSpot({ x: 0.5, y: 0.5 })

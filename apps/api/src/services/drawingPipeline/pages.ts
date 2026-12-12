@@ -6,6 +6,7 @@
  * tiles instead. When the tile budget (count / bytes) is exceeded the page is scaled down first — the effective
  * dpi actually sent is recorded per page.
  */
+import { standardFontDataUrl } from '@/services/pdfFonts'
 import * as fs from 'fs'
 import * as path from 'path'
 import { createRequire } from 'module'
@@ -71,7 +72,7 @@ export async function loadDrawingPages(filePath: string, opts: { dpi?: number; m
   const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const worker = import.meta.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
   lib.GlobalWorkerOptions.workerSrc = worker
-  const task = lib.getDocument({ data: new Uint8Array(buf), standardFontDataUrl: worker.replace('/legacy/build/pdf.worker.mjs', '/standard_fonts/'), verbosity: 0 })
+  const task = lib.getDocument({ data: new Uint8Array(buf), standardFontDataUrl: standardFontDataUrl(), verbosity: 0 })
   const pdf = await task.promise
   const factory = (pdf as any).canvasFactory
   const pages: DrawingPage[] = []

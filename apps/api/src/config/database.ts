@@ -4,10 +4,28 @@
 // forwarded to the current company's pool (platform/db.ts), so one company's request can never read or write
 // another company's data, even through a query that forgets a filter. Outside a company (platform routes,
 // start-up) using `db` throws.
+import { AsyncLocalStorage } from 'async_hooks'
 import { currentTenant } from '@/platform/context'
 import { tenantDbFor, closeAllPools, type TenantDb } from '@/platform/db'
 
-const resolve = (): TenantDb => tenantDbFor(currentTenant().dbName)
+// The open transaction of inTransaction(), with the database it belongs to
+const scope = new AsyncLocalStorage<{ dbName: string; tx: TenantDb }>()
+
+const resolve = (): TenantDb => {
+  const { dbName } = currentTenant()
+  const open = scope.getStore()
+  // Only ever a transaction of this same company
+  return open?.dbName === dbName ? open.tx : tenantDbFor(dbName)
+}
+
+/**
+ * One transaction around services that use `db` themselves: everything `work` awaits joins it, and an error
+ * undoes all of it. Only for awaited work — nothing inside may carry on after it returns.
+ */
+export const inTransaction = <T>(work: () => Promise<T>): Promise<T> => {
+  const { dbName } = currentTenant()
+  return resolve().transaction(tx => scope.run({ dbName, tx: tx as unknown as TenantDb }, work))
+}
 
 export const db: TenantDb = new Proxy({} as TenantDb, {
   get(_target, prop) {

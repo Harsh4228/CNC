@@ -29,6 +29,7 @@ const VIEW: Record<string, string | string[]> = {
   'sales-group': ['sales.view', 'complaints.view'],
   engineering: 'engineering.view',
   procurement: 'procurement.view',
+  ballooning: 'ballooning.view',
   stores: 'stores.view',
   /** The "Stores" menu group */
   'stores-group': ['stores.view', 'stores.requests'],
@@ -68,6 +69,7 @@ const EDIT: Record<string, string | string[]> = {
   'hr/employees': 'hr.employees',
   sales: 'sales.edit',
   engineering: 'engineering.edit',
+  ballooning: 'ballooning.edit',
   procurement: 'procurement.edit',
   stores: 'stores.edit',
   production: 'production.edit',
@@ -139,6 +141,7 @@ export const HOME_CANDIDATES: { path: string; module: string }[] = [
   { path: '/scrap/stock', module: 'scrap' },
   { path: '/procurement/purchase-orders', module: 'procurement' },
   { path: '/engineering/drawings', module: 'engineering' },
+  { path: '/ballooning', module: 'ballooning' },
   { path: '/master/items', module: 'master/items' },
   { path: '/maintenance/tickets', module: 'maintenance' },
   { path: '/dispatch/finished-goods', module: 'dispatch' },

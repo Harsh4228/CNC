@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, Users, Truck, UserCheck, Settings2, Package,
+  CircleDot, LayoutDashboard, Users, Truck, UserCheck, Settings2, Package,
   Boxes, Wrench, Gauge, Clock, ShoppingCart, FileText, DraftingCompass, Calculator,
   Code2, ClipboardCheck, ShoppingBag, ReceiptText, Warehouse, Factory,
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send, LineChart,
@@ -89,6 +89,7 @@ const navGroups: NavGroup[] = [
           { label: 'PPAP',        href: '/engineering/ppap',        icon: ClipboardCheck,  module: 'engineering' },
         ],
       },
+      { label: 'Ballooning', href: '/ballooning', icon: CircleDot, module: 'ballooning' },
     ],
   },
   {

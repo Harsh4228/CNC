@@ -200,6 +200,10 @@ export const appRoutes: RouteObject[] = [
     { path: 'sales/complaints/new', element: <ProtectedRoute module="sales/complaints">{lp(() => import('@/pages/sales/ComplaintForm'))}</ProtectedRoute> },
     { path: 'sales/complaints',        element: <ProtectedRoute module="sales/complaints">{lp(() => import('@/pages/sales/Complaints'))}</ProtectedRoute> },
 
+    // ── Ballooning (its own module) ──
+    { path: 'ballooning',        element: <ProtectedRoute module="ballooning">{lp(() => import('@/pages/ballooning/Ballooning'))}</ProtectedRoute> },
+    { path: 'ballooning/:revId', element: <ProtectedRoute module="ballooning">{lp(() => import('@/pages/ballooning/BallooningEditor'))}</ProtectedRoute> },
+
     // ── Engineering ────────────────────────────────────────────────
     { path: 'engineering/drawings/new',        element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/UploadDrawingPage'))}</ProtectedRoute> },
     { path: 'engineering/drawings/:id/edit',   element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/EditDrawingPage'))}</ProtectedRoute> },

@@ -83,7 +83,7 @@ export const updateTenantSettingsSchema = z.object({
 
 // ── Module toggles ────────────────────────────────────────────────────────────
 export const MODULE_KEYS = [
-  'sales', 'engineering', 'procurement', 'stores', 'scrap', 'production', 'shopfloor', 'quality',
+  'sales', 'engineering', 'ballooning', 'procurement', 'stores', 'scrap', 'production', 'shopfloor', 'quality',
   'toolroom', 'maintenance', 'dispatch', 'finance', 'hr', 'safety', 'portal', 'reports',
 ] as const
 

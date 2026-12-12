@@ -5,6 +5,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawingDimensions } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
+import { shiftBalloonNumbers } from './balloons/place'
 import { loadRevision, createDimension, updateDimension, deleteDimension, type DimensionInput, type DimensionType } from './engineeringFlow'
 import { verifyDimensions, unverifyDimensions } from './drawingQuality'
 
@@ -28,6 +29,8 @@ export const saveDimensionBatch = async (revisionId: string, batch: DimensionBat
     if (foreign) throw new AppError('A changed dimension does not belong to this drawing revision — reload and try again', 409)
   }
   for (const id of batch.deletes) await deleteDimension(id)
+  // All typed numbers at once, so several edits in one save do not push each other around
+  await shiftBalloonNumbers(db, revisionId, new Map(batch.updates.flatMap(u => u.data.balloonNo?.trim() ? [[u.id, u.data.balloonNo.trim()] as const] : [])))
   for (const u of batch.updates) {
     if (Object.keys(u.data).length) await updateDimension(u.id, u.data, userId)
   }

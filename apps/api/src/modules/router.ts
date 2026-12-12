@@ -6,6 +6,7 @@ import { tableQueryRouteGuard } from '@/middleware/tableQueryRoutes'
 import authRoutes from './auth/auth.routes'
 import masterRoutes from './master/master.routes'
 import engineeringRoutes from './engineering/engineering.routes'
+import ballooningRoutes from './ballooning/ballooning.routes'
 import salesRoutes from './sales/sales.routes'
 import procurementRoutes from './procurement/procurement.routes'
 import storesRoutes from './stores/stores.routes'
@@ -64,6 +65,7 @@ const staff = [authenticate, requireInternal, tableQueryRouteGuard]
 router.use('/access', ...staff, accessRoutes)
 router.use('/master', ...staff, masterRoutes)
 router.use('/engineering', ...staff, engineeringRoutes)
+router.use('/ballooning', ...staff, ballooningRoutes)
 router.use('/sales', ...staff, salesRoutes)
 router.use('/procurement', ...staff, procurementRoutes)
 router.use('/stores', ...staff, storesRoutes)

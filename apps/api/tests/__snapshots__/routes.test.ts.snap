@@ -82,6 +82,17 @@ exports[`routes of every module stay the same 1`] = `
     "GET /tablet/takeover/:id  handlers=2",
     "POST /takeover/:id  handlers=3",
   ],
+  "ballooning/ballooning.routes.ts": [
+    "GET /drawings  handlers=3",
+    "POST /drawings  handlers=7",
+    "GET /revisions/:revId  handlers=3",
+    "PUT /revisions/:revId  handlers=3",
+    "GET /revisions/:revId/page.png  handlers=3",
+    "GET /revisions/:revId/dimensions.xlsx  handlers=3",
+    "POST /revisions/:revId/read  handlers=5",
+    "GET /jobs/:jobId  handlers=3",
+    "POST /revisions/:revId/auto  handlers=4",
+  ],
   "dashboard/dashboard.routes.ts": [
     "GET /management  handlers=3",
     "GET /owner  handlers=3",

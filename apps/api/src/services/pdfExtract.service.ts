@@ -16,13 +16,14 @@
  * Inspection PDFs) is not extractable as text — those values must be entered manually.
  */
 
+import { standardFontDataUrl } from '@/services/pdfFonts'
 import * as pdfjsLib from 'pdfjs-dist'
 import * as fs from 'fs'
 
 // ─── pdfjs setup (Bun/Node.js, no browser worker needed) ─────────────────────
 
 const _workerSrc = import.meta.resolve('pdfjs-dist/build/pdf.worker.mjs')
-const _standardFontDataUrl = _workerSrc.replace('/build/pdf.worker.mjs', '/standard_fonts/')
+const _standardFontDataUrl = standardFontDataUrl()
 pdfjsLib.GlobalWorkerOptions.workerSrc = _workerSrc
 
 // ─── Types ────────────────────────────────────────────────────────────────────
