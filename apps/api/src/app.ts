@@ -56,7 +56,7 @@ app.use(helmet({
 app.use(cors({
   origin: corsOrigin,
   credentials: true,
-  exposedHeaders: ['X-Server-Time'],
+  exposedHeaders: ['X-Server-Time', 'X-Page-Count'],
 }))
 
 // The server clock on every answer, stamped as the headers go out (after the DB work): tablets count running

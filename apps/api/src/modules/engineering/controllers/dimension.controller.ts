@@ -9,6 +9,9 @@ import { buildDimensionTemplate, importDimensions } from '../dimensionExcel'
 import { saveDimensionBatch } from '../dimensionBatch'
 import { assignDimensions, dimensionSteps, type AssignMode } from '../dimensionAssign'
 import { copyDimensions, copySources } from '../dimensionCopy'
+import { db } from '@/config/database'
+import { loadRevision } from '../flow/shared'
+import { drawingPageImage, moveBalloon, placeBalloons } from '../balloons/place'
 
 export const dimensionController = {
   /** Entered by a person → counts as verified. */
@@ -62,6 +65,31 @@ export const dimensionController = {
     try {
       const r = await copyDimensions(req.params.revId, req.body.fromRevisionId)
       success(res, r, `${r.copied} dimension${r.copied === 1 ? '' : 's'} copied from Rev ${r.from} — check each against the new drawing`, 201)
+    } catch (err) { next(err) }
+  },
+
+  /** Puts every dimension on the drawing and numbers it; renumber = 1..N again, clockwise. */
+  autoBalloon: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await loadRevision(req.params.revId)
+      const r = await db.transaction(tx => placeBalloons(tx, req.params.revId, { renumber: req.body.renumber }))
+      success(res, r, `${r.placed} of ${r.total} balloons on the drawing`)
+    } catch (err) { next(err) }
+  },
+
+  moveBalloon: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await moveBalloon(req.params.dimId, req.body)
+      success(res, null, 'Balloon moved')
+    } catch (err) { next(err) }
+  },
+
+  pageImage: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { png, pageCount } = await drawingPageImage(req.params.revId, Number(req.query.page ?? 1))
+      res.setHeader('Cache-Control', 'private, max-age=300')
+      res.setHeader('X-Page-Count', String(pageCount))
+      res.type('png').send(png)
     } catch (err) { next(err) }
   },
 

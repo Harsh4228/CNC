@@ -20,6 +20,7 @@ import * as path from 'path'
 import { and, desc, eq, lte, ne, notInArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawings, drawingRevisions, drawingExtractions, drawingExtractionRuns, drawingDimensions, items, machines, gauges } from '@/db/schema'
+import { hintsFrom, placeBalloons } from '../balloons/place'
 import { pipelineEnabled, runDrawingPipeline, type PipelineRun } from '@/services/drawingPipeline/pipeline'
 import { pipelineConfigured } from '@/services/llm/config'
 import { AppError } from '@/middleware/errorHandler'
@@ -59,6 +60,11 @@ export const dimensionColumns = {
   id: drawingDimensions.id,
   revisionId: drawingDimensions.revisionId,
   balloonNo: drawingDimensions.balloonNo,
+  balloonPage: drawingDimensions.balloonPage,
+  anchorX: drawingDimensions.anchorX,
+  anchorY: drawingDimensions.anchorY,
+  balloonX: drawingDimensions.balloonX,
+  balloonY: drawingDimensions.balloonY,
   dimensionName: drawingDimensions.dimensionName,
   featureDescription: drawingDimensions.featureDescription,
   dimensionType: drawingDimensions.dimensionType,
@@ -344,6 +350,11 @@ export async function saveExtraction(tx: Tx, revisionId: string, itemId: string 
       ? { verifiedAt: before.verifiedAt, verifiedBy: before.verifiedBy }
       : {}
   }
+  // A balloon the app numbered or a person moved stays put when the rows are rebuilt (size chosen, re-read)
+  const placedBefore = await tx.select({
+    balloonNo: drawingDimensions.balloonNo, dimensionName: drawingDimensions.dimensionName, balloonPage: drawingDimensions.balloonPage,
+    anchorX: drawingDimensions.anchorX, anchorY: drawingDimensions.anchorY, balloonX: drawingDimensions.balloonX, balloonY: drawingDimensions.balloonY,
+  }).from(drawingDimensions).where(and(eq(drawingDimensions.revisionId, revisionId), notInArray(drawingDimensions.source, KEPT_SOURCES)))
   const linkKey = (b: string | null, n: string) => `${b ?? ''}|${n.trim().toUpperCase()}`
   let carried: { balloonNo: string | null; dimensionName: string; routingOperationId: string | null }[] = previous
   if (!previous.length) {
@@ -371,6 +382,9 @@ export async function saveExtraction(tx: Tx, revisionId: string, itemId: string 
       }
     }))
   }
+
+  // Where each balloon sits, and a number for every row the drawing gave none
+  await placeBalloons(tx, revisionId, { hints: hintsFrom(x.dimensions), previous: placedBefore })
 
   // Drawing record: number / title from the title block when not set yet
   const [drw] = await tx.select({ id: drawings.id, drawingNo: drawings.drawingNo, title: drawings.title })

@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, text, jsonb, index, uniqueIndex, type AnyPgColumn,
+  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, numeric, text, jsonb, index, uniqueIndex, type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { items, vendors, machines, operations, routingOperations, gauges } from './master.schema'
@@ -127,6 +127,12 @@ export const drawingDimensions = pgTable('drawing_dimensions', {
   id: uuid('id').primaryKey().defaultRandom(),
   revisionId: uuid('revision_id').notNull().references(() => drawingRevisions.id, { onDelete: 'cascade' }),
   balloonNo: varchar('balloon_no', { length: 10 }),
+  // Where it is on the drawing, as fractions of the page (0..1 from the top left): anchor = the callout, balloon = the circle
+  balloonPage: integer('balloon_page'),
+  anchorX: numeric('anchor_x', { precision: 7, scale: 5 }),
+  anchorY: numeric('anchor_y', { precision: 7, scale: 5 }),
+  balloonX: numeric('balloon_x', { precision: 7, scale: 5 }),
+  balloonY: numeric('balloon_y', { precision: 7, scale: 5 }),
   dimensionName: varchar('dimension_name', { length: 100 }).notNull(),
   featureDescription: varchar('feature_description', { length: 300 }),  // e.g. 'Bearing seat OD'
   quantity: integer('quantity').notNull().default(1),                   // '4X' callouts

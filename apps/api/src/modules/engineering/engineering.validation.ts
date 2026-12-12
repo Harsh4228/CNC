@@ -430,3 +430,9 @@ export const planProcessRequestSchema = z.object({
     tools: z.array(z.string().max(300)).max(60).optional(),
   })).max(60).optional(),
 })
+
+// Ballooning
+const fraction = z.number().min(0).max(1)
+export const balloonSpotSchema = z.object({ page: z.number().int().min(1).max(50), x: fraction, y: fraction }).strict()
+export const balloonAutoSchema = z.object({ renumber: z.boolean().default(false) }).strict()
+export const pageImageQuery = z.object({ page: z.coerce.number().int().min(1).max(20).default(1) }).strict()

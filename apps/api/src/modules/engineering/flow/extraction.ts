@@ -1,4 +1,5 @@
 import * as fs from 'fs'
+import { placeBalloons } from '../balloons/place'
 import * as path from 'path'
 import { asc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -156,7 +157,10 @@ export const createDimension = async (revisionId: string, data: DimensionInput &
     // The step picked for the row stays linked (the resolver only works out values, limits and instrument)
     .values({ ...values, routingOperationId: data.routingOperationId ?? null, revisionId, source: 'MANUAL', verifiedAt: new Date(), verifiedBy: userId ?? null })
     .returning(dimensionColumns)
-  return dim
+  // No number typed → the next one, and the balloon goes onto its callout
+  await placeBalloons(db, revisionId)
+  const [saved] = await db.select(dimensionColumns).from(drawingDimensions).where(eq(drawingDimensions.id, dim.id)).limit(1)
+  return saved
 }
 
 /** Editing a value / tolerance / instrument means a person checked the row → it becomes verified. */

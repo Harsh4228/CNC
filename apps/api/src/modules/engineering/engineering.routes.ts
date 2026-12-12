@@ -6,7 +6,7 @@ import { validate } from '@/middleware/validate'
 import { revertReasonSchema } from '@/utils/validation'
 import {
   emptyQuery, emptyBody,
-  listDrawingsQuery, drawingIdParams, revisionIdParams, uploadDrawingSchema, updateDrawingSchema, revisionCastingSchema,
+  listDrawingsQuery, drawingIdParams, balloonAutoSchema, balloonSpotSchema, pageImageQuery, revisionIdParams, uploadDrawingSchema, updateDrawingSchema, revisionCastingSchema,
   listNcProgramsQuery, ncProgramIdParams, ncVersionParams, uploadNcProgramSchema,
   listPpapQuery, ppapIdParams, createPpapSchema, updatePpapSchema,
   dimIdParams, createDimensionSchema, updateDimensionSchema,
@@ -84,6 +84,10 @@ router.post('/drawings/revisions/:revId/dimensions', edit, validate({ params: re
 router.put('/drawings/dimensions/:dimId', edit, validate({ params: dimIdParams, body: updateDimensionSchema }), dimension.update)
 router.delete('/drawings/dimensions/:dimId', edit, validate({ params: dimIdParams, body: emptyBody }), dimension.remove)
 // Verify (AI / text / Excel rows are suggestions until a person ticks them off) and the Excel template
+// Balloons on the drawing: place / number them, drag one, and the page picture they sit on
+router.post('/drawings/revisions/:revId/balloons', edit, validate({ params: revisionIdParams, body: balloonAutoSchema }), dimension.autoBalloon)
+router.put('/drawings/dimensions/:dimId/balloon', edit, validate({ params: dimIdParams, body: balloonSpotSchema }), dimension.moveBalloon)
+router.get('/drawings/revisions/:revId/page.png', requireInternal, validate({ params: revisionIdParams, query: pageImageQuery }), dimension.pageImage)
 router.post('/drawings/revisions/:revId/dimensions/batch', edit, validate({ params: revisionIdParams, body: dimensionBatchSchema }), dimension.saveBatch)
 router.get('/drawings/revisions/:revId/dimensions/copy-sources', requireInternal, validate({ params: revisionIdParams, query: emptyQuery }), dimension.copySources)
 router.post('/drawings/revisions/:revId/dimensions/copy', edit, validate({ params: revisionIdParams, body: copyDimensionsSchema }), dimension.copy)

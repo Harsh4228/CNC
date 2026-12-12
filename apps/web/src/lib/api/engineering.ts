@@ -32,6 +32,14 @@ export const engineeringApi = {
   /** Starts this revision with an older revision's dimensions (left to verify against the new drawing) */
   copyDimensions: (revId: string, fromRevisionId: string): Promise<{ copied: number; linked: number; from: string; to: string }> =>
     api.post(`/engineering/drawings/revisions/${revId}/dimensions/copy`, { fromRevisionId }).then((r) => r.data),
+  /** Balloons: put every dimension on the drawing and number it (renumber = 1..N again), drag one, the page picture */
+  autoBalloon: (revId: string, renumber = false): Promise<{ total: number; placed: number }> =>
+    api.post(`/engineering/drawings/revisions/${revId}/balloons`, { renumber }).then((r) => r.data),
+  moveBalloon: (dimId: string, spot: { page: number; x: number; y: number }) =>
+    api.put(`/engineering/drawings/dimensions/${dimId}/balloon`, spot).then((r) => r.data),
+  getDrawingPage: (revId: string, page: number) =>
+    api.get(`/engineering/drawings/revisions/${revId}/page.png`, { params: { page }, responseType: 'blob' })
+      .then((r) => ({ blob: r.data as Blob, pageCount: Number(r.headers?.['x-page-count'] ?? 1) || 1 })),
   saveDimensionBatch: (revId: string, batch: { updates: { id: string; data: Record<string, unknown> }[]; creates: Record<string, unknown>[]; deletes: string[]; verify: string[]; unverify: string[] }) =>
     api.post(`/engineering/drawings/revisions/${revId}/dimensions/batch`, batch).then((r) => r.data),
 

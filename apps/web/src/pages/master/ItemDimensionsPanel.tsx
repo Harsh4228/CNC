@@ -19,6 +19,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { DimensionImportDialog } from './DimensionImportDialog'
+import { BalloonedDrawing } from './dimensions/BalloonedDrawing'
 import { ReadChatPanel } from '@/components/engineering/ReadChatPanel'
 import type { DrawingRow } from './DrawingExtractionPanel'
 import { ConvertUnitsDialog } from './dimensions/ConvertUnitsDialog'
@@ -38,6 +39,8 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   const [importOpen, setImportOpen] = useState(false)
   const [convertOpen, setConvertOpen] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  /** The dimension picked on the ballooned drawing or in the table */
+  const [picked, setPicked] = useState<string | null>(null)
 
   // ── Drawing (primary by default) ──
   const { data: drawings = [], isLoading: drawingsLoading } = useQuery({
@@ -193,7 +196,8 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   })
 
   const sorted = useMemo(() => [...dims].sort((a, b) =>
-    String(a.balloonNo ?? '~').localeCompare(String(b.balloonNo ?? '~'), undefined, { numeric: true })), [dims])
+    // Balloon 1 first; a row without a number goes to the end
+    Number(!a.balloonNo) - Number(!b.balloonNo) || String(a.balloonNo ?? '').localeCompare(String(b.balloonNo ?? ''), undefined, { numeric: true })), [dims])
 
   // ── Empty states ──
   if (drawingsLoading) return <MachineLoader label="Loading dimensions..." size="sm" />
@@ -254,6 +258,11 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
 
       {titleBlock?.run && <RunInfo run={titleBlock.run} />}
       <DrawingViewer url={fileUrl} />
+      {sorted.length > 0 && fileUrl && (
+        <BalloonedDrawing revId={revId} dims={sorted} editing={editing} canEdit={canEditDims} selected={picked}
+          fileName={drawing.drawingNo ?? 'drawing'} onChanged={invalidate}
+          onSelect={id => { setPicked(id); document.getElementById(`dim-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} />
+      )}
       {readAi.isPending && <AiProgress label="Reading the drawing — title block, dimensions, tolerances, notes…" elapsedSec={elapsed} />}
 
       {/* ── Checks ── */}
@@ -412,7 +421,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                     }
                     const editable = editing && !isDeleted
                     return (
-                      <tr key={d.id} className={`${isDeleted ? 'bg-red-50/60 line-through opacity-60' : rowDirty || d.id in ticks ? 'bg-sky-50/70' : valueOf(d, 'isCritical') ? 'bg-amber-50/40' : ''}`}>
+                      <tr key={d.id} id={`dim-row-${d.id}`} onClick={() => setPicked(d.id)} className={`${picked === d.id ? 'outline outline-2 -outline-offset-2 outline-red-500 ' : ''}${isDeleted ? 'bg-red-50/60 line-through opacity-60' : rowDirty || d.id in ticks ? 'bg-sky-50/70' : valueOf(d, 'isCritical') ? 'bg-amber-50/40' : ''}`}>
                         <td className="px-2 py-1 text-center">
                           <button type="button" disabled={!editing || isDeleted}
                             title={d.id in ticks ? 'Changed — saved with "Save changes"' : rowDirty ? 'Verified when the edit is saved (click to keep it unverified)' : d.verifiedAt ? 'Verified' : 'Not verified yet'}

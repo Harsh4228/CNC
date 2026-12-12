@@ -17,6 +17,8 @@ const FEATURE_KINDS = ['EXTERNAL', 'INTERNAL', 'NA'] as const
 
 const extractedDimensionZ = z.object({
   balloonNo: nullableStr,
+  // "page,x,y" (x, y = percent of the full page from its top left) of the callout — where its balloon goes
+  calloutAt: z.string().nullish(),
   featureDescription: nullableStr,
   dimensionName: z.string(),
   dimensionType: z.enum(DIMENSION_TYPES),
@@ -111,6 +113,7 @@ const extractionJsonSchema = S.obj({
   unit: S.str,
   dimensions: S.arr(S.obj({
     balloonNo: S.nstr,
+    calloutAt: S.str,
     featureDescription: S.nstr,
     dimensionName: S.str,
     dimensionType: S.enum(DIMENSION_TYPES),
@@ -152,6 +155,9 @@ SIZE TABLE (parametric drawings)
 - Not a table drawing → isParametric false, columns [] and rows [].
 
 DIMENSIONS — one entry per balloon / inspected characteristic
+- balloonNo: ONLY a number that is really printed in a balloon on the drawing. A drawing without balloons → balloonNo null on every entry (the system numbers them itself); never invent numbers.
+- calloutAt: where the callout text of this dimension sits, as "page,x,y" with x and y in percent of the FULL page from its top left corner (e.g. "1,42.5,18"). Work it out from the tile you read it in and the percentages in that tile's label. "" only when you cannot tell.
+- List the dimensions in reading order: clockwise round the sheet starting at the top left, page by page.
 - Include every balloon number on the drawing (balloons are circled numbers; they usually run 1..N — find all of them). Without balloons, include every toleranced or inspectable dimension.
 - dimensionName: the callout as printed next to the balloon ("ØE", "H", "Ø25 h6", "M16x1.5-6g", "4X Ø8.5 THRU", "C1 x 45°", "K min.", "TL (Ref)").
 - tableColumn: when the value comes from the size table, the column header exactly as in sizeTable.columns (e.g. "ØE", "PCD", "K (Min)"); otherwise null.

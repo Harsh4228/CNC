@@ -1,0 +1,160 @@
+// Ballooning — puts every dimension of a revision on the drawing and numbers it (rules.ts).
+import * as fs from 'fs'
+import * as path from 'path'
+import { asc, eq } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { drawingDimensions, drawingRevisions } from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import { loadDrawingPages } from '@/services/drawingPipeline/pages'
+import { balloonSpot, findCallout, numberBalloons, type Point, type TextItem } from './rules'
+
+type Q = Pick<typeof db, 'select' | 'update'>
+
+export interface PreviousSpot {
+  balloonNo: string | null; dimensionName: string; balloonPage: number | null
+  anchorX: string | null; anchorY: string | null; balloonX: string | null; balloonY: string | null
+}
+
+const nameKey = (n: string) => n.trim().toUpperCase()
+const frac = (v: number) => v.toFixed(5)
+
+/** "page,x%,y%" from the AI reading → page fractions. */
+export const parseSpot = (s: string | null | undefined): Point | null => {
+  const parts = (s ?? '').split(',')
+  if (parts.length !== 3) return null
+  const [page, x, y] = parts.map(v => Number(v.trim()))
+  if (![page, x, y].every(Number.isFinite) || page < 1 || x < 0 || x > 100 || y < 0 || y > 100) return null
+  return { page: Math.round(page), x: x / 100, y: y / 100 }
+}
+
+/** The reading's positions, keyed by callout; several equal callouts keep their order. */
+export const hintsFrom = (dims: { dimensionName: string; calloutAt?: string | null }[]): Map<string, Point[]> => {
+  const out = new Map<string, Point[]>()
+  for (const d of dims) {
+    const p = parseSpot(d.calloutAt)
+    if (p) out.set(nameKey(d.dimensionName), [...(out.get(nameKey(d.dimensionName)) ?? []), p])
+  }
+  return out
+}
+
+/** Every piece of text of a PDF drawing with its place on the page. Images and scans have none. */
+async function textItems(filePath: string): Promise<TextItem[]> {
+  if (path.extname(filePath).toLowerCase() !== '.pdf') return []
+  try {
+    const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    lib.GlobalWorkerOptions.workerSrc = import.meta.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
+    const task = lib.getDocument({ data: new Uint8Array(await fs.promises.readFile(filePath)), verbosity: 0 })
+    const pdf = await task.promise
+    const items: TextItem[] = []
+    try {
+      for (let n = 1; n <= Math.min(pdf.numPages, 8); n++) {
+        const page = await pdf.getPage(n)
+        const vp = page.getViewport({ scale: 1 })
+        for (const it of (await page.getTextContent()).items as { str?: string; transform: number[]; width: number; height: number }[]) {
+          if (!it.str?.trim()) continue
+          const [a, b, , , e, f] = it.transform
+          const len = Math.hypot(a, b) || 1
+          // Middle of the run: half its width along the text direction, half its height up
+          const cx = e + (a / len) * (it.width / 2) - (b / len) * (it.height / 2)
+          const cy = f + (b / len) * (it.width / 2) + (a / len) * (it.height / 2)
+          const [x, y] = vp.convertToViewportPoint(cx, cy)
+          items.push({ page: n, text: it.str, x: x / vp.width, y: y / vp.height })
+        }
+      }
+    } finally {
+      await task.destroy()
+    }
+    return items
+  } catch (err) {
+    console.warn('[balloons] text layer unavailable:', (err as Error)?.message)
+    return []
+  }
+}
+
+export interface PlaceOptions {
+  hints?: Map<string, Point[]>
+  previous?: PreviousSpot[]
+  /** Number everything 1..N again (clockwise), dropping the present numbers */
+  renumber?: boolean
+}
+
+export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions = {}) {
+  const [rev] = await q.select({ filePath: drawingRevisions.filePath }).from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
+  const rows = await q.select({
+    id: drawingDimensions.id, balloonNo: drawingDimensions.balloonNo, dimensionName: drawingDimensions.dimensionName,
+    nominalValue: drawingDimensions.nominalValue, toleranceText: drawingDimensions.toleranceText, tableColumn: drawingDimensions.tableColumn,
+    balloonPage: drawingDimensions.balloonPage, anchorX: drawingDimensions.anchorX, anchorY: drawingDimensions.anchorY,
+    balloonX: drawingDimensions.balloonX, balloonY: drawingDimensions.balloonY,
+  }).from(drawingDimensions).where(eq(drawingDimensions.revisionId, revisionId)).orderBy(asc(drawingDimensions.createdAt))
+  if (!rows.length) return { total: 0, placed: 0 }
+
+  const items = rev?.filePath && rows.some(r => !r.balloonPage) ? await textItems(rev.filePath) : []
+  const used = new Set<TextItem>()
+  const spots = rows.filter(r => r.balloonX && r.balloonY).map(r => ({ x: Number(r.balloonX), y: Number(r.balloonY) }))
+  const previous = [...(opts.previous ?? [])]
+  const hints = new Map([...(opts.hints ?? [])].map(([k, v]) => [k, [...v]]))
+
+  const placed = rows.map(r => {
+    let { balloonNo, balloonPage, anchorX, anchorY, balloonX, balloonY } = r
+    const at = previous.findIndex(p => nameKey(p.dimensionName) === nameKey(r.dimensionName) && (!r.balloonNo || p.balloonNo === r.balloonNo))
+    const before = at >= 0 ? previous.splice(at, 1)[0] : null
+    if (before) {
+      balloonNo ??= before.balloonNo
+      if (!balloonPage && before.balloonPage) {
+        ({ balloonPage, anchorX, anchorY, balloonX, balloonY } = before)
+        if (balloonX && balloonY) spots.push({ x: Number(balloonX), y: Number(balloonY) })
+      }
+    }
+    if (!balloonPage) {
+      const hint = hints.get(nameKey(r.dimensionName))?.shift() ?? null
+      const found = findCallout(items, r, hint, used)
+      if (found) used.add(found)
+      const anchor = found ?? hint
+      if (anchor) {
+        const spot = balloonSpot(anchor, spots)
+        spots.push(spot)
+        balloonPage = anchor.page
+        anchorX = frac(anchor.x); anchorY = frac(anchor.y)
+        balloonX = frac(spot.x); balloonY = frac(spot.y)
+      }
+    }
+    return { id: r.id, balloonNo, balloonPage, anchorX, anchorY, balloonX, balloonY, was: r }
+  })
+
+  const numbers = numberBalloons(placed.map(p => ({
+    id: p.id, balloonNo: p.balloonNo,
+    pos: p.balloonPage && p.anchorX && p.anchorY ? { page: p.balloonPage, x: Number(p.anchorX), y: Number(p.anchorY) } : null,
+  })), opts.renumber)
+
+  for (const p of placed) {
+    const next = {
+      balloonNo: numbers.get(p.id)!, balloonPage: p.balloonPage,
+      anchorX: p.anchorX, anchorY: p.anchorY, balloonX: p.balloonX, balloonY: p.balloonY,
+    }
+    if ((Object.keys(next) as (keyof typeof next)[]).some(k => next[k] !== p.was[k])) {
+      await q.update(drawingDimensions).set(next).where(eq(drawingDimensions.id, p.id))
+    }
+  }
+  return { total: placed.length, placed: placed.filter(p => p.balloonPage).length }
+}
+
+/** A balloon dragged (or first put) on the drawing by a person. Does not change the row's verification. */
+export async function moveBalloon(dimId: string, spot: { page: number; x: number; y: number }) {
+  const [row] = await db.select({ anchorX: drawingDimensions.anchorX }).from(drawingDimensions).where(eq(drawingDimensions.id, dimId)).limit(1)
+  if (!row) throw new AppError('Dimension not found', 404)
+  await db.update(drawingDimensions).set({
+    balloonPage: spot.page, balloonX: frac(spot.x), balloonY: frac(spot.y),
+    ...(row.anchorX ? {} : { anchorX: frac(spot.x), anchorY: frac(spot.y) }),
+  }).where(eq(drawingDimensions.id, dimId))
+}
+
+/** One page of the drawing as a PNG (150 dpi) — what the balloons are drawn on — with the number of pages. */
+export async function drawingPageImage(revisionId: string, page: number) {
+  const [rev] = await db.select({ filePath: drawingRevisions.filePath }).from(drawingRevisions).where(eq(drawingRevisions.id, revisionId)).limit(1)
+  if (!rev) throw new AppError('Drawing revision not found', 404)
+  if (!rev.filePath) throw new AppError('No file attached to this revision', 400)
+  const doc = await loadDrawingPages(rev.filePath, { dpi: 150, maxPages: page })
+  const p = doc.pages[page - 1]
+  if (!p) throw new AppError(`The drawing has no page ${page}`, 404)
+  return { png: p.png, pageCount: doc.pageCount }
+}
