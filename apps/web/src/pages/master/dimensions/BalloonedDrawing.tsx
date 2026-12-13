@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, CircleDot, Download, ListOrdered, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
-import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, panTo } from '@/lib/ballooning'
+import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, leaderEnd, panTo } from '@/lib/ballooning'
 import { errMsg, type Dim } from './dimensionParts'
 
 interface Spot { x: number; y: number }
@@ -44,9 +44,8 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
     const r = img.width * 0.012 * scaleOf(d)
     g.lineWidth = Math.max(1, r / 7)
     g.strokeStyle = colorOf(d)
-    if (anchor && Math.hypot(anchor.x * img.width - x, anchor.y * img.height - y) > r) {
-      g.beginPath(); g.moveTo(x, y); g.lineTo(anchor.x * img.width, anchor.y * img.height); g.stroke()
-    }
+    const end = anchor && leaderEnd(at, anchor, img.width / img.height)
+    if (end) { g.beginPath(); g.moveTo(x, y); g.lineTo(end.x * img.width, end.y * img.height); g.stroke() }
     g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI)
     g.fillStyle = '#ffffff'; g.fill(); g.stroke()
     const label = d.balloonNo ?? ''
@@ -78,6 +77,8 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   /** The page picture on the screen, and the one the browser has finished drawing */
   const [image, setImage] = useState<{ url: string; page: number } | null>(null)
   const [shown, setShown] = useState<string | null>(null)
+  /** Width / height of the page on the screen */
+  const [aspect, setAspect] = useState(1.414)
   const [drag, setDrag] = useState<{ id: string; spot: Spot } | null>(null)
   /** A dimension without a balloon, waiting for a click on the drawing */
   const [placing, setPlacing] = useState<string | null>(null)
@@ -210,7 +211,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
 
   return (
     <div className="rounded-md border">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5">
+      <div data-keeps-pick className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5">
         <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <CircleDot className="h-3.5 w-3.5 text-red-600" />Ballooned drawing
           <span className="font-normal">{dims.length - unplaced.length}/{dims.length} on the drawing</span>
@@ -252,7 +253,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
       </div>
 
       {open && editing && unplaced.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5 text-xs">
+        <div data-keeps-pick className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5 text-xs">
           <span className="text-muted-foreground">{placing ? 'Now click its place on the drawing:' : 'Not on the drawing:'}</span>
           {unplaced.map(d => (
             <button key={d.id} type="button" onClick={() => setPlacing(p => p === d.id ? null : d.id)}
@@ -273,16 +274,19 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
           {image && (
             <div ref={sheet} className={`relative mx-auto select-none ${placing || adding ? 'cursor-crosshair' : ''}`} style={{ width: `${zoom * 100}%`, containerType: 'inline-size' }}
               onClick={e => {
+                // Putting a balloon down is not a click "elsewhere": the new one stays picked
+                if (placing || adding) e.stopPropagation()
                 if (placing) { void move(placing, spotAt(e)); setPlacing(null) }
                 else if (adding) { onAdd?.({ page, ...spotAt(e) }); setAdding(false) }
               }}>
-              <img src={image.url} alt={`Drawing page ${page}`} className="block w-full" draggable={false} onLoad={() => setShown(image.url)} />
+              <img src={image.url} alt={`Drawing page ${page}`} className="block w-full" draggable={false} onLoad={e => { setShown(image.url); setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1.414) }} />
               <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 {dims.map(d => {
                   const at = drag?.id === d.id ? drag.spot : spotOf(d, 'balloon')
                   const anchor = spotOf(d, 'anchor')
-                  if (d.balloonPage !== page || !at || !anchor) return null
-                  return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={anchor.x * 100} y2={anchor.y * 100} stroke={colorOf(d)} strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
+                  const end = at && anchor ? leaderEnd(at, anchor, aspect) : null
+                  if (d.balloonPage !== page || !at || !end) return null
+                  return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={end.x * 100} y2={end.y * 100} stroke={colorOf(d)} strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
                 })}
               </svg>
               {/* Where the picked dimension is written */}

@@ -25,7 +25,7 @@ export function BalloonStyleBar({ rows, picked, onApply }: {
   )
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border px-3 py-1.5 text-xs">
+    <div data-keeps-pick className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border px-3 py-1.5 text-xs">
       <div className="flex items-center gap-1">
         <span className="text-muted-foreground">Balloon style for</span>
         {scope(false, 'All')}

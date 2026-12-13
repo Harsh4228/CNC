@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { byNumber, moveNumber, nextNumber, removeRow, panTo, commonStyle, resized, sizeStep } from './ballooning'
+import { byNumber, moveNumber, nextNumber, removeRow, panTo, commonStyle, resized, sizeStep, leaderEnd } from './ballooning'
 
 const rows = (...n: (string | null)[]) => n.map((balloonNo, i) => ({ key: `r${i}`, balloonNo }))
 const numbers = (r: { balloonNo: string | null }[]) => r.map(x => x.balloonNo).join(',')
@@ -63,4 +63,10 @@ describe('small balloons', () => {
     const small = resized({ x: 0.4, y: 0.4, anchorX: 0.5, anchorY: 0.5, balloonSize: 100 }, 30)
     expect([small.x!.toFixed(2), small.y!.toFixed(2)]).toEqual(['0.40', '0.40'])
   })
+})
+
+describe('the line to the dimension', () => {
+  const anchor = { x: 0.5, y: 0.5 }
+  test('stops at the edge of the text', () => expect(leaderEnd({ x: 0.4, y: 0.5 }, anchor, 1.5)!.x).toBeCloseTo(0.478))
+  test('is not drawn when the balloon is next to the text', () => expect(leaderEnd({ x: 0.51, y: 0.505 }, anchor, 1.5)).toBeNull())
 })

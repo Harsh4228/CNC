@@ -106,3 +106,17 @@ export function commonStyle(rows: BalloonStyle[]): { balloonColor: string; ballo
 }
 
 export const clampZoom = (z: number) => Math.min(8, Math.max(0.5, z))
+
+/** The room a dimension's text takes round its anchor, as shares of the page's width (half width, half height). */
+export const TEXT_BOX = { x: 0.022, y: 0.012 }
+
+/**
+ * Where the line from a balloon to its dimension ends: at the edge of the text's room, so it does not cross the
+ * value. null = the balloon is already there, no line. Points are fractions of the page; aspect = width / height.
+ */
+export function leaderEnd(balloon: { x: number; y: number }, anchor: { x: number; y: number }, aspect: number) {
+  const dx = balloon.x - anchor.x
+  const dy = balloon.y - anchor.y
+  const t = Math.min(dx ? TEXT_BOX.x / Math.abs(dx) : Infinity, dy ? TEXT_BOX.y * aspect / Math.abs(dy) : Infinity)
+  return t >= 1 ? null : { x: anchor.x + dx * t, y: anchor.y + dy * t }
+}

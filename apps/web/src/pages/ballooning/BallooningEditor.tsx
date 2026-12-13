@@ -17,6 +17,7 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { tabNavigation, useIsActiveTab } from '@/components/shared/tabsCore'
 import { useAuth } from '@/hooks/useAuth'
+import { useDropPick } from '@/hooks/useDropPick'
 import { usePermissions } from '@/hooks/usePermissions'
 import { ballooningApi, runAiJob, type BalloonDimension, type BalloonSave } from '@/lib/api'
 import { besideClick, byNumber, commonStyle, fromControl, moveNumber, nextNumber, removeRow, resized } from '@/lib/ballooning'
@@ -47,6 +48,7 @@ export default function BallooningEditor() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const [locate, setLocate] = useState(0)
+  useDropPick(picked, () => setPicked(null))
   const [elapsed, setElapsed] = useState(0)
   const newKey = useRef(0)
 
@@ -235,7 +237,7 @@ export default function BallooningEditor() {
               </thead>
               <tbody className="divide-y">
                 {rows.map(row => (
-                  <tr key={row.key} id={`balloon-row-${row.key}`} tabIndex={0} onClick={e => show(row.key, e.target)} onFocus={() => setPicked(row.key)}
+                  <tr key={row.key} id={`balloon-row-${row.key}`} data-keeps-pick tabIndex={0} onClick={e => show(row.key, e.target)} onFocus={() => setPicked(row.key)}
                     onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) show(row.key, e.target) }}
                     className={`cursor-pointer ${picked === row.key ? 'bg-red-50' : 'hover:bg-muted/40'}`}>
                     <td className="px-2 py-1 align-top">
@@ -274,7 +276,7 @@ export default function BallooningEditor() {
             </table>
           )}
           {editable && (
-            <div className="border-t p-2">
+            <div data-keeps-pick className="border-t p-2">
               <Button variant="outline" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => addRow()}>
                 <Plus className="mr-1 h-3 w-3" />Add dimension
               </Button>

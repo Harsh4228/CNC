@@ -21,6 +21,7 @@ import { getFileUrl } from '@/lib/utils'
 import { DimensionImportDialog } from './DimensionImportDialog'
 import { BalloonedDrawing } from './dimensions/BalloonedDrawing'
 import { fromControl } from '@/lib/ballooning'
+import { useDropPick } from '@/hooks/useDropPick'
 import { ReadChatPanel } from '@/components/engineering/ReadChatPanel'
 import type { DrawingRow } from './DrawingExtractionPanel'
 import { ConvertUnitsDialog } from './dimensions/ConvertUnitsDialog'
@@ -43,6 +44,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   /** The dimension picked on the ballooned drawing or in the table */
   const [picked, setPicked] = useState<string | null>(null)
   const [locate, setLocate] = useState(0)
+  useDropPick(picked, () => setPicked(null))
   /** A row clicked: show it on the drawing. From one of its boxes, without moving the page. */
   const show = (id: string, from: EventTarget) => {
     setPicked(id)
@@ -442,7 +444,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                     }
                     const editable = editing && !isDeleted
                     return (
-                      <tr key={d.id} id={`dim-row-${d.id}`} tabIndex={0} onClick={e => show(d.id, e.target)} onFocus={() => setPicked(d.id)}
+                      <tr key={d.id} id={`dim-row-${d.id}`} data-keeps-pick tabIndex={0} onClick={e => show(d.id, e.target)} onFocus={() => setPicked(d.id)}
                         onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) show(d.id, e.target) }}
                         className={`cursor-pointer ${picked === d.id ? 'outline outline-2 -outline-offset-2 outline-red-500 ' : ''}${isDeleted ? 'bg-red-50/60 line-through opacity-60' : rowDirty || d.id in ticks ? 'bg-sky-50/70' : valueOf(d, 'isCritical') ? 'bg-amber-50/40' : ''}`}>
                         <td className="px-2 py-1 text-center">
