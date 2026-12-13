@@ -1,7 +1,7 @@
 /**
  * The drawing with its balloons: one circle per dimension, numbered as in the table (1 = top left, then
  * clockwise). Click a balloon to find its row, or a row to find it here (its page is opened, the drawing moves to it
- * and the place of the dimension is marked), scroll to zoom and drag the drawing to move it, drag a balloon (in Edit) to move it, "Add balloon" then click to put a new
+ * and the place of the dimension is marked — drag that mark if it is on the wrong value), scroll to zoom and drag the drawing to move it, drag a balloon (in Edit) to move it, "Add balloon" then click to put a new
  * one, "Download" for the ballooned drawing to send to the customer or print for inspection. What a change does is
  * the screen's business: the Dimensions tab saves at once, the Ballooning screen keeps it until Save.
  */
@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, CircleDot, Download, ListOrdered, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
-import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, leaderEnd, panTo } from '@/lib/ballooning'
+import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, leaderEnd, movedWith, panTo } from '@/lib/ballooning'
 import { errMsg, type Dim } from './dimensionParts'
 
 interface Spot { x: number; y: number }
@@ -56,13 +56,15 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not make the picture')), 'image/png'))
 }
 
-export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom }: {
+export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onMoveMark, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom }: {
   /** Which drawing (cache key of its page pictures) and how to get one */
   pageKey: string; loadPage: (page: number) => Promise<{ blob: Blob; pageCount: number }>
   dims: Dim[]; editing: boolean; selected: string | null; onSelect: (id: string) => void
   /** Goes up each time a row of the list is clicked: bring the drawing into view, also for the same row again */
   locate?: number
   onMove: (id: string, spot: PageSpot) => void | Promise<unknown>
+  /** The place of a dimension dragged; its circle comes along. Left out: the mark cannot be moved */
+  onMoveMark?: (id: string, place: { anchorX: number; anchorY: number; x: number; y: number }) => void
   /** A new balloon at a clicked place */
   onAdd?: (spot: PageSpot) => void
   /** Place the balloons that are not on the drawing / number them all again */
@@ -79,7 +81,9 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   const [shown, setShown] = useState<string | null>(null)
   /** Width / height of the page on the screen */
   const [aspect, setAspect] = useState(1.414)
-  const [drag, setDrag] = useState<{ id: string; spot: Spot } | null>(null)
+  const [drag, setDrag] = useState<{ id: string; spot: Spot; mark?: boolean } | null>(null)
+  /** Where on the mark it was taken hold of, so it does not jump to the mouse */
+  const grab = useRef<Spot>({ x: 0, y: 0 })
   /** A dimension without a balloon, waiting for a click on the drawing */
   const [placing, setPlacing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -187,6 +191,15 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
     try { await onMove(id, { page, ...spot }) } finally { setDrag(null) }
   }
 
+  /** The circle and the place of a dimension, as they are while something is being dragged */
+  const anchorAt = (d: Dim) => drag?.mark && drag.id === d.id ? drag.spot : spotOf(d, 'anchor')
+  const balloonAt = (d: Dim) => {
+    const at = spotOf(d, 'balloon')
+    if (drag?.id !== d.id) return at
+    const from = spotOf(d, 'anchor')
+    return drag.mark ? at && from && movedWith(at, from, drag.spot) : drag.spot
+  }
+
   const unplaced = dims.filter(d => !d.balloonPage)
   const pageCount = picture?.pageCount ?? 1
   const spotAt = (e: React.PointerEvent | React.MouseEvent): Spot => {
@@ -282,20 +295,45 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
               <img src={image.url} alt={`Drawing page ${page}`} className="block w-full" draggable={false} onLoad={e => { setShown(image.url); setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1.414) }} />
               <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 {dims.map(d => {
-                  const at = drag?.id === d.id ? drag.spot : spotOf(d, 'balloon')
-                  const anchor = spotOf(d, 'anchor')
+                  const at = balloonAt(d)
+                  const anchor = anchorAt(d)
                   const end = at && anchor ? leaderEnd(at, anchor, aspect) : null
                   if (d.balloonPage !== page || !at || !end) return null
                   return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={end.x * 100} y2={end.y * 100} stroke={colorOf(d)} strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
                 })}
               </svg>
               {/* Where the picked dimension is written */}
-              {target && targetPage === page && spotOf(target, 'anchor') && (
-                <span aria-hidden className="pointer-events-none absolute h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-amber-500 bg-amber-300/30"
-                  style={{ left: `${spotOf(target, 'anchor')!.x * 100}%`, top: `${spotOf(target, 'anchor')!.y * 100}%` }} />
+              {target && targetPage === page && anchorAt(target) && (
+                <span aria-hidden title={onMoveMark && editing ? 'Drag to move where this dimension is' : undefined}
+                  className={`absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-[3px] border-amber-500 bg-amber-300/25 ${onMoveMark && editing && !placing && !adding ? 'cursor-move' : 'pointer-events-none'}`}
+                  style={{ left: `${anchorAt(target)!.x * 100}%`, top: `${anchorAt(target)!.y * 100}%` }}
+                  onClick={e => e.stopPropagation()}
+                  onPointerDown={e => {
+                    const from = spotOf(target, 'anchor')!
+                    const at = spotAt(e)
+                    grab.current = { x: at.x - from.x, y: at.y - from.y }
+                    // Not the start of dragging the drawing itself
+                    e.stopPropagation()
+                    pan.current = null
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                  }}
+                  onPointerMove={e => {
+                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+                    const at = spotAt(e)
+                    setDrag({ id: target.id, mark: true, spot: { x: at.x - grab.current.x, y: at.y - grab.current.y } })
+                  }}
+                  onPointerUp={e => {
+                    const from = spotOf(target, 'anchor')
+                    const circle = spotOf(target, 'balloon')
+                    // Where the mouse was let go: the last move may not be on the screen yet
+                    const at = spotAt(e)
+                    const to = { x: Math.min(1, Math.max(0, at.x - grab.current.x)), y: Math.min(1, Math.max(0, at.y - grab.current.y)) }
+                    if (drag?.mark && from && circle) onMoveMark?.(target.id, { anchorX: to.x, anchorY: to.y, ...movedWith(circle, from, to) })
+                    setDrag(null)
+                  }} />
               )}
               {dims.map(d => {
-                const at = drag?.id === d.id ? drag.spot : spotOf(d, 'balloon')
+                const at = balloonAt(d)
                 if (d.balloonPage !== page || !at) return null
                 const on = selected === d.id
                 return (

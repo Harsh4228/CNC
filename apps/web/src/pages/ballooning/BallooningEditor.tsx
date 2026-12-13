@@ -213,6 +213,7 @@ export default function BallooningEditor() {
             // A first click for a balloon not yet on the drawing is on its dimension; a drag moves only the circle
             onMove={(key, spot) => setRow(key, rows.find(r => r.key === key)?.page ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y, rows.find(r => r.key === key)?.balloonSize ?? 100) })}
             onAdd={addRow}
+            onMoveMark={(key, place) => setRow(key, place)}
             onAuto={editable && !dirty ? () => auto.mutate(false) : undefined}
             onRenumber={editable && !dirty ? () => auto.mutate(true) : undefined}
           />

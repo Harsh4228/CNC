@@ -120,3 +120,8 @@ export function leaderEnd(balloon: { x: number; y: number }, anchor: { x: number
   const t = Math.min(dx ? TEXT_BOX.x / Math.abs(dx) : Infinity, dy ? TEXT_BOX.y * aspect / Math.abs(dy) : Infinity)
   return t >= 1 ? null : { x: anchor.x + dx * t, y: anchor.y + dy * t }
 }
+
+/** The circle goes along when the place of its dimension is moved, and stays on the page. */
+export function movedWith(balloon: { x: number; y: number }, from: { x: number; y: number }, to: { x: number; y: number }) {
+  return { x: onPage(balloon.x + to.x - from.x), y: onPage(balloon.y + to.y - from.y) }
+}
