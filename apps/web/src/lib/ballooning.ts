@@ -36,11 +36,23 @@ export function moveNumber<T extends Numbered>(rows: T[], key: string, typed: st
   return rows.map(r => given.has(r.key) ? { ...r, balloonNo: given.get(r.key)! } : r)
 }
 
-/** A click on a dimension: the circle goes just above and left of it, with a line back to the click. */
-export const besideClick = (x: number, y: number) => ({
+const onPage = (v: number) => Math.min(0.985, Math.max(0.015, v))
+
+/** A click on a dimension: the circle goes just above and left of it (farther for a bigger one), with a line back. */
+export const besideClick = (x: number, y: number, size = 100) => ({
   anchorX: x, anchorY: y,
-  x: Math.min(0.985, Math.max(0.015, x - 0.028)), y: Math.min(0.985, Math.max(0.015, y - 0.032)),
+  x: onPage(x - 0.028 * size / 100), y: onPage(y - 0.032 * size / 100),
 })
+
+/**
+ * A new size for a balloon. The circle moves away from its dimension (or back towards it) in the same proportion,
+ * so a bigger one does not cover the value.
+ */
+export function resized<T extends { x: number | null; y: number | null; anchorX?: number | null; anchorY?: number | null; balloonSize?: number | null }>(row: T, size: number): T {
+  const by = size / (row.balloonSize ?? 100)
+  if (row.x == null || row.y == null || row.anchorX == null || row.anchorY == null) return { ...row, balloonSize: size }
+  return { ...row, balloonSize: size, x: onPage(row.anchorX + (row.x - row.anchorX) * by), y: onPage(row.anchorY + (row.y - row.anchorY) * by) }
+}
 
 /** The rows without one; the numbers above it come down, unless another row still has its number. */
 export function removeRow<T extends Numbered>(rows: T[], key: string): T[] {
@@ -61,3 +73,30 @@ export function panTo(x: number, y: number, view: { left: number; top: number; w
   const seen = x >= view.left + margin && x <= view.left + view.width - margin && y >= view.top + margin && y <= view.top + view.height - margin
   return seen ? null : { left: Math.max(0, x - view.width / 2), top: Math.max(0, y - view.height / 2) }
 }
+
+/** How a balloon looks when nothing was chosen, and the choices offered (any other colour can be picked too). */
+export const BALLOON_COLOR = '#dc2626'
+export const BALLOON_SIZE = 100
+export const BALLOON_SIZES = { min: 50, max: 300, step: 25 }
+export const BALLOON_COLORS = [
+  { name: 'Red', value: BALLOON_COLOR }, { name: 'Blue', value: '#2563eb' }, { name: 'Green', value: '#15803d' },
+  { name: 'Orange', value: '#c2410c' }, { name: 'Purple', value: '#7e22ce' }, { name: 'Black', value: '#111827' },
+]
+export interface BalloonStyle { balloonColor?: string | null; balloonSize?: number | null }
+
+/** The colour and size most balloons have: what a new one gets, and what "all balloons" shows. */
+export function commonStyle(rows: BalloonStyle[]): { balloonColor: string; balloonSize: number } {
+  const count = new Map<string, number>()
+  let best = { balloonColor: BALLOON_COLOR, balloonSize: BALLOON_SIZE }
+  let most = 0
+  for (const r of rows) {
+    const style = { balloonColor: r.balloonColor ?? BALLOON_COLOR, balloonSize: r.balloonSize ?? BALLOON_SIZE }
+    const key = `${style.balloonColor}|${style.balloonSize}`
+    const n = (count.get(key) ?? 0) + 1
+    count.set(key, n)
+    if (n > most) { most = n; best = style }
+  }
+  return best
+}
+
+export const clampZoom = (z: number) => Math.min(8, Math.max(0.5, z))

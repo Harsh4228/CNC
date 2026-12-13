@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, numeric, text, jsonb, index, uniqueIndex, type AnyPgColumn,
+  pgTable, uuid, varchar, boolean, timestamp, pgEnum, integer, numeric, text, jsonb, index, uniqueIndex, type AnyPgColumn, smallint
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { items, vendors, machines, operations, routingOperations, gauges } from './master.schema'
@@ -133,6 +133,9 @@ export const drawingDimensions = pgTable('drawing_dimensions', {
   anchorY: numeric('anchor_y', { precision: 7, scale: 5 }),
   balloonX: numeric('balloon_x', { precision: 7, scale: 5 }),
   balloonY: numeric('balloon_y', { precision: 7, scale: 5 }),
+  // How the circle looks, as the person chose it: #rrggbb and percent of the normal size. Empty = red, 100
+  balloonColor: varchar('balloon_color', { length: 7 }),
+  balloonSize: smallint('balloon_size'),
   dimensionName: varchar('dimension_name', { length: 100 }).notNull(),
   featureDescription: varchar('feature_description', { length: 300 }),  // e.g. 'Bearing seat OD'
   quantity: integer('quantity').notNull().default(1),                   // '4X' callouts

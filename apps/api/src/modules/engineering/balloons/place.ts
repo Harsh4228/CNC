@@ -14,6 +14,7 @@ type Q = Pick<typeof db, 'select' | 'update'>
 export interface PreviousSpot {
   balloonNo: string | null; dimensionName: string; balloonPage: number | null
   anchorX: string | null; anchorY: string | null; balloonX: string | null; balloonY: string | null
+  balloonColor?: string | null; balloonSize?: number | null
 }
 
 const nameKey = (n: string) => n.trim().toUpperCase()
@@ -86,6 +87,7 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
     nominalValue: drawingDimensions.nominalValue, toleranceText: drawingDimensions.toleranceText, tableColumn: drawingDimensions.tableColumn,
     balloonPage: drawingDimensions.balloonPage, anchorX: drawingDimensions.anchorX, anchorY: drawingDimensions.anchorY,
     balloonX: drawingDimensions.balloonX, balloonY: drawingDimensions.balloonY,
+    balloonColor: drawingDimensions.balloonColor, balloonSize: drawingDimensions.balloonSize,
   }).from(drawingDimensions).where(eq(drawingDimensions.revisionId, revisionId)).orderBy(asc(drawingDimensions.createdAt))
   if (!rows.length) return { total: 0, placed: 0 }
 
@@ -96,11 +98,13 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
   const hints = new Map([...(opts.hints ?? [])].map(([k, v]) => [k, [...v]]))
 
   const placed = rows.map(r => {
-    let { balloonNo, balloonPage, anchorX, anchorY, balloonX, balloonY } = r
+    let { balloonNo, balloonPage, anchorX, anchorY, balloonX, balloonY, balloonColor, balloonSize } = r
     const at = previous.findIndex(p => nameKey(p.dimensionName) === nameKey(r.dimensionName) && (!r.balloonNo || p.balloonNo === r.balloonNo))
     const before = at >= 0 ? previous.splice(at, 1)[0] : null
     if (before) {
       balloonNo ??= before.balloonNo
+      balloonColor ??= before.balloonColor ?? null
+      balloonSize ??= before.balloonSize ?? null
       if (!balloonPage && before.balloonPage) {
         ({ balloonPage, anchorX, anchorY, balloonX, balloonY } = before)
         if (balloonX && balloonY) spots.push({ x: Number(balloonX), y: Number(balloonY) })
@@ -119,7 +123,7 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
         balloonX = frac(spot.x); balloonY = frac(spot.y)
       }
     }
-    return { id: r.id, balloonNo, balloonPage, anchorX, anchorY, balloonX, balloonY, was: r }
+    return { id: r.id, balloonNo, balloonPage, anchorX, anchorY, balloonX, balloonY, balloonColor, balloonSize, was: r }
   })
 
   const numbers = numberBalloons(placed.map(p => ({
@@ -131,6 +135,7 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
     const next = {
       balloonNo: numbers.get(p.id)!, balloonPage: p.balloonPage,
       anchorX: p.anchorX, anchorY: p.anchorY, balloonX: p.balloonX, balloonY: p.balloonY,
+      balloonColor: p.balloonColor, balloonSize: p.balloonSize,
     }
     if ((Object.keys(next) as (keyof typeof next)[]).some(k => next[k] !== p.was[k])) {
       await q.update(drawingDimensions).set(next).where(eq(drawingDimensions.id, p.id))

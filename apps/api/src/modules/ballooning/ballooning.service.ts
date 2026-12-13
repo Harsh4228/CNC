@@ -105,6 +105,8 @@ async function writeDrawing(revId: string, batch: SaveBallooning, userId: string
       : {}
     await db.update(drawingDimensions).set({
       balloonNo: row.balloonNo || null, ...at,
+      ...(row.balloonColor !== undefined ? { balloonColor: row.balloonColor } : {}),
+      ...(row.balloonSize !== undefined ? { balloonSize: row.balloonSize } : {}),
       ...(row.anchorX != null && row.anchorY != null
         ? { anchorX: row.anchorX.toFixed(5), anchorY: row.anchorY.toFixed(5) }
         : 'balloonX' in at ? { anchorX: sql`coalesce(${drawingDimensions.anchorX}, ${at.balloonX})`, anchorY: sql`coalesce(${drawingDimensions.anchorY}, ${at.balloonY})` } : {}),

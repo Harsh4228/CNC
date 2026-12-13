@@ -1,12 +1,13 @@
 /**
  * One drawing's balloons: the drawing on the left, the list on the right. Numbers, values, places, new and removed
  * balloons are all kept on the screen until Save (Discard throws them away). Typing a number in use moves the
- * others along; removing a balloon closes its gap.
+ * others along; removing a balloon closes its gap. A dimension can be typed in first and put on the drawing later,
+ * and the balloons' colour and size can be chosen for all of them or one.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Save, Sparkles, Trash2, Undo2 } from 'lucide-react'
+import { Download, Plus, Save, Sparkles, Trash2, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -18,8 +19,9 @@ import { tabNavigation, useIsActiveTab } from '@/components/shared/tabsCore'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { ballooningApi, runAiJob, type BalloonDimension, type BalloonSave } from '@/lib/api'
-import { besideClick, byNumber, fromControl, moveNumber, nextNumber, removeRow } from '@/lib/ballooning'
+import { besideClick, byNumber, commonStyle, fromControl, moveNumber, nextNumber, removeRow, resized } from '@/lib/ballooning'
 import { apiMessage } from '@/lib/errors'
+import { BalloonStyleBar } from './BalloonStyleBar'
 import { BalloonedDrawing } from '@/pages/master/dimensions/BalloonedDrawing'
 import { DIMENSION_TYPES } from '@/pages/master/dimensions/dimensionParts'
 
@@ -30,6 +32,7 @@ const toRow = (d: BalloonDimension): Row => ({
   key: d.id, id: d.id, balloonNo: d.balloonNo, page: d.balloonPage,
   x: d.balloonX == null ? null : Number(d.balloonX), y: d.balloonY == null ? null : Number(d.balloonY),
   anchorX: d.anchorX == null ? null : Number(d.anchorX), anchorY: d.anchorY == null ? null : Number(d.anchorY),
+  balloonColor: d.balloonColor, balloonSize: d.balloonSize,
   dimensionName: d.dimensionName, dimensionType: d.dimensionType, nominalValue: d.nominalValue,
   tolerancePlus: d.tolerancePlus, toleranceMinus: d.toleranceMinus,
 })
@@ -64,6 +67,18 @@ export default function BallooningEditor() {
   const show = (key: string, from: EventTarget) => {
     setPicked(key)
     if (!fromControl(from)) setLocate(n => n + 1)
+  }
+  /** A new row, on the drawing where it was clicked — or, typed in by hand, not on it yet */
+  const addRow = (spot?: { page: number; x: number; y: number }) => {
+    const key = `new-${++newKey.current}`
+    change(d => {
+      const style = commonStyle(d.rows)
+      return { ...d, rows: [...d.rows, {
+        key, balloonNo: nextNumber(d.rows), ...(spot ? { page: spot.page, ...besideClick(spot.x, spot.y, style.balloonSize) } : { page: null, x: null, y: null }),
+        ...style, dimensionName: '', dimensionType: 'LENGTH', nominalValue: null, tolerancePlus: null, toleranceMinus: null,
+      }] }
+    })
+    pick(key)
   }
   const refresh = () => {
     qc.invalidateQueries({ queryKey })
@@ -184,21 +199,18 @@ export default function BallooningEditor() {
       {read.isPending && <AiProgress label="Reading the drawing and placing the balloons…" elapsedSec={elapsed} />}
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_32rem]">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-2">
+          {editable && rows.length > 0 && (
+            <BalloonStyleBar rows={rows} picked={rows.find(r => r.key === picked) ?? null}
+              onApply={(key, { balloonSize, ...style }) => change(d => ({ ...d, rows: d.rows.map(r => key !== null && r.key !== key ? r : { ...(balloonSize ? resized(r, balloonSize) : r), ...style }) }))} />
+          )}
           <BalloonedDrawing
-            pageKey={revId} loadPage={page => ballooningApi.page(revId, page)} tall
-            dims={rows.map(r => ({ id: r.key, balloonNo: r.balloonNo, dimensionName: r.dimensionName, balloonPage: r.page, balloonX: r.x, balloonY: r.y, anchorX: r.anchorX, anchorY: r.anchorY }))}
+            pageKey={revId} loadPage={page => ballooningApi.page(revId, page)} tall wheelZoom
+            dims={rows.map(r => ({ id: r.key, balloonNo: r.balloonNo, dimensionName: r.dimensionName, balloonPage: r.page, balloonX: r.x, balloonY: r.y, anchorX: r.anchorX, anchorY: r.anchorY, balloonColor: r.balloonColor, balloonSize: r.balloonSize }))}
             editing={editable && !read.isPending} selected={picked} locate={locate} onSelect={pick} fileName={drawing.drawingNo} busy={auto.isPending}
             // A first click for a balloon not yet on the drawing is on its dimension; a drag moves only the circle
-            onMove={(key, spot) => setRow(key, rows.find(r => r.key === key)?.page ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y) })}
-            onAdd={spot => {
-              const key = `new-${++newKey.current}`
-              change(d => ({
-                ...d,
-                rows: [...d.rows, { key, balloonNo: nextNumber(d.rows), page: spot.page, ...besideClick(spot.x, spot.y), dimensionName: '', dimensionType: 'LENGTH', nominalValue: null, tolerancePlus: null, toleranceMinus: null }],
-              }))
-              pick(key)
-            }}
+            onMove={(key, spot) => setRow(key, rows.find(r => r.key === key)?.page ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y, rows.find(r => r.key === key)?.balloonSize ?? 100) })}
+            onAdd={addRow}
             onAuto={editable && !dirty ? () => auto.mutate(false) : undefined}
             onRenumber={editable && !dirty ? () => auto.mutate(true) : undefined}
           />
@@ -207,7 +219,7 @@ export default function BallooningEditor() {
         <div className="max-h-[82vh] overflow-auto rounded-md border">
           {rows.length === 0 ? (
             <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-              No balloons yet.{editable ? ` ${hasAi ? 'Press "Read drawing with AI" above, or press' : 'Press'} "Add balloon" and click on the drawing.` : ''}
+              No balloons yet.{editable ? ` ${hasAi ? 'Press "Read drawing with AI" above, or press' : 'Press'} "Add balloon" and click on the drawing. To type a dimension in first, press "Add dimension" below.` : ''}
             </p>
           ) : (
             <table className="w-full border-collapse text-xs">
@@ -260,6 +272,14 @@ export default function BallooningEditor() {
                 ))}
               </tbody>
             </table>
+          )}
+          {editable && (
+            <div className="border-t p-2">
+              <Button variant="outline" size="sm" className="h-7 text-xs" disabled={busy} onClick={() => addRow()}>
+                <Plus className="mr-1 h-3 w-3" />Add dimension
+              </Button>
+              <span className="ml-2 text-2xs text-muted-foreground">Type the number you want; the numbers from there on move up.</span>
+            </div>
           )}
         </div>
       </div>

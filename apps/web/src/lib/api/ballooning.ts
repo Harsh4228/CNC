@@ -9,6 +9,7 @@ export interface BalloonDimension {
   id: string; balloonNo: string | null; dimensionName: string; dimensionType: string
   nominalValue: string | null; tolerancePlus: string | null; toleranceMinus: string | null
   balloonPage: number | null; anchorX: string | null; anchorY: string | null; balloonX: string | null; balloonY: string | null
+  balloonColor: string | null; balloonSize: number | null
 }
 export interface BalloonDrawing {
   drawing: { revId: string; revision: string; approvedAt: string | null; drawingId: string; drawingNo: string; title: string | null; itemCode: string | null }
@@ -18,6 +19,7 @@ export interface BalloonSave {
   rows: {
     id?: string; balloonNo: string | null; page: number | null; x: number | null; y: number | null; dimensionName: string; dimensionType: string
     anchorX?: number | null; anchorY?: number | null
+    balloonColor?: string | null; balloonSize?: number | null
     nominalValue: string | null; tolerancePlus: string | null; toleranceMinus: string | null
   }[]
   deletes: string[]

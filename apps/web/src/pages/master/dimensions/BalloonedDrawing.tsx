@@ -1,16 +1,16 @@
 /**
  * The drawing with its balloons: one circle per dimension, numbered as in the table (1 = top left, then
  * clockwise). Click a balloon to find its row, or a row to find it here (its page is opened, the drawing moves to it
- * and the place of the dimension is marked), drag it (in Edit) to move it, "Add balloon" then click to put a new
+ * and the place of the dimension is marked), scroll to zoom and drag the drawing to move it, drag a balloon (in Edit) to move it, "Add balloon" then click to put a new
  * one, "Download" for the ballooned drawing to send to the customer or print for inspection. What a change does is
  * the screen's business: the Dimensions tab saves at once, the Ballooning screen keeps it until Save.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, CircleDot, Download, ListOrdered, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
-import { panTo } from '@/lib/ballooning'
+import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, panTo } from '@/lib/ballooning'
 import { errMsg, type Dim } from './dimensionParts'
 
 interface Spot { x: number; y: number }
@@ -22,6 +22,9 @@ const spotOf = (d: Dim, side: 'balloon' | 'anchor'): Spot | null => {
   return x != null && y != null ? { x: Number(x), y: Number(y) } : null
 }
 
+const colorOf = (d: Dim): string => d.balloonColor ?? BALLOON_COLOR
+const scaleOf = (d: Dim): number => (d.balloonSize ?? BALLOON_SIZE) / 100
+
 /** The page with its balloons as one picture. */
 async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
   const img = await createImageBitmap(blob)
@@ -30,9 +33,6 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
   canvas.height = img.height
   const g = canvas.getContext('2d')!
   g.drawImage(img, 0, 0)
-  const r = Math.round(img.width * 0.011)
-  g.lineWidth = Math.max(2, r / 7)
-  g.strokeStyle = '#dc2626'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   for (const d of dims) {
@@ -40,20 +40,24 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
     if (d.balloonPage !== page || !at) continue
     const anchor = spotOf(d, 'anchor')
     const [x, y] = [at.x * img.width, at.y * img.height]
+    // The same share of the drawing's width as on the screen
+    const r = img.width * 0.012 * scaleOf(d)
+    g.lineWidth = Math.max(2, r / 7)
+    g.strokeStyle = colorOf(d)
     if (anchor && Math.hypot(anchor.x * img.width - x, anchor.y * img.height - y) > r) {
       g.beginPath(); g.moveTo(x, y); g.lineTo(anchor.x * img.width, anchor.y * img.height); g.stroke()
     }
     g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI)
     g.fillStyle = '#ffffff'; g.fill(); g.stroke()
     const label = d.balloonNo ?? ''
-    g.fillStyle = '#b91c1c'
+    g.fillStyle = colorOf(d)
     g.font = `bold ${Math.round(r * (label.length > 2 ? 0.85 : 1.15))}px Arial`
     g.fillText(label, x, y + r * 0.05)
   }
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not make the picture')), 'image/png'))
 }
 
-export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onAdd, onAuto, onRenumber, busy, fileName, tall }: {
+export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom }: {
   /** Which drawing (cache key of its page pictures) and how to get one */
   pageKey: string; loadPage: (page: number) => Promise<{ blob: Blob; pageCount: number }>
   dims: Dim[]; editing: boolean; selected: string | null; onSelect: (id: string) => void
@@ -65,6 +69,8 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   /** Place the balloons that are not on the drawing / number them all again */
   onAuto?: () => void; onRenumber?: () => void
   busy?: boolean; fileName: string; tall?: boolean
+  /** The mouse wheel alone zooms (a screen that is mainly the drawing). Otherwise Ctrl + wheel, so the page still scrolls */
+  wheelZoom?: boolean
 }) {
   const [open, setOpen] = useState(true)
   const [page, setPage] = useState(1)
@@ -80,6 +86,11 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   const viewport = useRef<HTMLDivElement>(null)
   /** Still to be brought into view (its page may have to load first) */
   const pending = useRef(false)
+  /** The place under the mouse, to stay there while the zoom changes */
+  const keep = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null)
+  /** The spot the wheel started on: held while the mouse stays there, also while the page is still too small to scroll */
+  const aimed = useRef<{ fx: number; fy: number; x: number; y: number } | null>(null)
+  const pan = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
 
   const { data: picture, error, isLoading } = useQuery({
     queryKey: ['drawing-page', pageKey, page],
@@ -122,6 +133,54 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
     )
     if (to) view.scrollTo(to)
   })
+
+  useEffect(() => {
+    const view = viewport.current
+    if (!view) return
+    // Added by hand: React's own wheel handler cannot stop the page from scrolling
+    const wheel = (e: WheelEvent) => {
+      if (!sheet.current || !(wheelZoom || e.ctrlKey || e.metaKey)) return
+      e.preventDefault()
+      const box = sheet.current.getBoundingClientRect()
+      if (aimed.current?.x !== e.clientX || aimed.current.y !== e.clientY) {
+        aimed.current = { fx: (e.clientX - box.left) / box.width, fy: (e.clientY - box.top) / box.height, x: e.clientX, y: e.clientY }
+      }
+      keep.current = aimed.current
+      setZoom(z => clampZoom(z * Math.exp(-e.deltaY * 0.0015)))
+    }
+    view.addEventListener('wheel', wheel, { passive: false })
+    return () => view.removeEventListener('wheel', wheel)
+  }, [open, wheelZoom])
+  useLayoutEffect(() => {
+    const at = keep.current
+    const view = viewport.current
+    if (!at || !view || !sheet.current) return
+    keep.current = null
+    const box = sheet.current.getBoundingClientRect()
+    view.scrollLeft += box.left + at.fx * box.width - at.x
+    view.scrollTop += box.top + at.fy * box.height - at.y
+  }, [zoom])
+  const zoomBy = (factor: number) => { keep.current = null; aimed.current = null; setZoom(z => clampZoom(z * factor)) }
+  const fit = () => { keep.current = null; aimed.current = null; setZoom(1); viewport.current?.scrollTo({ left: 0, top: 0 }) }
+
+  // Dragging the drawing itself moves it (a finger already does this by scrolling)
+  const panStart = (e: React.PointerEvent) => {
+    const view = viewport.current
+    pan.current = view && e.pointerType === 'mouse' && e.button === 0 && !(e.target as Element).closest('button')
+      ? { x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false } : null
+  }
+  const panMove = (e: React.PointerEvent) => {
+    const from = pan.current
+    const view = viewport.current
+    if (!from || !view || !(e.buttons & 1)) return
+    const [dx, dy] = [e.clientX - from.x, e.clientY - from.y]
+    if (!from.moved && Math.hypot(dx, dy) < 5) return
+    if (!from.moved) view.setPointerCapture(e.pointerId)
+    from.moved = true
+    aimed.current = null
+    view.scrollLeft = from.left - dx
+    view.scrollTop = from.top - dy
+  }
 
   const move = async (id: string, spot: Spot) => {
     try { await onMove(id, { page, ...spot }) } finally { setDrag(null) }
@@ -180,8 +239,9 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
           )}
           {open && (
             <>
-              <button type="button" title="Zoom out" className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={() => setZoom(z => Math.max(0.5, z / 1.25))}><ZoomOut className="h-3.5 w-3.5" /></button>
-              <button type="button" title="Zoom in" className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={() => setZoom(z => Math.min(6, z * 1.25))}><ZoomIn className="h-3.5 w-3.5" /></button>
+              <button type="button" title="Zoom out" aria-label="Zoom out" className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={() => zoomBy(1 / 1.25)}><ZoomOut className="h-3.5 w-3.5" /></button>
+              <button type="button" title="Fit the page to the width" aria-label="Fit the page to the width" className="min-w-[3rem] rounded px-1 py-0.5 text-xs tabular-nums text-muted-foreground hover:bg-accent" onClick={fit}>{Math.round(zoom * 100)}%</button>
+              <button type="button" title={wheelZoom ? 'Zoom in (or scroll on the drawing)' : 'Zoom in (or Ctrl + scroll on the drawing)'} aria-label="Zoom in" className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={() => zoomBy(1.25)}><ZoomIn className="h-3.5 w-3.5" /></button>
               <Button size="sm" variant="ghost" className="h-6 text-xs" disabled={!picture} onClick={download}><Download className="mr-1 h-3 w-3" />Download</Button>
             </>
           )}
@@ -204,11 +264,14 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
       )}
 
       {open && (
-        <div ref={viewport} className={`${tall ? 'max-h-[78vh] min-h-[50vh]' : 'max-h-[70vh]'} overflow-auto bg-white p-2`}>
+        <div ref={viewport} onPointerDown={panStart} onPointerMove={panMove}
+          // The click that ends a drag of the drawing must not put a balloon there
+          onClickCapture={e => { if (pan.current?.moved) e.stopPropagation(); pan.current = null }}
+          className={`${tall ? 'max-h-[78vh] min-h-[50vh]' : 'max-h-[70vh]'} cursor-grab overflow-auto bg-white p-2 active:cursor-grabbing`}>
           {isLoading && <p className="py-10 text-center text-xs text-muted-foreground">Loading the drawing…</p>}
           {error != null && <p className="py-10 text-center text-xs text-red-700">{errMsg(error)}</p>}
           {image && (
-            <div ref={sheet} className={`relative mx-auto select-none ${placing || adding ? 'cursor-crosshair' : ''}`} style={{ width: `${zoom * 100}%` }}
+            <div ref={sheet} className={`relative mx-auto select-none ${placing || adding ? 'cursor-crosshair' : ''}`} style={{ width: `${zoom * 100}%`, containerType: 'inline-size' }}
               onClick={e => {
                 if (placing) { void move(placing, spotAt(e)); setPlacing(null) }
                 else if (adding) { onAdd?.({ page, ...spotAt(e) }); setAdding(false) }
@@ -219,7 +282,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                   const at = drag?.id === d.id ? drag.spot : spotOf(d, 'balloon')
                   const anchor = spotOf(d, 'anchor')
                   if (d.balloonPage !== page || !at || !anchor) return null
-                  return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={anchor.x * 100} y2={anchor.y * 100} stroke="#dc2626" strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
+                  return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={anchor.x * 100} y2={anchor.y * 100} stroke={colorOf(d)} strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
                 })}
               </svg>
               {/* Where the picked dimension is written */}
@@ -233,8 +296,13 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                 const on = selected === d.id
                 return (
                   <button key={d.id} type="button" title={`${d.balloonNo ?? ''}. ${d.dimensionName}`}
-                    style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}
-                    className={`absolute flex h-6 min-w-6 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-2 border-red-600 px-1 text-[11px] font-bold leading-none ${on ? 'z-10 scale-125 bg-red-600 text-white ring-2 ring-red-300' : 'bg-white text-red-700'} ${editing ? 'cursor-move' : ''}`}
+                    // Sized as a share of the drawing, so the screen shows what the download will look like
+                    style={{
+                      left: `${at.x * 100}%`, top: `${at.y * 100}%`, borderColor: colorOf(d),
+                      color: on ? '#fff' : colorOf(d), backgroundColor: on ? colorOf(d) : '#fff',
+                      height: `max(14px, ${2.4 * scaleOf(d)}cqw)`, minWidth: `max(14px, ${2.4 * scaleOf(d)}cqw)`, fontSize: `max(8px, ${1.25 * scaleOf(d)}cqw)`,
+                    }}
+                    className={`absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-2 px-0.5 font-bold leading-none ${on ? 'z-10 scale-125 ring-2 ring-amber-400' : ''} ${placing || adding ? 'pointer-events-none' : editing ? 'cursor-move' : 'cursor-pointer'}`}
                     onClick={e => { e.stopPropagation(); onSelect(d.id) }}
                     onPointerDown={e => { if (editing && !placing && !adding) { e.currentTarget.setPointerCapture(e.pointerId) } }}
                     onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDrag({ id: d.id, spot: spotAt(e) }) }}

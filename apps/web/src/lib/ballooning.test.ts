@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { byNumber, moveNumber, nextNumber, removeRow, panTo } from './ballooning'
+import { byNumber, moveNumber, nextNumber, removeRow, panTo, commonStyle, resized } from './ballooning'
 
 const rows = (...n: (string | null)[]) => n.map((balloonNo, i) => ({ key: `r${i}`, balloonNo }))
 const numbers = (r: { balloonNo: string | null }[]) => r.map(x => x.balloonNo).join(',')
@@ -35,4 +35,24 @@ describe('bringing a balloon into view', () => {
   test('leaves the drawing alone when the place can be seen', () => expect(panTo(400, 300, view)).toBeNull())
   test('puts a place below the view in the middle', () => expect(panTo(400, 1500, view)).toEqual({ left: 0, top: 1200 }))
   test('moves for a place right at the edge', () => expect(panTo(790, 300, view)).toEqual({ left: 390, top: 0 }))
+})
+
+describe('adding a number in the middle', () => {
+  test('a new balloon given 3 pushes the old 3 and 4 up', () => expect(numbers(moveNumber(rows('1', '2', '3', '4', '5'), 'r4', '3'))).toBe('1,2,4,5,3'))
+})
+
+describe('balloon style', () => {
+  test('nothing chosen is red at normal size', () => expect(commonStyle([{}, {}])).toEqual({ balloonColor: '#dc2626', balloonSize: 100 }))
+  test('one balloon changed on its own does not change what a new one gets', () =>
+    expect(commonStyle([{ balloonColor: '#2563eb', balloonSize: 150 }, { balloonColor: '#2563eb', balloonSize: 150 }, { balloonColor: '#15803d' }]))
+      .toEqual({ balloonColor: '#2563eb', balloonSize: 150 }))
+})
+
+describe('resizing a balloon', () => {
+  const row = { x: 0.4, y: 0.4, anchorX: 0.5, anchorY: 0.5, balloonSize: null }
+  test('twice the size stands twice as far from its dimension', () => {
+    const big = resized(row, 200)
+    expect([big.x!.toFixed(2), big.y!.toFixed(2), big.balloonSize]).toEqual(['0.30', '0.30', 200])
+  })
+  test('one that is not on the drawing only gets the size', () => expect(resized({ x: null, y: null }, 150)).toEqual({ x: null, y: null, balloonSize: 150 } as never))
 })
