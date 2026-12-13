@@ -21,6 +21,7 @@ const DESCRIPTIONS: Record<string, string> = {
   sales: 'RFQs, quotations, sales orders, customer complaints',
   engineering: 'Drawings, dimensions, process planning, NC programs',
   ballooning: 'Upload a drawing, balloon every dimension, edit the numbers and download it',
+  cam: 'Machining code from a STEP 3D model: turning and drilling, with tool path preview',
   procurement: 'Purchase requests, purchase orders, vendor follow-up',
   stores: 'Material stock, GRN, issues, material requests',
   production: 'Batches, planning board, job cards, live board',

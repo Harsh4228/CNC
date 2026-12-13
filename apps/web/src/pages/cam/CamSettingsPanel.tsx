@@ -1,0 +1,103 @@
+/** What the model does not carry: stock, cutting values and the words this lathe / VMC uses. */
+import { useState } from 'react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { FormField } from '@/components/shared/FormField'
+import type { CamSettings } from '@/lib/camSettings'
+
+type Lathe = CamSettings['lathe']
+type Mill = CamSettings['mill']
+
+function Num({ value, onChange, placeholder }: { value: number | null; onChange: (n: number | null) => void; placeholder?: string }) {
+  const [text, setText] = useState(value === null ? '' : String(value))
+  return (
+    <Input type="number" inputMode="decimal" step="any" value={text} placeholder={placeholder}
+      onChange={e => {
+        setText(e.target.value)
+        const n = e.target.value === '' ? null : Number(e.target.value)
+        if (n === null || Number.isFinite(n)) onChange(n)
+      }} />
+  )
+}
+
+const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-2 text-sm'
+
+export function CamSettingsPanel({ settings, turned, onChange }: { settings: CamSettings; turned: boolean; onChange: (s: CamSettings) => void }) {
+  const lathe = (patch: Partial<Lathe>) => onChange({ ...settings, lathe: { ...settings.lathe, ...patch } })
+  const mill = (patch: Partial<Mill>) => onChange({ ...settings, mill: { ...settings.mill, ...patch } })
+  const l = settings.lathe, m = settings.mill
+  // A required number left empty keeps its last value
+  const set = <K extends keyof Lathe>(key: K) => (n: number | null) => { if (n !== null) lathe({ [key]: n } as Partial<Lathe>) }
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        {turned && (
+          <>
+            <Group title="Stock">
+              <FormField label="Stock diameter" hint="Empty = part + stock per side"><Num value={l.stockDia} placeholder="auto" onChange={n => lathe({ stockDia: n })} /></FormField>
+              <FormField label="Stock per side (mm)"><Num value={l.stockPerSide} onChange={set('stockPerSide')} /></FormField>
+              <FormField label="Cored / drilled hole Ø" hint="Where boring starts. Empty = auto"><Num value={l.preHoleDia} placeholder="auto" onChange={n => lathe({ preHoleDia: n })} /></FormField>
+            </Group>
+            <Group title="Cutting">
+              <FormField label="Surface speed (m/min)"><Num value={l.cuttingSpeed} onChange={set('cuttingSpeed')} /></FormField>
+              <FormField label="Max spindle rpm"><Num value={l.maxRpm} onChange={set('maxRpm')} /></FormField>
+              <FormField label="Depth of cut"><Num value={l.depthOfCut} onChange={set('depthOfCut')} /></FormField>
+              <FormField label="Retract"><Num value={l.retract} onChange={set('retract')} /></FormField>
+              <FormField label="Rough feed (mm/rev)"><Num value={l.roughFeed} onChange={set('roughFeed')} /></FormField>
+              <FormField label="Finish feed (mm/rev)"><Num value={l.finishFeed} onChange={set('finishFeed')} /></FormField>
+              <FormField label="Leave on diameter (U)"><Num value={l.finishX} onChange={set('finishX')} /></FormField>
+              <FormField label="Leave on face (W)"><Num value={l.finishZ} onChange={set('finishZ')} /></FormField>
+            </Group>
+            <Group title="Lathe control">
+              <FormField label="Spindle limit code" hint="Check your lathe">
+                <select className={selectClass} value={l.maxSpeedCode} onChange={e => lathe({ maxSpeedCode: e.target.value as Lathe['maxSpeedCode'] })}>
+                  <option value="G92">G92</option><option value="G50">G50</option>
+                </select>
+              </FormField>
+              <FormField label="Home position">
+                <select className={selectClass} value={l.home} onChange={e => lathe({ home: e.target.value as Lathe['home'] })}>
+                  <option value="G30">G30</option><option value="G28">G28</option>
+                </select>
+              </FormField>
+              {([['roughOd', 'Rough tool (outside)'], ['finishOd', 'Finish tool (outside)'], ['roughBore', 'Rough boring bar'], ['finishBore', 'Finish boring bar']] as const).map(([key, label]) => (
+                <FormField key={key} label={label}><Input value={l.tools[key]} maxLength={5} onChange={e => lathe({ tools: { ...l.tools, [key]: e.target.value.toUpperCase() } })} /></FormField>
+              ))}
+              <FormField label="Program number"><Num value={l.programNo} onChange={set('programNo')} /></FormField>
+              <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                <input type="checkbox" checked={l.noseComp} onChange={e => lathe({ noseComp: e.target.checked })} /> Nose radius (G41 / G42)
+              </label>
+            </Group>
+          </>
+        )}
+        <Group title="Drilling (VMC)">
+          <FormField label="Control">
+            <select className={selectClass} value={m.dialect} onChange={e => mill({ dialect: e.target.value as Mill['dialect'] })}>
+              <option value="SIEMENS">Siemens</option><option value="FANUC">Fanuc</option>
+            </select>
+          </FormField>
+          <FormField label="Drill speed (m/min)"><Num value={m.drillSpeed} onChange={n => { if (n !== null) mill({ drillSpeed: n }) }} /></FormField>
+          <FormField label="Tap speed (m/min)"><Num value={m.tapSpeed} onChange={n => { if (n !== null) mill({ tapSpeed: n }) }} /></FormField>
+          <FormField label="Safe height Z"><Num value={m.safeZ} onChange={n => { if (n !== null) mill({ safeZ: n }) }} /></FormField>
+          <FormField label="Program number"><Num value={m.programNo} onChange={n => { if (n !== null) mill({ programNo: n }) }} /></FormField>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" checked={m.spot} onChange={e => mill({ spot: e.target.checked })} /> Spot drill first
+          </label>
+        </Group>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={settings.useDrawingTolerance} onChange={e => onChange({ ...settings, useDrawingTolerance: e.target.checked })} />
+          Aim at the middle of the drawing tolerance (from the item's ballooned drawing)
+        </label>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-semibold">{title}</legend>
+      <div className="grid grid-cols-2 gap-3">{children}</div>
+    </fieldset>
+  )
+}

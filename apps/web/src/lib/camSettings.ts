@@ -1,0 +1,66 @@
+// What CAM needs that a 3D model does not carry: stock, cutting values, the control's words and the threads.
+// Cutting values and control words are remembered in this browser; stock sizes and threads belong to one part.
+
+export interface CamTap { holeDia: number; name: string; pitch: number; drillDia: number }
+export interface CamSettings {
+  lathe: {
+    stockDia: number | null; stockPerSide: number; preHoleDia: number | null
+    depthOfCut: number; retract: number; finishX: number; finishZ: number; roughFeed: number; finishFeed: number
+    cuttingSpeed: number; maxRpm: number; maxSpeedCode: 'G50' | 'G92'; home: 'G28' | 'G30'; noseComp: boolean; programNo: number
+    tools: { roughOd: string; finishOd: string; roughBore: string; finishBore: string }
+  }
+  mill: {
+    dialect: 'FANUC' | 'SIEMENS'; programNo: number; spot: boolean; drillSpeed: number; tapSpeed: number; safeZ: number; taps: CamTap[]
+  }
+  useDrawingTolerance: boolean
+}
+
+export const DEFAULT_CAM_SETTINGS: CamSettings = {
+  lathe: {
+    stockDia: null, stockPerSide: 3, preHoleDia: null,
+    depthOfCut: 0.75, retract: 0.5, finishX: 0.5, finishZ: 0.15, roughFeed: 0.3, finishFeed: 0.12,
+    cuttingSpeed: 150, maxRpm: 450, maxSpeedCode: 'G92', home: 'G30', noseComp: true, programNo: 1000,
+    tools: { roughOd: 'T0101', finishOd: 'T0202', roughBore: 'T0303', finishBore: 'T0404' },
+  },
+  mill: { dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [] },
+  useDrawingTolerance: true,
+}
+
+const KEY = 'cam-settings'
+
+export function loadCamSettings(): CamSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as CamSettings | null
+    if (!saved) return DEFAULT_CAM_SETTINGS
+    return {
+      ...DEFAULT_CAM_SETTINGS, ...saved,
+      lathe: { ...DEFAULT_CAM_SETTINGS.lathe, ...saved.lathe, stockDia: null, preHoleDia: null },
+      mill: { ...DEFAULT_CAM_SETTINGS.mill, ...saved.mill, taps: [] },
+    }
+  } catch {
+    return DEFAULT_CAM_SETTINGS
+  }
+}
+
+export function saveCamSettings(settings: CamSettings) {
+  try { localStorage.setItem(KEY, JSON.stringify(settings)) } catch { /* storage full or blocked: settings are not kept */ }
+}
+
+/** Common threads: pitch and tapping drill (mm) */
+export const THREADS = [
+  { name: 'M5x0.8', major: 5, pitch: 0.8, drill: 4.2 },
+  { name: 'M6x1', major: 6, pitch: 1, drill: 5 },
+  { name: 'M8x1.25', major: 8, pitch: 1.25, drill: 6.8 },
+  { name: 'M10x1.5', major: 10, pitch: 1.5, drill: 8.5 },
+  { name: 'M12x1.75', major: 12, pitch: 1.75, drill: 10.2 },
+  { name: 'M14x2', major: 14, pitch: 2, drill: 12 },
+  { name: 'M16x2', major: 16, pitch: 2, drill: 14 },
+  { name: 'M20x2.5', major: 20, pitch: 2.5, drill: 17.5 },
+  { name: '1/4-20 UNC', major: 6.35, pitch: 1.27, drill: 5.1 },
+  { name: '5/16-18 UNC', major: 7.938, pitch: 1.411, drill: 6.5 },
+  { name: '3/8-16 UNC', major: 9.525, pitch: 1.5875, drill: 8 },
+  { name: '1/2-13 UNC', major: 12.7, pitch: 1.954, drill: 10.8 },
+]
+
+/** Threads a modelled hole could be: CAD draws a tapped hole at the drill size or at the thread size */
+export const threadsFor = (holeDia: number) => THREADS.filter(t => Math.abs(t.drill - holeDia) <= 0.25 || Math.abs(t.major - holeDia) <= 0.1)

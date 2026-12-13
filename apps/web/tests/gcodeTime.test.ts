@@ -76,3 +76,52 @@ G80
     expect(formatDuration(3900)).toBe('1 h 05 min')
   })
 })
+
+describe('lathe programs', () => {
+  const opts = { rapidMmMin: 20000, toolChangeSec: 0 }
+
+  test('G99 is feed per rev, G96 is surface speed capped by G92, and X is a diameter', () => {
+    // 100 mm radial facing at F0.3, 150 m/min capped at 450 rpm → 135 mm/min
+    const r = estimateCycleTime('G21 G99\nT0101\nG92 S450\nG96 S150 M03\nG00 X200. Z0\nG01 X0 F0.3', opts)
+    expect(r.cuttingSec).toBeGreaterThan(43)
+    expect(r.cuttingSec).toBeLessThan(45.5)
+    expect(r.warnings).toEqual([])
+  })
+
+  test('G98 is feed per minute; a roughing cycle line is not read as a move', () => {
+    const r = estimateCycleTime('T0101\nG97 S500\nG98\nG00 X50. Z2.\nG71 U1. R0.5\nG71 P10 Q19 U0.5 W0.15 F0.25\nG01 Z-58. F60.', opts)
+    expect(r.cuttingSec).toBeCloseTo(60, 0)
+    expect(r.warnings.join(' ')).toContain('G71 is not timed')
+  })
+
+  test('the feed on a roughing cycle line applies to the profile blocks after it', () => {
+    const r = estimateCycleTime('T0101\nG97 S1000 G99\nG00 X100. Z2.\nG72 W1. R0.5\nG72 P10 Q20 W0.15 F0.3\nN10 G01 Z-28.\nN20 X40.', opts)
+    expect(r.cuttingSec).toBeCloseTo((30 + 30) / 300 * 60, 0)
+    expect(r.warnings.join(' ')).not.toContain('without a feed')
+  })
+})
+
+describe('Siemens programs', () => {
+  const opts = { rapidMmMin: 20000, toolChangeSec: 0 }
+  const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(0.05)
+
+  test('G71 is metric and MCALL CYCLE81 drills at every position until MCALL', () => {
+    const r = estimateCycleTime('G71 G90 G94\nT1 M6\nS1000 M3\nG0 X0 Y0\nZ50\nF100\nMCALL CYCLE81(5,0,2,-18)\nX10 Y0\nX-10 Y0\nMCALL\nG0 Z50', opts)
+    expect(r.holes).toBe(2)
+    expect(r.cuttingSec).toBeCloseTo(24, 1)     // 2 holes x 20 mm at 100 mm/min
+    expect(r.warnings).toEqual([])
+  })
+
+  test('an arc radius written CR= is read', () => {
+    const r = estimateCycleTime('T1 M6\nG0 X20 Y0\nG3 X0 Y20 CR=20 F100', opts)
+    near(r.cutLengthMm, (Math.PI * 20) / 2)
+  })
+
+  test('CYCLE84 taps in and out at pitch x rpm, threads per inch for UNC', () => {
+    const metric = estimateCycleTime('T1 M6\nG0 X0 Y0 Z50\nCYCLE84(5,0,3,-12,,0,3,,1,0,150,150)', opts)
+    expect(metric.cuttingSec).toBeCloseTo(12, 1)   // 2 x 15 mm at 150 mm/min
+    const unc = estimateCycleTime('T1 M6\nG0 X0 Y0 Z5\nMCALL CYCLE84(3,0,3,-22,,1,3,,16,0,150,150,0,2,0,0,,1.4,,"UNC","UNC_3_8",,1000,1001002)\nX1 Y1\nMCALL', opts)
+    expect(unc.holes).toBe(1)
+    expect(unc.cuttingSec).toBeCloseTo(2 * 25 / (25.4 / 16 * 150) * 60, 1)
+  })
+})

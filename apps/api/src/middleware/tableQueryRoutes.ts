@@ -22,6 +22,7 @@ const routes = new Set([
   'toolroom/fixture-assets', 'toolroom/fixtures', 'toolroom/issues', 'toolroom/gauge-issues', 'toolroom/calibration-logs',
   'engineering/drawings', 'engineering/nc-programs', 'engineering/ppap-documents',
   'ballooning/drawings',
+  'cam/models',
 ])
 
 export const supportsTableQueryRoute = (module: string, path: string) =>

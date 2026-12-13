@@ -204,6 +204,10 @@ export const appRoutes: RouteObject[] = [
     { path: 'ballooning',        element: <ProtectedRoute module="ballooning">{lp(() => import('@/pages/ballooning/Ballooning'))}</ProtectedRoute> },
     { path: 'ballooning/:revId', element: <ProtectedRoute module="ballooning">{lp(() => import('@/pages/ballooning/BallooningEditor'))}</ProtectedRoute> },
 
+    // ── CAM: code from 3D models (its own module) ──
+    { path: 'cam',        element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamModels'))}</ProtectedRoute> },
+    { path: 'cam/:revId', element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamJob'))}</ProtectedRoute> },
+
     // ── Engineering ────────────────────────────────────────────────
     { path: 'engineering/drawings/new',        element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/UploadDrawingPage'))}</ProtectedRoute> },
     { path: 'engineering/drawings/:id/edit',   element: <ProtectedRoute module="engineering">{lp(() => import('@/pages/engineering/EditDrawingPage'))}</ProtectedRoute> },

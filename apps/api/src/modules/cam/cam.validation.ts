@@ -1,0 +1,63 @@
+import { z } from 'zod'
+import { listQueryWith, optText, reqText, uuid, uuidParams } from '@/utils/validation'
+
+export const modelParams = uuidParams('revId')
+export const listQuery = listQueryWith({})
+
+/** A new 3D model (multipart, with the file), optionally for an item. */
+export const uploadSchema = z.object({
+  drawingNo: reqText(100),
+  title: optText(300),
+  revision: z.string().trim().max(20).optional().transform(v => v || 'A'),
+  itemId: z.preprocess(v => (v === '' ? undefined : v), uuid.optional()),
+}).transform(v => ({ ...v, drawingType: 'MODEL_3D' as const }))
+
+const between = (min: number, max: number) => z.number().min(min).max(max)
+// These two go into the program text, so only the characters a tool word or a thread name needs
+const toolWord = z.string().regex(/^T\d{1,4}$/, 'A tool word such as T0101')
+const threadName = z.string().trim().min(1).max(30).regex(/^[A-Za-z0-9 ./-]+$/, 'Letters, digits, space . / - only')
+const programNo = z.number().int().min(1).max(9990)
+
+export const generateSchema = z.object({
+  lathe: z.object({
+    stockDia: between(1, 5000).nullable(),
+    stockPerSide: between(0, 50),
+    preHoleDia: between(1, 5000).nullable(),
+    depthOfCut: between(0.1, 10),
+    retract: between(0.1, 5),
+    finishX: between(0, 3),
+    finishZ: between(0, 2),
+    roughFeed: between(0.01, 2),
+    finishFeed: between(0.01, 2),
+    cuttingSpeed: between(10, 1000),
+    maxRpm: z.number().int().min(50).max(10_000),
+    maxSpeedCode: z.enum(['G50', 'G92']),
+    home: z.enum(['G28', 'G30']),
+    noseComp: z.boolean(),
+    programNo,
+    tools: z.object({ roughOd: toolWord, finishOd: toolWord, roughBore: toolWord, finishBore: toolWord }),
+  }),
+  mill: z.object({
+    dialect: z.enum(['FANUC', 'SIEMENS']),
+    programNo,
+    spot: z.boolean(),
+    drillSpeed: between(5, 300),
+    tapSpeed: between(1, 50),
+    safeZ: between(5, 500),
+    taps: z.array(z.object({ holeDia: between(0.5, 200), name: threadName, pitch: between(0.2, 8), drillDia: between(0.5, 200) })).max(50),
+  }),
+  useDrawingTolerance: z.boolean(),
+})
+export type GenerateInput = z.infer<typeof generateSchema>
+
+export const routeSchema = z.object({
+  steps: z.array(z.object({
+    /** An existing step gets the new time; without it a new step is added */
+    stepId: uuid.optional(),
+    operationId: uuid.optional(),
+    machineType: z.string().trim().max(30).nullable().optional(),
+    cycleTimeMin: between(0, 100_000),
+    notes: z.string().trim().max(2000).optional(),
+  }).refine(s => s.stepId || s.operationId, 'Choose an operation for the new step')).min(1).max(10),
+})
+export type RouteInput = z.infer<typeof routeSchema>

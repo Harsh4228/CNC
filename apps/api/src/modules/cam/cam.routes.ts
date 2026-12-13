@@ -1,0 +1,22 @@
+// /cam — machining code from STEP models. Its own module; it changes nothing outside it except a route step the
+// person adds or re-times (which also needs the routing permission).
+import { Router } from 'express'
+import { requirePermission } from '@/middleware/rbac'
+import { uploadFile } from '@/middleware/upload'
+import { validate } from '@/middleware/validate'
+import { drawingController as drawing } from '../engineering/controllers/drawing.controller'
+import { emptyQuery } from '../engineering/engineering.validation'
+import { camController as cam } from './cam.controller'
+import { generateSchema, listQuery, modelParams, routeSchema, uploadSchema } from './cam.validation'
+
+const router = Router()
+const view = requirePermission('cam.view')
+const use = requirePermission('cam.use')
+
+router.get('/models', view, validate({ query: listQuery }), cam.list)
+router.post('/models', use, ...uploadFile, cam.onlyStepFiles, validate({ body: uploadSchema }), drawing.upload)
+router.get('/models/:revId', view, validate({ params: modelParams, query: emptyQuery }), cam.get)
+router.post('/models/:revId/generate', view, validate({ params: modelParams, body: generateSchema }), cam.generate)
+router.post('/models/:revId/route', use, requirePermission('routings.edit'), validate({ params: modelParams, body: routeSchema }), cam.addToRoute)
+
+export default router

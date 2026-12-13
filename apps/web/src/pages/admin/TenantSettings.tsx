@@ -31,6 +31,7 @@ const ALL_MODULES = [
   { key: 'sales', label: 'Sales & CRM' },
   { key: 'engineering', label: 'Engineering' },
   { key: 'ballooning', label: 'Ballooning' },
+  { key: 'cam', label: 'CAM (code from 3D models)' },
   { key: 'procurement', label: 'Purchase' },
   { key: 'stores', label: 'Stores / Inventory' },
   { key: 'production', label: 'Production' },

@@ -50,6 +50,9 @@ export const FEATURES: FeatureDef[] = [
   // Ballooning
   f('ballooning', 'drawings', 'Ballooned drawings', ['/ballooning']),
 
+  // CAM
+  f('cam', 'models', 'Code from 3D models', ['/cam']),
+
   // Procurement
   f('procurement', 'purchase-orders', 'Purchase orders', ['/procurement/purchase-orders']),
   f('procurement', 'grn', 'Goods receipt (GRN)', ['/procurement/grn']),

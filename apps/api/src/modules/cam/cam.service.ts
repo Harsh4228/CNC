@@ -1,0 +1,183 @@
+// CAM: machining code from an item's STEP model. Reading and code making change nothing; only addToRoute writes,
+// and only the steps the person chose (a new step, or the time of one they picked).
+import * as fs from 'fs'
+import { and, asc, count, desc, eq, gte, ilike, or, sql } from 'drizzle-orm'
+import { db } from '@/config/database'
+import { drawingDimensions, drawingRevisions, drawings, items, itemRoutings, operations, routingOperations } from '@/db/schema'
+import { AppError } from '@/middleware/errorHandler'
+import { writeAudit } from '@/services/auditLog'
+import type { tableQueryFor } from '@/utils/tableQuery'
+import { findPrimaryRevision } from '../engineering/drawingLinks'
+import { ensureItemRouting, markRoutingEdited } from '../master/itemRouting'
+import { assertMachineType } from '../master/machineTypes'
+import { stepFieldsFor, workTypeOf } from '../master/stepWork'
+import { findFeatures, rAt, round3, type PartFeatures } from './features'
+import { diaKey, lathePrograms, type Targets } from './lathe'
+import { drillPrograms } from './mill'
+import { readStepSolid } from './step'
+import type { GenerateInput, RouteInput } from './cam.validation'
+
+type TableQuery = ReturnType<typeof tableQueryFor>
+
+const STEP_FILE = /\.(stp|step)$/i
+const MAX_MODEL_BYTES = 20 * 1024 * 1024
+const hasStep = sql`(${drawingRevisions.modelFilePath} ~* '\\.(stp|step)$' or ${drawingRevisions.filePath} ~* '\\.(stp|step)$')`
+
+export const listColumns = {
+  drawingNo: drawings.drawingNo, title: drawings.title, revision: drawingRevisions.revision, createdAt: drawingRevisions.createdAt,
+  'item.code': items.code,
+}
+
+export async function listModels({ search, page = 1, pageSize = 20 }: { search?: string; page?: number; pageSize?: number }, tq: TableQuery) {
+  const term = search ? `%${search}%` : null
+  const where = tq.whereWith(and(
+    hasStep,
+    term ? or(ilike(drawings.drawingNo, term), ilike(drawings.title, term), ilike(items.code, term), ilike(items.name, term)) : undefined,
+  ))
+  const current = and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true))
+  const rows = await db.select({
+    revId: drawingRevisions.id, drawingNo: drawings.drawingNo, title: drawings.title, revision: drawingRevisions.revision,
+    createdAt: drawingRevisions.createdAt, itemCode: items.code, itemName: items.name,
+  }).from(drawings).innerJoin(drawingRevisions, current).leftJoin(items, eq(drawings.itemId, items.id))
+    .where(where).orderBy(...tq.orderBy(desc(drawingRevisions.createdAt))).limit(pageSize).offset((page - 1) * pageSize)
+  const [{ total }] = await db.select({ total: count() }).from(drawings)
+    .innerJoin(drawingRevisions, current).leftJoin(items, eq(drawings.itemId, items.id)).where(where)
+  return { items: rows, total: Number(total), page, pageSize }
+}
+
+async function findModel(revId: string) {
+  const [rev] = await db.select({
+    revId: drawingRevisions.id, revision: drawingRevisions.revision, filePath: drawingRevisions.filePath, modelFilePath: drawingRevisions.modelFilePath,
+    drawingNo: drawings.drawingNo, title: drawings.title, itemId: drawings.itemId, itemCode: items.code, itemName: items.name,
+  }).from(drawingRevisions).innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+    .leftJoin(items, eq(drawings.itemId, items.id)).where(eq(drawingRevisions.id, revId)).limit(1)
+  if (!rev) throw new AppError('Model not found', 404)
+  const { filePath, modelFilePath, ...model } = rev
+  const file = [modelFilePath, filePath].find((p): p is string => !!p && STEP_FILE.test(p))
+  if (!file) throw new AppError('This drawing has no STEP model (.step / .stp)', 404)
+  return { model, file }
+}
+
+/** The item's route as it is now, for choosing which step gets a time */
+async function routeOf(itemId: string) {
+  return db.select({
+    id: routingOperations.id, sequence: routingOperations.sequence, operationName: operations.name, operationType: operations.operationType,
+    machineType: routingOperations.machineType, cycleTimeMin: routingOperations.cycleTimeMin,
+    workType: routingOperations.workType, isExternal: routingOperations.isExternal,
+  }).from(routingOperations)
+    .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
+    .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.isActive, true)))
+    .orderBy(asc(routingOperations.sequence))
+}
+
+export async function openModel(revId: string) {
+  const { model } = await findModel(revId)
+  return { model, route: model.itemId ? await routeOf(model.itemId) : [] }
+}
+
+/** The diameters of the model that the item's drawing gives a tolerance for: aim at the middle of it */
+async function drawingTargets(itemId: string, part: PartFeatures) {
+  const rev = await findPrimaryRevision(db, itemId)
+  if (!rev) return null
+  const dims = (await db.select({
+    balloonNo: drawingDimensions.balloonNo, name: drawingDimensions.dimensionName, nominal: drawingDimensions.nominalValue,
+    upper: drawingDimensions.upperLimit, lower: drawingDimensions.lowerLimit, kind: drawingDimensions.featureKind,
+  }).from(drawingDimensions).where(and(eq(drawingDimensions.revisionId, rev.id), eq(drawingDimensions.dimensionType, 'DIAMETER'))))
+    .map(d => ({ ...d, nominal: Number.parseFloat(d.nominal ?? ''), upper: Number.parseFloat(d.upper ?? ''), lower: Number.parseFloat(d.lower ?? '') }))
+    .filter(d => Number.isFinite(d.nominal))
+  const targets: Targets = { outer: new Map(), inner: new Map() }
+  const matched: { dia: number; aim: number; balloonNo: string | null; name: string; bore: boolean }[] = []
+  const unmatched: { dia: number; bore: boolean }[] = []
+  for (const bore of [false, true]) {
+    // Only true diameters: straight pieces of the profile
+    const dias = new Set((bore ? part.inner : part.outer)
+      .filter(p => !p.seg.arc && Math.abs(rAt(p.seg, p.z1) - rAt(p.seg, p.z2)) < 0.001)
+      .map(p => round3(2 * rAt(p.seg, p.z1))))
+    for (const dia of dias) {
+      const d = dims.find(x => Math.abs(x.nominal - dia) <= 0.05 && x.kind !== (bore ? 'EXTERNAL' : 'INTERNAL'))
+      if (!d || !Number.isFinite(d.upper) || !Number.isFinite(d.lower)) { unmatched.push({ dia, bore }); continue }
+      const aim = round3((d.upper + d.lower) / 2)
+      ;(bore ? targets.inner : targets.outer).set(diaKey(dia), aim)
+      matched.push({ dia, aim, balloonNo: d.balloonNo, name: d.name, bore })
+    }
+  }
+  return { targets, matched, unmatched, drawing: `${rev.drawingNo} rev ${rev.revision}` }
+}
+
+export async function generate(revId: string, input: GenerateInput) {
+  const { model, file } = await findModel(revId)
+  if (!fs.existsSync(file)) throw new AppError('The model file is missing — upload it again', 404)
+  if ((await fs.promises.stat(file)).size > MAX_MODEL_BYTES) throw new AppError('This model is over 20 MB. Export only the one part, then upload it again.', 422)
+  const text = await fs.promises.readFile(file, 'utf8')
+
+  // What the model or the settings cannot give is said in plain words, not as a server fault
+  const explain = <T>(work: () => T): T => {
+    try { return work() } catch (err) { throw new AppError((err as Error).message, 422) }
+  }
+  const solid = explain(() => readStepSolid(text))
+  const part = explain(() => findFeatures(solid))
+  const drawing = input.useDrawingTolerance && model.itemId ? await drawingTargets(model.itemId, part) : null
+  const targets = drawing?.targets ?? { outer: new Map(), inner: new Map() }
+  const setups = part.turned ? explain(() => lathePrograms(part, input.lathe, targets, model.drawingNo)) : []
+  const drill = explain(() => drillPrograms(part.holes, input.mill, model.drawingNo))
+  return {
+    part: {
+      turned: part.turned, length: round3(part.length), maxDia: round3(part.maxDia), holes: part.holes,
+      warnings: part.warnings, unitNote: solid.unitNote,
+    },
+    setups, drill,
+    tolerance: drawing && { drawing: drawing.drawing, matched: drawing.matched, unmatched: drawing.unmatched },
+  }
+}
+
+export async function addToRoute(revId: string, { steps }: RouteInput, userId: string) {
+  const { model } = await findModel(revId)
+  const itemId = model.itemId
+  if (!itemId) throw new AppError('This model is not linked to an item. Link it under Engineering → Drawings first.', 422)
+
+  await db.transaction(async (tx) => {
+    const routingId = await ensureItemRouting(tx, itemId, userId)
+    const current = await tx.select({
+      id: routingOperations.id, sequence: routingOperations.sequence, workType: routingOperations.workType,
+      isExternal: routingOperations.isExternal, operationType: operations.operationType, cycleTimeMin: routingOperations.cycleTimeMin,
+    }).from(routingOperations).leftJoin(operations, eq(routingOperations.operationId, operations.id))
+      .where(eq(routingOperations.routingId, routingId)).orderBy(asc(routingOperations.sequence))
+
+    for (const step of steps.filter(s => s.stepId)) {
+      const found = current.find(c => c.id === step.stepId)
+      if (!found) throw new AppError('That step is not in this item\'s route any more. Reload and try again.', 409)
+      if (workTypeOf(found, found.operationType) !== 'MACHINE') throw new AppError(`Step ${found.sequence} is not a machine step`, 422)
+      await tx.update(routingOperations).set({ cycleTimeMin: String(step.cycleTimeMin) }).where(eq(routingOperations.id, found.id))
+    }
+
+    const fresh = steps.filter(s => !s.stepId)
+    if (fresh.length) {
+      // New machining goes before the first inspection step, else at the end; steps before it keep their numbers
+      const inspection = current.find(c => c.operationType === 'INSPECTION' || c.operationType === 'QUALITY_CHECK')
+      const first = inspection?.sequence ?? (current.at(-1)?.sequence ?? 0) + 1
+      if (inspection) {
+        await tx.update(routingOperations).set({ sequence: sql`${routingOperations.sequence} + ${fresh.length}` })
+          .where(and(eq(routingOperations.routingId, routingId), gte(routingOperations.sequence, first)))
+      }
+      for (const [i, step] of fresh.entries()) {
+        const [op] = await tx.select({ id: operations.id, operationType: operations.operationType }).from(operations).where(eq(operations.id, step.operationId!)).limit(1)
+        if (!op) throw new AppError('Operation not found', 404)
+        if (workTypeOf({}, op.operationType) !== 'MACHINE') throw new AppError('Choose a machining operation for a CAM setup', 422)
+        await assertMachineType(tx, step.machineType)
+        await tx.insert(routingOperations).values(stepFieldsFor('MACHINE', {
+          routingId, sequence: first + i, operationId: op.id, machineType: step.machineType ?? null,
+          cycleTimeMin: String(step.cycleTimeMin), notes: step.notes ?? null,
+        }))
+      }
+    }
+    // A changed route must be approved again
+    await markRoutingEdited(tx, routingId)
+    await writeAudit(tx, {
+      userId, action: 'CAM_ROUTE_UPDATE', entityType: 'routing', entityId: routingId,
+      oldValues: { steps: current.map(c => ({ sequence: c.sequence, cycleTimeMin: c.cycleTimeMin })) },
+      newValues: { model: model.drawingNo, changes: steps },
+    })
+  })
+  return routeOf(itemId)
+}

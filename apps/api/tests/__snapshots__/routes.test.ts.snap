@@ -93,6 +93,13 @@ exports[`routes of every module stay the same 1`] = `
     "GET /jobs/:jobId  handlers=3",
     "POST /revisions/:revId/auto  handlers=4",
   ],
+  "cam/cam.routes.ts": [
+    "GET /models  handlers=3",
+    "POST /models  handlers=7",
+    "GET /models/:revId  handlers=3",
+    "POST /models/:revId/generate  handlers=3",
+    "POST /models/:revId/route  handlers=4",
+  ],
   "dashboard/dashboard.routes.ts": [
     "GET /management  handlers=3",
     "GET /owner  handlers=3",

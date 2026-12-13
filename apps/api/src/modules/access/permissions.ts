@@ -95,6 +95,13 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    module: 'cam', label: 'CAM',
+    permissions: [
+      { key: 'cam.view', label: 'Open 3D models, make machining code and see the tool path', defaults: [M] },
+      { key: 'cam.use', label: 'Upload 3D models and add the result to the item\'s route', defaults: [M] },
+    ],
+  },
+  {
     module: 'procurement', label: 'Purchase',
     permissions: [
       { key: 'procurement.view', label: 'View purchase orders & GRNs', defaults: [M, SK, F] },

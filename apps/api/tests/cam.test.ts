@@ -1,0 +1,153 @@
+import { describe, expect, test } from 'bun:test'
+import { readStepSolid } from '@/modules/cam/step'
+import { findFeatures } from '@/modules/cam/features'
+import { lathePrograms, diaKey, type LatheSettings } from '@/modules/cam/lathe'
+import { drillPrograms, type MillSettings } from '@/modules/cam/mill'
+import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles } from './helpers/stepWriter'
+
+const lathe: LatheSettings = {
+  stockDia: null, stockPerSide: 2, preHoleDia: null, depthOfCut: 1, retract: 0.5, finishX: 0.5, finishZ: 0.15,
+  roughFeed: 0.25, finishFeed: 0.12, cuttingSpeed: 150, maxRpm: 800, maxSpeedCode: 'G92', home: 'G30', noseComp: true, programNo: 1000,
+  tools: { roughOd: 'T0101', finishOd: 'T0505', roughBore: 'T0303', finishBore: 'T0707' },
+}
+const mill: MillSettings = { dialect: 'FANUC', programNo: 2000, spot: true, drillSpeed: 60, tapSpeed: 8, safeZ: 50, taps: [] }
+const none = { outer: new Map<number, number>(), inner: new Map<number, number>() }
+const block = (code: string, p: number, q: number) => code.split('\n').slice(code.split('\n').findIndex(l => l.startsWith(`N${p} `)), code.split('\n').findIndex(l => l.startsWith(`N${q} `)) + 1)
+
+describe('reading a STEP model', () => {
+  const part = findFeatures(readStepSolid(flange()))
+
+  test('finds the turned part and its size', () => {
+    expect(part.turned).toBe(true)
+    expect(part.maxDia).toBeCloseTo(100, 3)
+    expect(part.length).toBeCloseTo(60, 3)
+    expect(part.warnings).toEqual([])
+  })
+
+  test('finds every hole with its place and depth', () => {
+    expect(part.holes.map(h => [h.dia, h.side, h.through])).toEqual([[6.5, 'A', false], [8, 'A', true], [8, 'A', true], [8, 'A', true], [8, 'A', true]])
+    expect(part.holes[0]).toMatchObject({ x: 28.284, y: 28.284, top: -25, bottom: -35, flat: false })
+    expect(part.holes.filter(h => h.dia === 8).map(h => [h.x, h.y])).toContainEqual([40, 0])
+    expect(part.holes[1]).toMatchObject({ top: -25, bottom: -40 })
+  })
+
+  test('refuses a file that is not STEP', () => {
+    expect(() => readStepSolid('hello')).toThrow('not a STEP file')
+  })
+})
+
+describe('lathe programs', () => {
+  const [a, b] = lathePrograms(findFeatures(readStepSolid(flange())), lathe, none, 'Flange')
+
+  test('end A: the profile blocks carry the exact sizes of the model', () => {
+    expect(block(a.code, 100, 199)).toEqual([
+      'N100 G00 X46.', 'G01 Z0.', 'G01 X50. Z-2.', 'G01 Z-25.', 'G01 X100.', 'G01 Z-40.', 'N199 G01 X104.',
+    ])
+    expect(block(a.code, 200, 299)).toEqual(['N200 G00 X36.', 'G01 Z0.', 'G01 Z-30.', 'G01 X24.', 'G01 Z-60.', 'N299 G01 X20.'])
+  })
+
+  test('end B stops where the flange starts and does not bore twice', () => {
+    expect(block(b.code, 100, 199)).toEqual(['N100 G00 X60.', 'G01 Z0.', 'G01 Z-20.', 'N199 G01 X104.'])
+    expect(b.code).not.toContain('N200')
+  })
+
+  test('uses the control cycles and the shop words', () => {
+    for (const word of ['G72 W1. R0.5', 'G71 U1. R0.5', 'G71 P100 Q199 U0.5 W0.15 F0.25', 'G71 P200 Q299 U-0.5 W0.15 F0.25', 'G70 P100 Q199', 'G92 S800', 'G30 U0. W0.', 'G42', 'G41']) {
+      expect(a.code).toContain(word)
+    }
+    expect(a.code).not.toContain('G50')
+  })
+
+  test('the program matches the model, and roughing never passes the finished diameter', () => {
+    expect(a.deviation).toBeLessThan(0.002)
+    expect(b.deviation).toBeLessThan(0.002)
+    // Outside passes on end A, over the hub (z 0 to -25): never below Ø50 + the finishing allowance
+    for (const [, r, z2] of a.rough.filter(p => p[0] === 2 && p[1] > 20)) if (z2 < -25) expect(r).toBeGreaterThanOrEqual(50.25 - 0.001)
+    expect(a.minutes).toBeGreaterThan(1)
+  })
+
+  test('radii: G03 on an outside corner, G02 into a shoulder', () => {
+    const [ea, eb] = lathePrograms(findFeatures(readStepSolid(radiusShaft())), lathe, none, 'Shaft')
+    expect(block(ea.code, 100, 199)).toContain('G03 X60. Z-3. R3.')
+    expect(block(eb.code, 100, 199)).toContain('G02 X44. Z-30. R2.')
+    expect(ea.deviation).toBeLessThan(0.005)
+    expect(eb.deviation).toBeLessThan(0.005)
+    expect(ea.code).not.toContain('G71 P200')
+  })
+
+  test('aims at the middle of the drawing tolerance when given', () => {
+    const [first] = lathePrograms(findFeatures(readStepSolid(flange())), lathe, { outer: new Map([[diaKey(50), 49.98]]), inner: new Map([[diaKey(24), 24.02]]) }, 'Flange')
+    expect(first.code).toContain('G01 X49.98 Z-2.')
+    expect(first.code).toContain('G01 X24.02')
+  })
+
+  test('refuses stock smaller than the part', () => {
+    expect(() => lathePrograms(findFeatures(readStepSolid(flange())), { ...lathe, stockDia: 90 }, none, 'x')).toThrow('smaller than the part')
+  })
+})
+
+describe('drilling programs', () => {
+  const holes = findFeatures(readStepSolid(flange())).holes
+
+  test('Fanuc: spot, drill by size, at the model positions', () => {
+    const [p] = drillPrograms(holes, mill, 'Flange')
+    expect(p.tools).toEqual(['T1 SPOT DRILL 90 DEG', 'T2 DRILL 6.5', 'T3 DRILL 8'])
+    expect(p.code).toContain('G98 G81 X28.284 Y28.284 Z-36.95 R-23.')
+    // 8 mm through hole in a 15 mm flange: past the far face by the drill point and 1 mm
+    expect(p.code).toContain('X40. Y0. Z-43.4 R-23.')
+  })
+
+  test('tapping only where a thread is chosen, with the tap drill', () => {
+    const [p] = drillPrograms(holes, { ...mill, dialect: 'SIEMENS', taps: [{ holeDia: 6.5, name: '5/16-18 UNC', pitch: 1.411, drillDia: 6.5 }] }, 'Flange')
+    expect(p.code).toContain('CYCLE81(50.,-25.,2,')
+    expect(p.code).toContain('CYCLE84(50.,-25.,3,-32.883,,0,3,,1.411,0,')
+    expect(p.notes.join(' ')).toContain('blind hole')
+  })
+})
+
+describe('cases that could scrap a part', () => {
+  const read = (text: string) => findFeatures(readStepSolid(text))
+
+  test('a chamfer on the largest diameter and in the bore is cut from its own end', () => {
+    const [a, b] = lathePrograms(read(chamferDisc()), lathe, none, 'Disc')
+    expect(block(a.code, 100, 199)).toEqual(['N100 G00 X96.', 'G01 Z0.', 'G01 X100. Z-2.', 'G01 Z-18.', 'N199 G01 X104.'])
+    expect(block(b.code, 100, 199)).toEqual(['N100 G00 X96.', 'G01 Z0.', 'G01 X100. Z-2.', 'N199 G01 X104.'])
+    expect(block(a.code, 200, 299)).toEqual(['N200 G00 X32.', 'G01 Z0.', 'G01 X30. Z-1.', 'G01 Z-19.', 'N299 G01 X26.'])
+    // Bored already from end A: end B only takes the chamfer, starting just inside the finished bore
+    expect(block(b.code, 200, 299)).toEqual(['N200 G00 X32.', 'G01 Z0.', 'G01 X30. Z-1.', 'N299 G01 X28.'])
+    expect(a.notes.join(' ')).not.toContain('NOT cut')
+    expect(a.deviation + b.deviation).toBeLessThan(0.005)
+  })
+
+  test('a groove is left and reported, and the tool never goes below a finished surface', () => {
+    const [, b] = lathePrograms(read(groovedShaft()), lathe, none, 'Shaft')
+    expect(block(b.code, 100, 199)).toEqual(['N100 G00 X40.', 'G01 Z0.', 'G01 Z-22.416', 'G02 X46. Z-23. R8.', 'N199 G01 X54.'])
+    expect(b.notes.join(' ')).toContain('NOT cut')
+    expect(b.deviation).toBeLessThan(0.005)
+  })
+
+  test('a hole under another flange is drilled from the open end', () => {
+    expect(read(spool()).holes).toMatchObject([{ dia: 6, side: 'B', through: true, top: 0, bottom: -5, note: null }])
+  })
+
+  test('no spot drill inside a counterbore; the counterbore is reported', () => {
+    const part = read(counterbored())
+    const [p] = drillPrograms(part.holes, mill, 'CB')
+    expect(p.tools).toEqual(['T1 DRILL 6.5'])
+    expect(p.notes.join(' ')).toContain('Counterbore over Ø6.5')
+  })
+
+  test('countersunk and bottom-counterbored holes are drilled from the right end, to the right depth', () => {
+    const holes = read(sunkHoles()).holes
+    expect(holes.map(h => [h.dia, h.side, h.x, h.top, h.through])).toEqual([
+      [6, 'A', 30, 0, true], [6.5, 'B', -30, -6, true], [11, 'B', -30, 0, false],
+    ])
+    expect(holes[2].note).toContain('Counterbore over Ø6.5')
+  })
+
+  test('a bore too small to rough bore is left to the drill', () => {
+    const [a] = lathePrograms(read(counterbored()), lathe, none, 'CB')
+    expect(a.code).not.toContain('N200')
+    expect(a.notes.join(' ')).toContain('drill / ream')
+  })
+})

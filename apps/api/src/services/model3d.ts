@@ -45,7 +45,7 @@ export async function readModelGeometry(filePath: string): Promise<ModelGeometry
 
 const NUM = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[Ee][-+]?\\d+)?'
 
-function stepUnitToMm(text: string): { factor: number; note: string } {
+export function stepUnitToMm(text: string): { factor: number; note: string } {
   if (/CONVERSION_BASED_UNIT\s*\(\s*'INCH'/i.test(text)) return { factor: 25.4, note: 'Model in inches, converted to mm' }
   if (/SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)/i.test(text)) return { factor: 1, note: 'Model in mm' }
   if (/SI_UNIT\s*\(\s*\.CENTI\.\s*,\s*\.METRE\.\s*\)/i.test(text)) return { factor: 10, note: 'Model in cm, converted to mm' }

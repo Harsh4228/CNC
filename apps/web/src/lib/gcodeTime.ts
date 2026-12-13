@@ -4,8 +4,9 @@
  *   rapids   = G0 length ÷ the machine's rapid rate (each axis at full speed: the longest axis move decides)
  *   + dwells (G4), tool changes (M6 × tool-change time), drilling cycles (G81–G89, G73, G83: depth at feed,
  *     retract at rapid, pecks counted), program stops (M0 / M1 are not timed — the operator decides).
- * Milling (Fanuc / ISO dialect) and plain lathe G-code; lathe roughing cycles (G71–G76) and macros are reported
- * as not timed. Acceleration is not modelled, so short-move programs run a little longer on the machine.
+ * Milling (Fanuc / ISO, and Siemens drilling cycles CYCLE81–89) and lathe G-code: on a lathe X is a diameter, G98 /
+ * G99 are feed per minute / per rev and G96 is constant surface speed. Lathe roughing cycles (G71–G76) and macros are
+ * reported as not timed. Acceleration is not modelled, so short-move programs run a little longer on the machine.
  */
 
 export interface CycleTimeOptions {
@@ -40,9 +41,18 @@ const CANNED = new Set([73, 74, 76, 81, 82, 83, 84, 85, 86, 87, 88, 89])
 export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT_CYCLE_OPTIONS): CycleTimeResult {
   const warnings = new Set<string>()
   const pos = { x: 0, y: 0, z: 0 }
+  // A lathe program: surface speed or four-figure tool words, and no M6 tool change
+  const bare = code.replace(/\([^)]*\)|;.*$/gm, ' ').toUpperCase()
+  const lathe = !/(?:^|[^A-Z])M0?6(?![0-9])/m.test(bare) && (/G9[67](?![0-9])/.test(bare) || /(?:^|\s)T\d{4}(?![0-9])/m.test(bare))
+  /** On a lathe X is the diameter: the tool moves half of it */
+  const across = lathe ? 0.5 : 1
+  let surface: number | null = null
+  let maxRpm = 4000
+  /** Siemens MCALL: the drilling cycle runs at every position until it is cancelled */
+  let modalCycle: SiemensCycle | null = null
   let absolute = true
   let inch = false
-  let perRev = false
+  let perRev = lathe
   let motion: Motion = 0
   let feed = 0
   let rpm = 0
@@ -62,22 +72,54 @@ export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT
   }
   const mm = (v: number) => (inch ? v * 25.4 : v)
   const rapid = (from: typeof pos, to: typeof pos) => {
-    const dx = Math.abs(to.x - from.x), dy = Math.abs(to.y - from.y), dz = Math.abs(to.z - from.z)
+    const dx = Math.abs(to.x - from.x) * across, dy = Math.abs(to.y - from.y), dz = Math.abs(to.z - from.z)
     const sec = (Math.max(dx, dy, dz) / opts.rapidMmMin) * 60
     out.rapidSec += sec; out.rapidLengthMm += Math.hypot(dx, dy, dz); tool().rapidSec += sec
   }
-  const cut = (length: number) => {
-    const mmPerMin = perRev ? feed * rpm : feed
-    if (!(mmPerMin > 0)) { if (length > 0) warnings.add(perRev && !rpm ? 'Feed per rev (G95) without spindle speed (S) — those moves are not timed' : 'Cutting moves without a feed (F) — not timed'); return }
+  const cut = (length: number, dia = 0) => {
+    const turning = surface === null ? rpm : Math.min(maxRpm, (1000 * surface) / (Math.PI * Math.max(Math.abs(dia), 1)))
+    const mmPerMin = perRev ? feed * turning : feed
+    if (!(mmPerMin > 0)) { if (length > 0) warnings.add(perRev && !turning ? 'Feed per rev (G95) without spindle speed (S) — those moves are not timed' : 'Cutting moves without a feed (F) — not timed'); return }
     const sec = (length / mmPerMin) * 60
     out.cuttingSec += sec; out.cutLengthMm += length
     const t = tool(); t.cutSec += sec; t.cutLengthMm += length
   }
 
+  /** One hole of a Siemens drilling cycle at the given position; leaves the tool on the retraction plane */
+  const siemensHole = (c: SiemensCycle, x: number, y: number) => {
+    const at = { x, y, z: pos.z }
+    rapid(pos, at)
+    const approach = c.reference + c.clearance
+    rapid(at, { ...at, z: approach })
+    const depth = Math.abs(approach - c.depth)
+    if (c.tapFeed !== null) {
+      const sec = c.tapFeed > 0 ? (2 * depth / c.tapFeed) * 60 : 0
+      if (!sec) warnings.add('Tapping without a pitch or speed — not timed')
+      out.cuttingSec += sec; out.cutLengthMm += 2 * depth
+      const t = tool(); t.cutSec += sec; t.cutLengthMm += 2 * depth
+    } else {
+      cut(depth)
+      // Deep-hole drilling comes out after every peck to clear the chips
+      for (let k = 1; c.peck && k * c.peck < depth; k++) out.rapidSec += (2 * k * c.peck / opts.rapidMmMin) * 60
+      rapid({ ...at, z: c.depth }, { ...at, z: approach })
+    }
+    rapid({ ...at, z: approach }, { ...at, z: c.retract })
+    out.holes++
+    pos.x = x; pos.y = y; pos.z = c.retract
+  }
+
   const lines = code.split(/\r?\n/)
   for (const rawLine of lines) {
+    // A Siemens cycle keeps its values in brackets, so it is read before the ( … ) comments are taken out
+    const siemens = rawLine.replace(/;.*$/, '').toUpperCase()
+    const call = /\bCYCLE(8[1-9])\s*\(([^)]*)\)/.exec(siemens)
+    const modal = /\bMCALL\b/.test(siemens)
+    const cycle = call ? siemensCycle(Number(call[1]), call[2].split(','), mm) : null
+    if (modal) modalCycle = cycle
     // Comments ( … ) and ; … ; block delete "/" lines run normally
-    const line = rawLine.replace(/\([^)]*\)/g, ' ').replace(/;.*$/, '').toUpperCase().trim()
+    // Siemens writes an arc radius as CR=
+    const line = siemens.replace(/\bCYCLE\d+\s*\([^)]*\)|\bMCALL\b/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/\bCR\s*=\s*/g, 'R').trim()
+    if (cycle && !modal) { siemensHole(cycle, pos.x, pos.y); continue }
     if (!line || line === '%') continue
     if (/#|WHILE|IF\s*\[|GOTO|G65|M98/.test(line)) { warnings.add('Macros / sub-programs (#, IF, WHILE, G65, M98) are not followed — their moves are not timed'); }
     const words = [...line.matchAll(/([A-Z])\s*([-+]?\d*\.?\d+)/g)].map(m => [m[1], Number(m[2])] as const)
@@ -85,6 +127,7 @@ export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT
     const gs = words.filter(([l]) => l === 'G').map(([, v]) => v)
     const ms = words.filter(([l]) => l === 'M').map(([, v]) => v)
 
+    let latheCycle = false
     for (const g of gs) {
       if (g === 90) absolute = true
       else if (g === 91) absolute = false
@@ -92,12 +135,20 @@ export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT
       else if (g === 21) inch = false
       else if (g === 94) perRev = false
       else if (g === 95) perRev = true
-      else if (g === 98) returnToInitial = true
-      else if (g === 99) returnToInitial = false
+      else if (g === 98) { if (lathe) perRev = false; else returnToInitial = true }
+      else if (g === 99) { if (lathe) perRev = true; else returnToInitial = false }
       else if (g === 80) canned = null
       else if (g === 0 || g === 1 || g === 2 || g === 3) { motion = g as Motion; canned = null }
+      // Siemens: G70 / G71 are inch / metric
+      else if (!lathe && g === 70) inch = true
+      else if (!lathe && g === 71) inch = false
+      else if (lathe && g === 96) surface = 0
+      else if (lathe && g === 97) surface = null
+      else if (lathe && g >= 71 && g <= 76) {
+        latheCycle = true
+        warnings.add(`Lathe cycle G${g} is not timed — check its time on the machine or in CAM`)
+      }
       else if (CANNED.has(g)) canned = g
-      else if (g >= 71 && g <= 76 && g !== 73 && g !== 74 && g !== 76) warnings.add(`Lathe cycle G${g} is not timed — check its time on the machine or in CAM`)
       else if (g === 4) {
         const p = get('P'), xv = get('X'), u = get('U')
         // G4 P in ms (Fanuc) or seconds when it has a decimal point; X / U in seconds
@@ -107,15 +158,26 @@ export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT
       else if (g === 28 || g === 30 || g === 53) { /* machine moves: timed as rapids below via the coordinates */ }
     }
     const f = get('F'); if (f != null) feed = mm(f)
-    const s = get('S'); if (s != null) rpm = s
-    const t = get('T'); if (t != null) pendingTool = `T${String(t).padStart(2, '0')}`
+    // The other values of a lathe cycle line (depth of cut, allowance) are not moves
+    if (latheCycle) continue
+    const s = get('S')
+    // G50 S / G92 S: the highest spindle speed, not a move
+    const speedLimit = lathe && s != null && (gs.includes(50) || gs.includes(92))
+    if (speedLimit) { maxRpm = s; continue }
+    if (s != null) {
+      if (surface === null) rpm = s
+      else surface = inch ? s * 0.3048 : s
+    }
+    const t = get('T')
+    if (t != null) {
+      pendingTool = `T${String(t).padStart(2, '0')}`
+      // A lathe indexes the turret on the T word itself
+      if (lathe && pendingTool !== currentTool) { out.toolChanges++; out.toolChangeSec += opts.toolChangeSec; currentTool = pendingTool }
+    }
     if (ms.includes(6)) {
       out.toolChanges++
       out.toolChangeSec += opts.toolChangeSec
       if (pendingTool) currentTool = pendingTool
-    } else if (pendingTool && !/M6/.test(line) && gs.length === 0 && words.length === 1) {
-      // A lathe "T0101" alone on its line is the turret index
-      currentTool = pendingTool
     }
 
     // Target position
@@ -131,6 +193,8 @@ export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT
     const u = get('U'), w = get('W')
     if (u != null && !gs.includes(4)) target.x = pos.x + mm(u)
     if (w != null) target.z = pos.z + mm(w)
+
+    if (modalCycle && (get('X') != null || get('Y') != null)) { siemensHole(modalCycle, target.x, target.y); continue }
 
     if (canned != null && (hasXYZ || gs.some(g => CANNED.has(g)))) {
       const r = get('R'); if (r != null) cannedR = absolute ? mm(r) : pos.z + mm(r)
@@ -164,19 +228,19 @@ export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT
     const fullCircle = (motion === 2 || motion === 3) && (get('I') != null || get('J') != null)
     if (!moved && !fullCircle) continue
     if (motion === 0 || gs.some(g => g === 28 || g === 30 || g === 53)) rapid(pos, target)
-    else if (motion === 1) cut(Math.hypot(target.x - pos.x, target.y - pos.y, target.z - pos.z))
+    else if (motion === 1) cut(Math.hypot((target.x - pos.x) * across, target.y - pos.y, target.z - pos.z), (pos.x + target.x) / 2)
     else {
-      // Arc in XY (G17): radius from R or from the centre offsets I / J
+      // Arc in XY (G17): radius from R or from the centre offsets I / J. A lathe arc is in XZ with R or I / K
       const rWord = get('R')
-      const i = get('I'), j = get('J')
-      const chord = Math.hypot(target.x - pos.x, target.y - pos.y)
+      const i = get('I'), j = get(lathe ? 'K' : 'J')
+      const chord = lathe ? Math.hypot((target.x - pos.x) / 2, target.z - pos.z) : Math.hypot(target.x - pos.x, target.y - pos.y)
       let radius: number | null = null
       if (rWord != null) radius = Math.abs(mm(rWord))
       else if (i != null || j != null) radius = Math.hypot(mm(i ?? 0), mm(j ?? 0))
       let length: number
       if (radius && radius > 0) {
         let sweep: number
-        if (i != null || j != null) {
+        if (!lathe && (i != null || j != null)) {
           const cx = pos.x + mm(i ?? 0), cy = pos.y + mm(j ?? 0)
           const a0 = Math.atan2(pos.y - cy, pos.x - cx), a1 = Math.atan2(target.y - cy, target.x - cx)
           sweep = motion === 2 ? a0 - a1 : a1 - a0
@@ -186,12 +250,12 @@ export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT
           sweep = 2 * Math.asin(half)
           if (rWord! < 0) sweep = 2 * Math.PI - sweep             // R negative = the long way round
         }
-        length = Math.hypot(radius * sweep, target.z - pos.z)     // helix: the Z travel adds
+        length = lathe ? radius * sweep : Math.hypot(radius * sweep, target.z - pos.z)     // helix: the Z travel adds
       } else {
-        length = Math.hypot(chord, target.z - pos.z)
+        length = lathe ? chord : Math.hypot(chord, target.z - pos.z)
         warnings.add('An arc without R or I/J was timed as a straight line')
       }
-      cut(length)
+      cut(length, (pos.x + target.x) / 2)
     }
     pos.x = target.x; pos.y = target.y; pos.z = target.z
   }
@@ -200,6 +264,26 @@ export function estimateCycleTime(code: string, opts: CycleTimeOptions = DEFAULT
   out.perTool = [...tools.values()].filter(t => t.cutSec + t.rapidSec > 0)
   out.warnings = [...warnings]
   return out
+}
+
+interface SiemensCycle { retract: number; reference: number; clearance: number; depth: number; peck: number; tapFeed: number | null }
+
+/** CYCLE81/82 (RTP,RFP,SDIS,DP,DPR), 83 (…,FDEP,FDPR,…,VARI), 84 / 840 (…,MPIT,PIT,POSS,SST,…) */
+function siemensCycle(no: number, args: string[], mm: (v: number) => number): SiemensCycle {
+  const at = (i: number) => { const v = Number.parseFloat(args[i] ?? ''); return Number.isFinite(v) ? v : null }
+  const reference = mm(at(1) ?? 0)
+  const depth = at(3) !== null ? mm(at(3)!) : reference - mm(Math.abs(at(4) ?? 0))
+  let tapFeed: number | null = null
+  if (no === 84) {
+    // With a UNC / UNF thread the pitch value is threads per inch
+    const tpi = args.some(a => /"UN[CF]/.test(a))
+    const pit = Math.abs(at(8) ?? at(7) ?? 0)
+    tapFeed = (tpi && pit ? 25.4 / pit : mm(pit)) * (at(10) ?? 0)
+  }
+  return {
+    retract: mm(at(0) ?? 0), reference, clearance: mm(Math.abs(at(2) ?? 0)), depth, tapFeed,
+    peck: no === 83 && at(11) === 1 ? mm(Math.abs(at(6) ?? 0)) : 0,
+  }
 }
 
 /** "4 min 12 s" / "45 s" / "1 h 05 min" */

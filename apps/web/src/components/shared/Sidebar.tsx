@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
-  CircleDot, LayoutDashboard, Users, Truck, UserCheck, Settings2, Package,
+  Axis3d, CircleDot, LayoutDashboard, Users, Truck, UserCheck, Settings2, Package,
   Boxes, Wrench, Gauge, Clock, ShoppingCart, FileText, DraftingCompass, Calculator,
   Code2, ClipboardCheck, ShoppingBag, ReceiptText, Warehouse, Factory,
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send, LineChart,
@@ -58,6 +58,7 @@ const navGroups: NavGroup[] = [
       // Quick rough quotations for leads: one click, right under the masters
       { label: 'Quick Quote', href: '/sales/quick-quotes', icon: Calculator, module: 'sales' },
       { label: 'Ballooning', href: '/ballooning', icon: CircleDot, module: 'ballooning' },
+      { label: 'CAM', href: '/cam', icon: Axis3d, module: 'cam' },
     ],
   },
   {

@@ -1,0 +1,53 @@
+// API calls: CAM (machining code from STEP models). Import from '@/lib/api', not from this file.
+import api, { NO_RETRY } from './client'
+import type { CamSettings } from '../camSettings'
+
+export interface CamModelRow {
+  revId: string; drawingNo: string; title: string | null; revision: string; createdAt: string; itemCode: string | null; itemName: string | null
+}
+export interface CamRouteStep {
+  id: string; sequence: number; operationName: string | null; operationType: string | null; machineType: string | null
+  cycleTimeMin: string | null; workType: string | null; isExternal: boolean | null
+}
+export interface CamModel {
+  model: { revId: string; revision: string; drawingNo: string; title: string | null; itemId: string | null; itemCode: string | null; itemName: string | null }
+  route: CamRouteStep[]
+}
+export interface CamHole {
+  dia: number; x: number; y: number; top: number; bottom: number; through: boolean; flat: boolean
+  side: 'A' | 'B' | 'R'; angle: number | null; note: string | null
+}
+export interface CamSetup {
+  end: 'A' | 'B'; code: string; minutes: number; stockR: number; faceStock: number; preHoleR: number
+  model: [number, number][]; rough: [number, number, number, number][]; finishOd: [number, number][]; finishBore: [number, number][]
+  notes: string[]; deviation: number
+}
+export interface CamDrillProgram { side: 'A' | 'B'; code: string; minutes: number; holes: number; tools: string[]; notes: string[] }
+export interface CamResult {
+  part: { turned: boolean; length: number; maxDia: number; holes: CamHole[]; warnings: string[]; unitNote: string }
+  setups: CamSetup[]
+  drill: CamDrillProgram[]
+  tolerance: {
+    drawing: string
+    matched: { dia: number; aim: number; balloonNo: string | null; name: string; bore: boolean }[]
+    unmatched: { dia: number; bore: boolean }[]
+  } | null
+}
+export interface CamRouteChange {
+  steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]
+}
+
+export const camApi = {
+  list: (params?: object) =>
+    api.get('/cam/models', { params }).then((r) => r.data),
+  /** multipart: file (.step / .stp), drawingNo, title?, itemId? */
+  upload: (data: FormData) =>
+    api.post('/cam/models', data, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
+  open: (revId: string): Promise<CamModel> =>
+    api.get(`/cam/models/${revId}`).then((r) => r.data),
+  /** Reads the model and returns the programs; changes nothing */
+  generate: (revId: string, settings: CamSettings): Promise<CamResult> =>
+    api.post(`/cam/models/${revId}/generate`, settings).then((r) => r.data),
+  addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
+    api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),
+}
