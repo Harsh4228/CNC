@@ -49,3 +49,15 @@ export function removeRow<T extends Numbered>(rows: T[], key: string): T[] {
   if (gone === null || rest.some(r => numberOf(r.balloonNo) === gone)) return rest
   return rest.map(r => (numberOf(r.balloonNo) ?? 0) > gone ? { ...r, balloonNo: String(numberOf(r.balloonNo)! - 1) } : r)
 }
+
+/** A click or focus that came from a box or a button in a row: the person is editing, the page must not move. */
+export const fromControl = (target: EventTarget) => !!(target as Element).closest?.('input, select, textarea, button')
+
+/**
+ * Where to scroll the drawing so a point of it (in the drawing's own pixels) comes to the middle;
+ * null when it can already be seen, so the drawing does not jump for nothing.
+ */
+export function panTo(x: number, y: number, view: { left: number; top: number; width: number; height: number }, margin = 40) {
+  const seen = x >= view.left + margin && x <= view.left + view.width - margin && y >= view.top + margin && y <= view.top + view.height - margin
+  return seen ? null : { left: Math.max(0, x - view.width / 2), top: Math.max(0, y - view.height / 2) }
+}

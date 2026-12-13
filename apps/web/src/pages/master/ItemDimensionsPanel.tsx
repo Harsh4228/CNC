@@ -20,6 +20,7 @@ import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { DimensionImportDialog } from './DimensionImportDialog'
 import { BalloonedDrawing } from './dimensions/BalloonedDrawing'
+import { fromControl } from '@/lib/ballooning'
 import { ReadChatPanel } from '@/components/engineering/ReadChatPanel'
 import type { DrawingRow } from './DrawingExtractionPanel'
 import { ConvertUnitsDialog } from './dimensions/ConvertUnitsDialog'
@@ -41,6 +42,12 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   const [elapsed, setElapsed] = useState(0)
   /** The dimension picked on the ballooned drawing or in the table */
   const [picked, setPicked] = useState<string | null>(null)
+  const [locate, setLocate] = useState(0)
+  /** A row clicked: show it on the drawing. From one of its boxes, without moving the page. */
+  const show = (id: string, from: EventTarget) => {
+    setPicked(id)
+    if (!fromControl(from)) setLocate(n => n + 1)
+  }
 
   // ── Drawing (primary by default) ──
   const { data: drawings = [], isLoading: drawingsLoading } = useQuery({
@@ -268,7 +275,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       {titleBlock?.run && <RunInfo run={titleBlock.run} />}
       <DrawingViewer url={fileUrl} />
       {sorted.length > 0 && fileUrl && (
-        <BalloonedDrawing pageKey={revId} loadPage={page => engineeringApi.getDrawingPage(revId, page)} dims={sorted} editing={editing} selected={picked}
+        <BalloonedDrawing pageKey={revId} loadPage={page => engineeringApi.getDrawingPage(revId, page)} dims={sorted} editing={editing} selected={picked} locate={locate}
           fileName={drawing.drawingNo ?? 'drawing'} busy={balloon.isPending}
           onAuto={canEditDims ? () => balloon.mutate(false) : undefined} onRenumber={canEditDims ? () => balloon.mutate(true) : undefined}
           onMove={async (id, spot) => {
@@ -435,7 +442,9 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                     }
                     const editable = editing && !isDeleted
                     return (
-                      <tr key={d.id} id={`dim-row-${d.id}`} onClick={() => setPicked(d.id)} className={`${picked === d.id ? 'outline outline-2 -outline-offset-2 outline-red-500 ' : ''}${isDeleted ? 'bg-red-50/60 line-through opacity-60' : rowDirty || d.id in ticks ? 'bg-sky-50/70' : valueOf(d, 'isCritical') ? 'bg-amber-50/40' : ''}`}>
+                      <tr key={d.id} id={`dim-row-${d.id}`} tabIndex={0} onClick={e => show(d.id, e.target)} onFocus={() => setPicked(d.id)}
+                        onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) show(d.id, e.target) }}
+                        className={`cursor-pointer ${picked === d.id ? 'outline outline-2 -outline-offset-2 outline-red-500 ' : ''}${isDeleted ? 'bg-red-50/60 line-through opacity-60' : rowDirty || d.id in ticks ? 'bg-sky-50/70' : valueOf(d, 'isCritical') ? 'bg-amber-50/40' : ''}`}>
                         <td className="px-2 py-1 text-center">
                           <button type="button" disabled={!editing || isDeleted}
                             title={d.id in ticks ? 'Changed — saved with "Save changes"' : rowDirty ? 'Verified when the edit is saved (click to keep it unverified)' : d.verifiedAt ? 'Verified' : 'Not verified yet'}

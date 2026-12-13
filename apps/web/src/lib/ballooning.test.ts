@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { byNumber, moveNumber, nextNumber, removeRow } from './ballooning'
+import { byNumber, moveNumber, nextNumber, removeRow, panTo } from './ballooning'
 
 const rows = (...n: (string | null)[]) => n.map((balloonNo, i) => ({ key: `r${i}`, balloonNo }))
 const numbers = (r: { balloonNo: string | null }[]) => r.map(x => x.balloonNo).join(',')
@@ -28,4 +28,11 @@ describe('balloon numbers on the ballooning screen', () => {
     expect(nextNumber([])).toBe('1')
     expect(numbers([...rows('10', null, '2', '1')].sort(byNumber))).toBe('1,2,10,')
   })
+})
+
+describe('bringing a balloon into view', () => {
+  const view = { left: 0, top: 0, width: 800, height: 600 }
+  test('leaves the drawing alone when the place can be seen', () => expect(panTo(400, 300, view)).toBeNull())
+  test('puts a place below the view in the middle', () => expect(panTo(400, 1500, view)).toEqual({ left: 0, top: 1200 }))
+  test('moves for a place right at the edge', () => expect(panTo(790, 300, view)).toEqual({ left: 390, top: 0 }))
 })

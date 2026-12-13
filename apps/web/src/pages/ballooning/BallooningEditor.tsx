@@ -18,7 +18,7 @@ import { tabNavigation, useIsActiveTab } from '@/components/shared/tabsCore'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { ballooningApi, runAiJob, type BalloonDimension, type BalloonSave } from '@/lib/api'
-import { besideClick, byNumber, moveNumber, nextNumber, removeRow } from '@/lib/ballooning'
+import { besideClick, byNumber, fromControl, moveNumber, nextNumber, removeRow } from '@/lib/ballooning'
 import { apiMessage } from '@/lib/errors'
 import { BalloonedDrawing } from '@/pages/master/dimensions/BalloonedDrawing'
 import { DIMENSION_TYPES } from '@/pages/master/dimensions/dimensionParts'
@@ -43,6 +43,7 @@ export default function BallooningEditor() {
   const canEdit = usePermissions().can('ballooning.edit')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
+  const [locate, setLocate] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const newKey = useRef(0)
 
@@ -58,6 +59,11 @@ export default function BallooningEditor() {
   const pick = (key: string) => {
     setPicked(key)
     requestAnimationFrame(() => document.getElementById(`balloon-row-${key}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }
+  /** A row clicked: show it on the drawing. From one of its boxes, without moving the page. */
+  const show = (key: string, from: EventTarget) => {
+    setPicked(key)
+    if (!fromControl(from)) setLocate(n => n + 1)
   }
   const refresh = () => {
     qc.invalidateQueries({ queryKey })
@@ -182,7 +188,7 @@ export default function BallooningEditor() {
           <BalloonedDrawing
             pageKey={revId} loadPage={page => ballooningApi.page(revId, page)} tall
             dims={rows.map(r => ({ id: r.key, balloonNo: r.balloonNo, dimensionName: r.dimensionName, balloonPage: r.page, balloonX: r.x, balloonY: r.y, anchorX: r.anchorX, anchorY: r.anchorY }))}
-            editing={editable && !read.isPending} selected={picked} onSelect={pick} fileName={drawing.drawingNo} busy={auto.isPending}
+            editing={editable && !read.isPending} selected={picked} locate={locate} onSelect={pick} fileName={drawing.drawingNo} busy={auto.isPending}
             // A first click for a balloon not yet on the drawing is on its dimension; a drag moves only the circle
             onMove={(key, spot) => setRow(key, rows.find(r => r.key === key)?.page ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y) })}
             onAdd={spot => {
@@ -217,7 +223,9 @@ export default function BallooningEditor() {
               </thead>
               <tbody className="divide-y">
                 {rows.map(row => (
-                  <tr key={row.key} id={`balloon-row-${row.key}`} onClick={() => setPicked(row.key)} className={picked === row.key ? 'bg-red-50' : ''}>
+                  <tr key={row.key} id={`balloon-row-${row.key}`} tabIndex={0} onClick={e => show(row.key, e.target)} onFocus={() => setPicked(row.key)}
+                    onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) show(row.key, e.target) }}
+                    className={`cursor-pointer ${picked === row.key ? 'bg-red-50' : 'hover:bg-muted/40'}`}>
                     <td className="px-2 py-1 align-top">
                       {editable ? (
                         // Applied when you leave the box or press Enter, so the rows do not jump while typing

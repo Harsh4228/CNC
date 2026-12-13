@@ -1,6 +1,7 @@
 /**
  * The drawing with its balloons: one circle per dimension, numbered as in the table (1 = top left, then
- * clockwise). Click a balloon to find its row, drag it (in Edit) to move it, "Add balloon" then click to put a new
+ * clockwise). Click a balloon to find its row, or a row to find it here (its page is opened, the drawing moves to it
+ * and the place of the dimension is marked), drag it (in Edit) to move it, "Add balloon" then click to put a new
  * one, "Download" for the ballooned drawing to send to the customer or print for inspection. What a change does is
  * the screen's business: the Dimensions tab saves at once, the Ballooning screen keeps it until Save.
  */
@@ -9,6 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, CircleDot, Download, ListOrdered, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
+import { panTo } from '@/lib/ballooning'
 import { errMsg, type Dim } from './dimensionParts'
 
 interface Spot { x: number; y: number }
@@ -51,10 +53,12 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not make the picture')), 'image/png'))
 }
 
-export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, onSelect, onMove, onAdd, onAuto, onRenumber, busy, fileName, tall }: {
+export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onAdd, onAuto, onRenumber, busy, fileName, tall }: {
   /** Which drawing (cache key of its page pictures) and how to get one */
   pageKey: string; loadPage: (page: number) => Promise<{ blob: Blob; pageCount: number }>
   dims: Dim[]; editing: boolean; selected: string | null; onSelect: (id: string) => void
+  /** Goes up each time a row of the list is clicked: bring the drawing into view, also for the same row again */
+  locate?: number
   onMove: (id: string, spot: PageSpot) => void | Promise<unknown>
   /** A new balloon at a clicked place */
   onAdd?: (spot: PageSpot) => void
@@ -65,12 +69,17 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, o
   const [open, setOpen] = useState(true)
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(1)
-  const [url, setUrl] = useState<string | null>(null)
+  /** The page picture on the screen, and the one the browser has finished drawing */
+  const [image, setImage] = useState<{ url: string; page: number } | null>(null)
+  const [shown, setShown] = useState<string | null>(null)
   const [drag, setDrag] = useState<{ id: string; spot: Spot } | null>(null)
   /** A dimension without a balloon, waiting for a click on the drawing */
   const [placing, setPlacing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const sheet = useRef<HTMLDivElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
+  /** Still to be brought into view (its page may have to load first) */
+  const pending = useRef(false)
 
   const { data: picture, error, isLoading } = useQuery({
     queryKey: ['drawing-page', pageKey, page],
@@ -80,11 +89,39 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, o
     retry: false,
   })
   useEffect(() => {
-    if (!picture) { setUrl(null); return }
-    const next = URL.createObjectURL(picture.blob)
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [picture])
+    if (!picture) { setImage(null); return }
+    const url = URL.createObjectURL(picture.blob)
+    setImage({ url, page })
+    return () => URL.revokeObjectURL(url)
+  }, [picture]) // eslint-disable-line react-hooks/exhaustive-deps -- a picture belongs to the page it was asked for
+
+  const target = dims.find(d => d.id === selected)
+  const targetPage = target?.balloonPage ?? null
+  useEffect(() => {
+    if (!targetPage) return
+    pending.current = true
+    setPage(targetPage)
+  }, [selected, targetPage, locate])
+  useEffect(() => {
+    if (!locate) return
+    setOpen(true)
+    viewport.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [locate])
+  useEffect(() => {
+    const view = viewport.current
+    if (!pending.current || !open || !view || !sheet.current || !target || !image) return
+    if (image.page !== targetPage || shown !== image.url) return
+    const at = spotOf(target, 'anchor') ?? spotOf(target, 'balloon')
+    if (!at) return
+    pending.current = false
+    const box = sheet.current.getBoundingClientRect()
+    const frame = view.getBoundingClientRect()
+    const to = panTo(
+      box.left - frame.left + view.scrollLeft + at.x * box.width, box.top - frame.top + view.scrollTop + at.y * box.height,
+      { left: view.scrollLeft, top: view.scrollTop, width: view.clientWidth, height: view.clientHeight },
+    )
+    if (to) view.scrollTo(to)
+  })
 
   const move = async (id: string, spot: Spot) => {
     try { await onMove(id, { page, ...spot }) } finally { setDrag(null) }
@@ -118,6 +155,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, o
         <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <CircleDot className="h-3.5 w-3.5 text-red-600" />Ballooned drawing
           <span className="font-normal">{dims.length - unplaced.length}/{dims.length} on the drawing</span>
+          {target && !targetPage && <span role="status" className="font-medium text-amber-700">{target.dimensionName || 'This dimension'} is not on the drawing yet</span>}
         </span>
         <div className="flex flex-wrap items-center gap-1">
           {open && pageCount > 1 && Array.from({ length: pageCount }, (_, i) => i + 1).map(n => (
@@ -158,7 +196,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, o
           <span className="text-muted-foreground">{placing ? 'Now click its place on the drawing:' : 'Not on the drawing:'}</span>
           {unplaced.map(d => (
             <button key={d.id} type="button" onClick={() => setPlacing(p => p === d.id ? null : d.id)}
-              className={`rounded border px-1.5 py-0.5 font-mono ${placing === d.id ? 'border-red-600 bg-red-600 text-white' : 'hover:bg-accent'}`}>
+              className={`rounded border px-1.5 py-0.5 font-mono ${placing === d.id ? 'border-red-600 bg-red-600 text-white' : selected === d.id ? 'border-amber-500 bg-amber-100' : 'hover:bg-accent'}`}>
               {d.balloonNo ? `${d.balloonNo} · ` : ''}{d.dimensionName}
             </button>
           ))}
@@ -166,24 +204,29 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, o
       )}
 
       {open && (
-        <div className={`${tall ? 'max-h-[78vh] min-h-[50vh]' : 'max-h-[70vh]'} overflow-auto bg-white p-2`}>
+        <div ref={viewport} className={`${tall ? 'max-h-[78vh] min-h-[50vh]' : 'max-h-[70vh]'} overflow-auto bg-white p-2`}>
           {isLoading && <p className="py-10 text-center text-xs text-muted-foreground">Loading the drawing…</p>}
           {error != null && <p className="py-10 text-center text-xs text-red-700">{errMsg(error)}</p>}
-          {url && (
+          {image && (
             <div ref={sheet} className={`relative mx-auto select-none ${placing || adding ? 'cursor-crosshair' : ''}`} style={{ width: `${zoom * 100}%` }}
               onClick={e => {
                 if (placing) { void move(placing, spotAt(e)); setPlacing(null) }
                 else if (adding) { onAdd?.({ page, ...spotAt(e) }); setAdding(false) }
               }}>
-              <img src={url} alt={`Drawing page ${page}`} className="block w-full" draggable={false} />
+              <img src={image.url} alt={`Drawing page ${page}`} className="block w-full" draggable={false} onLoad={() => setShown(image.url)} />
               <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 {dims.map(d => {
                   const at = drag?.id === d.id ? drag.spot : spotOf(d, 'balloon')
                   const anchor = spotOf(d, 'anchor')
                   if (d.balloonPage !== page || !at || !anchor) return null
-                  return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={anchor.x * 100} y2={anchor.y * 100} stroke="#dc2626" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+                  return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={anchor.x * 100} y2={anchor.y * 100} stroke="#dc2626" strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
                 })}
               </svg>
+              {/* Where the picked dimension is written */}
+              {target && targetPage === page && spotOf(target, 'anchor') && (
+                <span aria-hidden className="pointer-events-none absolute h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-amber-500 bg-amber-300/30"
+                  style={{ left: `${spotOf(target, 'anchor')!.x * 100}%`, top: `${spotOf(target, 'anchor')!.y * 100}%` }} />
+              )}
               {dims.map(d => {
                 const at = drag?.id === d.id ? drag.spot : spotOf(d, 'balloon')
                 if (d.balloonPage !== page || !at) return null
