@@ -72,6 +72,8 @@ const PART_TYPE_LABEL: Record<string, string> = {
 }
 
 /** New item (drawing-first). An existing item is edited on its own page (ItemDetail, ?mode=edit). */
+const AUTO_READ_KEY = 'item-auto-read'
+
 /** Units an item is counted in (picked, not typed) */
 export const ITEM_UNITS = [
   { code: 'PCS', label: 'pieces' }, { code: 'NOS', label: 'numbers' }, { code: 'SET', label: 'sets' }, { code: 'PAIR', label: 'pairs' },
@@ -88,6 +90,10 @@ export default function ItemForm() {
   const [analysis, setAnalysis] = useState<DrawingAnalysis | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [size, setSize] = useState('')
+  // Read (and balloon) the drawing as soon as it is chosen — the person can switch that off; remembered
+  const [autoRead, setAutoRead] = useState(() => localStorage.getItem(AUTO_READ_KEY) !== 'off')
+  // The supporting files the last reading used: others added since are offered to be read with it
+  const [readWith, setReadWith] = useState<{ casting: File | null; model: File | null }>({ casting: null, model: null })
   // Supporting files attached to the new item (not read by AI, never its primary drawing)
   const [modelFile, setModelFile] = useState<File | null>(null)
   const [castingFile, setCastingFile] = useState<File | null>(null)
@@ -138,6 +144,7 @@ export default function ItemForm() {
   const analyzeMutation = useMutation({
     mutationFn: async (file: File) => {
       setElapsed(0)
+      const used = { casting: castingFile, model: modelFile }
       const castingReadable = !!castingFile && /\.(pdf|png|jpe?g|gif|webp)$/i.test(castingFile.name)
       const modelReadable = !!modelFile && /\.(step|stp|stl)$/i.test(modelFile.name)
       const [castingRes, modelRes] = await Promise.allSettled([
@@ -158,7 +165,9 @@ export default function ItemForm() {
         } : null,
         model: geom,
       }
-      return runAiJob<DrawingAnalysis>(() => engineeringApi.analyzeDrawing(file, support), setElapsed)
+      const result = await runAiJob<DrawingAnalysis>(() => engineeringApi.analyzeDrawing(file, support), setElapsed)
+      setReadWith(used)
+      return result
     },
     onSuccess: (result) => {
       setAnalysis(result)
@@ -178,7 +187,7 @@ export default function ItemForm() {
       // Table drawings: one row → pick it; several → the user picks the size below
       const rows = result.extraction.sizeTable?.isParametric ? result.extraction.sizeTable.rows : []
       if (rows.length === 1) chooseSize(rows[0].size, result)
-      toast({ title: 'Drawing read', description: `${result.extraction.dimensions.length} dimensions found — check the prefilled fields.` })
+      toast({ title: 'Drawing read', description: `${result.extraction.dimensions.length} dimensions found. Check the fields and save — the balloons are put on the drawing then.` })
     },
     onError: (e: any) => {
       // The drawing stays attached: read it again, or fill the form by hand and save
@@ -259,8 +268,8 @@ export default function ItemForm() {
       const revisionId = !analysis && drawingFile && created?.id ? await attachDrawing(created.id, created.code) : res?.revisionId
       if (created?.id) await attachFiles(created.id, revisionId, created.code)
       if (analysis && res?.item?.id) {
-        toast({ title: 'Item created from drawing', description: 'Review the dimensions, then plan the process.' })
-        navigate(`/master/items/${res.item.id}?tab=drawings`)
+        toast({ title: 'Item created from drawing', description: 'Check the dimensions and balloons, then plan the process.' })
+        navigate(`/master/items/${res.item.id}?tab=dimensions`)
       } else if (drawingFile && revisionId && created?.id) {
         toast({ title: 'Item saved with its drawing', description: 'Add the dimensions here — by hand or from Excel.' })
         navigate(`/master/items/${created.id}?tab=dimensions`)
@@ -384,10 +393,15 @@ export default function ItemForm() {
 
   function onPickFile(file: File | undefined) {
     if (!file) return
-    // Only attached: reading starts when the user presses "Read with AI"
     setDrawingFile(file)
     setAnalysis(null)
+    if (autoRead && aiReady) analyzeMutation.mutate(file)
   }
+  function onToggleAutoRead(on: boolean) {
+    setAutoRead(on)
+    localStorage.setItem(AUTO_READ_KEY, on ? 'on' : 'off')
+  }
+  const newFiles = !!analysis && ((!!castingFile && castingFile !== readWith.casting) || (!!modelFile && modelFile !== readWith.model))
   const readSources = ['drawing', castingFile && 'casting drawing', modelFile && '3D model'].filter(Boolean) as string[]
   const sourcesText = readSources.length > 1 ? `${readSources.slice(0, -1).join(', ')} and ${readSources.at(-1)}` : readSources[0]
 
@@ -403,7 +417,8 @@ export default function ItemForm() {
       breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: 'New' }]}
       backTo="/master/items"
       onSubmit={handleSubmit((d) => {
-        if (needsSize || analyzeMutation.isPending) return
+        if (analyzeMutation.isPending) { toast({ title: 'The drawing is still being read', description: 'Save when it has finished.' }); return }
+        if (needsSize) return
         if (castingFile && !castingNo.trim()) { toast({ title: 'Enter the casting drawing number', description: 'A drawing keeps its own number — revisions change, the number never does.', variant: 'destructive' }); return }
         mutation.mutate(d)
       })}
@@ -477,7 +492,7 @@ export default function ItemForm() {
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {aiReady
-                      ? 'Attach the drawing (PDF or image), and the 3D model and casting drawing below if you have them. Then choose: read them with AI, or fill the fields yourself.'
+                      ? 'Attach the drawing (PDF or image). Its dimensions and balloons come onto the item. If you have a 3D model or casting drawing, attach them below first — they are read together.'
                       : 'Attach the drawing — it is saved with the item. AI drawing reading is not part of your plan; ask SpindleIQ support to switch it on.'}
                   </p>
                 </div>
@@ -489,6 +504,18 @@ export default function ItemForm() {
               </div>
 
               {drawingFile && <p className="text-sm font-medium">{drawingFile.name}</p>}
+              {aiReady && !drawingFile && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={autoRead} onChange={e => onToggleAutoRead(e.target.checked)} />
+                  Read it with AI and balloon it as soon as I choose it
+                </label>
+              )}
+              {drawingFile && newFiles && !analyzeMutation.isPending && (
+                <Button type="button" variant="outline" size="sm" onClick={() => analyzeMutation.mutate(drawingFile)}>
+                  <Sparkles className="mr-1.5 h-4 w-4" />Read again with the new files
+                </Button>
+              )}
+              {analysis && analyzeMutation.isPending && <AiProgress label={`Reading the ${sourcesText}…`} elapsedSec={elapsed} />}
 
               {!drawingFile && (
                 <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md bg-muted/40 py-4 text-sm text-muted-foreground hover:bg-muted/70">

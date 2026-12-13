@@ -6,8 +6,9 @@ import { usePermissions } from '@/hooks/usePermissions'
  * or NC programs here: drawings are in the Drawings tab, operation links in the Routing tab.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle, Circle, FileSpreadsheet, Plus, RefreshCw, Save, ShieldCheck, Star, Trash2, Undo2, FileText, Ruler } from 'lucide-react'
+import { AlertTriangle, CheckCircle, Circle, FileSpreadsheet, Plus, RefreshCw, Save, ShieldCheck, Star, Trash2, Undo2, FileText, Ruler, CircleDot } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -36,7 +37,9 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
     .flatMap((g) => { const d = (g.gaugeType || g.name || '').trim(); return d ? [d, ...(g.rangeText ? [`${d} ${g.rangeText}`] : [])] : [] }))].sort()
   const qc = useQueryClient()
   const { editing, requestEdit, scoped } = useEditMode()
-  const canEditDims = usePermissions().can('engineering.edit')
+  const { can } = usePermissions()
+  const canEditDims = can('engineering.edit')
+  const navigate = useNavigate()
   const [drawingId, setDrawingId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [convertOpen, setConvertOpen] = useState(false)
@@ -254,8 +257,16 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
             ? <Badge variant="success">Drawing approved</Badge>
             : <Badge variant="warning">Drawing not approved yet</Badge>}
         </div>
+        <div className="flex flex-wrap gap-1.5">
+        {/* Ballooning is optional: the dimensions are here either way. Go there to place or draw balloons by hand */}
+        {can('ballooning.view') && fileUrl && (
+          <Button size="sm" variant="outline" disabled={changeCount > 0} title={changeCount ? 'Save or discard your changes first' : 'Balloon this drawing by hand'}
+            onClick={() => navigate(`/ballooning/${revId}`)}>
+            <CircleDot className="mr-1 h-3.5 w-3.5" />Open in Ballooning
+          </Button>
+        )}
         {editing && (
-          <div className="flex flex-wrap gap-1.5">
+          <>
             <Button size="sm" variant="outline" disabled={readAi.isPending || !fileUrl}
               onClick={() => (!dims.length || window.confirm('Read the drawing again with AI? AI / text rows are replaced; manual and Excel rows are kept.')) && readAi.mutate()}>
               <RefreshCw className={`mr-1 h-3.5 w-3.5 ${readAi.isPending ? 'animate-spin' : ''}`} />{dims.length ? 'Re-read with AI' : 'Read with AI'}
@@ -270,8 +281,9 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
               onClick={() => setImportOpen(true)}>
               <FileSpreadsheet className="mr-1 h-3.5 w-3.5 text-green-700" />Excel
             </Button>
-          </div>
+          </>
         )}
+        </div>
       </div>
 
       {titleBlock?.run && <RunInfo run={titleBlock.run} />}
