@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { byNumber, moveNumber, nextNumber, removeRow, panTo, commonStyle, resized, sizeStep, leaderEnd, movedWith } from './ballooning'
+import { byNumber, moveNumber, nextNumber, removeRow, panTo, commonStyle, resized, sizeStep, leaderEnd, movedWith, markFrom } from './ballooning'
 
 const rows = (...n: (string | null)[]) => n.map((balloonNo, i) => ({ key: `r${i}`, balloonNo }))
 const numbers = (r: { balloonNo: string | null }[]) => r.map(x => x.balloonNo).join(',')
@@ -76,4 +76,10 @@ describe('moving the place of a dimension', () => {
     const to = movedWith({ x: 0.3, y: 0.3 }, { x: 0.35, y: 0.33 }, { x: 0.55, y: 0.43 })
     expect([to.x.toFixed(2), to.y.toFixed(2)]).toEqual(['0.50', '0.40'])
   })
+})
+
+describe('stretching the mark round a value', () => {
+  test('the corner gives half the width and height', () => expect(markFrom(0.05, -0.01)).toEqual({ markW: 0.1, markH: 0.02 }))
+  test('the line stops at the edge of a stretched mark', () =>
+    expect(leaderEnd({ x: 0.3, y: 0.5 }, { x: 0.5, y: 0.5 }, 1.5, { x: 0.08, y: 0.02 })!.x).toBeCloseTo(0.42))
 })

@@ -12,6 +12,8 @@ export const uploadSchema = z.object({
 })
 
 const fraction = z.number().min(0).max(1).nullable()
+// Fractions of the page width. Left out = stays as it is
+const mark = z.number().min(0.005).max(0.5).nullable().optional()
 const value = z.string().trim().max(50).nullable().default(null)
 
 /** The editor's Save: every row as it is on the screen, and the rows removed. */
@@ -28,6 +30,8 @@ export const saveSchema = z.object({
     // Colour and size of the circle. Left out (a browser still on the previous version) = stays as it is
     balloonColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
     balloonSize: z.number().int().min(20).max(300).nullable().optional(),
+    markW: mark,
+    markH: mark,
     dimensionName: z.string().trim().max(100),
     dimensionType: z.enum(['DIAMETER', 'RADIUS', 'LENGTH', 'ANGLE', 'THREAD', 'GDT', 'DEPTH', 'CHAMFER', 'OTHER']),
     nominalValue: value,

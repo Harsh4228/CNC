@@ -107,6 +107,8 @@ async function writeDrawing(revId: string, batch: SaveBallooning, userId: string
       balloonNo: row.balloonNo || null, ...at,
       ...(row.balloonColor !== undefined ? { balloonColor: row.balloonColor } : {}),
       ...(row.balloonSize !== undefined ? { balloonSize: row.balloonSize } : {}),
+      ...(row.markW !== undefined ? { markW: row.markW?.toFixed(5) ?? null } : {}),
+      ...(row.markH !== undefined ? { markH: row.markH?.toFixed(5) ?? null } : {}),
       ...(row.anchorX != null && row.anchorY != null
         ? { anchorX: row.anchorX.toFixed(5), anchorY: row.anchorY.toFixed(5) }
         : 'balloonX' in at ? { anchorX: sql`coalesce(${drawingDimensions.anchorX}, ${at.balloonX})`, anchorY: sql`coalesce(${drawingDimensions.anchorY}, ${at.balloonY})` } : {}),

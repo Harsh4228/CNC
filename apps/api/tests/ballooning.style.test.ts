@@ -11,5 +11,9 @@ describe('balloon colour and size', () => {
     expect(r.success && 'balloonColor' in r.data.rows[0]).toBe(false)
   })
   test('anything but a #rrggbb colour is refused', () => expect(save({ balloonColor: 'red;x' }).success).toBe(false))
+  test('the mark round a value has limits', () => {
+    expect(save({ markW: 0.12, markH: 0.03 }).success).toBe(true)
+    expect(save({ markW: 2 }).success).toBe(false)
+  })
   test('a size outside 20–300 is refused', () => expect(save({ balloonSize: 1000 }).success).toBe(false))
 })

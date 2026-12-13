@@ -67,6 +67,8 @@ export const dimensionColumns = {
   balloonY: drawingDimensions.balloonY,
   balloonColor: drawingDimensions.balloonColor,
   balloonSize: drawingDimensions.balloonSize,
+  markW: drawingDimensions.markW,
+  markH: drawingDimensions.markH,
   dimensionName: drawingDimensions.dimensionName,
   featureDescription: drawingDimensions.featureDescription,
   dimensionType: drawingDimensions.dimensionType,
@@ -357,6 +359,7 @@ export async function saveExtraction(tx: Tx, revisionId: string, itemId: string 
     balloonNo: drawingDimensions.balloonNo, dimensionName: drawingDimensions.dimensionName, balloonPage: drawingDimensions.balloonPage,
     anchorX: drawingDimensions.anchorX, anchorY: drawingDimensions.anchorY, balloonX: drawingDimensions.balloonX, balloonY: drawingDimensions.balloonY,
     balloonColor: drawingDimensions.balloonColor, balloonSize: drawingDimensions.balloonSize,
+    markW: drawingDimensions.markW, markH: drawingDimensions.markH,
   }).from(drawingDimensions).where(and(eq(drawingDimensions.revisionId, revisionId), notInArray(drawingDimensions.source, KEPT_SOURCES)))
   const linkKey = (b: string | null, n: string) => `${b ?? ''}|${n.trim().toUpperCase()}`
   let carried: { balloonNo: string | null; dimensionName: string; routingOperationId: string | null }[] = previous

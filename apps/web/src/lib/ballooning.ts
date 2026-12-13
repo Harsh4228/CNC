@@ -114,14 +114,23 @@ export const TEXT_BOX = { x: 0.022, y: 0.012 }
  * Where the line from a balloon to its dimension ends: at the edge of the text's room, so it does not cross the
  * value. null = the balloon is already there, no line. Points are fractions of the page; aspect = width / height.
  */
-export function leaderEnd(balloon: { x: number; y: number }, anchor: { x: number; y: number }, aspect: number) {
+export function leaderEnd(balloon: { x: number; y: number }, anchor: { x: number; y: number }, aspect: number, box = TEXT_BOX) {
   const dx = balloon.x - anchor.x
   const dy = balloon.y - anchor.y
-  const t = Math.min(dx ? TEXT_BOX.x / Math.abs(dx) : Infinity, dy ? TEXT_BOX.y * aspect / Math.abs(dy) : Infinity)
+  const t = Math.min(dx ? box.x / Math.abs(dx) : Infinity, dy ? box.y * aspect / Math.abs(dy) : Infinity)
   return t >= 1 ? null : { x: anchor.x + dx * t, y: anchor.y + dy * t }
 }
 
 /** The circle goes along when the place of its dimension is moved, and stays on the page. */
 export function movedWith(balloon: { x: number; y: number }, from: { x: number; y: number }, to: { x: number; y: number }) {
   return { x: onPage(balloon.x + to.x - from.x), y: onPage(balloon.y + to.y - from.y) }
+}
+
+/** The mark round a dimension's value when nobody stretched it (a circle), as a share of the page's width. */
+export const MARK_SIZE = 0.048
+
+/** The mark stretched to a corner held at (dx, dy) from its middle, both measured in page widths. */
+export const markFrom = (dx: number, dy: number) => {
+  const side = (d: number) => Math.min(0.5, Math.max(0.01, Math.abs(d) * 2))
+  return { markW: side(dx), markH: side(dy) }
 }

@@ -136,6 +136,9 @@ export const drawingDimensions = pgTable('drawing_dimensions', {
   // How the circle looks, as the person chose it: #rrggbb and percent of the normal size. Empty = red, 100
   balloonColor: varchar('balloon_color', { length: 7 }),
   balloonSize: smallint('balloon_size'),
+  // Room the value takes round the anchor, stretched by hand: width / height as fractions of the PAGE WIDTH
+  markW: numeric('mark_w', { precision: 7, scale: 5 }),
+  markH: numeric('mark_h', { precision: 7, scale: 5 }),
   dimensionName: varchar('dimension_name', { length: 100 }).notNull(),
   featureDescription: varchar('feature_description', { length: 300 }),  // e.g. 'Bearing seat OD'
   quantity: integer('quantity').notNull().default(1),                   // '4X' callouts

@@ -34,6 +34,7 @@ const toRow = (d: BalloonDimension): Row => ({
   x: d.balloonX == null ? null : Number(d.balloonX), y: d.balloonY == null ? null : Number(d.balloonY),
   anchorX: d.anchorX == null ? null : Number(d.anchorX), anchorY: d.anchorY == null ? null : Number(d.anchorY),
   balloonColor: d.balloonColor, balloonSize: d.balloonSize,
+  markW: d.markW == null ? null : Number(d.markW), markH: d.markH == null ? null : Number(d.markH),
   dimensionName: d.dimensionName, dimensionType: d.dimensionType, nominalValue: d.nominalValue,
   tolerancePlus: d.tolerancePlus, toleranceMinus: d.toleranceMinus,
 })
@@ -208,12 +209,13 @@ export default function BallooningEditor() {
           )}
           <BalloonedDrawing
             pageKey={revId} loadPage={page => ballooningApi.page(revId, page)} tall wheelZoom
-            dims={rows.map(r => ({ id: r.key, balloonNo: r.balloonNo, dimensionName: r.dimensionName, balloonPage: r.page, balloonX: r.x, balloonY: r.y, anchorX: r.anchorX, anchorY: r.anchorY, balloonColor: r.balloonColor, balloonSize: r.balloonSize }))}
+            dims={rows.map(r => ({ id: r.key, balloonNo: r.balloonNo, dimensionName: r.dimensionName, balloonPage: r.page, balloonX: r.x, balloonY: r.y, anchorX: r.anchorX, anchorY: r.anchorY, balloonColor: r.balloonColor, balloonSize: r.balloonSize, markW: r.markW, markH: r.markH }))}
             editing={editable && !read.isPending} selected={picked} locate={locate} onSelect={pick} fileName={drawing.drawingNo} busy={auto.isPending}
             // A first click for a balloon not yet on the drawing is on its dimension; a drag moves only the circle
             onMove={(key, spot) => setRow(key, rows.find(r => r.key === key)?.page ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y, rows.find(r => r.key === key)?.balloonSize ?? 100) })}
             onAdd={addRow}
             onMoveMark={(key, place) => setRow(key, place)}
+            onSizeMark={(key, size) => setRow(key, size)}
             onAuto={editable && !dirty ? () => auto.mutate(false) : undefined}
             onRenumber={editable && !dirty ? () => auto.mutate(true) : undefined}
           />

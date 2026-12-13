@@ -1,7 +1,7 @@
 /**
  * The drawing with its balloons: one circle per dimension, numbered as in the table (1 = top left, then
  * clockwise). Click a balloon to find its row, or a row to find it here (its page is opened, the drawing moves to it
- * and the place of the dimension is marked — drag that mark if it is on the wrong value), scroll to zoom and drag the drawing to move it, drag a balloon (in Edit) to move it, "Add balloon" then click to put a new
+ * and the place of the dimension is marked — drag that mark if it is on the wrong value, its corner to fit it round the value), scroll to zoom and drag the drawing to move it, drag a balloon (in Edit) to move it, "Add balloon" then click to put a new
  * one, "Download" for the ballooned drawing to send to the customer or print for inspection. What a change does is
  * the screen's business: the Dimensions tab saves at once, the Ballooning screen keeps it until Save.
  */
@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, CircleDot, Download, ListOrdered, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
-import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, leaderEnd, movedWith, panTo } from '@/lib/ballooning'
+import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, leaderEnd, MARK_SIZE, markFrom, movedWith, panTo } from '@/lib/ballooning'
 import { errMsg, type Dim } from './dimensionParts'
 
 interface Spot { x: number; y: number }
@@ -24,6 +24,9 @@ const spotOf = (d: Dim, side: 'balloon' | 'anchor'): Spot | null => {
 
 const colorOf = (d: Dim): string => d.balloonColor ?? BALLOON_COLOR
 const scaleOf = (d: Dim): number => (d.balloonSize ?? BALLOON_SIZE) / 100
+
+/** The room round a value that the line stops at: as stretched by hand, else the usual text */
+const boxOf = (d: Dim) => d.markW && d.markH ? { x: Number(d.markW) / 2, y: Number(d.markH) / 2 } : undefined
 
 /** The page with its balloons as one picture. */
 async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
@@ -44,7 +47,7 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
     const r = img.width * 0.012 * scaleOf(d)
     g.lineWidth = Math.max(1, r / 7)
     g.strokeStyle = colorOf(d)
-    const end = anchor && leaderEnd(at, anchor, img.width / img.height)
+    const end = anchor && leaderEnd(at, anchor, img.width / img.height, boxOf(d))
     if (end) { g.beginPath(); g.moveTo(x, y); g.lineTo(end.x * img.width, end.y * img.height); g.stroke() }
     g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI)
     g.fillStyle = '#ffffff'; g.fill(); g.stroke()
@@ -56,7 +59,7 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not make the picture')), 'image/png'))
 }
 
-export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onMoveMark, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom }: {
+export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onMoveMark, onSizeMark, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom }: {
   /** Which drawing (cache key of its page pictures) and how to get one */
   pageKey: string; loadPage: (page: number) => Promise<{ blob: Blob; pageCount: number }>
   dims: Dim[]; editing: boolean; selected: string | null; onSelect: (id: string) => void
@@ -65,6 +68,8 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   onMove: (id: string, spot: PageSpot) => void | Promise<unknown>
   /** The place of a dimension dragged; its circle comes along. Left out: the mark cannot be moved */
   onMoveMark?: (id: string, place: { anchorX: number; anchorY: number; x: number; y: number }) => void
+  /** The mark stretched by its corner to fit the value */
+  onSizeMark?: (id: string, size: { markW: number; markH: number }) => void
   /** A new balloon at a clicked place */
   onAdd?: (spot: PageSpot) => void
   /** Place the balloons that are not on the drawing / number them all again */
@@ -200,6 +205,15 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
     return drag.mark ? at && from && movedWith(at, from, drag.spot) : drag.spot
   }
 
+  const [sizing, setSizing] = useState<{ id: string; markW: number; markH: number } | null>(null)
+  const shaped = (d: Dim): Dim => sizing?.id === d.id ? { ...d, ...sizing } : d
+  /** The size the mark would have with its corner at the mouse */
+  const sizeAt = (e: React.PointerEvent, d: Dim) => {
+    const box = sheet.current!.getBoundingClientRect()
+    const middle = anchorAt(d)!
+    return markFrom((e.clientX - box.left - middle.x * box.width) / box.width, (e.clientY - box.top - middle.y * box.height) / box.width)
+  }
+
   const unplaced = dims.filter(d => !d.balloonPage)
   const pageCount = picture?.pageCount ?? 1
   const spotAt = (e: React.PointerEvent | React.MouseEvent): Spot => {
@@ -297,7 +311,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                 {dims.map(d => {
                   const at = balloonAt(d)
                   const anchor = anchorAt(d)
-                  const end = at && anchor ? leaderEnd(at, anchor, aspect) : null
+                  const end = at && anchor ? leaderEnd(at, anchor, aspect, boxOf(shaped(d))) : null
                   if (d.balloonPage !== page || !at || !end) return null
                   return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={end.x * 100} y2={end.y * 100} stroke={colorOf(d)} strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
                 })}
@@ -305,8 +319,11 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
               {/* Where the picked dimension is written */}
               {target && targetPage === page && anchorAt(target) && (
                 <span aria-hidden title={onMoveMark && editing ? 'Drag to move where this dimension is' : undefined}
-                  className={`absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-[3px] border-amber-500 bg-amber-300/25 ${onMoveMark && editing && !placing && !adding ? 'cursor-move' : 'pointer-events-none'}`}
-                  style={{ left: `${anchorAt(target)!.x * 100}%`, top: `${anchorAt(target)!.y * 100}%` }}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-[3px] border-amber-500 bg-amber-300/25 ${onMoveMark && editing && !placing && !adding ? 'cursor-move' : 'pointer-events-none'}`}
+                  style={{
+                    left: `${anchorAt(target)!.x * 100}%`, top: `${anchorAt(target)!.y * 100}%`,
+                    width: `${Number(shaped(target).markW ?? MARK_SIZE) * 100}cqw`, height: `${Number(shaped(target).markH ?? MARK_SIZE) * 100}cqw`,
+                  }}
                   onClick={e => e.stopPropagation()}
                   onPointerDown={e => {
                     const from = spotOf(target, 'anchor')!
@@ -330,7 +347,22 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                     const to = { x: Math.min(1, Math.max(0, at.x - grab.current.x)), y: Math.min(1, Math.max(0, at.y - grab.current.y)) }
                     if (drag?.mark && from && circle) onMoveMark?.(target.id, { anchorX: to.x, anchorY: to.y, ...movedWith(circle, from, to) })
                     setDrag(null)
-                  }} />
+                  }}>
+                  {onSizeMark && editing && !placing && !adding && (
+                    <span title="Drag to fit the mark round the value"
+                      className="absolute -bottom-1.5 -right-1.5 z-20 h-3 w-3 cursor-nwse-resize rounded-sm border-2 border-amber-600 bg-white"
+                      onPointerDown={e => { e.stopPropagation(); pan.current = null; e.currentTarget.setPointerCapture(e.pointerId) }}
+                      onPointerMove={e => {
+                        e.stopPropagation()
+                        if (e.currentTarget.hasPointerCapture(e.pointerId)) setSizing({ id: target.id, ...sizeAt(e, target) })
+                      }}
+                      onPointerUp={e => {
+                        e.stopPropagation()
+                        if (sizing) onSizeMark(target.id, sizeAt(e, target))
+                        setSizing(null)
+                      }} />
+                  )}
+                </span>
               )}
               {dims.map(d => {
                 const at = balloonAt(d)
