@@ -42,7 +42,7 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
     const [x, y] = [at.x * img.width, at.y * img.height]
     // The same share of the drawing's width as on the screen
     const r = img.width * 0.012 * scaleOf(d)
-    g.lineWidth = Math.max(2, r / 7)
+    g.lineWidth = Math.max(1, r / 7)
     g.strokeStyle = colorOf(d)
     if (anchor && Math.hypot(anchor.x * img.width - x, anchor.y * img.height - y) > r) {
       g.beginPath(); g.moveTo(x, y); g.lineTo(anchor.x * img.width, anchor.y * img.height); g.stroke()
@@ -300,9 +300,10 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                     style={{
                       left: `${at.x * 100}%`, top: `${at.y * 100}%`, borderColor: colorOf(d),
                       color: on ? '#fff' : colorOf(d), backgroundColor: on ? colorOf(d) : '#fff',
-                      height: `max(14px, ${2.4 * scaleOf(d)}cqw)`, minWidth: `max(14px, ${2.4 * scaleOf(d)}cqw)`, fontSize: `max(8px, ${1.25 * scaleOf(d)}cqw)`,
+                      height: `max(4px, ${2.4 * scaleOf(d)}cqw)`, minWidth: `max(4px, ${2.4 * scaleOf(d)}cqw)`, fontSize: `max(2px, ${1.25 * scaleOf(d)}cqw)`,
+                      borderWidth: scaleOf(d) < 0.75 ? 1 : 2,
                     }}
-                    className={`absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-2 px-0.5 font-bold leading-none ${on ? 'z-10 scale-125 ring-2 ring-amber-400' : ''} ${placing || adding ? 'pointer-events-none' : editing ? 'cursor-move' : 'cursor-pointer'}`}
+                    className={`absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-solid font-bold leading-none ${on ? 'z-10 scale-125 ring-2 ring-amber-400' : ''} ${placing || adding ? 'pointer-events-none' : editing ? 'cursor-move' : 'cursor-pointer'}`}
                     onClick={e => { e.stopPropagation(); onSelect(d.id) }}
                     onPointerDown={e => { if (editing && !placing && !adding) { e.currentTarget.setPointerCapture(e.pointerId) } }}
                     onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDrag({ id: d.id, spot: spotAt(e) }) }}

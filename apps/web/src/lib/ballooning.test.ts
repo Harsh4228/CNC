@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { byNumber, moveNumber, nextNumber, removeRow, panTo, commonStyle, resized } from './ballooning'
+import { byNumber, moveNumber, nextNumber, removeRow, panTo, commonStyle, resized, sizeStep } from './ballooning'
 
 const rows = (...n: (string | null)[]) => n.map((balloonNo, i) => ({ key: `r${i}`, balloonNo }))
 const numbers = (r: { balloonNo: string | null }[]) => r.map(x => x.balloonNo).join(',')
@@ -55,4 +55,12 @@ describe('resizing a balloon', () => {
     expect([big.x!.toFixed(2), big.y!.toFixed(2), big.balloonSize]).toEqual(['0.30', '0.30', 200])
   })
   test('one that is not on the drawing only gets the size', () => expect(resized({ x: null, y: null }, 150)).toEqual({ x: null, y: null, balloonSize: 150 } as never))
+})
+
+describe('small balloons', () => {
+  test('minus steps down to 20% and stops there', () => expect([sizeStep(100, -1), sizeStep(30, -1), sizeStep(20, -1)]).toEqual([75, 20, 20]))
+  test('a smaller balloon is not pulled onto its dimension', () => {
+    const small = resized({ x: 0.4, y: 0.4, anchorX: 0.5, anchorY: 0.5, balloonSize: 100 }, 30)
+    expect([small.x!.toFixed(2), small.y!.toFixed(2)]).toEqual(['0.40', '0.40'])
+  })
 })

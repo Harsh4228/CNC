@@ -27,7 +27,7 @@ export const saveSchema = z.object({
     anchorY: fraction.optional(),
     // Colour and size of the circle. Left out (a browser still on the previous version) = stays as it is
     balloonColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
-    balloonSize: z.number().int().min(50).max(300).nullable().optional(),
+    balloonSize: z.number().int().min(20).max(300).nullable().optional(),
     dimensionName: z.string().trim().max(100),
     dimensionType: z.enum(['DIAMETER', 'RADIUS', 'LENGTH', 'ANGLE', 'THREAD', 'GDT', 'DEPTH', 'CHAMFER', 'OTHER']),
     nominalValue: value,

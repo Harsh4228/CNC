@@ -4,7 +4,7 @@
  */
 import { useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import { BALLOON_COLOR, BALLOON_COLORS, BALLOON_SIZE, BALLOON_SIZES, commonStyle, type BalloonStyle } from '@/lib/ballooning'
+import { BALLOON_COLOR, BALLOON_COLORS, BALLOON_SIZE, BALLOON_SIZES, commonStyle, sizeStep, type BalloonStyle } from '@/lib/ballooning'
 
 export function BalloonStyleBar({ rows, picked, onApply }: {
   rows: (BalloonStyle & { key: string })[]
@@ -18,7 +18,7 @@ export function BalloonStyleBar({ rows, picked, onApply }: {
   // "Only this one" with nothing picked must not change every balloon
   const off = onlyPicked && !picked
   const apply = (style: BalloonStyle) => onApply(one?.key ?? null, style)
-  const resize = (by: number) => apply({ balloonSize: Math.min(BALLOON_SIZES.max, Math.max(BALLOON_SIZES.min, now.balloonSize + by)) })
+  const resize = (way: 1 | -1) => apply({ balloonSize: sizeStep(now.balloonSize, way) })
   const scope = (only: boolean, label: string) => (
     <button type="button" aria-pressed={onlyPicked === only} onClick={() => setOnlyPicked(only)}
       className={`rounded px-2 py-0.5 ${onlyPicked === only ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'}`}>{label}</button>
@@ -35,10 +35,10 @@ export function BalloonStyleBar({ rows, picked, onApply }: {
         <>
           <div className="flex items-center gap-1">
             <span className="text-muted-foreground">Size</span>
-            <button type="button" aria-label="Smaller balloons" disabled={now.balloonSize <= BALLOON_SIZES.min} onClick={() => resize(-BALLOON_SIZES.step)}
+            <button type="button" aria-label="Smaller balloons" disabled={now.balloonSize <= BALLOON_SIZES[0]} onClick={() => resize(-1)}
               className="rounded border p-1 hover:bg-accent disabled:opacity-40"><Minus className="h-3 w-3" /></button>
             <span className="w-10 text-center tabular-nums">{now.balloonSize}%</span>
-            <button type="button" aria-label="Bigger balloons" disabled={now.balloonSize >= BALLOON_SIZES.max} onClick={() => resize(BALLOON_SIZES.step)}
+            <button type="button" aria-label="Bigger balloons" disabled={now.balloonSize >= BALLOON_SIZES.at(-1)!} onClick={() => resize(1)}
               className="rounded border p-1 hover:bg-accent disabled:opacity-40"><Plus className="h-3 w-3" /></button>
           </div>
           <div className="flex items-center gap-1">

@@ -38,18 +38,21 @@ export function moveNumber<T extends Numbered>(rows: T[], key: string, typed: st
 
 const onPage = (v: number) => Math.min(0.985, Math.max(0.015, v))
 
-/** A click on a dimension: the circle goes just above and left of it (farther for a bigger one), with a line back. */
+/** How far a circle stands from its dimension: farther for a bigger one, never closer than normal (it would cover it). */
+const reach = (size: number) => Math.max(100, size) / 100
+
+/** A click on a dimension: the circle goes just above and left of it, with a line back. */
 export const besideClick = (x: number, y: number, size = 100) => ({
   anchorX: x, anchorY: y,
-  x: onPage(x - 0.028 * size / 100), y: onPage(y - 0.032 * size / 100),
+  x: onPage(x - 0.028 * reach(size)), y: onPage(y - 0.032 * reach(size)),
 })
 
 /**
- * A new size for a balloon. The circle moves away from its dimension (or back towards it) in the same proportion,
- * so a bigger one does not cover the value.
+ * A new size for a balloon. Above normal size the circle moves away from its dimension in the same proportion (and
+ * back again), so a bigger one does not cover the value; a smaller one stays where it is.
  */
 export function resized<T extends { x: number | null; y: number | null; anchorX?: number | null; anchorY?: number | null; balloonSize?: number | null }>(row: T, size: number): T {
-  const by = size / (row.balloonSize ?? 100)
+  const by = reach(size) / reach(row.balloonSize ?? 100)
   if (row.x == null || row.y == null || row.anchorX == null || row.anchorY == null) return { ...row, balloonSize: size }
   return { ...row, balloonSize: size, x: onPage(row.anchorX + (row.x - row.anchorX) * by), y: onPage(row.anchorY + (row.y - row.anchorY) * by) }
 }
@@ -77,7 +80,10 @@ export function panTo(x: number, y: number, view: { left: number; top: number; w
 /** How a balloon looks when nothing was chosen, and the choices offered (any other colour can be picked too). */
 export const BALLOON_COLOR = '#dc2626'
 export const BALLOON_SIZE = 100
-export const BALLOON_SIZES = { min: 50, max: 300, step: 25 }
+/** The steps of − and +, in percent. Dense drawings need very small ones. */
+export const BALLOON_SIZES = [20, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300]
+export const sizeStep = (now: number, way: 1 | -1) =>
+  (way > 0 ? BALLOON_SIZES.find(s => s > now) : [...BALLOON_SIZES].reverse().find(s => s < now)) ?? now
 export const BALLOON_COLORS = [
   { name: 'Red', value: BALLOON_COLOR }, { name: 'Blue', value: '#2563eb' }, { name: 'Green', value: '#15803d' },
   { name: 'Orange', value: '#c2410c' }, { name: 'Purple', value: '#7e22ce' }, { name: 'Black', value: '#111827' },

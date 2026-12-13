@@ -110,7 +110,8 @@ export function resolveDimension(d: RawDimension, ctx: {
 
   // 1. Nominal from the size table (by column name — never by position)
   // The first number of the callout, a leading decimal point kept (inch: "R.06" → ".06", "6X Ø.250" → ".250")
-  const printed = d.dimensionName.replace(/,/g, '.').replace(/^\s*\d+\s*[xX×]\s+/, '').match(/(\d*\.\d+|\d+)/)?.[1] ?? null
+  // A row saved without a name is called "Balloon 12": that 12 is its number, not a size
+  const printed = /^\s*balloon\b/i.test(d.dimensionName) ? null : d.dimensionName.replace(/,/g, '.').replace(/^\s*\d+\s*[xX×]\s+/, '').match(/(\d*\.\d+|\d+)/)?.[1] ?? null
   let tableColumn = d.tableColumn
   if (tableColumn && printed && d.dimensionType !== 'THREAD' && !colKey(d.dimensionName).includes(colKey(tableColumn))) {
     // e.g. a printed "90°" wrongly tied to a table column: the printed value wins
