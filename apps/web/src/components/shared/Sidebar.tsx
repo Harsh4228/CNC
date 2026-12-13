@@ -57,6 +57,7 @@ const navGroups: NavGroup[] = [
       },
       // Quick rough quotations for leads: one click, right under the masters
       { label: 'Quick Quote', href: '/sales/quick-quotes', icon: Calculator, module: 'sales' },
+      { label: 'Ballooning', href: '/ballooning', icon: CircleDot, module: 'ballooning' },
     ],
   },
   {
@@ -89,7 +90,6 @@ const navGroups: NavGroup[] = [
           { label: 'PPAP',        href: '/engineering/ppap',        icon: ClipboardCheck,  module: 'engineering' },
         ],
       },
-      { label: 'Ballooning', href: '/ballooning', icon: CircleDot, module: 'ballooning' },
     ],
   },
   {
