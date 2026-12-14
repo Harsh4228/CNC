@@ -33,6 +33,16 @@ export interface CamResult {
     unmatched: { dia: number; bore: boolean }[]
   } | null
 }
+export type Point3 = [number, number, number]
+export interface CamFace {
+  kind: 'PLANE' | 'CYL' | 'CONE' | 'TORUS' | 'SPHERE'
+  o: Point3; d: Point3; R: number; r2: number; semi: number; same: boolean
+  loops: Point3[][]
+}
+export interface CamDimension {
+  balloonNo: string | null; name: string; type: string; nominal: string | null; upper: string | null; lower: string | null
+}
+export interface CamShape { faces: CamFace[]; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[] }
 export interface CamRouteChange {
   steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]
 }
@@ -45,6 +55,9 @@ export const camApi = {
     api.post('/cam/models', data, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
   open: (revId: string): Promise<CamModel> =>
     api.get(`/cam/models/${revId}`).then((r) => r.data),
+  /** The faces of the model, for the 3D view */
+  shape: (revId: string): Promise<CamShape> =>
+    api.get(`/cam/models/${revId}/shape`).then((r) => r.data),
   /** Reads the model and returns the programs; changes nothing */
   generate: (revId: string, settings: CamSettings): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/generate`, settings).then((r) => r.data),

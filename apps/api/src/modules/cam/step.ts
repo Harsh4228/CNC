@@ -101,6 +101,8 @@ function parseEntities(text: string): Map<number, Entity> {
 }
 
 export interface Circle { c: V; n: V; r: number; sweep: number }
+/** One edge as a loop walks it: from → to, with points along its curve. `id` is shared by the two faces that meet there. */
+export interface EdgeUse { id: number; pts: V[]; circle?: Circle }
 export interface Face {
   kind: 'PLANE' | 'CYL' | 'CONE' | 'TORUS' | 'SPHERE'
   /** Surface origin and axis */
@@ -117,6 +119,8 @@ export interface Face {
   circles: Circle[]
   /** Number of boundary loops */
   loops: number
+  /** The loops themselves, edge by edge in order */
+  bounds: EdgeUse[][]
 }
 
 export interface Solid { faces: Face[]; solids: number; freeform: number; unitNote: string }
@@ -137,7 +141,74 @@ export function readStepSolid(text: string): Solid {
   const point = (v: Val | undefined) => mul(triple(v), factor)
   const placement = (v: Val | undefined) => {
     const p = get(v)
-    return { o: point(p?.args[1]), d: p?.args[2] ? unit(triple(p.args[2])) : [0, 0, 1] as V }
+    return { o: point(p?.args[1]), d: p?.args[2] ? unit(triple(p.args[2])) : [0, 0, 1] as V, x: p?.args[3] ? unit(triple(p.args[3])) : [1, 0, 0] as V }
+  }
+  const edges = new Map<number, { pts: V[]; circle?: Circle }>()
+
+  /** An edge from its first to its second vertex: its points, and the circle when it is one */
+  const readEdge = (id: number, edge: Entity) => {
+    const known = edges.get(id)
+    if (known) return known
+    const [, v1, v2, curveRef, curveSame] = edge.args
+    const p1 = point(get(v1)?.args[1]), p2 = point(get(v2)?.args[1])
+    let curve = get(curveRef)
+    if (curve?.type === 'SURFACE_CURVE' || curve?.type === 'SEAM_CURVE') curve = get(curve.args[1])
+    const closed = (v1 instanceof Ref && v2 instanceof Ref && v1.id === v2.id) || len(sub(p1, p2)) < 1e-6
+    let out: { pts: V[]; circle?: Circle } = { pts: [p1, p2] }
+    if (curve?.type === 'CIRCLE' || curve?.type === 'ELLIPSE') {
+      const at = placement(curve.args[1])
+      const along = curveSame !== false
+      const a = num(curve.args[2]) * factor, b = curve.type === 'ELLIPSE' ? num(curve.args[3]) * factor : a
+      // Angles in the curve's own frame; counter-clockwise about its axis when the edge runs the curve's way
+      const xAxis = unit(sub(at.x, mul(at.d, dot(at.x, at.d)))), yAxis = cross(at.d, xAxis)
+      const angleOf = (p: V) => Math.atan2(dot(sub(p, at.o), yAxis) / b, dot(sub(p, at.o), xAxis) / a)
+      const start = angleOf(p1)
+      let turn = closed ? 2 * Math.PI : angleOf(p2) - start
+      if (!closed) {
+        if (along) while (turn <= 1e-9) turn += 2 * Math.PI
+        else while (turn >= -1e-9) turn -= 2 * Math.PI
+      } else if (!along) turn = -turn
+      const steps = Math.max(2, Math.ceil(Math.abs(turn) / (Math.PI / 36)))
+      const pts = Array.from({ length: steps + 1 }, (_, i): V => {
+        const t = start + turn * i / steps
+        return add(at.o, add(mul(xAxis, a * Math.cos(t)), mul(yAxis, b * Math.sin(t))))
+      })
+      pts[0] = p1
+      pts[steps] = closed ? p1 : p2
+      out = { pts, ...(curve.type === 'CIRCLE' && { circle: { c: at.o, n: at.d, r: a, sweep: Math.abs(turn) } }) }
+    } else if (curve?.type === 'B_SPLINE_CURVE_WITH_KNOTS') {
+      const pts = spline(curve)
+      if (pts.length > 1) {
+        if (len(sub(pts[0], p1)) > len(sub(pts[0], p2))) pts.reverse()
+        out = { pts: [p1, ...pts.slice(1, -1), p2] }
+      }
+    }
+    edges.set(id, out)
+    return out
+  }
+
+  /** Points along a (non-rational) B-spline, by de Boor's rule */
+  const spline = (curve: Entity): V[] => {
+    const degree = num(curve.args[1])
+    const poles = (Array.isArray(curve.args[2]) ? curve.args[2] : []).map(point)
+    const mults = Array.isArray(curve.args[6]) ? curve.args[6].map(num) : []
+    const knots = (Array.isArray(curve.args[7]) ? curve.args[7] : []).flatMap((k, i) => Array<number>(Math.min(mults[i] ?? 0, 100)).fill(num(k)))
+    if (degree < 1 || poles.length <= degree || knots.length !== poles.length + degree + 1) return []
+    const from = knots[degree], to = knots[poles.length]
+    return Array.from({ length: 33 }, (_, i): V => {
+      const t = from + (to - from) * i / 32
+      let k = degree
+      while (k < poles.length - 1 && t >= knots[k + 1]) k++
+      const d = Array.from({ length: degree + 1 }, (_, j) => poles[j + k - degree])
+      for (let r = 1; r <= degree; r++) {
+        for (let j = degree; j >= r; j--) {
+          const span = knots[j + 1 + k - r] - knots[j + k - degree]
+          const w = span ? (t - knots[j + k - degree]) / span : 0
+          d[j] = add(mul(d[j - 1], 1 - w), mul(d[j], w))
+        }
+      }
+      return d[degree]
+    })
   }
 
   const kinds: Record<string, Face['kind']> = {
@@ -155,36 +226,31 @@ export function readStepSolid(text: string): Solid {
     if (!surf || !kind) { freeform++; continue }
     const { o, d } = placement(surf.args[1])
     const face: Face = {
-      kind, o, d, same: e.args[3] !== false, pts: [], circles: [], loops: 0,
+      kind, o, d, same: e.args[3] !== false, pts: [], circles: [], loops: 0, bounds: [],
       R: kind === 'PLANE' ? 0 : num(surf.args[2]) * factor,
       r2: kind === 'TORUS' ? num(surf.args[3]) * factor : 0,
       semi: kind === 'CONE' ? num(surf.args[3]) * (degrees ? Math.PI / 180 : 1) : 0,
     }
     for (const boundRef of Array.isArray(e.args[1]) ? e.args[1] : []) {
-      const loop = get(get(boundRef)?.args[1])
+      const bound = get(boundRef)
+      const loop = get(bound?.args[1])
       if (!loop) continue
       face.loops++
       if (loop.type === 'VERTEX_LOOP') { face.pts.push(point(get(loop.args[1])?.args[1])); continue }
+      const uses: EdgeUse[] = []
       for (const orientedRef of Array.isArray(loop.args[1]) ? loop.args[1] : []) {
-        const edge = get(get(orientedRef)?.args[3])
-        if (!edge || edge.type !== 'EDGE_CURVE') continue
-        const [, v1, v2, curveRef, curveSame] = edge.args
-        const p1 = point(get(v1)?.args[1]), p2 = point(get(v2)?.args[1])
-        face.pts.push(p1, p2)
-        let curve = get(curveRef)
-        if (curve?.type === 'SURFACE_CURVE' || curve?.type === 'SEAM_CURVE') curve = get(curve.args[1])
-        if (curve?.type !== 'CIRCLE') continue
-        const at = placement(curve.args[1])
-        let sweep = 2 * Math.PI
-        const closed = (v1 instanceof Ref && v2 instanceof Ref && v1.id === v2.id) || len(sub(p1, p2)) < 1e-6
-        if (!closed) {
-          const [from, to] = curveSame === false ? [p2, p1] : [p1, p2]
-          const a = sub(from, at.o), b = sub(to, at.o)
-          sweep = Math.atan2(dot(at.d, cross(a, b)), dot(a, b))
-          if (sweep <= 0) sweep += 2 * Math.PI
-        }
-        face.circles.push({ c: at.o, n: at.d, r: num(curve.args[2]) * factor, sweep })
+        const oriented = get(orientedRef)
+        const edgeRef = oriented?.args[3]
+        const edge = get(edgeRef)
+        if (!(edgeRef instanceof Ref) || edge?.type !== 'EDGE_CURVE') continue
+        const { pts, circle } = readEdge(edgeRef.id, edge)
+        face.pts.push(pts[0], pts[pts.length - 1])
+        if (circle) face.circles.push(circle)
+        uses.push({ id: edgeRef.id, pts: oriented!.args[4] === false ? [...pts].reverse() : pts, circle })
       }
+      // A bound marked .F. runs its loop the other way round
+      if (bound!.args[2] === false) { uses.reverse(); for (const u of uses) u.pts = [...u.pts].reverse() }
+      if (uses.length) face.bounds.push(uses)
     }
     faces.push(face)
   }

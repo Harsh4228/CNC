@@ -5,7 +5,6 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Play } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
@@ -19,7 +18,7 @@ import { CamRoute, type CamSetupRow } from './CamRoute'
 import { CamSettingsPanel } from './CamSettingsPanel'
 import { HoleMap, ToolPathView } from './CamViews'
 
-const PartView3d = lazy(() => import('./PartView3d'))
+const ModelViewer = lazy(() => import('./ModelViewer'))
 const SIDE = { A: 'from end A', B: 'from end B', R: 'from the side' }
 
 export default function CamJob() {
@@ -27,7 +26,7 @@ export default function CamJob() {
   const { can } = usePermissions()
   const [settings, setSettings] = useState<CamSettings>(loadCamSettings)
   const [result, setResult] = useState<{ data: CamResult; settings: CamSettings } | null>(null)
-  const [tab, setTab] = useState('A')
+  const [tab, setTab] = useState('model')
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['cam-model', revId], queryFn: () => camApi.open(revId) })
 
   const generate = useMutation({
@@ -67,13 +66,13 @@ export default function CamJob() {
         description={model.itemCode ? `${model.itemCode} ${model.itemName ?? ''}` : 'Not linked to an item — link it under Engineering → Drawings to update a route.'}
         actions={<Button disabled={generate.isPending} onClick={() => generate.mutate(settings)}><Play className="mr-2 h-4 w-4" />{generate.isPending ? 'Reading the model…' : 'Make code'}</Button>}
       />
-      <div className="grid items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
         <CamSettingsPanel settings={settings} turned={made?.part.turned ?? true} onChange={setSettings} />
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {!made && (
-            <Card><CardContent className="p-6 text-sm text-muted-foreground">
-              Check the settings on the left (spindle limit code, home position, tools), then press <b>Make code</b>. Nothing is saved or changed by making code.
-            </CardContent></Card>
+            <p className="text-sm text-muted-foreground">
+              Check the model, then the settings on the left, and press <b>Make code</b>. Nothing is saved or changed by making code.
+            </p>
           )}
           {made && (
             <>
@@ -83,70 +82,72 @@ export default function CamJob() {
                 <Alert><AlertDescription><ul className="list-disc pl-4">{made.part.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></AlertDescription></Alert>
               )}
               <p className="text-sm">
-                {made.part.turned ? <>Turned part: Ø{made.part.maxDia} × {made.part.length} long</> : <>Not a turned part: only drilling is made</>}
+                {made.part.turned ? <>Turned part: Ø{made.part.maxDia} × {made.part.length} long</> : <>Not a turned part: only milling and drilling are made</>}
                 {' · '}{made.part.holes.length} hole(s) · {made.part.unitNote}
               </p>
-              <Tabs value={tab} onValueChange={setTab}>
-                <TabsList className="h-auto flex-wrap justify-start">
-                  {made.setups.map(s => <TabsTrigger key={s.end} value={s.end}>Lathe end {s.end}</TabsTrigger>)}
-                  {made.drill.length > 0 && <TabsTrigger value="drill">Drilling</TabsTrigger>}
-                  <TabsTrigger value="holes">Holes ({made.part.holes.length})</TabsTrigger>
-                  {made.setups.length > 0 && <TabsTrigger value="3d">3D view</TabsTrigger>}
-                  {made.tolerance && <TabsTrigger value="tolerance">Tolerances</TabsTrigger>}
-                  {canRoute && rows.length > 0 && <TabsTrigger value="route">Route</TabsTrigger>}
-                </TabsList>
-
-                {made.setups.map(s => (
-                  <TabsContent key={s.end} value={s.end} className="space-y-3">
-                    <p className="text-sm">About <b>{s.minutes} min</b> cutting · stock Ø{2 * s.stockR} · program checked against the model: largest difference {s.deviation} mm</p>
-                    <ToolPathView setup={s} length={made.part.length} />
-                    <CamProgram key={s.code} code={s.code} notes={s.notes} steps={saveSteps} controller="FANUC"
-                      fileName={`${model.drawingNo}-end-${s.end}.nc`} programNo={`${model.drawingNo}-${s.end}`} />
-                  </TabsContent>
-                ))}
-
-                <TabsContent value="drill" className="space-y-6">
-                  {made.drill.map(d => (
-                    <div key={d.side} className="space-y-2">
-                      <p className="text-sm"><b>Side {d.side}</b> · {d.holes} hole(s) · about {d.minutes} min · {d.tools.join(', ')}</p>
-                      <CamProgram key={d.code} code={d.code} notes={d.notes} steps={saveSteps} controller={dialect}
-                        fileName={`${model.drawingNo}-side-${d.side}.${dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${model.drawingNo}-D${d.side}`} />
-                    </div>
-                  ))}
-                </TabsContent>
-
-                <TabsContent value="holes" className="space-y-3">
-                  <Holes holes={made.part.holes} outerDia={made.part.maxDia} settings={settings} onChange={setSettings} />
-                </TabsContent>
-
-                <TabsContent value="3d">
-                  {tab === '3d' && made.setups[0] && (
-                    <Suspense fallback={<LoadingSpinner />}><PartView3d setupA={made.setups[0]} holes={made.part.holes} length={made.part.length} /></Suspense>
-                  )}
-                </TabsContent>
-
-                {made.tolerance && (
-                  <TabsContent value="tolerance" className="space-y-2 text-sm">
-                    <p>From drawing {made.tolerance.drawing}. The code aims at the middle of the tolerance for these diameters:</p>
-                    {made.tolerance.matched.length === 0 && <p className="text-muted-foreground">None matched.</p>}
-                    <ul>
-                      {made.tolerance.matched.map((m, i) => <li key={i}>{m.balloonNo && <b className="mr-2">Balloon {m.balloonNo}</b>}{m.bore ? 'Bore' : 'Outside'} Ø{m.dia} → cut to Ø{m.aim}</li>)}
-                    </ul>
-                    {made.tolerance.unmatched.length > 0 && (
-                      <p className="text-amber-700">No tolerance found on the drawing for: {made.tolerance.unmatched.map(u => `Ø${u.dia}`).join(', ')} — cut to the model size.</p>
-                    )}
-                  </TabsContent>
-                )}
-
-                {canRoute && (
-                  <TabsContent value="route" forceMount>
-                    {/* Kept mounted: the choices stay when looking at another tab */}
-                    <div hidden={tab !== 'route'}><CamRoute revId={revId} rows={rows} route={route} /></div>
-                  </TabsContent>
-                )}
-              </Tabs>
             </>
           )}
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList className="h-auto flex-wrap justify-start">
+              <TabsTrigger value="model">3D model</TabsTrigger>
+              {made?.setups.map(s => <TabsTrigger key={s.end} value={s.end}>Lathe end {s.end}</TabsTrigger>)}
+              {!!made?.drill.length && <TabsTrigger value="drill">Drilling</TabsTrigger>}
+              {made && <TabsTrigger value="holes">Holes ({made.part.holes.length})</TabsTrigger>}
+              {made?.tolerance && <TabsTrigger value="tolerance">Tolerances</TabsTrigger>}
+              {made && canRoute && rows.length > 0 && <TabsTrigger value="route">Route</TabsTrigger>}
+            </TabsList>
+
+            {/* Kept mounted: the view, the picked faces and the zoom stay when looking at another tab */}
+            <TabsContent value="model" forceMount>
+              <div hidden={tab !== 'model'}><Suspense fallback={<LoadingSpinner />}><ModelViewer revId={revId} /></Suspense></div>
+            </TabsContent>
+          {made && (
+            <>
+              {made.setups.map(s => (
+                <TabsContent key={s.end} value={s.end} className="space-y-3">
+                  <p className="text-sm">About <b>{s.minutes} min</b> cutting · stock Ø{2 * s.stockR} · program checked against the model: largest difference {s.deviation} mm</p>
+                  <ToolPathView setup={s} length={made.part.length} />
+                  <CamProgram key={s.code} code={s.code} notes={s.notes} steps={saveSteps} controller="FANUC"
+                    fileName={`${model.drawingNo}-end-${s.end}.nc`} programNo={`${model.drawingNo}-${s.end}`} />
+                </TabsContent>
+              ))}
+
+              <TabsContent value="drill" className="space-y-6">
+                {made.drill.map(d => (
+                  <div key={d.side} className="space-y-2">
+                    <p className="text-sm"><b>Side {d.side}</b> · {d.holes} hole(s) · about {d.minutes} min · {d.tools.join(', ')}</p>
+                    <CamProgram key={d.code} code={d.code} notes={d.notes} steps={saveSteps} controller={dialect}
+                      fileName={`${model.drawingNo}-side-${d.side}.${dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${model.drawingNo}-D${d.side}`} />
+                  </div>
+                ))}
+              </TabsContent>
+
+              <TabsContent value="holes" className="space-y-3">
+                <Holes holes={made.part.holes} outerDia={made.part.maxDia} settings={settings} onChange={setSettings} />
+              </TabsContent>
+
+              {made.tolerance && (
+                <TabsContent value="tolerance" className="space-y-2 text-sm">
+                  <p>From drawing {made.tolerance.drawing}. The code aims at the middle of the tolerance for these diameters:</p>
+                  {made.tolerance.matched.length === 0 && <p className="text-muted-foreground">None matched.</p>}
+                  <ul>
+                    {made.tolerance.matched.map((m, i) => <li key={i}>{m.balloonNo && <b className="mr-2">Balloon {m.balloonNo}</b>}{m.bore ? 'Bore' : 'Outside'} Ø{m.dia} → cut to Ø{m.aim}</li>)}
+                  </ul>
+                  {made.tolerance.unmatched.length > 0 && (
+                    <p className="text-amber-700">No tolerance found on the drawing for: {made.tolerance.unmatched.map(u => `Ø${u.dia}`).join(', ')} — cut to the model size.</p>
+                  )}
+                </TabsContent>
+              )}
+
+              {canRoute && (
+                <TabsContent value="route" forceMount>
+                  {/* Kept mounted: the choices stay when looking at another tab */}
+                  <div hidden={tab !== 'route'}><CamRoute revId={revId} rows={rows} route={route} /></div>
+                </TabsContent>
+              )}
+            </>
+          )}
+          </Tabs>
         </div>
       </div>
     </div>

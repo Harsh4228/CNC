@@ -97,6 +97,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /models  handlers=3",
     "POST /models  handlers=7",
     "GET /models/:revId  handlers=3",
+    "GET /models/:revId/shape  handlers=3",
     "POST /models/:revId/generate  handlers=3",
     "POST /models/:revId/route  handlers=4",
   ],

@@ -16,6 +16,7 @@ const use = requirePermission('cam.use')
 router.get('/models', view, validate({ query: listQuery }), cam.list)
 router.post('/models', use, ...uploadFile, cam.onlyStepFiles, validate({ body: uploadSchema }), drawing.upload)
 router.get('/models/:revId', view, validate({ params: modelParams, query: emptyQuery }), cam.get)
+router.get('/models/:revId/shape', view, validate({ params: modelParams, query: emptyQuery }), cam.shape)
 router.post('/models/:revId/generate', view, validate({ params: modelParams, body: generateSchema }), cam.generate)
 router.post('/models/:revId/route', use, requirePermission('routings.edit'), validate({ params: modelParams, body: routeSchema }), cam.addToRoute)
 

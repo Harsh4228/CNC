@@ -105,7 +105,8 @@ async function drawingTargets(itemId: string, part: PartFeatures) {
   return { targets, matched, unmatched, drawing: `${rev.drawingNo} rev ${rev.revision}` }
 }
 
-export async function generate(revId: string, input: GenerateInput) {
+/** The STEP file of a model, read into faces */
+async function readModel(revId: string) {
   const { model, file } = await findModel(revId)
   if (!fs.existsSync(file)) throw new AppError('The model file is missing — upload it again', 404)
   if ((await fs.promises.stat(file)).size > MAX_MODEL_BYTES) throw new AppError('This model is over 20 MB. Export only the one part, then upload it again.', 422)
@@ -115,7 +116,32 @@ export async function generate(revId: string, input: GenerateInput) {
   const explain = <T>(work: () => T): T => {
     try { return work() } catch (err) { throw new AppError((err as Error).message, 422) }
   }
-  const solid = explain(() => readStepSolid(text))
+  return { model, solid: explain(() => readStepSolid(text)), explain }
+}
+
+/** For the 3D view: every face with its surface and outline, and the drawing's sizes to check a picked face against */
+export async function modelShape(revId: string) {
+  const { model, solid } = await readModel(revId)
+  const round = (n: number) => Math.round(n * 10_000) / 10_000
+  const xyz = (v: number[]) => v.map(round)
+  const faces = solid.faces.map(f => ({
+    kind: f.kind, o: xyz(f.o), d: xyz(f.d), R: round(f.R), r2: round(f.r2), semi: f.semi, same: f.same,
+    // Each loop as one ring of points; an edge's last point is the next one's first
+    loops: f.bounds.map(loop => loop.flatMap(edge => edge.pts.slice(0, -1).map(xyz))),
+  }))
+  const rev = model.itemId ? await findPrimaryRevision(db, model.itemId) : null
+  const dimensions = !rev ? [] : (await db.select({
+    balloonNo: drawingDimensions.balloonNo, name: drawingDimensions.dimensionName, type: drawingDimensions.dimensionType,
+    nominal: drawingDimensions.nominalValue, upper: drawingDimensions.upperLimit, lower: drawingDimensions.lowerLimit,
+  }).from(drawingDimensions).where(eq(drawingDimensions.revisionId, rev.id)))
+  return {
+    faces, freeform: solid.freeform, unitNote: solid.unitNote,
+    drawing: rev ? `${rev.drawingNo} rev ${rev.revision}` : null, dimensions,
+  }
+}
+
+export async function generate(revId: string, input: GenerateInput) {
+  const { model, solid, explain } = await readModel(revId)
   const part = explain(() => findFeatures(solid))
   const drawing = input.useDrawingTolerance && model.itemId ? await drawingTargets(model.itemId, part) : null
   const targets = drawing?.targets ?? { outer: new Map(), inner: new Map() }
