@@ -3,12 +3,13 @@ import { readStepSolid } from '@/modules/cam/step'
 import { findFeatures } from '@/modules/cam/features'
 import { lathePrograms, diaKey, type LatheSettings } from '@/modules/cam/lathe'
 import { drillPrograms, type MillSettings } from '@/modules/cam/mill'
-import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles } from './helpers/stepWriter'
+import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB } from './helpers/stepWriter'
 
 const lathe: LatheSettings = {
   stockDia: null, stockPerSide: 2, preHoleDia: null, depthOfCut: 1, retract: 0.5, finishX: 0.5, finishZ: 0.15,
   roughFeed: 0.25, finishFeed: 0.12, cuttingSpeed: 150, maxRpm: 800, maxSpeedCode: 'G92', home: 'G30', noseComp: true, programNo: 1000,
-  tools: { roughOd: 'T0101', finishOd: 'T0505', roughBore: 'T0303', finishBore: 'T0707' },
+  tools: { roughOd: 'T0101', finishOd: 'T0505', roughBore: 'T0303', finishBore: 'T0707', grooveOd: 'T0909', grooveBore: 'T1010', threadOd: 'T1111', threadBore: 'T1212' },
+  groove: { cut: true, width: 3, feed: 0.06, peck: 2, reach: 10 }, threads: [], threadSpeed: 80,
 }
 const mill: MillSettings = { dialect: 'FANUC', programNo: 2000, spot: true, drillSpeed: 60, tapSpeed: 8, safeZ: 50, taps: [] }
 const none = { outer: new Map<number, number>(), inner: new Map<number, number>() }
@@ -149,5 +150,67 @@ describe('cases that could scrap a part', () => {
     const [a] = lathePrograms(read(counterbored()), lathe, none, 'CB')
     expect(a.code).not.toContain('N200')
     expect(a.notes.join(' ')).toContain('drill / ream')
+  })
+})
+
+describe('grooves and threads', () => {
+  const part = findFeatures(readStepSolid(screw()))
+  const m24 = { dia: 24, major: 24, pitch: 2, internal: false }
+  const [a, b] = lathePrograms(part, { ...lathe, threads: [m24] }, none, 'Screw')
+  const after = (code: string, title: string) => code.slice(code.indexOf(`(${title}`)).split('\nM01')[0]
+
+  test('end A turns to the thread size, relieves and threads', () => {
+    expect(block(a.code, 100, 199)).toEqual(['N100 G00 X20.', 'G01 Z0.', 'G01 X23.8 Z-2.', 'G01 Z-40.', 'G01 X50.', 'G01 Z-48.', 'N199 G01 X54.'])
+    const thread = after(a.code, 'OUTSIDE THREAD 24 X 2')
+    expect(thread).toContain('T1111')
+    expect(thread).toContain('G76 P010060 Q50 R0.05\nG76 X21.546 Z-37. P1227 Q409 F2.')
+    // Starts two pitches clear of the face, at constant rpm
+    expect(thread).toContain('G00 Z4. M08'.replace('4.', '2.'))
+    expect(thread).toMatch(/G97 S\d+ M03/)
+  })
+
+  test('the groove tool stays between the walls and stops at the floor', () => {
+    const relief = after(a.code, 'GROOVE OUTSIDE')
+    const zs = [...relief.matchAll(/Z(-[\d.]+)/g)].map(m => Number(m[1]))
+    // 5 wide from Z-35 to Z-40 with a 3 mm tool: its chuck side corner is between -40 and -38
+    expect(Math.min(...zs)).toBe(-40)
+    expect(Math.max(...zs)).toBe(-38)
+    const depths = [...relief.matchAll(/G01 X([\d.]+) F/g)].map(m => Number(m[1]))
+    expect(Math.min(...depths)).toBe(20)
+    expect(a.grooves).toEqual([[-35, -40, 10, 11.9]])
+    // Rapids never travel along the part while the tool is down in the groove
+    const lines = relief.split('\n')
+    const rapidZ = lines.filter(l => /^G00 Z-/.test(l))
+    expect(rapidZ).toEqual(['G00 Z-39.'])
+  })
+
+  test('the groove in the largest diameter is cut from end B, which turns what end A left', () => {
+    expect(block(b.code, 100, 199)).toEqual(['N100 G00 X50.', 'G01 Z0.', 'G01 Z-12.', 'N199 G01 X54.'])
+    expect(b.grooves).toEqual([[-8, -12, 22, 25]])
+    expect(b.code).not.toContain('G76')
+  })
+
+  test('a groove the tool cannot cut is said, not cut', () => {
+    const [wide] = lathePrograms(part, { ...lathe, groove: { ...lathe.groove, width: 6 } }, none, 'Screw')
+    expect(wide.code).not.toContain('GROOVE OUTSIDE')
+    expect(wide.notes.join(' ')).toContain('narrower than the 6 mm')
+    const [, neck] = lathePrograms(findFeatures(readStepSolid(spool())), lathe, none, 'Spool')
+    expect(neck.notes.join(' ')).toContain('deeper than the tool reaches')
+    expect(neck.code).not.toContain('GROOVE')
+    // The second flange is turned too
+    expect(block(neck.code, 100, 199)).toContain('G01 Z-25.')
+  })
+
+  test('a thread that fits no diameter is refused', () => {
+    const [first] = lathePrograms(part, { ...lathe, threads: [{ dia: 24, major: 30, pitch: 2, internal: false }] }, none, 'Screw')
+    expect(first.code).not.toContain('G76')
+    expect(first.notes.join(' ')).toContain('does not fit')
+    expect(block(first.code, 100, 199)).toContain('G01 X24. Z-2.')
+  })
+
+  test('a blind bore on end B only is bored', () => {
+    const [a2, b2] = lathePrograms(findFeatures(readStepSolid(blindFromB())), lathe, none, 'Cup')
+    expect(a2.code).not.toContain('N200')
+    expect(block(b2.code, 200, 299)).toEqual(['N200 G00 X30.', 'G01 Z0.', 'G01 Z-20.', 'N299 G01 X26.'])
   })
 })

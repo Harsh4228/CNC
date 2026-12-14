@@ -16,6 +16,8 @@ export function ToolPathView({ setup, length }: { setup: CamSetup; length: numbe
         {setup.rough.map(([z1, r1, z2, r2], i) => <line key={i} x1={z1} y1={-r1} x2={z2} y2={-r2} stroke="#2563eb" opacity={0.6} {...thin} />)}
         {setup.finishOd.length > 0 && <polyline points={line(setup.finishOd)} stroke="#16a34a" strokeWidth={2.5} {...thin} />}
         {setup.finishBore.length > 0 && <polyline points={line(setup.finishBore)} stroke="#ea580c" strokeWidth={2.5} {...thin} />}
+        {setup.grooves.map(([z1, z2, floor, top], i) => <rect key={i} x={z2} y={-Math.max(floor, top)} width={z1 - z2} height={Math.abs(top - floor)} fill="#dc2626" opacity={0.5} />)}
+        {setup.threads.map(([z1, z2, minor, major], i) => <rect key={i} x={z2} y={-major} width={z1 - z2} height={major - minor} fill="#7c3aed" opacity={0.6} />)}
         <line x1={0} y1={-setup.stockR - pad / 2} x2={0} y2={0} stroke="#dc2626" {...thin} />
         <text x={0} y={-setup.stockR - pad / 2} fontSize={pad / 4} textAnchor="middle" fill="#dc2626">Z0</text>
         <text x={left - pad / 2} y={-setup.stockR - pad / 2} fontSize={pad / 4} fill="#475569">chuck side</text>
@@ -26,6 +28,8 @@ export function ToolPathView({ setup, length }: { setup: CamSetup; length: numbe
         <span><i className="mr-1 inline-block h-0.5 w-4 bg-blue-600" />roughing</span>
         <span><i className="mr-1 inline-block h-0.5 w-4 bg-green-600" />finish outside</span>
         <span><i className="mr-1 inline-block h-0.5 w-4 bg-orange-600" />finish bore</span>
+        {setup.grooves.length > 0 && <span><i className="mr-1 inline-block h-2 w-4 bg-red-600/50" />groove</span>}
+        {setup.threads.length > 0 && <span><i className="mr-1 inline-block h-2 w-4 bg-violet-600/60" />thread</span>}
       </p>
     </div>
   )

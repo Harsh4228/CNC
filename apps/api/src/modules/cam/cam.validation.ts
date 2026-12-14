@@ -35,7 +35,13 @@ export const generateSchema = z.object({
     home: z.enum(['G28', 'G30']),
     noseComp: z.boolean(),
     programNo,
-    tools: z.object({ roughOd: toolWord, finishOd: toolWord, roughBore: toolWord, finishBore: toolWord }),
+    tools: z.object({
+      roughOd: toolWord, finishOd: toolWord, roughBore: toolWord, finishBore: toolWord,
+      grooveOd: toolWord, grooveBore: toolWord, threadOd: toolWord, threadBore: toolWord,
+    }),
+    groove: z.object({ cut: z.boolean(), width: between(1, 20), feed: between(0.02, 0.5), peck: between(0.3, 10), reach: between(1, 60) }),
+    threads: z.array(z.object({ dia: between(3, 5000), major: between(3, 5000), pitch: between(0.35, 8), internal: z.boolean() })).max(10),
+    threadSpeed: between(10, 300),
   }),
   mill: z.object({
     dialect: z.enum(['FANUC', 'SIEMENS']),

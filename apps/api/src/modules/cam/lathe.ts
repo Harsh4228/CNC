@@ -1,5 +1,6 @@
 // Turned profile → Fanuc lathe programs, one per clamping (end A, then end B), with the control's own cycles:
-// G72 facing, G71 roughing, G70 finishing. Setup coordinates: Z0 = finished face, Z negative into the part.
+// G72 facing, G71 roughing, G70 finishing, plunge grooving and G76 threading. Setup coordinates: Z0 = finished
+// face, Z negative into the part.
 import { type PartFeatures, type Piece, rAt, round3 } from './features'
 
 export interface LatheSettings {
@@ -22,12 +23,20 @@ export interface LatheSettings {
   home: 'G28' | 'G30'
   noseComp: boolean
   programNo: number
-  tools: { roughOd: string; finishOd: string; roughBore: string; finishBore: string }
+  tools: { roughOd: string; finishOd: string; roughBore: string; finishBore: string; grooveOd: string; grooveBore: string; threadOd: string; threadBore: string }
+  /** Straight-walled grooves are plunged with a tool this wide, set on its chuck side corner */
+  groove: { cut: boolean; width: number; feed: number; peck: number; reach: number }
+  /** Which diameters are threads: the model does not say. `dia` is the diameter as modelled, `major` the thread size. */
+  threads: { dia: number; major: number; pitch: number; internal: boolean }[]
+  threadSpeed: number
 }
 
 interface Span { near: number; far: number; at: (z: number) => number; arc?: { zc: number; rc: number; R: number } }
 interface Move { z: number; r: number; arc?: { cw: boolean; R: number } }
-interface Path { start: Move; moves: Move[]; dips: { from: number; to: number; dia: number }[] }
+interface Dip { index: number; from: number; to: number; dia: number; level: number; floor: number | null }
+interface Path { start: Move; moves: Move[]; dips: Dip[]; spans: Span[] }
+/** A groove with straight walls and a flat floor: Z from `from` (nearer the face) to `to`, radius `level` down to `floor` */
+interface Groove { from: number; to: number; level: number; floor: number }
 type Sign = 1 | -1
 
 export interface Setup {
@@ -43,6 +52,10 @@ export interface Setup {
   rough: [number, number, number, number][]
   finishOd: [number, number][]
   finishBore: [number, number][]
+  /** Grooves cut: z1, z2, floor radius, top radius */
+  grooves: [number, number, number, number][]
+  /** Threads cut: z1, z2, minor radius, major radius */
+  threads: [number, number, number, number][]
   notes: string[]
   /** Largest difference between the program's profile (read back from the code) and the model, mm */
   deviation: number
@@ -116,7 +129,7 @@ function pathOf(spans: Span[], limit: number, sign: Sign): Path | null {
     else moves.push(m)
     cur = m
   }
-  for (const s of inRange) {
+  for (const [index, s] of inRange.entries()) {
     const far = Math.max(s.far, limit)
     const a = s.at(s.near), b = s.at(far)
     if (sign * a >= sign * cur.r - EPS && sign * b >= sign * a - EPS) {
@@ -129,7 +142,7 @@ function pathOf(spans: Span[], limit: number, sign: Sign): Path | null {
       continue
     }
     // The wrong way (a groove, a recess, an undercut): stay level, then carry on where the profile comes back
-    dips.push({ from: s.near, to: far, dia: round3(2 * (sign > 0 ? Math.min(a, b) : Math.max(a, b))) })
+    dips.push({ index, from: s.near, to: far, dia: round3(2 * (sign > 0 ? Math.min(a, b) : Math.max(a, b))), level: cur.r, floor: !s.arc && Math.abs(a - b) < EPS ? a : null })
     if (sign * b > sign * cur.r + EPS && sign * a <= sign * cur.r) {
       // Comes back past the level: find where, stay level up to there, then follow it
       let lo = far, hi = s.near
@@ -146,8 +159,47 @@ function pathOf(spans: Span[], limit: number, sign: Sign): Path | null {
       go({ z: far, r: a })
     } else go({ z: far, r: cur.r })
   }
-  return { start, moves, dips }
+  return { start, moves, dips, spans: inRange }
 }
+
+/**
+ * The dips that are plain grooves: one flat floor, a straight wall up to the level before it and another at least as
+ * high after it. Everything else (angled or rounded walls, steps inside a recess) is left and reported.
+ */
+function groovesOf(path: Path, sign: Sign, profile: Span[]): { grooves: Groove[]; other: Dip[] } {
+  const grooves: Groove[] = [], other: Dip[] = []
+  for (let i = 0; i < path.dips.length; i++) {
+    const run = [path.dips[i]]
+    // One floor drawn as several faces
+    while (path.dips[i + 1] && path.dips[i + 1].index === run[run.length - 1].index + 1) run.push(path.dips[++i])
+    const [first, last] = [run[0], run[run.length - 1]]
+    const next = profile.find(x => Math.abs(x.near - last.to) < 0.01)
+    const flat = first.floor !== null && run.every(d => d.floor !== null && Math.abs(d.floor - first.floor!) < EPS)
+    if (flat && next && sign * next.at(next.near) >= sign * first.level - EPS) {
+      grooves.push({ from: first.from, to: last.to, level: first.level, floor: first.floor! })
+    } else other.push(...run)
+  }
+  return { grooves, other }
+}
+
+/** The straight diameters of the outside and the bore, with adjacent faces of one diameter taken together */
+export function levelDiameters(part: PartFeatures): { dia: number; internal: boolean; z1: number; z2: number }[] {
+  return [false, true].flatMap((internal) => {
+    const out: { dia: number; internal: boolean; z1: number; z2: number }[] = []
+    for (const p of internal ? part.inner : part.outer) {
+      const r1 = rAt(p.seg, p.z1), r2 = rAt(p.seg, p.z2)
+      if (p.seg.arc || Math.abs(r1 - r2) > 0.001) continue
+      const last = out.at(-1)
+      if (last && Math.abs(last.dia - 2 * r1) < 0.002 && p.z1 - last.z2 < 0.01) last.z2 = p.z2
+      else out.push({ dia: round3(2 * r1), internal, z1: p.z1, z2: p.z2 })
+    }
+    return out
+  })
+}
+
+/** Radial depth of a 60° thread per mm of pitch, and the diameter to turn or bore before cutting it */
+const depthOf = (internal: boolean, pitch: number) => (internal ? 0.5413 : 0.6134) * pitch
+const beforeThread = (t: LatheSettings['threads'][number]) => t.internal ? t.major - 2 * depthOf(true, t.pitch) : t.major - 0.1 * t.pitch
 
 /** Points of one move, arcs cut into short straight pieces */
 function points(from: Move, to: Move): [number, number][] {
@@ -250,16 +302,36 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     && part.inner.every((p, i) => !i || p.z1 - part.inner[i - 1].z2 < 0.05)
   const throughR = through ? Math.min(...part.inner.flatMap(p => [rAt(p.seg, p.z1), rAt(p.seg, p.z2)])) : 0
   let boredLand = 0
+  // How far end A turned and bored, as positions from its face: end B does the rest
+  let turnedA = 0, boredA: number | null = null
+
+  // A threaded diameter is turned (or bored) to the size a thread is cut from
+  const refused: string[] = []
+  const diameters = levelDiameters(part)
+  const aim: Targets = { outer: new Map(targets.outer), inner: new Map(targets.inner) }
+  const threads = s.threads.flatMap((t) => {
+    const found = diameters.filter(d => d.internal === t.internal && Math.abs(d.dia - t.dia) < 0.002)
+    const what = `${t.internal ? 'Inside' : 'Outside'} thread ${num(t.major).replace(/\.$/, '')} x ${num(t.pitch).replace(/\.$/, '')}`
+    const fits = t.internal ? t.major > t.dia - 0.01 && t.major < t.dia + 1.4 * t.pitch : Math.abs(t.major - t.dia) <= 0.25 * t.pitch
+    if (found.length !== 1) refused.push(`${what}: ${found.length ? 'more than one' : 'no'} Ø${t.dia} diameter in the model, so it is NOT cut.`)
+    else if (!fits) refused.push(`${what} does not fit the modelled Ø${t.dia}, so it is NOT cut.`)
+    else {
+      ;(t.internal ? aim.inner : aim.outer).set(diaKey(found[0].dia), round3(beforeThread(t)))
+      return [{ ...t, ...found[0], what, done: false }]
+    }
+    return []
+  })
 
   return (['A', 'B'] as const).map((end, index) => {
-    const notes: string[] = []
-    const outer = spansOf(part.outer, part, end, targets.outer)
-    const inner = spansOf(part.inner, part, end, targets.inner)
+    const notes: string[] = [...refused]
+    const outer = spansOf(part.outer, part, end, aim.outer)
+    const inner = spansOf(part.inner, part, end, aim.inner)
 
     // Outside: end A goes over the largest diameter, end B stops where it starts
     const big = extremeRun(outer, 1)
-    const odLimit = end === 'A' ? big.far : big.near
+    const odLimit = end === 'A' ? big.far : -part.length - turnedA
     const od = pathOf(outer, odLimit, 1)
+    if (end === 'A' && od) turnedA = odLimit
 
     // Bore: the run that is open at this face, down to the smallest diameter (end A goes through it)
     let open = 0
@@ -269,7 +341,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     }
     const bore = inner.slice(0, open)
     const small = bore.length ? extremeRun(bore, -1) : null
-    const boreLimit = small ? (end === 'A' ? small.far : small.near) : 0
+    const boreLimit = !small ? 0 : end === 'B' && boredA !== null ? Math.max(small.far, -part.length - boredA) : small.far
     let idPath = small ? pathOf(bore, boreLimit, -1) : null
 
     let preHoleR = 0
@@ -288,12 +360,28 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         const goesOn = inner.some(x => x.near <= boreLimit + 0.01 && x.far < boreLimit - 0.01)
         if (!goesOn && -boreLimit < part.length - 0.05) notes.push(`Blind bore: drill the pre-hole to Z${round3(boreLimit)}. The bottom inside the pre-hole is not faced.`)
       }
-      if (idPath && index === 0) boredLand = small!.r
+      if (idPath && index === 0) { boredLand = small!.r; boredA = boreLimit }
     }
 
-    for (const d of od?.dips ?? []) notes.push(`Outside groove / recess to Ø${d.dia} between Z${round3(d.from)} and Z${round3(d.to)} is NOT cut. Add it with a grooving tool.`)
-    for (const d of idPath?.dips ?? []) notes.push(`Bore groove / undercut to Ø${d.dia} between Z${round3(d.from)} and Z${round3(d.to)} is NOT cut. Add it with a grooving bar.`)
     const length = part.length
+    const toZ = (z: number) => end === 'A' ? z - part.zMax : part.zMin - z
+
+    // Grooves: what a grooving tool can cut, and what is left for the person
+    const sorted = [{ path: od, sign: 1 as Sign, name: 'Outside' }, { path: idPath, sign: -1 as Sign, name: 'Bore' }].map(({ path, sign, name: side }) => {
+      const found = path ? groovesOf(path, sign, sign > 0 ? outer : inner) : { grooves: [], other: [] }
+      for (const d of found.other) notes.push(`${side} recess to Ø${d.dia} between Z${round3(d.from)} and Z${round3(d.to)} has walls a plain grooving tool cannot cut. It is NOT cut.`)
+      return found.grooves.filter((g) => {
+        const width = round3(g.from - g.to), where = `${side} groove to Ø${round3(2 * g.floor)}, ${width} wide at Z${round3(g.from)}`
+        let why: string | null = null
+        if (!s.groove.cut) why = 'grooving is switched off'
+        else if (width < s.groove.width - 0.001) why = `it is narrower than the ${s.groove.width} mm grooving tool`
+        else if (Math.abs(g.level - g.floor) > s.groove.reach + 0.001) why = `it is deeper than the tool reaches (${s.groove.reach} mm)`
+        else if (sign < 0 && 2 * g.level - 2 < 10) why = 'the bore is too small for a grooving bar'
+        notes.push(why ? `${where} is NOT cut: ${why}.` : `${where}: plunged with the ${s.groove.width} mm tool. Set its offset on the chuck side corner.`)
+        return !why
+      })
+    })
+    const [odGrooves, idGrooves] = sorted
 
     const stockD = 2 * stockR
     const faceStock = s.stockPerSide
@@ -376,6 +464,88 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       for (let r = preHoleR + s.depthOfCut; r < idPath.start.r - s.finishX / 2; r += s.depthOfCut) pass(2, r, Math.max(endZ, reach(finishBore, r + s.finishX / 2, -1)) + s.finishZ, r)
     }
 
+    // ── Grooving and threading (after finishing, so they are added to the code last) ──
+    const grooves: Setup['grooves'] = []
+    const threadsCut: Setup['threads'] = []
+    const groove = (list: Groove[], sign: Sign) => {
+      const W = s.groove.width, f = `F${num(s.groove.feed)}`
+      const out: string[] = [`(Z IS THE CHUCK SIDE CORNER OF THE ${num(W).replace(/\.$/, '')} MM TOOL)`]
+      // Where the tool is clear: outside the stock, or just inside the smallest diameter on the way in
+      // Rapid moves go in and out only at the middle of a groove; every move near a wall is at feed
+      if (sign < 0) out.push(`G00 X${num(2 * list[0].level - 2)} Z10.`, 'G00 Z2.')
+      else out.push(`G00 X${num(stockD + 4)} Z10.`)
+      for (const g of list) {
+        const over = 2 * g.level + sign * 2
+        const first = g.to, last = g.from - W, mid = (first + last) / 2
+        const shift = (z: number) => out.push(`G01 Z${num(z)} F0.2`)
+        const down = (bottom: number) => {
+          for (let r = g.level - sign * s.groove.peck; sign * r > sign * bottom; r -= sign * s.groove.peck) out.push(`G01 X${num(2 * r)} ${f}`, `G00 X${num(2 * r + sign)}`)
+          out.push(`G01 X${num(2 * bottom)} ${f}`)
+          minutes += Math.abs(g.level - bottom) / (s.groove.feed * rpm(2 * g.level)) * 1.2
+        }
+        const up = () => out.push(`G01 X${num(over)} F0.2`)
+        out.push(`G00 Z${num(mid)}`, `G01 X${num(over)} F0.2`)
+        if (last - first > 0.2) {
+          // Rough across the width, leaving 0.1 on the walls and the floor
+          const lo = first + 0.1, hi = last - 0.1
+          const count = Math.max(1, Math.ceil((hi - lo) / (W - 0.3)) + 1)
+          for (let i = 0; i < count; i++) { shift(count === 1 ? mid : lo + (hi - lo) * i / (count - 1)); down(g.floor + sign * 0.1); up() }
+          // One wall, then the other and along the floor
+          shift(first); down(g.floor); up()
+          shift(last); down(g.floor); out.push(`G01 Z${num(first)} ${f}`); up()
+        } else {
+          shift(first); down(g.floor); up()
+          if (last - first > 0.001) { shift(last); down(g.floor); up() }
+        }
+        shift(mid)
+        out.push(sign < 0 ? `G00 X${num(2 * list[0].level - 2)}` : `G00 X${num(stockD + 4)}`)
+        grooves.push([round3(g.from), round3(g.to), round3(g.floor), round3(g.level)])
+      }
+      out.push('G00 Z10.')
+      return out
+    }
+
+    const threadBlocks: { title: string; toolWord: string; rpm: number; body: string[] }[] = []
+    for (const t of threads) {
+      const path = t.internal ? idPath : od
+      const [z1, z2] = [toZ(t.z1), toZ(t.z2)]
+      const near = Math.max(z1, z2), far = Math.min(z1, z2)
+      const limit = t.internal ? boreLimit : odLimit
+      if (t.done || !path || near <= limit + 0.01) continue
+      const sign: Sign = t.internal ? -1 : 1
+      // The whole profile, not only this clamping's path: a shoulder just past the limit is still there
+      const profile = t.internal ? inner : outer
+      // Metal in front of the thread (a collar, a smaller bore) means the tool cannot run in from this end
+      if (profile.some(x => x.near > near + EPS && sign * Math.max(sign * x.at(x.near), sign * x.at(x.far)) > sign * t.dia / 2 + 0.05)) continue
+      const core = t.internal ? t.major / 2 : t.major / 2 - depthOf(false, t.pitch)
+      // A relief only counts when it is at least as deep as the thread
+      const relief = (t.internal ? idGrooves : odGrooves).find(g => Math.abs(g.from - far) < 0.01 && sign * g.floor <= sign * core + 0.01)
+      const next = profile.find(x => Math.abs(x.near - far) < 0.01)
+      const shoulder = !relief && !!next && sign * next.at(next.near) > sign * beforeThread(t) / 2 + 0.01
+      // Run into the relief groove, or stop one pitch short of a shoulder and pull out
+      const zEnd = relief ? far - Math.min(t.pitch, (relief.from - relief.to) / 2) : shoulder ? far + t.pitch : far
+      const zStart = near + 2 * t.pitch
+      const depth = depthOf(t.internal, t.pitch)
+      const startX = t.internal ? beforeThread(t) - 2 : t.major + 4
+      if (near - zEnd < t.pitch) { notes.push(`${t.what}: the diameter is too short, so it is NOT cut.`); t.done = true; continue }
+      if (t.internal && startX < 6) { notes.push(`${t.what}: too small to cut with a bar. Tap it.`); t.done = true; continue }
+      t.done = true
+      const speed = Math.round(Math.min(s.maxRpm, 1000 * s.threadSpeed / (Math.PI * t.major)))
+      const final = t.internal ? t.major : t.major - 2 * depth
+      threadBlocks.push({
+        title: t.what.toUpperCase(), toolWord: t.internal ? s.tools.threadBore : s.tools.threadOd, rpm: speed,
+        body: [
+          ...(t.internal ? [`G00 X${num(startX)} Z10.`, `G00 Z${num(zStart)} M08`] : [`G00 X${num(stockD + 4)} Z10.`, `G00 Z${num(zStart)} M08`, `G00 X${num(startX)}`]),
+          `G76 P01${relief ? '00' : '10'}60 Q50 R0.05`,
+          `G76 X${num(final)} Z${num(zEnd)} P${Math.round(depth * 1000)} Q${Math.max(100, Math.round(depth * 1000 / 3))} F${num(t.pitch)}`,
+          ...(t.internal ? ['G00 Z10.'] : [`G00 X${num(stockD + 4)}`, 'G00 Z10.']),
+        ],
+      })
+      threadsCut.push([round3(near), round3(zEnd), round3(Math.min(beforeThread(t), final) / 2), round3(Math.max(beforeThread(t), final) / 2)])
+      minutes += 10 * (zStart - zEnd) / (t.pitch * speed)
+      notes.push(`${t.what}: cut with G76 (two-line form, Fanuc 0i and later). ${t.internal ? 'Bored' : 'Turned'} to Ø${round3(beforeThread(t))} first.${shoulder ? ' No relief groove: it pulls out before the shoulder, check the thread length on the drawing.' : ''} Check it with a thread gauge.`)
+    }
+
     // ── Finishing ───────────────────────────────────────────────────────────
     const along = (line: [number, number][]) => {
       for (let i = 0; i + 1 < line.length; i++) {
@@ -407,6 +577,14 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       ])
       along(finishBore)
     }
+    if (odGrooves.length) tool('GROOVE OUTSIDE', s.tools.grooveOd, groove(odGrooves, 1))
+    if (idGrooves.length) tool('GROOVE BORE', s.tools.grooveBore, groove(idGrooves, -1))
+    for (const t of threadBlocks) {
+      code.push(`(${t.title.replace(/[()]/g, ' ')})`, 'G21 G40 G99', home, t.toolWord, `G97 S${t.rpm} M03`, ...t.body, 'M09', 'M05', home, 'M01')
+      minutes += 0.2
+    }
+    // A thread no setup could reach is said, not silently left out
+    if (index === 1) for (const t of threads) if (!t.done) notes.push(`${t.what} is NOT cut: neither clamping turns that diameter.`)
     code.push('M30', '%')
 
     const deviation = Math.max(
@@ -414,7 +592,6 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       boreBlocks ? deviationOf(boreBlocks, bore, boreLimit, -1) : 0,
     )
 
-    const toZ = (z: number) => end === 'A' ? z - part.zMax : part.zMin - z
     const outline = (pieces: Piece[]): [number, number][] => pieces.flatMap(p => Array.from({ length: 9 }, (_, i) => {
       const z = p.z1 + (p.z2 - p.z1) * i / 8
       return [round3(toZ(z)), round3(rAt(p.seg, z))] as [number, number]
@@ -431,6 +608,6 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     notes.push(`Z0 is the finished face on end ${end}. Finished length ${round3(part.length)}.`)
     if (s.noseComp) notes.push('Enter each finishing tool\'s nose radius and tip number in its offset, or G42 / G41 will cut wrong.')
 
-    return { end, code: code.join('\n'), minutes: Math.round(minutes * 100) / 100, stockR, faceStock, preHoleR, model, rough, finishOd, finishBore, notes, deviation }
+    return { end, code: code.join('\n'), minutes: Math.round(minutes * 100) / 100, stockR, faceStock, preHoleR, model, rough, finishOd, finishBore, grooves, threads: threadsCut, notes, deviation }
   })
 }

@@ -158,3 +158,31 @@ export function sunkHoles() {
   s.disc(20, [[0, 0, 50], [30, 0, 5], [-30, 0, 3.25]])
   return s.text()
 }
+
+/**
+ * A screw, 60 long: Ø50 collar (z 0-20) with a 4 wide seal groove to Ø44 (z 8-12), a 5 wide relief to Ø20
+ * (z 20-25), and an M24 x 2 diameter (z 25-58) with a 2 mm chamfer at the end.
+ */
+export function screw() {
+  const s = stepWriter()
+  s.cylinder(0, 8, 25, true)
+  s.cylinder(8, 12, 22, true)
+  s.cylinder(12, 20, 25, true)
+  s.cylinder(20, 25, 10, true)
+  s.cylinder(25, 58, 12, true)
+  s.cone(58, 12, 60, 10, true)
+  s.disc(0, [[0, 0, 25]])
+  s.disc(60, [[0, 0, 10]])
+  return s.text()
+}
+
+/** Ø60 × 40 with a blind Ø30 × 20 bore from the bottom face only */
+export function blindFromB() {
+  const s = stepWriter()
+  s.cylinder(0, 40, 30, true)
+  s.cylinder(0, 20, 15, false)
+  s.disc(0, [[0, 0, 30], [0, 0, 15]])
+  s.disc(20, [[0, 0, 15]])
+  s.disc(40, [[0, 0, 30]])
+  return s.text()
+}

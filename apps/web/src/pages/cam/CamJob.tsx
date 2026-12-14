@@ -16,6 +16,7 @@ import { apiMessage } from '@/lib/errors'
 import { CamProgram } from './CamProgram'
 import { CamRoute, type CamSetupRow } from './CamRoute'
 import { CamSettingsPanel } from './CamSettingsPanel'
+import { CamThreads } from './CamThreads'
 import { HoleMap, ToolPathView } from './CamViews'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
@@ -92,6 +93,7 @@ export default function CamJob() {
               <TabsTrigger value="model">3D model</TabsTrigger>
               {made?.setups.map(s => <TabsTrigger key={s.end} value={s.end}>Lathe end {s.end}</TabsTrigger>)}
               {!!made?.drill.length && <TabsTrigger value="drill">Drilling</TabsTrigger>}
+              {!!made?.part.diameters.length && <TabsTrigger value="threads">Lathe threads</TabsTrigger>}
               {made && <TabsTrigger value="holes">Holes ({made.part.holes.length})</TabsTrigger>}
               {made?.tolerance && <TabsTrigger value="tolerance">Tolerances</TabsTrigger>}
               {made && canRoute && rows.length > 0 && <TabsTrigger value="route">Route</TabsTrigger>}
@@ -122,7 +124,11 @@ export default function CamJob() {
                 ))}
               </TabsContent>
 
-              <TabsContent value="holes" className="space-y-3">
+              <TabsContent value="threads">
+              <CamThreads diameters={made.part.diameters} settings={settings} onChange={setSettings} />
+            </TabsContent>
+
+            <TabsContent value="holes" className="space-y-3">
                 <Holes holes={made.part.holes} outerDia={made.part.maxDia} settings={settings} onChange={setSettings} />
               </TabsContent>
 

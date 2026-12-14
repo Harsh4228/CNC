@@ -1,13 +1,19 @@
 // What CAM needs that a 3D model does not carry: stock, cutting values, the control's words and the threads.
 // Cutting values and control words are remembered in this browser; stock sizes and threads belong to one part.
+// Threads are both the tapped holes and the diameters threaded on the lathe.
 
 export interface CamTap { holeDia: number; name: string; pitch: number; drillDia: number }
+/** A diameter that is a thread: `dia` as modelled, `major` the thread size */
+export interface CamThread { dia: number; major: number; pitch: number; internal: boolean }
 export interface CamSettings {
   lathe: {
     stockDia: number | null; stockPerSide: number; preHoleDia: number | null
     depthOfCut: number; retract: number; finishX: number; finishZ: number; roughFeed: number; finishFeed: number
     cuttingSpeed: number; maxRpm: number; maxSpeedCode: 'G50' | 'G92'; home: 'G28' | 'G30'; noseComp: boolean; programNo: number
-    tools: { roughOd: string; finishOd: string; roughBore: string; finishBore: string }
+    tools: { roughOd: string; finishOd: string; roughBore: string; finishBore: string; grooveOd: string; grooveBore: string; threadOd: string; threadBore: string }
+    groove: { cut: boolean; width: number; feed: number; peck: number; reach: number }
+    threads: CamThread[]
+    threadSpeed: number
   }
   mill: {
     dialect: 'FANUC' | 'SIEMENS'; programNo: number; spot: boolean; drillSpeed: number; tapSpeed: number; safeZ: number; taps: CamTap[]
@@ -20,7 +26,10 @@ export const DEFAULT_CAM_SETTINGS: CamSettings = {
     stockDia: null, stockPerSide: 3, preHoleDia: null,
     depthOfCut: 0.75, retract: 0.5, finishX: 0.5, finishZ: 0.15, roughFeed: 0.3, finishFeed: 0.12,
     cuttingSpeed: 150, maxRpm: 450, maxSpeedCode: 'G92', home: 'G30', noseComp: true, programNo: 1000,
-    tools: { roughOd: 'T0101', finishOd: 'T0202', roughBore: 'T0303', finishBore: 'T0404' },
+    tools: { roughOd: 'T0101', finishOd: 'T0202', roughBore: 'T0303', finishBore: 'T0404', grooveOd: 'T0505', grooveBore: 'T0606', threadOd: 'T0707', threadBore: 'T0808' },
+    groove: { cut: true, width: 3, feed: 0.06, peck: 2, reach: 10 },
+    threads: [],
+    threadSpeed: 80,
   },
   mill: { dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [] },
   useDrawingTolerance: true,
@@ -34,7 +43,12 @@ export function loadCamSettings(): CamSettings {
     if (!saved) return DEFAULT_CAM_SETTINGS
     return {
       ...DEFAULT_CAM_SETTINGS, ...saved,
-      lathe: { ...DEFAULT_CAM_SETTINGS.lathe, ...saved.lathe, stockDia: null, preHoleDia: null },
+      lathe: {
+        ...DEFAULT_CAM_SETTINGS.lathe, ...saved.lathe, stockDia: null, preHoleDia: null, threads: [],
+        // Words added since the settings were saved keep their defaults
+        tools: { ...DEFAULT_CAM_SETTINGS.lathe.tools, ...saved.lathe?.tools },
+        groove: { ...DEFAULT_CAM_SETTINGS.lathe.groove, ...saved.lathe?.groove },
+      },
       mill: { ...DEFAULT_CAM_SETTINGS.mill, ...saved.mill, taps: [] },
     }
   } catch {

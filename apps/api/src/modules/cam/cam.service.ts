@@ -12,7 +12,7 @@ import { ensureItemRouting, markRoutingEdited } from '../master/itemRouting'
 import { assertMachineType } from '../master/machineTypes'
 import { stepFieldsFor, workTypeOf } from '../master/stepWork'
 import { findFeatures, rAt, round3, type PartFeatures } from './features'
-import { diaKey, lathePrograms, type Targets } from './lathe'
+import { diaKey, lathePrograms, levelDiameters, type Targets } from './lathe'
 import { drillPrograms } from './mill'
 import { readStepSolid } from './step'
 import type { GenerateInput, RouteInput } from './cam.validation'
@@ -151,6 +151,8 @@ export async function generate(revId: string, input: GenerateInput) {
     part: {
       turned: part.turned, length: round3(part.length), maxDia: round3(part.maxDia), holes: part.holes,
       warnings: part.warnings, unitNote: solid.unitNote,
+      // The diameters a thread can be chosen for
+      diameters: part.turned ? levelDiameters(part).map(d => ({ dia: d.dia, internal: d.internal, length: round3(d.z2 - d.z1) })) : [],
     },
     setups, drill,
     tolerance: drawing && { drawing: drawing.drawing, matched: drawing.matched, unmatched: drawing.unmatched },

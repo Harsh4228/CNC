@@ -20,11 +20,13 @@ export interface CamHole {
 export interface CamSetup {
   end: 'A' | 'B'; code: string; minutes: number; stockR: number; faceStock: number; preHoleR: number
   model: [number, number][]; rough: [number, number, number, number][]; finishOd: [number, number][]; finishBore: [number, number][]
+  grooves: [number, number, number, number][]; threads: [number, number, number, number][]
   notes: string[]; deviation: number
 }
+export interface CamDiameter { dia: number; internal: boolean; length: number }
 export interface CamDrillProgram { side: 'A' | 'B'; code: string; minutes: number; holes: number; tools: string[]; notes: string[] }
 export interface CamResult {
-  part: { turned: boolean; length: number; maxDia: number; holes: CamHole[]; warnings: string[]; unitNote: string }
+  part: { turned: boolean; length: number; maxDia: number; holes: CamHole[]; warnings: string[]; unitNote: string; diameters: CamDiameter[] }
   setups: CamSetup[]
   drill: CamDrillProgram[]
   tolerance: {

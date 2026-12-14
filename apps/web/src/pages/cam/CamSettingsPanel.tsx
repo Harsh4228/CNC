@@ -20,6 +20,11 @@ function Num({ value, onChange, placeholder }: { value: number | null; onChange:
   )
 }
 
+const TOOLS = [
+  ['roughOd', 'Rough tool (outside)'], ['finishOd', 'Finish tool (outside)'], ['roughBore', 'Rough boring bar'], ['finishBore', 'Finish boring bar'],
+  ['grooveOd', 'Grooving tool'], ['grooveBore', 'Grooving bar (bore)'], ['threadOd', 'Thread tool'], ['threadBore', 'Thread bar (bore)'],
+] as const
+
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-2 text-sm'
 
 export function CamSettingsPanel({ settings, turned, onChange }: { settings: CamSettings; turned: boolean; onChange: (s: CamSettings) => void }) {
@@ -60,12 +65,22 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
                   <option value="G30">G30</option><option value="G28">G28</option>
                 </select>
               </FormField>
-              {([['roughOd', 'Rough tool (outside)'], ['finishOd', 'Finish tool (outside)'], ['roughBore', 'Rough boring bar'], ['finishBore', 'Finish boring bar']] as const).map(([key, label]) => (
+              {TOOLS.map(([key, label]) => (
                 <FormField key={key} label={label}><Input value={l.tools[key]} maxLength={5} onChange={e => lathe({ tools: { ...l.tools, [key]: e.target.value.toUpperCase() } })} /></FormField>
               ))}
               <FormField label="Program number"><Num value={l.programNo} onChange={set('programNo')} /></FormField>
               <label className="flex items-center gap-2 self-end pb-2 text-sm">
                 <input type="checkbox" checked={l.noseComp} onChange={e => lathe({ noseComp: e.target.checked })} /> Nose radius (G41 / G42)
+              </label>
+            </Group>
+            <Group title="Grooving and threading">
+              <FormField label="Grooving tool width"><Num value={l.groove.width} onChange={n => { if (n !== null) lathe({ groove: { ...l.groove, width: n } }) }} /></FormField>
+              <FormField label="Groove feed (mm/rev)"><Num value={l.groove.feed} onChange={n => { if (n !== null) lathe({ groove: { ...l.groove, feed: n } }) }} /></FormField>
+              <FormField label="Groove peck depth"><Num value={l.groove.peck} onChange={n => { if (n !== null) lathe({ groove: { ...l.groove, peck: n } }) }} /></FormField>
+              <FormField label="Groove tool reach" hint="Deeper grooves are left"><Num value={l.groove.reach} onChange={n => { if (n !== null) lathe({ groove: { ...l.groove, reach: n } }) }} /></FormField>
+              <FormField label="Thread speed (m/min)"><Num value={l.threadSpeed} onChange={set('threadSpeed')} /></FormField>
+              <label className="col-span-2 flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={l.groove.cut} onChange={e => lathe({ groove: { ...l.groove, cut: e.target.checked } })} /> Cut grooves
               </label>
             </Group>
           </>
