@@ -1,5 +1,6 @@
 // The solid's faces → what a shop machines: the turned profile (outside and bore) about the main axis, and holes.
-import { type Face, type Solid, type V, add, cross, dot, len, mul, sub, unit } from './step'
+import { across, findPockets, type Pocket } from './pockets'
+import { type Face, type Solid, type V, add, dot, len, mul, sub } from './step'
 
 const TOL = 0.005
 
@@ -36,6 +37,9 @@ export interface PartFeatures {
   outer: Piece[]
   inner: Piece[]
   holes: Hole[]
+  pockets: Pocket[]
+  /** Size across the axis: X and Y as seen from end A */
+  extent: { x: [number, number]; y: [number, number] }
   warnings: string[]
 }
 
@@ -167,9 +171,13 @@ export function findFeatures(solid: Solid): PartFeatures {
     return rAt(p.seg, mid) > r - drillR + 0.05 && (!bore || rAt(bore.seg, mid) < r + drillR - 0.05)
   })
 
-  const holes = findHoles(faces, axis, turned, zMin, zMax, covered, warnings)
+  const milled = findPockets(solid, { o: axis.o, d: axis.d, zMin, zMax }, turned)
+  warnings.push(...milled.warnings)
+  const holes = findHoles(faces.filter(f => !milled.walls.has(f)), axis, turned, zMin, zMax, covered, warnings)
+  const { u, v } = across(axis.d)
+  const range = (d: V): [number, number] => { const all = allPts.map(p => dot(sub(p, axis.o), d)); return [round3(Math.min(...all)), round3(Math.max(...all))] }
   const maxDia = turned ? 2 * Math.max(...outer.flatMap(p => [rAt(p.seg, p.z1), rAt(p.seg, p.z2), rAt(p.seg, (p.z1 + p.z2) / 2)])) : 0
-  return { turned, length: zMax - zMin, zMin, zMax, maxDia, outer, inner, holes, warnings }
+  return { turned, length: zMax - zMin, zMin, zMax, maxDia, outer, inner, holes, pockets: milled.pockets, extent: { x: range(u), y: range(v) }, warnings }
 }
 
 function boxAxis(faces: Face[], pts: V[]): Axis {
@@ -180,9 +188,15 @@ function boxAxis(faces: Face[], pts: V[]): Axis {
     if (found) found.n++
     else directions.push({ d, n: 1 })
   }
-  const d = directions.sort((a, b) => b.n - a.n)[0]?.d ?? [0, 0, 1]
+  const d = directions.sort((a, b) => b.n - a.n)[0]?.d ?? largestFlat(faces) ?? [0, 0, 1]
   const o = [0, 1, 2].map(k => (Math.min(...pts.map(p => p[k])) + Math.max(...pts.map(p => p[k]))) / 2) as V
   return { o, d, faces: [] }
+}
+
+function largestFlat(faces: Face[]): V | undefined {
+  const spread = (f: Face) => [0, 1, 2].map(k => Math.max(...f.pts.map(p => p[k])) - Math.min(...f.pts.map(p => p[k]))).sort((a, b) => b - a)
+  const best = faces.filter(f => f.kind === 'PLANE' && f.pts.length > 1).map(f => ({ d: f.d, size: spread(f)[0] * spread(f)[1] })).sort((a, b) => b.size - a.size)[0]
+  return best && canonical(best.d)
 }
 
 type Covered = (mouth: number, r: number, dir: 1 | -1, drillR: number) => boolean
@@ -218,9 +232,7 @@ function findHoles(faces: Face[], main: Axis, turned: boolean, zMin: number, zMa
   }
 
   // Frame across the main axis: X and Y as seen from end A
-  const ref: V = Math.abs(main.d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
-  const u = unit(sub(ref, mul(main.d, dot(ref, main.d))))
-  const v = cross(main.d, u)
+  const { u, v } = across(main.d)
 
   const holes: Hole[] = []
   const counterbores = new Set<string>()
@@ -298,14 +310,14 @@ function findHoles(faces: Face[], main: Axis, turned: boolean, zMin: number, zMa
     }
     holes.push({ dia: round3(2 * R), x: round3(x), y: round3(y), top: round3(top), bottom: round3(bottom), through: !closed1 && !closed2, flat: closed1 === 'FLAT' || closed2 === 'FLAT', side, angle, note })
   }
-  if (partial) warnings.push(`${partial} partly round face group(s) (slot or pocket ends) are not in the drilling program.`)
+  if (partial) warnings.push(`${partial} partly round face group(s) are not drilled or milled: check them on the drawing.`)
   if (chamfered) warnings.push(`${chamfered} hole(s) have a chamfer or countersink in the model. Countersinking is not in the program.`)
   // A diameter that opens up a smaller hole is not drilled
   for (const h of holes) {
     const yA = h.side === 'B' ? -h.y : h.y
     if (h.side === 'R' || !counterbores.has(`${h.x},${round3(yA)},${round3(h.dia / 2)}`)) continue
     const under = holes.filter(o => o !== h && Math.abs(o.x - h.x) < 0.02 && Math.abs((o.side === 'B' ? -o.y : o.y) - yA) < 0.02 && o.dia < h.dia)
-    h.note = `Counterbore over Ø${Math.min(...under.map(o => o.dia))} — needs a counterbore tool or boring`
+    h.note = `Counterbore over Ø${Math.min(...under.map(o => o.dia))} — milled, not drilled`
     h.through = false
   }
   return holes.sort((a, b) => a.side.localeCompare(b.side) || a.dia - b.dia || Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x))

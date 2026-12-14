@@ -24,9 +24,13 @@ export interface CamSetup {
   notes: string[]; deviation: number
 }
 export interface CamDiameter { dia: number; internal: boolean; length: number }
-export interface CamDrillProgram { side: 'A' | 'B'; code: string; minutes: number; holes: number; tools: string[]; notes: string[] }
+export interface CamDrillProgram {
+  side: 'A' | 'B'; code: string; minutes: number; holes: number; tools: string[]; notes: string[]
+  /** Pocket outlines and the cutter's path, to draw */
+  outlines: [number, number][][]; paths: [number, number][][]
+}
 export interface CamResult {
-  part: { turned: boolean; length: number; maxDia: number; holes: CamHole[]; warnings: string[]; unitNote: string; diameters: CamDiameter[] }
+  part: { turned: boolean; length: number; maxDia: number; holes: CamHole[]; pockets: number; warnings: string[]; unitNote: string; diameters: CamDiameter[] }
   setups: CamSetup[]
   drill: CamDrillProgram[]
   tolerance: {

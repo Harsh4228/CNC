@@ -17,6 +17,8 @@ export interface CamSettings {
   }
   mill: {
     dialect: 'FANUC' | 'SIEMENS'; programNo: number; spot: boolean; drillSpeed: number; tapSpeed: number; safeZ: number; taps: CamTap[]
+    endMills: number[]; stepDown: number; stepOver: number; millSpeed: number; feedPerTooth: number; flutes: number; allowance: number
+    maxDrill: number; face: { on: boolean; dia: number; stock: number }
   }
   useDrawingTolerance: boolean
 }
@@ -31,7 +33,11 @@ export const DEFAULT_CAM_SETTINGS: CamSettings = {
     threads: [],
     threadSpeed: 80,
   },
-  mill: { dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [] },
+  mill: {
+    dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [],
+    endMills: [20, 16, 12, 10, 8, 6, 4], stepDown: 2, stepOver: 0.5, millSpeed: 60, feedPerTooth: 0.03, flutes: 4, allowance: 0.3,
+    maxDrill: 25, face: { on: false, dia: 63, stock: 1 },
+  },
   useDrawingTolerance: true,
 }
 

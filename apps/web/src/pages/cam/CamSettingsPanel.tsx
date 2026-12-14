@@ -31,6 +31,8 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
   const lathe = (patch: Partial<Lathe>) => onChange({ ...settings, lathe: { ...settings.lathe, ...patch } })
   const mill = (patch: Partial<Mill>) => onChange({ ...settings, mill: { ...settings.mill, ...patch } })
   const l = settings.lathe, m = settings.mill
+  // Kept as typed, so a comma can be entered
+  const [mills, setMills] = useState(() => m.endMills.join(', '))
   // A required number left empty keeps its last value
   const set = <K extends keyof Lathe>(key: K) => (n: number | null) => { if (n !== null) lathe({ [key]: n } as Partial<Lathe>) }
 
@@ -85,7 +87,7 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
             </Group>
           </>
         )}
-        <Group title="Drilling (VMC)">
+        <Group title="Milling and drilling (VMC)">
           <FormField label="Control">
             <select className={selectClass} value={m.dialect} onChange={e => mill({ dialect: e.target.value as Mill['dialect'] })}>
               <option value="SIEMENS">Siemens</option><option value="FANUC">Fanuc</option>
@@ -98,6 +100,32 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
           <label className="flex items-center gap-2 self-end pb-2 text-sm">
             <input type="checkbox" checked={m.spot} onChange={e => mill({ spot: e.target.checked })} /> Spot drill first
           </label>
+          <FormField label="Drill up to Ø" hint="Bigger holes are milled round"><Num value={m.maxDrill} onChange={n => { if (n !== null) mill({ maxDrill: n }) }} /></FormField>
+        </Group>
+        <Group title="Pockets and slots">
+          <div className="col-span-2">
+            <FormField label="End mills you have (Ø)" hint="Separated by commas">
+              <Input value={mills} onChange={e => {
+                setMills(e.target.value)
+                mill({ endMills: e.target.value.split(',').map(Number).filter(n => n >= 1 && n <= 100) })
+              }} />
+            </FormField>
+          </div>
+          <FormField label="Depth per pass"><Num value={m.stepDown} onChange={n => { if (n !== null) mill({ stepDown: n }) }} /></FormField>
+          <FormField label="Step over (0.1 – 0.8)" hint="Share of the cutter"><Num value={m.stepOver} onChange={n => { if (n !== null) mill({ stepOver: n }) }} /></FormField>
+          <FormField label="Cutting speed (m/min)"><Num value={m.millSpeed} onChange={n => { if (n !== null) mill({ millSpeed: n }) }} /></FormField>
+          <FormField label="Feed per tooth"><Num value={m.feedPerTooth} onChange={n => { if (n !== null) mill({ feedPerTooth: n }) }} /></FormField>
+          <FormField label="Teeth"><Num value={m.flutes} onChange={n => { if (n !== null) mill({ flutes: n }) }} /></FormField>
+          <FormField label="Finish allowance"><Num value={m.allowance} onChange={n => { if (n !== null) mill({ allowance: n }) }} /></FormField>
+          <label className="col-span-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={m.face.on} onChange={e => mill({ face: { ...m.face, on: e.target.checked } })} /> Face mill the top first (parts that are not turned)
+          </label>
+          {m.face.on && (
+            <>
+              <FormField label="Face mill Ø"><Num value={m.face.dia} onChange={n => { if (n !== null) mill({ face: { ...m.face, dia: n } }) }} /></FormField>
+              <FormField label="Metal on the top"><Num value={m.face.stock} onChange={n => { if (n !== null) mill({ face: { ...m.face, stock: n } }) }} /></FormField>
+            </>
+          )}
         </Group>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={settings.useDrawingTolerance} onChange={e => onChange({ ...settings, useDrawingTolerance: e.target.checked })} />

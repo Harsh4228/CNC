@@ -3,7 +3,7 @@ import { readStepSolid } from '@/modules/cam/step'
 import { findFeatures } from '@/modules/cam/features'
 import { lathePrograms, diaKey, type LatheSettings } from '@/modules/cam/lathe'
 import { drillPrograms, type MillSettings } from '@/modules/cam/mill'
-import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB } from './helpers/stepWriter'
+import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, block as blockPart, stepped, rect, roundRect, obround } from './helpers/stepWriter'
 
 const lathe: LatheSettings = {
   stockDia: null, stockPerSide: 2, preHoleDia: null, depthOfCut: 1, retract: 0.5, finishX: 0.5, finishZ: 0.15,
@@ -11,7 +11,10 @@ const lathe: LatheSettings = {
   tools: { roughOd: 'T0101', finishOd: 'T0505', roughBore: 'T0303', finishBore: 'T0707', grooveOd: 'T0909', grooveBore: 'T1010', threadOd: 'T1111', threadBore: 'T1212' },
   groove: { cut: true, width: 3, feed: 0.06, peck: 2, reach: 10 }, threads: [], threadSpeed: 80,
 }
-const mill: MillSettings = { dialect: 'FANUC', programNo: 2000, spot: true, drillSpeed: 60, tapSpeed: 8, safeZ: 50, taps: [] }
+const mill: MillSettings = {
+  dialect: 'FANUC', programNo: 2000, spot: true, drillSpeed: 60, tapSpeed: 8, safeZ: 50, taps: [],
+  endMills: [16, 12, 10, 8, 6, 4], stepDown: 2, stepOver: 0.5, millSpeed: 80, feedPerTooth: 0.04, flutes: 4, allowance: 0.3, maxDrill: 25, face: { on: false, dia: 63, stock: 1 },
+}
 const none = { outer: new Map<number, number>(), inner: new Map<number, number>() }
 const block = (code: string, p: number, q: number) => code.split('\n').slice(code.split('\n').findIndex(l => l.startsWith(`N${p} `)), code.split('\n').findIndex(l => l.startsWith(`N${q} `)) + 1)
 
@@ -134,7 +137,8 @@ describe('cases that could scrap a part', () => {
   test('no spot drill inside a counterbore; the counterbore is reported', () => {
     const part = read(counterbored())
     const [p] = drillPrograms(part.holes, mill, 'CB')
-    expect(p.tools).toEqual(['T1 DRILL 6.5'])
+    // Milled open first, then drilled
+    expect(p.tools).toEqual(['T1 END MILL 10', 'T2 DRILL 6.5'])
     expect(p.notes.join(' ')).toContain('Counterbore over Ø6.5')
   })
 
@@ -212,5 +216,103 @@ describe('grooves and threads', () => {
     const [a2, b2] = lathePrograms(findFeatures(readStepSolid(blindFromB())), lathe, none, 'Cup')
     expect(a2.code).not.toContain('N200')
     expect(block(b2.code, 200, 299)).toEqual(['N200 G00 X30.', 'G01 Z0.', 'G01 Z-20.', 'N299 G01 X26.'])
+  })
+})
+
+/**
+ * Reads a milling program back as the control would, and says how close the cutter's edge ever comes to a wall.
+ * `room(x, y)` is the distance from a point to the nearest wall of the opening it is in (negative outside).
+ */
+function cutCheck(code: string, room: (x: number, y: number) => number, floorOf: (x: number, y: number) => number) {
+  let x = 0, y = 0, z = 50, radius = 0, closest = Infinity, deepest = 0, rapidsLow = 0, tooDeep = 0
+  for (const line of code.split('\n')) {
+    const tool = /^\(T\d+ = END MILL ([\d.]+)\)/.exec(line)
+    if (tool) radius = Number(tool[1]) / 2
+    if (/^\(T\d+ = (SPOT|DRILL|TAP)/.test(line)) break
+    const g = /^G0([0-3])/.exec(line)?.[1]
+    if (!g || !radius || line.startsWith('G00 Z50')) { if (line.startsWith('G00 Z50')) z = 50; continue }
+    const word = (l: string) => { const m = new RegExp(` ${l}(-?[\\d.]+)`).exec(line); return m ? Number(m[1]) : undefined }
+    const nx = word('X') ?? x, ny = word('Y') ?? y, nz = word('Z') ?? z
+    if (g === '0') { if ((nx !== x || ny !== y) && z < 2) rapidsLow++ }
+    else {
+      const points: [number, number, number][] = []
+      if (g === '1') for (let i = 0; i <= 40; i++) points.push([x + (nx - x) * i / 40, y + (ny - y) * i / 40, z + (nz - z) * i / 40])
+      else {
+        const cx = x + word('I')!, cy = y + word('J')!, r = Math.hypot(x - cx, y - cy)
+        let turn = Math.atan2(ny - cy, nx - cx) - Math.atan2(y - cy, x - cx)
+        if (g === '3') while (turn <= 1e-9) turn += 2 * Math.PI
+        else while (turn >= -1e-9) turn -= 2 * Math.PI
+        for (let i = 0; i <= 40; i++) { const a = Math.atan2(y - cy, x - cx) + turn * i / 40; points.push([cx + r * Math.cos(a), cy + r * Math.sin(a), nz]) }
+      }
+      for (const [px, py, pz] of points) {
+        if (pz >= -0.001) continue
+        closest = Math.min(closest, room(px, py) - radius)
+        deepest = Math.min(deepest, pz)
+        if (pz < floorOf(px, py) - 0.001) tooDeep++
+      }
+    }
+    x = nx; y = ny; z = nz
+  }
+  return { closest, deepest, rapidsLow, tooDeep }
+}
+
+describe('pockets and slots', () => {
+  // Part centre is X0 Y0: the block 0..100 x 0..60 becomes -50..50 x -30..30
+  const pocketRoom = (x: number, y: number) => {
+    const qx = Math.abs(x + 25) - (15 - 6), qy = Math.abs(y + 5) - (15 - 6)
+    return 6 - (Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0))
+  }
+  const slotRoom = (x: number, y: number) => 5 - Math.hypot(x - Math.max(10, Math.min(30, x)), y + 10)
+  const model = blockPart([{ outline: roundRect(10, 10, 40, 40, 6), floor: 12 }], [obround(60, 80, 20, 5)])
+  const part = findFeatures(readStepSolid(model))
+
+  test('finds the pocket and the through slot, and nothing else', () => {
+    expect(part.turned).toBe(false)
+    expect(part.holes).toEqual([])
+    expect(part.warnings).toEqual([])
+    expect(part.pockets.map(p => [p.top, p.floor, p.through])).toEqual([[0, -20, true], [0, -8, false]].sort((a, b) => Number(a[2]) - Number(b[2])))
+  })
+
+  test('the cutter stays inside the walls, cuts them on size, and never goes below the floor', () => {
+    const [p] = drillPrograms(part.holes, mill, 'Block', part.pockets, part.extent)
+    const room = (x: number, y: number) => Math.max(pocketRoom(x, y), slotRoom(x, y))
+    const check = cutCheck(p.code, room, (x, y) => pocketRoom(x, y) > slotRoom(x, y) ? -8 : -21)
+    expect(check.closest).toBeGreaterThan(-0.02)
+    expect(check.closest).toBeLessThan(0.01)
+    expect(check.deepest).toBeCloseTo(-21, 3)
+    expect(check.tooDeep).toBe(0)
+    expect(check.rapidsLow).toBe(0)
+    // The corners are R6: the biggest cutter that leaves play is 10, the 10 wide slot needs 8
+    expect(p.tools).toEqual(['T1 END MILL 10', 'T2 END MILL 8'])
+    expect(p.notes.join(' ')).toContain('centre cutting')
+  })
+
+  test('sharp corners and an island: the cutter goes round the island', () => {
+    const f = findFeatures(readStepSolid(blockPart([{ outline: rect(10, 5, 60, 55), floor: 14, islands: [rect(30, 25, 40, 35)] }])))
+    expect(f.pockets).toHaveLength(1)
+    const [p] = drillPrograms(f.holes, mill, 'Island', f.pockets, f.extent)
+    const room = (x: number, y: number) => {
+      const wall = Math.min(x + 40, 10 - x, y + 25, 25 - y)
+      const dx = Math.max(-20 - x, x + 10, 0), dy = Math.max(-5 - y, y - 5, 0)
+      const island = x > -20 && x < -10 && y > -5 && y < 5 ? -1 : Math.hypot(dx, dy)
+      return Math.min(wall, island)
+    }
+    const check = cutCheck(p.code, room, () => -6)
+    expect(check.closest).toBeGreaterThan(-0.02)
+    expect(check.closest).toBeLessThan(0.01)
+    expect(check.tooDeep + check.rapidsLow).toBe(0)
+  })
+
+  test('a step open at the side is reported, not milled', () => {
+    const f = findFeatures(readStepSolid(stepped()))
+    expect(f.pockets).toEqual([])
+    expect(f.warnings.join(' ')).toContain('open slot(s) or step(s) are NOT milled')
+  })
+
+  test('a pocket no end mill fits is said, and faces can be milled', () => {
+    const [p] = drillPrograms(part.holes, { ...mill, endMills: [20], face: { on: true, dia: 63, stock: 2 } }, 'Block', part.pockets, part.extent)
+    expect(p.tools).toEqual(['T1 FACE MILL 63'])
+    expect(p.notes.join(' ')).toContain('NOT milled')
+    expect(p.code).toContain('Z0. F')
   })
 })

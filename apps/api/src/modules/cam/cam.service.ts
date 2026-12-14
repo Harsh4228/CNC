@@ -146,10 +146,10 @@ export async function generate(revId: string, input: GenerateInput) {
   const drawing = input.useDrawingTolerance && model.itemId ? await drawingTargets(model.itemId, part) : null
   const targets = drawing?.targets ?? { outer: new Map(), inner: new Map() }
   const setups = part.turned ? explain(() => lathePrograms(part, input.lathe, targets, model.drawingNo)) : []
-  const drill = explain(() => drillPrograms(part.holes, input.mill, model.drawingNo))
+  const drill = explain(() => drillPrograms(part.holes, input.mill, model.drawingNo, part.pockets, part.turned ? undefined : part.extent))
   return {
     part: {
-      turned: part.turned, length: round3(part.length), maxDia: round3(part.maxDia), holes: part.holes,
+      turned: part.turned, length: round3(part.length), maxDia: round3(part.maxDia), holes: part.holes, pockets: part.pockets.length,
       warnings: part.warnings, unitNote: solid.unitNote,
       // The diameters a thread can be chosen for
       diameters: part.turned ? levelDiameters(part).map(d => ({ dia: d.dia, internal: d.internal, length: round3(d.z2 - d.z1) })) : [],

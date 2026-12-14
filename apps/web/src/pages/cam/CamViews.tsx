@@ -59,3 +59,18 @@ export function HoleMap({ holes, outerDia }: { holes: CamHole[]; outerDia: numbe
     </svg>
   )
 }
+
+/** The pockets of one side from above, with the path of the cutter's centre */
+export function PocketMap({ outlines, paths }: { outlines: [number, number][][]; paths: [number, number][][] }) {
+  if (!outlines.length) return null
+  const all = outlines.flat()
+  const xs = all.map(p => p[0]), ys = all.map(p => -p[1])
+  const pad = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 0.05 + 2
+  const points = (ring: [number, number][]) => ring.map(([x, y]) => `${x},${-y}`).join(' ')
+  return (
+    <svg viewBox={`${Math.min(...xs) - pad} ${Math.min(...ys) - pad} ${Math.max(...xs) - Math.min(...xs) + 2 * pad} ${Math.max(...ys) - Math.min(...ys) + 2 * pad}`} className="max-h-80 w-full rounded-md border bg-slate-50" role="img" aria-label="Pocket tool path">
+      {outlines.map((ring, i) => <polygon key={i} points={points(ring)} fill="none" stroke="#475569" strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
+      {paths.map((path, i) => <polyline key={i} points={points(path)} fill="none" stroke="#2563eb" opacity={0.7} vectorEffect="non-scaling-stroke" />)}
+    </svg>
+  )
+}

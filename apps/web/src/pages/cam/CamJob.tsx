@@ -17,7 +17,7 @@ import { CamProgram } from './CamProgram'
 import { CamRoute, type CamSetupRow } from './CamRoute'
 import { CamSettingsPanel } from './CamSettingsPanel'
 import { CamThreads } from './CamThreads'
-import { HoleMap, ToolPathView } from './CamViews'
+import { HoleMap, PocketMap, ToolPathView } from './CamViews'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
 const SIDE = { A: 'from end A', B: 'from end B', R: 'from the side' }
@@ -57,7 +57,7 @@ export default function CamJob() {
   const saveSteps = can('engineering.edit') && model.itemId ? route.filter(s => s.workType !== 'MANUAL' && s.workType !== 'OUTSIDE' && !s.isExternal) : null
   const rows: CamSetupRow[] = [
     ...(made?.setups.map(s => ({ key: s.end, label: `Lathe setup ${s.end}`, minutes: s.minutes, lathe: true })) ?? []),
-    ...(made?.drill.map(d => ({ key: `D${d.side}`, label: `Drilling side ${d.side}`, minutes: d.minutes, lathe: false })) ?? []),
+    ...(made?.drill.map(d => ({ key: `D${d.side}`, label: `VMC side ${d.side}`, minutes: d.minutes, lathe: false })) ?? []),
   ]
 
   return (
@@ -84,7 +84,7 @@ export default function CamJob() {
               )}
               <p className="text-sm">
                 {made.part.turned ? <>Turned part: Ø{made.part.maxDia} × {made.part.length} long</> : <>Not a turned part: only milling and drilling are made</>}
-                {' · '}{made.part.holes.length} hole(s) · {made.part.unitNote}
+                {' · '}{made.part.holes.length} hole(s){made.part.pockets > 0 && <> · {made.part.pockets} pocket(s) / slot(s)</>} · {made.part.unitNote}
               </p>
             </>
           )}
@@ -92,7 +92,7 @@ export default function CamJob() {
             <TabsList className="h-auto flex-wrap justify-start">
               <TabsTrigger value="model">3D model</TabsTrigger>
               {made?.setups.map(s => <TabsTrigger key={s.end} value={s.end}>Lathe end {s.end}</TabsTrigger>)}
-              {!!made?.drill.length && <TabsTrigger value="drill">Drilling</TabsTrigger>}
+              {!!made?.drill.length && <TabsTrigger value="drill">VMC</TabsTrigger>}
               {!!made?.part.diameters.length && <TabsTrigger value="threads">Lathe threads</TabsTrigger>}
               {made && <TabsTrigger value="holes">Holes ({made.part.holes.length})</TabsTrigger>}
               {made?.tolerance && <TabsTrigger value="tolerance">Tolerances</TabsTrigger>}
@@ -117,7 +117,8 @@ export default function CamJob() {
               <TabsContent value="drill" className="space-y-6">
                 {made.drill.map(d => (
                   <div key={d.side} className="space-y-2">
-                    <p className="text-sm"><b>Side {d.side}</b> · {d.holes} hole(s) · about {d.minutes} min · {d.tools.join(', ')}</p>
+                    <p className="text-sm"><b>Side {d.side}</b> · {d.holes} hole(s) drilled · about {d.minutes} min · {d.tools.join(', ')}</p>
+                  <PocketMap outlines={d.outlines} paths={d.paths} />
                     <CamProgram key={d.code} code={d.code} notes={d.notes} steps={saveSteps} controller={dialect}
                       fileName={`${model.drawingNo}-side-${d.side}.${dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${model.drawingNo}-D${d.side}`} />
                   </div>
