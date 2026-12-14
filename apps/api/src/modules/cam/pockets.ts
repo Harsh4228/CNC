@@ -13,6 +13,15 @@ export interface Pocket {
   through: boolean
   /** The outline first (counter clockwise), then islands (clockwise) */
   loops: Seg2[][]
+  /** A step or open slot: walled on some sides only */
+  open?: OpenSides
+}
+/** What stands higher than an open floor, seen from above. The cutter may go anywhere it does not touch this. */
+export interface Metal { lines: P2[][]; solid: P2[][][] }
+export interface OpenSides {
+  /** The walls, each a run of pieces with the metal to remove on its left; `closed` for a boss all round */
+  chains: { segs: Seg2[]; closed: boolean }[]
+  metal: Metal
 }
 export interface Frame { o: V; d: V; zMin: number; zMax: number }
 export interface PocketResult { pockets: Pocket[]; walls: Set<Face>; warnings: string[] }
@@ -114,6 +123,72 @@ export function findPockets(solid: Solid, frame: Frame, turned: boolean): Pocket
   const walls = new Set<Face>()
   let open = 0, odd = 0, covered = 0
 
+  const flatten = (p: V, side: 1 | -1): P2 => [dot(sub(p, frame.o), u), side * dot(sub(p, frame.o), v)]
+
+  /**
+   * Does the neighbour go up from this edge of the floor? A side face of the part may rise somewhere else and still
+   * only drop away here, so an upright one is asked which way it looks: a wall looks into the floor.
+   */
+  const isWall = (g: Face, use: EdgeUse, rings: P2[][], side: 1 | -1) => {
+    if (!upright(g)) return true
+    const i = Math.floor((use.pts.length - 1) / 2)
+    const a = flatten(use.pts[i], side), b = flatten(use.pts[i + 1], side)
+    const mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = dist(a, b) || 1
+    let into: P2 = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]
+    if (!inside([mid[0] + into[0] * 0.01, mid[1] + into[1] * 0.01], rings)) into = [-into[0], -into[1]]
+    let looks: P2
+    if (g.kind === 'PLANE') looks = flatten([frame.o[0] + g.d[0], frame.o[1] + g.d[1], frame.o[2] + g.d[2]], side)
+    else {
+      const c = flatten(g.o, side)
+      looks = [mid[0] - c[0], mid[1] - c[1]]
+    }
+    return (looks[0] * into[0] + looks[1] * into[1]) * (g.same ? 1 : -1) > 0
+  }
+
+  /** What is left of an outline above a height. Where pieces are joined along the cut, that errs towards metal. */
+  const above = (ring: V[], side: 1 | -1, level: number): V[] => ring.flatMap((p, i) => {
+    const q = ring[(i + 1) % ring.length]
+    const hp = side * height(p) - level - EPS, hq = side * height(q) - level - EPS
+    const out: V[] = hp > 0 ? [p] : []
+    if ((hp > 0) !== (hq > 0)) out.push([0, 1, 2].map(k => p[k] + (q[k] - p[k]) * hp / (hp - hq)) as V)
+    return out
+  })
+
+  /** The faces that rise above a floor, flattened: their outlines above it, and the area under those that are not upright */
+  const metalAbove = (floor: Face, side: 1 | -1, level: number): Metal => {
+    const metal: Metal = { lines: [], solid: [] }
+    for (const g of solid.faces) {
+      if (g === floor) continue
+      const rings = g.bounds
+        .map(l => above(l.flatMap(use => use.pts.slice(0, -1)), side, level).map(p => flatten(p, side)))
+        .filter(ring => ring.length > 1)
+      metal.lines.push(...rings)
+      if (rings.length && !upright(g)) metal.solid.push(rings)
+    }
+    return metal
+  }
+
+  /** The walls of an open floor as runs of pieces, turned so the metal to remove is on the left */
+  const chainsOf = (loops: { loop: EdgeUse[]; next: (Face | undefined)[]; wall: boolean[] }[], outer: EdgeUse[], side: 1 | -1) => {
+    const chains: OpenSides['chains'] = []
+    for (const l of loops) {
+      let edges = l.loop.map((use, i) => ({ segs: pieces([use], side), up: l.wall[i] }))
+      if (!edges.some(e => e.up)) continue
+      if (edges.some(e => !e.segs)) return null
+      const whole = edges.flatMap(e => e.segs!)
+      if ((area(polygonOf(whole)) > 0) !== (l.loop === outer)) edges = [...edges].reverse().map(e => ({ up: e.up, segs: reverse(e.segs!) }))
+      const gap = edges.findIndex(e => !e.up)
+      if (gap < 0) { chains.push({ segs: edges.flatMap(e => e.segs!), closed: true }); continue }
+      let run: Seg2[] = []
+      // From just after an opening, so no run is cut in two
+      for (const e of [...edges.slice(gap + 1), ...edges.slice(0, gap + 1)]) {
+        if (e.up) run.push(...e.segs!)
+        else if (run.length) { chains.push({ segs: run, closed: false }); run = [] }
+      }
+    }
+    return chains
+  }
+
   for (const f of solid.faces) {
     if (!flat(f) || !f.bounds.length) continue
     const side: 1 | -1 = dot(f.d, frame.d) * (f.same ? 1 : -1) > 0 ? 1 : -1
@@ -122,8 +197,10 @@ export function findPockets(solid: Solid, frame: Frame, turned: boolean): Pocket
     const rise = (g: Face) => Math.max(...g.pts.map(p => side * height(p) - level))
     const loops = f.bounds.map(loop => {
       const next = loop.map(use => neighbour(f, use))
-      const up = next.filter(g => g && rise(g) > EPS) as Face[]
-      return { loop, up, next, all: up.length === loop.length, none: up.length === 0 }
+      const rings = f.bounds.map(l => l.flatMap(use => use.pts.slice(0, -1).map(p => flatten(p, side))))
+      const wall = next.map((g, i) => !!g && rise(g) > EPS && isWall(g, loop[i], rings, side))
+      const up = next.filter((_, i) => wall[i]) as Face[]
+      return { loop, up, next, wall, all: up.length === loop.length, none: up.length === 0 }
     })
     // The outline is the biggest loop; an island's walls rise, a hole in the floor goes down
     const ringOf = (l: EdgeUse[]) => l.flatMap(use => use.pts.map((p): P2 => [dot(sub(p, frame.o), u), dot(sub(p, frame.o), v)]))
@@ -151,8 +228,19 @@ export function findPockets(solid: Solid, frame: Frame, turned: boolean): Pocket
       continue
     }
 
-    if (outer.none) continue                                    // a lower step face with nothing round it
-    if (!outer.all) { open++; continue }
+    if (!outer.all) {
+      if (loops.every(l => l.none)) continue                    // a lower face with nothing round it
+      // On a turned part a shoulder is the lathe's work; milling it is not offered
+      if (turned) { if (!outer.none) open++; continue }
+      const up = loops.flatMap(l => l.up)
+      const chains = up.every(upright) ? chainsOf(loops, outer.loop, side) : null
+      const outline = pieces(outer.loop, side)
+      if (!chains || !outline) { odd++; continue }
+      for (const g of up) walls.add(g)
+      // Cut from the outermost face down: whatever is above the floor may still be there
+      pockets.push({ side: side > 0 ? 'A' : 'B', top: 0, floor: level - outermost, through: false, loops: [outline], open: { chains, metal: metalAbove(f, side, level) } })
+      continue
+    }
     if (outer.up.some(g => !upright(g))) { odd++; continue }
     const islands = loops.filter(l => l !== outer && !l.none)
     if (islands.some(l => !l.all || l.up.some(g => !upright(g)))) { odd++; continue }
@@ -181,7 +269,7 @@ export function findPockets(solid: Solid, frame: Frame, turned: boolean): Pocket
   }
 
   const warnings: string[] = []
-  if (open) warnings.push(`${open} open slot(s) or step(s) are NOT milled. Add them by hand or with CAM software.`)
+  if (open) warnings.push(`${open} open slot(s) or step(s) on a turned part are NOT milled. Add them by hand or with CAM software.`)
   if (odd) warnings.push(`${odd} pocket(s) with angled, rounded or curved walls are NOT milled.`)
   if (covered) warnings.push(`${covered} pocket(s) with metal over them (undercut) are NOT milled.`)
   return { pockets, walls, warnings }
@@ -207,13 +295,13 @@ function shift(s: Seg2, r: number): Seg2 | null {
   return { from: move(s.from), to: move(s.to), arc: { ...s.arc, r: radius } }
 }
 
-/** The path of a cutter's centre `r` inside a loop, or null when a cutter that size cannot follow it */
-export function offsetLoop(loop: Seg2[], r: number): Seg2[] | null {
+/** The path of a cutter's centre `r` beside a loop (or an open run), or null when a cutter that size cannot follow it */
+export function offsetLoop(loop: Seg2[], r: number, closed = true): Seg2[] | null {
   const moved = loop.map(s => shift(s, r))
   if (moved.some(s => !s)) return null
   const out = moved as Seg2[]
   const joins: (Seg2 | null)[] = out.map(() => null)
-  for (let i = 0; i < out.length; i++) {
+  for (let i = 0; i < out.length - (closed ? 0 : 1); i++) {
     const a = out[i], b = out[(i + 1) % out.length]
     if (dist(a.to, b.from) < 0.001) continue
     const inWay = direction(loop[i], true), outWay = direction(loop[(i + 1) % loop.length], false)
@@ -256,6 +344,8 @@ export interface PocketPath {
   /** A pass round the walls leaving the finishing allowance, then the pass on size */
   semi: Seg2[][]
   finish: Seg2[][]
+  /** Open floors: some of it is beyond this cutter (corners, narrow places) */
+  left?: boolean
 }
 
 /**
@@ -298,4 +388,90 @@ export function pocketPath(pocket: Pocket, tool: number, stepOver: number, allow
     if (start !== null) rows.push([at(start, b), at(last, b)])
   }
   return { tool, rows, semi, finish }
+}
+
+/* ── Tool path on an open floor ────────────────────────────────────────── */
+
+/** How far a point is from anything standing higher than the floor (negative: under it) */
+export function metalClearance(p: P2, metal: Metal) {
+  return metal.solid.some(rings => inside(p, rings)) ? -1 : clearance(p, metal.lines)
+}
+
+/** The walls' curves are flattened every 5°, so the check allows for that much */
+const FLAT = 0.06
+
+export function openPath(pocket: Pocket, tool: number, stepOver: number, allowance: number): PocketPath | null {
+  const { chains, metal } = pocket.open!
+  const r = tool / 2
+  const floor = [polygonOf(pocket.loops[0])]
+  const clear = (s: Seg2, least: number) => along(s, 0.5).every(p => metalClearance(p, metal) >= least - FLAT)
+
+  const passes = (offset: number): Seg2[][] | null => {
+    const out: Seg2[][] = []
+    for (const chain of chains) {
+      const path = offsetLoop(chain.segs, offset, chain.closed)
+      if (!path?.length || !path.every(s => clear(s, offset))) return null
+      if (!chain.closed) {
+        // Run on past both ends, so the cutter comes in and leaves in the open where it can
+        const first = path[0], last = path[path.length - 1]
+        const a = direction(first, false), b = direction(last, true)
+        const before: Seg2 = { from: [first.from[0] - a[0] * (r + 1), first.from[1] - a[1] * (r + 1)], to: first.from }
+        const after: Seg2 = { from: last.to, to: [last.to[0] + b[0] * (r + 1), last.to[1] + b[1] * (r + 1)] }
+        if (clear(before, offset)) path.unshift(before)
+        if (clear(after, offset)) path.push(after)
+      }
+      out.push(path)
+    }
+    return out
+  }
+  const finish = passes(r)
+  if (!finish) return null
+  const semi = allowance > 0 ? passes(r + allowance) ?? [] : []
+
+  // Cut beside the longest straight wall, the far rows first
+  const straight = chains.flatMap(c => c.segs).filter(s => !s.arc).sort((a, b) => dist(b.from, b.to) - dist(a.from, a.to))[0]
+  const d: P2 = straight ? direction(straight, false) : [1, 0]
+  const n = left(d)
+  const at = (a: number, b: number): P2 => [d[0] * a + n[0] * b, d[1] * a + n[1] * b]
+  const alongs = floor[0].map(p => p[0] * d[0] + p[1] * d[1]), acrosses = floor[0].map(p => p[0] * n[0] + p[1] * n[1])
+  const lo = Math.min(...acrosses), hi = Math.max(...acrosses)
+  const wall = straight ? straight.from[0] * n[0] + straight.from[1] * n[1] : lo
+  const count = Math.ceil((hi - lo) / (stepOver * tool)) + 1
+  // Evenly spaced, and one exactly beside the wall
+  const places = [...Array.from({ length: count }, (_, i) => lo + (hi - lo) * i / Math.max(count - 1, 1)), wall + r + allowance + 0.001, wall - r - allowance - 0.001]
+  const rows: [P2, P2][] = []
+  const overrun = r + 1
+  for (const b of places.sort((x, y) => Math.abs(y - wall) - Math.abs(x - wall))) {
+    let start: number | null = null, last = 0, useful = false
+    const close = () => {
+      if (start !== null && useful) rows.push([at(start, b), at(last, b)])
+      start = null
+      useful = false
+    }
+    for (let a = Math.min(...alongs) - overrun; a <= Math.max(...alongs) + overrun + 0.2; a += 0.2) {
+      const p = at(a, b)
+      const off = inside(p, floor) ? 0 : clearance(p, floor)
+      if (off <= overrun && metalClearance(p, metal) >= r + allowance - 0.001) {
+        start ??= a
+        last = a
+        // Worth cutting only where the cutter overlaps the floor well
+        if (off < r * 0.6) useful = true
+      } else close()
+    }
+    close()
+  }
+  if (!rows.length && !semi.length) return null
+
+  // Is any of the floor out of reach?
+  const swept = [...rows.map(([from, to]): P2[] => along({ from, to }, 0.5)), ...finish.map(path => path.flatMap(s => along(s, 0.5)))].flat()
+  const xs = floor[0].map(p => p[0]), ys = floor[0].map(p => p[1])
+  const step = Math.max(1, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 80)
+  let missed = false
+  for (let x = Math.min(...xs) + step / 2; x < Math.max(...xs) && !missed; x += step) {
+    for (let y = Math.min(...ys) + step / 2; y < Math.max(...ys); y += step) {
+      if (!inside([x, y], floor) || metalClearance([x, y], metal) < 0.3) continue
+      if (!swept.some(q => Math.hypot(q[0] - x, q[1] - y) <= r + 0.3)) { missed = true; break }
+    }
+  }
+  return { tool, rows, semi, finish, left: missed }
 }

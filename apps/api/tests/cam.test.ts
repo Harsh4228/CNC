@@ -3,7 +3,7 @@ import { readStepSolid } from '@/modules/cam/step'
 import { findFeatures } from '@/modules/cam/features'
 import { lathePrograms, diaKey, type LatheSettings } from '@/modules/cam/lathe'
 import { drillPrograms, type MillSettings } from '@/modules/cam/mill'
-import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, block as blockPart, stepped, rect, roundRect, obround } from './helpers/stepWriter'
+import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, block as blockPart, stepped, bossPlate, rect, roundRect, obround } from './helpers/stepWriter'
 
 const lathe: LatheSettings = {
   stockDia: null, stockPerSide: 2, preHoleDia: null, depthOfCut: 1, retract: 0.5, finishX: 0.5, finishZ: 0.15,
@@ -303,10 +303,51 @@ describe('pockets and slots', () => {
     expect(check.tooDeep + check.rapidsLow).toBe(0)
   })
 
-  test('a step open at the side is reported, not milled', () => {
+  /** Every point of the floor the cutter should clean is within its radius of a path */
+  const uncut = (paths: [number, number][][], radius: number, x1: number, x2: number, y1: number, y2: number, keep: (x: number, y: number) => boolean) => {
+    const cuts = paths.flatMap(path => path.slice(1).map((b, i) => [path[i], b] as const))
+    let missed = 0
+    for (let x = x1; x <= x2; x += 1) {
+      for (let y = y1; y <= y2; y += 1) {
+        if (!keep(x, y)) continue
+        const near = cuts.some(([a, b]) => {
+          const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy
+          const t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0
+          return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) <= radius + 0.05
+        })
+        if (!near) missed++
+      }
+    }
+    return missed
+  }
+
+  test('a step is milled: the wall on size, the whole floor, and nothing below it', () => {
     const f = findFeatures(readStepSolid(stepped()))
-    expect(f.pockets).toEqual([])
-    expect(f.warnings.join(' ')).toContain('open slot(s) or step(s) are NOT milled')
+    expect(f.warnings).toEqual([])
+    expect(f.pockets.map(p => [p.floor, !!p.open])).toEqual([[-10, true]])
+    const [p] = drillPrograms(f.holes, mill, 'Step', f.pockets, f.extent)
+    // The wall stands at X10 (60 along a part centred on X0); the floor runs to X50
+    const check = cutCheck(p.code, x => x - 10, () => -10)
+    expect(check.closest).toBeGreaterThan(-0.02)
+    expect(check.closest).toBeLessThan(0.01)
+    expect(check.deepest).toBeCloseTo(-10, 3)
+    expect(check.tooDeep + check.rapidsLow).toBe(0)
+    expect(uncut(p.paths, 8, 10.5, 49.5, -29.5, 29.5, () => true)).toBe(0)
+    expect(p.notes.join(' ')).not.toContain('out of this cutter')
+    expect(p.notes.join(' ')).toContain('run off the edge')
+  })
+
+  test('round a boss: the cutter never touches it and clears the plate', () => {
+    const f = findFeatures(readStepSolid(bossPlate()))
+    expect(f.pockets.map(p => [p.floor, !!p.open])).toEqual([[-10, true]])
+    const [p] = drillPrograms(f.holes, mill, 'Boss', f.pockets, f.extent)
+    const room = (x: number, y: number) => Math.abs(x) < 15 && Math.abs(y) < 10 ? -1 : Math.hypot(Math.max(Math.abs(x) - 15, 0), Math.max(Math.abs(y) - 10, 0))
+    const check = cutCheck(p.code, room, () => -10)
+    expect(check.closest).toBeGreaterThan(-0.02)
+    expect(check.closest).toBeLessThan(0.01)
+    expect(check.tooDeep + check.rapidsLow).toBe(0)
+    const radius = Number(/END MILL (\d+)/.exec(p.code)![1]) / 2
+    expect(uncut(p.paths, radius, -49.5, 49.5, -29.5, 29.5, (x, y) => room(x, y) > 0.5)).toBe(0)
   })
 
   test('a pocket no end mill fits is said, and faces can be milled', () => {
@@ -314,5 +355,8 @@ describe('pockets and slots', () => {
     expect(p.tools).toEqual(['T1 FACE MILL 63'])
     expect(p.notes.join(' ')).toContain('NOT milled')
     expect(p.code).toContain('Z0. F')
+    const [none] = drillPrograms(part.holes, { ...mill, endMills: [20] }, 'Block', part.pockets, part.extent)
+    expect(none.tools).toEqual([])
+    expect(none.notes.join(' ')).toContain('NOT milled')
   })
 })

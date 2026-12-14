@@ -233,8 +233,8 @@ function solidWriter() {
     return { from: [c.at[0], c.at[1], z], to: [next.at[0], next.at[1], z], arc: c.arc }
   })
   /** The upright faces between two heights under an outline that has the space to remove on its left */
-  const walls = (corners: Corner[], low: number, high: number) => {
-    for (const [i, bottom] of ring(corners, low).entries()) {
+  const walls = (corners: Corner[], low: number, high: number, count = corners.length) => {
+    for (const [i, bottom] of ring(corners, low).slice(0, count).entries()) {
       const top = ring(corners, high)[i]
       const back: Way = { from: top.to, to: top.from, arc: top.arc && { c: top.arc.c, ccw: !top.arc.ccw } }
       const loop: Way[] = [bottom, { from: bottom.to, to: top.to }, back, { from: top.from, to: bottom.from }]
@@ -295,11 +295,26 @@ export function stepped() {
   const s = solidWriter()
   s.flat(20, [rect(0, 0, 60, 60)], true)
   s.flat(10, [rect(60, 0, 100, 60)], true)
-  s.walls([{ at: [60, 60] }, { at: [60, 0] }], 10, 20)
+  s.walls([{ at: [60, 60] }, { at: [60, 0] }], 10, 20, 1)
   s.flat(0, [rect(0, 0, 100, 60)], false)
   s.side([0, 0], [100, 0], [0, -1, 0], [[100, 10], [60, 10], [60, 20], [0, 20]])
   s.side([100, 0], [100, 60], [1, 0, 0], [[60, 10], [0, 10]])
   s.side([100, 60], [0, 60], [0, 1, 0], [[0, 20], [60, 20], [60, 10], [100, 10]])
   s.side([0, 60], [0, 0], [-1, 0, 0], [[0, 20], [60, 20]])
+  return s.text()
+}
+
+/** A 100 × 60 plate, 10 thick, with a 30 × 20 boss standing 10 high in the middle of it */
+export function bossPlate() {
+  const s = solidWriter()
+  const boss = rect(35, 20, 65, 40)
+  s.walls(clockwise(boss), 10, 20)
+  s.flat(20, [boss], true)
+  s.flat(10, [rect(0, 0, 100, 60), clockwise(boss)], true)
+  s.flat(0, [rect(0, 0, 100, 60)], false)
+  s.side([0, 0], [100, 0], [0, -1, 0], [[100, 10], [0, 10]])
+  s.side([100, 0], [100, 60], [1, 0, 0], [[60, 10], [0, 10]])
+  s.side([100, 60], [0, 60], [0, 1, 0], [[0, 10], [100, 10]])
+  s.side([0, 60], [0, 0], [-1, 0, 0], [[0, 10], [60, 10]])
   return s.text()
 }

@@ -3,7 +3,7 @@
 // face on that side. Nothing assumes that metal above a hole is already gone.
 import type { Hole } from './features'
 import { round3 } from './features'
-import { type P2, type Pocket, type PocketPath, type Seg2, along, circleLoop, dist, inside, pocketPath, polygonOf } from './pockets'
+import { type P2, type Pocket, type PocketPath, type Seg2, along, circleLoop, dist, inside, openPath, pocketPath, polygonOf } from './pockets'
 
 export interface Tap { holeDia: number; name: string; pitch: number; drillDia: number }
 export interface MillSettings {
@@ -63,7 +63,10 @@ export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pock
   const clean = name.replace(/[^A-Za-z0-9 ._-]/g, ' ').slice(0, 40).toUpperCase()
   const mills = [...new Set(s.endMills)].sort((a, b) => b - a)
   const fit = (pocket: Pocket) => {
-    for (const dia of mills) { const path = pocketPath(pocket, dia, s.stepOver, s.allowance); if (path) return path }
+    for (const dia of mills) {
+      const path = pocket.open ? openPath(pocket, dia, s.stepOver, s.allowance) : pocketPath(pocket, dia, s.stepOver, s.allowance)
+      if (path) return path
+    }
     return null
   }
 
@@ -79,11 +82,14 @@ export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pock
     const here = onSide.filter(h => !h.note && !big(h))
 
     const milled: Milled[] = []
-    for (const [i, pocket] of pockets.filter(p => p.side === side).entries()) {
+    // Steps and open slots first, the highest first: a pocket may lie in the floor of one
+    const inOrder = pockets.filter(p => p.side === side).sort((a, b) => Number(!a.open) - Number(!b.open) || (a.open ? b.floor - a.floor : b.top - a.top))
+    for (const [i, pocket] of inOrder.entries()) {
       const path = fit(pocket)
-      const label = `Pocket ${i + 1} (${round3(pocket.top - pocket.floor)} deep${pocket.through ? ', through' : ''})`
+      const label = `${pocket.open ? 'Step / open slot' : 'Pocket'} ${i + 1} (${round3((pocket.open ? 0 : pocket.top) - pocket.floor)} deep${pocket.through ? ', through' : ''})`
       if (path) milled.push({ pocket, path, name: label })
       else notes.push(`${label} is NOT milled: none of the end mills fits it.`)
+      if (path?.left) notes.push(`${label}: part of the floor is out of this cutter's reach (corners or narrow places). Check it.`)
     }
     for (const { hole, pocket } of round) {
       const path = fit(pocket)
@@ -96,7 +102,8 @@ export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pock
     for (const h of onSide.filter(x => x.note)) notes.push(`Ø${h.dia} at X${h.x} Y${h.y}: ${h.note}`)
 
     const face = s.face.on && block && (side === 'A' || here.length || milled.length) ? s.face : null
-    if (!here.length && !milled.length && !face) return []
+    // With nothing to cut, the reasons are still handed back
+    if (!here.length && !milled.length && !face && !notes.length) return []
     if (side === 'B') notes.push('Side B: the part is turned over about its X axis.')
 
     const fanuc = s.dialect === 'FANUC'
@@ -164,17 +171,29 @@ export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pock
       notes.push(`Faces the top from ${face.stock} mm of stock down to Z0. Keep clamps below the face and clear of the cutter's overrun.`)
     }
 
-    for (const dia of [...new Set(milled.map(m => m.path.tool))].sort((a, b) => b - a)) {
+    const runs: Milled[][] = []
+    for (const m of milled) {
+      if (runs.at(-1)?.[0].path.tool === m.path.tool) runs[runs.length - 1].push(m)
+      else runs.push([m])
+    }
+    /** Already open down to this height over the pocket, by something cut before it */
+    const openedTo = (m: Milled, k: number) => !block || m.pocket.top > -0.01
+      || milled.slice(0, k).some(o => Math.abs(o.pocket.floor - m.pocket.top) < 0.01 && inside(m.pocket.loops[0][0].from, o.pocket.loops.map(polygonOf)))
+    for (const run of runs) {
+      const dia = run[0].path.tool
       millTool(`END MILL ${round3(dia)}`, dia, (feed) => {
         const plunge = Math.max(1, Math.round(feed / 3))
-        for (const { pocket, path, name: label } of milled.filter(m => m.path.tool === dia)) {
+        for (const m of run) {
+          const { pocket, path, name: label } = m
           code.push(note(label))
           const bottom = pocket.floor - (pocket.through ? 1 : 0)
-          const depth = pocket.top - bottom
+          // Where the metal may begin: the pocket's own mouth only when that is certainly open
+          const top = openedTo(m, milled.indexOf(m)) ? pocket.top : 0
+          const depth = top - bottom
           const levels = Math.max(1, Math.ceil(depth / s.stepDown - 1e-9))
-          let above = pocket.top
+          let above = top
           for (let k = 1; k <= levels; k++) {
-            const level = k === levels ? bottom : pocket.top - depth * k / levels
+            const level = k === levels ? bottom : top - depth * k / levels
             for (const [from, to] of path.rows) {
               moveTo(from, above)
               if (dist(from, to) >= dia) {
@@ -191,14 +210,21 @@ export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pock
               follow(loop, feed)
             }
             // A slot with no room to clear is cut by the wall pass at every depth
-            if (!path.rows.length && !path.semi.length) for (const loop of path.finish) { moveTo(loop[0].from, above); line(loop[0].from, plunge, level); follow(loop, feed) }
+            if (!pocket.open && !path.rows.length && !path.semi.length) for (const loop of path.finish) { moveTo(loop[0].from, above); line(loop[0].from, plunge, level); follow(loop, feed) }
             above = level
           }
           // Walls on size, in steps no deeper than the cutter is wide
           const passes = Math.max(1, Math.ceil(depth / dia))
           for (let k = 1; k <= passes; k++) {
-            const level = k === passes ? bottom : pocket.top - depth * k / passes
+            const level = k === passes ? bottom : top - depth * k / passes
             for (const loop of path.finish) {
+              if (pocket.open) {
+                // Fed down from over the part, then straight along the wall
+                moveTo(loop[0].from, top)
+                line(loop[0].from, plunge, level)
+                follow(loop, feed)
+                continue
+              }
               // Come in from the cleared side, at the middle of the longest straight wall when there is one
               const i = loop.reduce((best, seg, j) => !seg.arc && (loop[best].arc || dist(seg.from, seg.to) > dist(loop[best].from, loop[best].to)) ? j : best, 0)
               const first = loop[i]
@@ -210,7 +236,7 @@ export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pock
               const entry: P2 = [start[0] - d[1] * off, start[1] + d[0] * off]
               const lead = inside(entry, pocket.loops.map(polygonOf)) ? entry : start
               // Fed all the way down: a sliver may be left beside this point
-              moveTo(lead, pocket.top)
+              moveTo(lead, top)
               line(lead, plunge, level)
               line(start, feed)
               follow([first.arc ? first : { from: start, to: first.to }, ...loop.slice(i + 1), ...loop.slice(0, i), ...(first.arc ? [] : [{ from: first.from, to: start }])], feed)
@@ -223,6 +249,7 @@ export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pock
       })
     }
     if (milled.length) notes.push('Pockets are cut with the cutter centre on the path: no G41 offset. The end mill must be centre cutting.')
+    if (milled.some(m => m.pocket.open)) notes.push('Steps and open slots run off the edge of the part: keep vices and clamps below the floors and out of the cutter\'s way.')
 
     /* ── Drilling and tapping ── */
     const tapOf = (h: Hole) => s.taps.find(t => Math.abs(t.holeDia - h.dia) < 0.01)

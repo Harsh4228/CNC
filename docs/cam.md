@@ -13,7 +13,7 @@ Permissions: `cam.view` (open models, make code), `cam.use` (upload, change the 
      offset is its chuck side corner), and G76 threads on the diameters marked under **Lathe threads** (two-line
      G76, Fanuc 0i and later);
    - VMC programs per side (Fanuc or Siemens): face milling (block parts, on request), closed pockets and slots
-     (also through slots) with the largest end mill that fits, holes too big to drill and counterbores milled round,
+     (also through slots), steps and open slots on block parts, with the largest end mill that fits, holes too big to drill and counterbores milled round,
      then spot drilling, drilling and tapping.
 3. Shows the tool path, hole positions and which diameters took their aim from the
    item's ballooned drawing (middle of the tolerance).
@@ -24,7 +24,7 @@ Making code changes nothing.
 
 ## Not done
 Grooves with angled or rounded walls and undercuts (reported, not cut), grooves narrower or deeper than the tool,
-open slots and steps, pockets with angled or rounded floors, 3D surfaces, 4th / 5th axis, countersinks, radial holes
+steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 4th / 5th axis, countersinks, radial holes
 (listed only), collision check with chuck, jaws, clamps or fixtures. Which holes are tapped and which diameters are
 threads is chosen by the person: the model does not carry it.
 
