@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+import { readParasolidSolid } from '@/modules/cam/parasolid'
+import { xtTube } from './helpers/xtWriter'
 import { readStepSolid } from '@/modules/cam/step'
 import { findFeatures } from '@/modules/cam/features'
 import { lathePrograms, diaKey, type LatheSettings } from '@/modules/cam/lathe'
 import { drillPrograms, type MillSettings } from '@/modules/cam/mill'
-import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, block as blockPart, stepped, bossPlate, rect, roundRect, obround } from './helpers/stepWriter'
+import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, chamferedBore, block as blockPart, stepped, bossPlate, rect, roundRect, obround } from './helpers/stepWriter'
 
 const lathe: LatheSettings = {
   stockDia: null, stockPerSide: 2, preHoleDia: null, depthOfCut: 1, retract: 0.5, finishX: 0.5, finishZ: 0.15,
@@ -358,5 +360,40 @@ describe('pockets and slots', () => {
     const [none] = drillPrograms(part.holes, { ...mill, endMills: [20] }, 'Block', part.pockets, part.extent)
     expect(none.tools).toEqual([])
     expect(none.notes.join(' ')).toContain('NOT milled')
+  })
+})
+
+describe('Parasolid (.x_t) models', () => {
+  const solid = readParasolidSolid(xtTube(30, 12, 50))
+
+  test('metres become mm, and a schema that added a field is followed', () => {
+    expect(solid.faces.map(f => [f.kind, Math.round(f.R * 1000) / 1000, f.same])).toEqual([['CYL', 30, true], ['CYL', 12, false], ['PLANE', 0, true], ['PLANE', 0, true]])
+  })
+
+  test('the same features come out as from STEP', () => {
+    const part = findFeatures(solid)
+    expect(part.turned).toBe(true)
+    expect([part.length, part.maxDia].map(n => Math.round(n * 1000) / 1000)).toEqual([50, 60])
+    expect(part.holes).toEqual([])
+    expect(part.warnings).toEqual([])
+  })
+
+  test('anything else is refused in plain words', () => {
+    expect(() => readParasolidSolid('ISO-10303-21;')).toThrow('not a Parasolid text')
+    expect(() => readParasolidSolid(xtTube(30, 12, 50).replace('51 255', '51 99 Q'))).toThrow('could not be read')
+  })
+})
+
+describe('inside threads', () => {
+  // A 50 long ring, bored Ø40 for 20 deep with a lead-in chamfer, then Ø30 through
+  const part = findFeatures(readStepSolid(chamferedBore()))
+
+  test('a chamfer at the mouth does not stop the thread from being cut', () => {
+    const threaded = { ...lathe, threads: [{ dia: 40, major: 42, pitch: 2, internal: true }] }
+    const setups = lathePrograms(part, threaded, { outer: new Map(), inner: new Map() }, 'Ring')
+    expect(setups.flatMap(s => s.notes).join(' ')).not.toContain('NOT cut')
+    const code = setups.map(s => s.code).join('\n')
+    expect(code).toContain('(INSIDE THREAD 42 X 2)')
+    expect(code).toMatch(/G76 X42\. Z-/)
   })
 })

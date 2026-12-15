@@ -1,10 +1,10 @@
-# CAM — machining code from a STEP model
+# CAM — machining code from a 3D model
 
 A separate module (`cam`, menu **CAM**). Switch it on per company: super admin → Companies → Modules.
 Permissions: `cam.view` (open models, make code), `cam.use` (upload, change the route).
 
 ## What it does
-1. Upload a STEP file of one part (`.step` / `.stp`, AP214 or AP242, up to 20 MB), optionally linked to an item.
+1. Upload one part as STEP (`.step` / `.stp`, AP214 or AP242) or Parasolid text (`.x_t`), up to 20 MB, optionally linked to an item.
    The **3D model** tab shows it at once: click a face for its size, click a second to measure, cut it open, and
    see every diameter and radius of the item's drawing checked against the model.
 2. **Make code** reads the model's exact surfaces (no AI) and writes:
@@ -36,4 +36,8 @@ the whole part unless its own face is certainly open.
 ## Code
 `apps/api/src/modules/cam/`: `step.ts` (reader), `features.ts` (profile and holes), `pockets.ts` (pockets and the
 cutter path in them), `lathe.ts`, `mill.ts`.
-Web: `apps/web/src/pages/cam/`; the 3D view's triangles and measuring are in `apps/web/src/lib/camMesh.ts`. Tests build their own STEP files: `apps/api/tests/helpers/stepWriter.ts`.
+Web: `apps/web/src/pages/cam/`; the 3D view's triangles and measuring are in `apps/web/src/lib/camMesh.ts`. Tests build their own STEP files: `apps/api/tests/helpers/stepWriter.ts`, and Parasolid ones: `xtWriter.ts`.
+
+`parasolid.ts` reads the text transmit format from Siemens' published XT layout. It was checked against one real NX
+export (PI-1729). A file it cannot follow is refused with a message. A file with several bodies uses the largest one.
+Swept lines and circles are read as planes and cylinders; other swept, offset and spline surfaces count as free-form.

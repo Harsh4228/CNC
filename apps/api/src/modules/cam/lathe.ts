@@ -197,9 +197,18 @@ export function levelDiameters(part: PartFeatures): { dia: number; internal: boo
   })
 }
 
-/** Radial depth of a 60° thread per mm of pitch, and the diameter to turn or bore before cutting it */
+/**
+ * Radial depth of a 60° thread per mm of pitch, and the diameter to turn or bore before cutting it. A modelled
+ * diameter that is already a sound size for the thread is the designer's, and is kept.
+ */
 const depthOf = (internal: boolean, pitch: number) => (internal ? 0.5413 : 0.6134) * pitch
-const beforeThread = (t: LatheSettings['threads'][number]) => t.internal ? t.major - 2 * depthOf(true, t.pitch) : t.major - 0.1 * t.pitch
+const beforeThread = (t: LatheSettings['threads'][number]) => {
+  if (t.internal) {
+    const minor = t.major - 2 * depthOf(true, t.pitch)
+    return t.dia > minor - 0.01 && t.dia < minor + 0.35 * t.pitch ? t.dia : minor
+  }
+  return t.dia < t.major - 0.01 && t.dia > t.major - 0.2 * t.pitch ? t.dia : t.major - 0.1 * t.pitch
+}
 
 /** Points of one move, arcs cut into short straight pieces */
 function points(from: Move, to: Move): [number, number][] {
@@ -316,7 +325,8 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     if (found.length !== 1) refused.push(`${what}: ${found.length ? 'more than one' : 'no'} Ø${t.dia} diameter in the model, so it is NOT cut.`)
     else if (!fits) refused.push(`${what} does not fit the modelled Ø${t.dia}, so it is NOT cut.`)
     else {
-      ;(t.internal ? aim.inner : aim.outer).set(diaKey(found[0].dia), round3(beforeThread(t)))
+      // Left alone when the model's size is kept, so a drawing tolerance on it still applies
+      if (beforeThread(t) !== t.dia) (t.internal ? aim.inner : aim.outer).set(diaKey(found[0].dia), round3(beforeThread(t)))
       return [{ ...t, ...found[0], what, done: false }]
     }
     return []
@@ -516,7 +526,8 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       // The whole profile, not only this clamping's path: a shoulder just past the limit is still there
       const profile = t.internal ? inner : outer
       // Metal in front of the thread (a collar, a smaller bore) means the tool cannot run in from this end
-      if (profile.some(x => x.near > near + EPS && sign * Math.max(sign * x.at(x.near), sign * x.at(x.far)) > sign * t.dia / 2 + 0.05)) continue
+      const clear = Math.max(sign * t.dia, sign * beforeThread(t)) / 2
+      if (profile.some(x => x.near > near + EPS && Math.max(sign * x.at(x.near), sign * x.at(x.far)) > clear + 0.05)) continue
       const core = t.internal ? t.major / 2 : t.major / 2 - depthOf(false, t.pitch)
       // A relief only counts when it is at least as deep as the thread
       const relief = (t.internal ? idGrooves : odGrooves).find(g => Math.abs(g.from - far) < 0.01 && sign * g.floor <= sign * core + 0.01)

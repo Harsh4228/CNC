@@ -15,13 +15,15 @@ import { findFeatures, rAt, round3, type PartFeatures } from './features'
 import { diaKey, lathePrograms, levelDiameters, type Targets } from './lathe'
 import { drillPrograms } from './mill'
 import { readStepSolid } from './step'
+import { readParasolidSolid } from './parasolid'
 import type { GenerateInput, RouteInput } from './cam.validation'
 
 type TableQuery = ReturnType<typeof tableQueryFor>
 
-const STEP_FILE = /\.(stp|step)$/i
+/** The models CAM can read: STEP, and Parasolid saved as text */
+const MODEL_FILE = /\.(stp|step|x_t)$/i
 const MAX_MODEL_BYTES = 20 * 1024 * 1024
-const hasStep = sql`(${drawingRevisions.modelFilePath} ~* '\\.(stp|step)$' or ${drawingRevisions.filePath} ~* '\\.(stp|step)$')`
+const hasModel = sql`(${drawingRevisions.modelFilePath} ~* '\\.(stp|step|x_t)$' or ${drawingRevisions.filePath} ~* '\\.(stp|step|x_t)$')`
 
 export const listColumns = {
   drawingNo: drawings.drawingNo, title: drawings.title, revision: drawingRevisions.revision, createdAt: drawingRevisions.createdAt,
@@ -31,7 +33,7 @@ export const listColumns = {
 export async function listModels({ search, page = 1, pageSize = 20 }: { search?: string; page?: number; pageSize?: number }, tq: TableQuery) {
   const term = search ? `%${search}%` : null
   const where = tq.whereWith(and(
-    hasStep,
+    hasModel,
     term ? or(ilike(drawings.drawingNo, term), ilike(drawings.title, term), ilike(items.code, term), ilike(items.name, term)) : undefined,
   ))
   const current = and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true))
@@ -53,8 +55,8 @@ async function findModel(revId: string) {
     .leftJoin(items, eq(drawings.itemId, items.id)).where(eq(drawingRevisions.id, revId)).limit(1)
   if (!rev) throw new AppError('Model not found', 404)
   const { filePath, modelFilePath, ...model } = rev
-  const file = [modelFilePath, filePath].find((p): p is string => !!p && STEP_FILE.test(p))
-  if (!file) throw new AppError('This drawing has no STEP model (.step / .stp)', 404)
+  const file = [modelFilePath, filePath].find((p): p is string => !!p && MODEL_FILE.test(p))
+  if (!file) throw new AppError('This drawing has no 3D model CAM can read (.step, .stp or .x_t)', 404)
   return { model, file }
 }
 
@@ -105,7 +107,7 @@ async function drawingTargets(itemId: string, part: PartFeatures) {
   return { targets, matched, unmatched, drawing: `${rev.drawingNo} rev ${rev.revision}` }
 }
 
-/** The STEP file of a model, read into faces */
+/** The model file, STEP or Parasolid, read into faces */
 async function readModel(revId: string) {
   const { model, file } = await findModel(revId)
   if (!fs.existsSync(file)) throw new AppError('The model file is missing — upload it again', 404)
@@ -116,7 +118,8 @@ async function readModel(revId: string) {
   const explain = <T>(work: () => T): T => {
     try { return work() } catch (err) { throw new AppError((err as Error).message, 422) }
   }
-  return { model, solid: explain(() => readStepSolid(text)), explain }
+  const read = /\.x_t$/i.test(file) ? readParasolidSolid : readStepSolid
+  return { model, solid: explain(() => read(text)), explain }
 }
 
 /** For the 3D view: every face with its surface and outline, and the drawing's sizes to check a picked face against */

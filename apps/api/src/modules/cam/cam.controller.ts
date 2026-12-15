@@ -30,10 +30,10 @@ export const camController = {
     try { success(res, await addToRoute(req.params.revId, req.body, req.user!.userId), 'Route updated') } catch (err) { next(err) }
   },
 
-  /** Before an upload is stored as a drawing: CAM reads STEP only. */
+  /** Before an upload is stored as a drawing: CAM reads STEP and Parasolid text only. */
   onlyStepFiles: async (req: Request, _res: Response, next: NextFunction) => {
-    if (!req.file || ['.step', '.stp'].includes(path.extname(req.file.path).toLowerCase())) return next()
+    if (!req.file || ['.step', '.stp', '.x_t'].includes(path.extname(req.file.path).toLowerCase())) return next()
     await fs.promises.unlink(req.file.path).catch(() => {})
-    next(new AppError('Upload a STEP file (.step or .stp). Export the model from your CAD software as STEP AP214 or AP242.', 400))
+    next(new AppError('Upload a STEP (.step, .stp) or Parasolid text (.x_t) file.', 400))
   },
 }

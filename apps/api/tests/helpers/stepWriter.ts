@@ -318,3 +318,16 @@ export function bossPlate() {
   s.side([0, 60], [0, 0], [-1, 0, 0], [[0, 10], [60, 10]])
   return s.text()
 }
+
+/** A ring 50 long: Ø40 bore 20 deep from the top with a 1 mm lead-in chamfer, then Ø30 through */
+export function chamferedBore() {
+  const s = stepWriter()
+  s.cylinder(0, 50, 35, true)
+  s.cylinder(0, 30, 15, false)
+  s.cylinder(30, 49, 20, false)
+  s.cone(49, 20, 50, 21, false)
+  s.disc(0, [[0, 0, 35], [0, 0, 15]], false)
+  s.disc(30, [[0, 0, 20], [0, 0, 15]])
+  s.disc(50, [[0, 0, 35], [0, 0, 21]])
+  return s.text()
+}

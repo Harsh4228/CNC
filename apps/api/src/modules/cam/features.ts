@@ -173,7 +173,8 @@ export function findFeatures(solid: Solid): PartFeatures {
 
   const milled = findPockets(solid, { o: axis.o, d: axis.d, zMin, zMax }, turned)
   warnings.push(...milled.warnings)
-  const holes = findHoles(faces.filter(f => !milled.walls.has(f)), axis, turned, zMin, zMax, covered, warnings)
+  const found = findHoles(faces.filter(f => !milled.walls.has(f)), axis, turned, zMin, zMax, covered, warnings)
+  const holes = fromTheNearSide(found, zMax - zMin)
   const { u, v } = across(axis.d)
   const range = (d: V): [number, number] => { const all = allPts.map(p => dot(sub(p, axis.o), d)); return [round3(Math.min(...all)), round3(Math.max(...all))] }
   const maxDia = turned ? 2 * Math.max(...outer.flatMap(p => [rAt(p.seg, p.z1), rAt(p.seg, p.z2), rAt(p.seg, (p.z1 + p.z2) / 2)])) : 0
@@ -197,6 +198,22 @@ function largestFlat(faces: Face[]): V | undefined {
   const spread = (f: Face) => [0, 1, 2].map(k => Math.max(...f.pts.map(p => p[k])) - Math.min(...f.pts.map(p => p[k]))).sort((a, b) => b - a)
   const best = faces.filter(f => f.kind === 'PLANE' && f.pts.length > 1).map(f => ({ d: f.d, size: spread(f)[0] * spread(f)[1] })).sort((a, b) => b.size - a.size)[0]
   return best && canonical(best.d)
+}
+
+/**
+ * A through hole is drilled from the end where the drill meets it first: from the other one it would start deep
+ * inside the part's outline (under a spigot or a boss). Only when that end is drilled anyway (no extra setup is
+ * made for it), and never for a hole that shares its centre with another.
+ */
+function fromTheNearSide(holes: Hole[], length: number): Hole[] {
+  const shared = (h: Hole) => holes.some(o => o !== h && o.side !== 'R' && h.side !== 'R' && Math.abs(o.x - h.x) < 0.02 && Math.abs(o.y - (o.side === h.side ? h.y : -h.y)) < 0.02)
+  return holes.map((h) => {
+    if (h.side === 'R' || !h.through || h.note || shared(h)) return h
+    if (!holes.some(o => o.side !== 'R' && o.side !== h.side && !o.through)) return h
+    // Heights are measured from each end's outermost face
+    const top = round3(-length - h.bottom), bottom = round3(-length - h.top)
+    return Math.abs(top) < Math.abs(h.top) - 0.01 ? { ...h, side: h.side === 'A' ? 'B' : 'A', y: round3(-h.y) || 0, top, bottom } : h
+  })
 }
 
 type Covered = (mouth: number, r: number, dir: 1 | -1, drillR: number) => boolean

@@ -44,8 +44,9 @@ const ALLOWED: Record<string, string[]> = {
   '.stp': CAD,
   '.igs': CAD,
   '.iges': CAD,
+  '.x_t': ['application/zip', ...TEXT],
   // Native CAD / mesh / scans / archives: no reliable browser type; always sent back as a download
-  ...Object.fromEntries(['.stl', '.x_t', '.x_b', '.sldprt', '.sldasm', '.slddrw', '.ipt', '.iam', '.idw', '.catpart',
+  ...Object.fromEntries(['.stl', '.x_b', '.sldprt', '.sldasm', '.slddrw', '.ipt', '.iam', '.idw', '.catpart',
     '.catproduct', '.prt', '.zip', '.xlsm'].map(ext => [ext, ['application/zip', 'application/x-zip-compressed', 'model/stl',
     'application/sla', 'application/vnd.ms-pki.stl', 'application/vnd.ms-excel.sheet.macroenabled.12', ...GENERIC]])),
   '.tif': ['image/tiff', ...GENERIC],
