@@ -57,7 +57,7 @@ export default function CamJob() {
   const saveSteps = can('engineering.edit') && model.itemId ? route.filter(s => s.workType !== 'MANUAL' && s.workType !== 'OUTSIDE' && !s.isExternal) : null
   const rows: CamSetupRow[] = [
     ...(made?.setups.map(s => ({ key: s.end, label: `Lathe setup ${s.end}`, minutes: s.minutes, lathe: true })) ?? []),
-    ...(made?.drill.map(d => ({ key: `D${d.side}`, label: `VMC side ${d.side}`, minutes: d.minutes, lathe: false })) ?? []),
+    ...(made?.drill.map(d => ({ key: `D${d.side}`, label: d.side === 'R' ? 'VMC 4th axis' : `VMC side ${d.side}`, minutes: d.minutes, lathe: false })) ?? []),
   ]
 
   return (
@@ -117,10 +117,10 @@ export default function CamJob() {
               <TabsContent value="drill" className="space-y-6">
                 {made.drill.map(d => (
                   <div key={d.side} className="space-y-2">
-                    <p className="text-sm"><b>Side {d.side}</b> · {d.holes} hole(s) drilled · about {d.minutes} min · {d.tools.join(', ')}</p>
+                    <p className="text-sm"><b>{d.side === 'R' ? '4th axis' : `Side ${d.side}`}</b> · {d.holes} hole(s) drilled · about {d.minutes} min · {d.tools.join(', ')}</p>
                   <PocketMap outlines={d.outlines} paths={d.paths} />
                     <CamProgram key={d.code} code={d.code} notes={d.notes} steps={saveSteps} controller={dialect}
-                      fileName={`${model.drawingNo}-side-${d.side}.${dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${model.drawingNo}-D${d.side}`} />
+                      fileName={`${model.drawingNo}-${d.side === 'R' ? '4th-axis' : `side-${d.side}`}.${dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${model.drawingNo}-D${d.side}`} />
                   </div>
                 ))}
               </TabsContent>
@@ -196,7 +196,7 @@ function Holes({ holes, outerDia, settings, onChange }: { holes: CamHole[]; oute
               <tr key={i} className="border-b">
                 <td className="py-1">{i + 1}</td><td>{h.dia}</td><td>{h.x}</td><td>{h.y}</td>
                 <td>{Math.round((h.top - h.bottom) * 1000) / 1000}</td><td>{h.through ? 'Through' : 'Blind'}</td><td>{SIDE[h.side]}</td>
-                <td className="text-amber-700">{h.note ?? (h.side === 'R' ? `No code: needs a rotary table (angle ${h.angle}°)` : '')}</td>
+                <td className="text-amber-700">{h.note ?? (h.side === 'R' ? `4th axis: hole at ${h.angle}° round the part, from outside Ø${(2 * h.y).toFixed(1)}` : '')}</td>
               </tr>
             ))}
           </tbody>

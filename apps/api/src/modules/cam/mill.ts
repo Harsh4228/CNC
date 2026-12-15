@@ -3,6 +3,7 @@
 // face on that side. Nothing assumes that metal above a hole is already gone.
 import type { Hole } from './features'
 import { round3 } from './features'
+import { rotaryProgram } from './rotary'
 import { type P2, type Pocket, type PocketPath, type Seg2, along, circleLoop, dist, inside, openPath, pocketPath, polygonOf } from './pockets'
 
 export interface Tap { holeDia: number; name: string; pitch: number; drillDia: number }
@@ -27,10 +28,12 @@ export interface MillSettings {
   /** Holes bigger than this are milled round instead of drilled */
   maxDrill: number
   face: { on: boolean; dia: number; stock: number }
+  /** The A axis for radial holes: its zero, and whether it turns the other way */
+  rotary: { offset: number; reverse: boolean }
 }
 
 export interface DrillProgram {
-  side: 'A' | 'B'
+  side: 'A' | 'B' | 'R'
   code: string
   minutes: number
   holes: number
@@ -59,7 +62,13 @@ interface Milled { pocket: Pocket; path: PocketPath; name: string }
  * `block` is the size of a part that is not turned. On a turned part the lathe has already made every end face; on
  * a block, a lower face may still be under metal this program does not cut.
  */
-export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pockets: Pocket[] = [], block?: Extent): DrillProgram[] {
+export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pockets: Pocket[] = [], block?: Extent, radius = 0): DrillProgram[] {
+  const programs = sidePrograms(holes, s, name, pockets, block)
+  const side = radius > 0 ? rotaryProgram(holes, s, name, radius, s.programNo + 2) : null
+  return side ? [...programs, side] : programs
+}
+
+function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Pocket[], block?: Extent): DrillProgram[] {
   const clean = name.replace(/[^A-Za-z0-9 ._-]/g, ' ').slice(0, 40).toUpperCase()
   const mills = [...new Set(s.endMills)].sort((a, b) => b - a)
   const fit = (pocket: Pocket) => {

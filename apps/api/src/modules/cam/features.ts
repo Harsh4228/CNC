@@ -1,6 +1,6 @@
 // The solid's faces → what a shop machines: the turned profile (outside and bore) about the main axis, and holes.
 import { across, findPockets, type Pocket } from './pockets'
-import { type Face, type Solid, type V, add, dot, len, mul, sub } from './step'
+import { type Face, type Solid, type V, add, cross, dot, len, mul, sub } from './step'
 
 const TOL = 0.005
 
@@ -320,10 +320,31 @@ function findHoles(faces: Face[], main: Axis, turned: boolean, zMin: number, zMa
         bottom = -(hi - lo)
         note = 'Metal is in the way from both ends — needs another set-up or a long reach tool'
       }
+    } else if (turned && Math.abs(dot(axis.d, main.d)) < 1e-4 && Math.abs(dot(sub(axis.o, main.o), cross(main.d, axis.d))) < 0.05) {
+      // A radial hole: drilled from outside at its angle round the part. One that crosses the bore is two holes, 180° apart.
+      const rho0 = dot(sub(axis.o, main.o), axis.d)
+      const reach = axis.faces.map((f) => { const t = f.pts.map(tOf); return { lo: Math.min(...t), hi: Math.max(...t) } })
+      const sides = [1, -1].flatMap((sign) => {
+        const mine = reach.filter(r => sign * (rho0 + (r.lo + r.hi) / 2) >= 0)
+        if (!mine.length) return []
+        const rs = mine.flatMap(r => [sign * (rho0 + r.lo), sign * (rho0 + r.hi)])
+        return [{ sign, outer: Math.max(...rs), inner: Math.min(...rs) }]
+      })
+      const x0 = dot(sub(axis.o, main.o), main.d) - zMax
+      for (const e of sides) {
+        const dir = mul(axis.d, e.sign)
+        const capped = closedAt(e.sign * e.inner - rho0)
+        holes.push({
+          dia: round3(2 * R), x: round3(x0), y: round3(e.outer), top: 0, bottom: round3(-(e.outer - e.inner)), through: !capped, flat: capped === 'FLAT',
+          side: 'R', angle: Math.round(Math.atan2(dot(dir, v), dot(dir, u)) * 1800 / Math.PI) / 10, note: null,
+        })
+      }
+      continue
     } else {
       x = dot(w, main.d) - zMax
       y = len(sub(w, mul(main.d, dot(w, main.d))))
       angle = Math.round(Math.atan2(dot(w, v), dot(w, u)) * 1800 / Math.PI) / 10
+      note = 'Angled hole: not drilled by this program'
     }
     holes.push({ dia: round3(2 * R), x: round3(x), y: round3(y), top: round3(top), bottom: round3(bottom), through: !closed1 && !closed2, flat: closed1 === 'FLAT' || closed2 === 'FLAT', side, angle, note })
   }

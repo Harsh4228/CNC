@@ -24,7 +24,7 @@ Making code changes nothing.
 
 ## Not done
 Grooves with angled or rounded walls and undercuts (reported, not cut), grooves narrower or deeper than the tool,
-steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 4th / 5th axis, countersinks, radial holes
+steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 4th / 5th axis, countersinks, angled holes
 (listed only), collision check with chuck, jaws, clamps or fixtures. Which holes are tapped and which diameters are
 threads is chosen by the person: the model does not carry it.
 
@@ -41,3 +41,11 @@ Web: `apps/web/src/pages/cam/`; the 3D view's triangles and measuring are in `ap
 `parasolid.ts` reads the text transmit format from Siemens' published XT layout. It was checked against one real NX
 export (PI-1729). A file it cannot follow is refused with a message. A file with several bodies uses the largest one.
 Swept lines and circles are read as planes and cylinders; other swept, offset and spline surfaces count as free-form.
+
+## 4th axis (radial holes)
+
+Radial holes on a turned part get their own program (`rotary.ts`): A turns the part so the hole points up, the drill
+works from the outside. A hole that crosses the bore is made twice, 180° apart. X0 is the finished face of end A,
+Z0 the part's axis. The settings hold the A zero and its direction; check them on the first part (the code cannot
+know how the rotary is mounted). Checked on PI-1729: Ø6.35 at A0 / A180 and the tapped pair at A0 / A270 agree with
+the shop's own program. Not proven on a machine.

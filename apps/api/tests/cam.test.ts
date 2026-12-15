@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readParasolidSolid } from '@/modules/cam/parasolid'
+import { rotaryProgram, aAngle } from '@/modules/cam/rotary'
 import { xtTube } from './helpers/xtWriter'
 import { readStepSolid } from '@/modules/cam/step'
-import { findFeatures } from '@/modules/cam/features'
+import { findFeatures, type Hole } from '@/modules/cam/features'
 import { lathePrograms, diaKey, type LatheSettings } from '@/modules/cam/lathe'
 import { drillPrograms, type MillSettings } from '@/modules/cam/mill'
 import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, chamferedBore, block as blockPart, stepped, bossPlate, rect, roundRect, obround } from './helpers/stepWriter'
@@ -15,7 +16,7 @@ const lathe: LatheSettings = {
 }
 const mill: MillSettings = {
   dialect: 'FANUC', programNo: 2000, spot: true, drillSpeed: 60, tapSpeed: 8, safeZ: 50, taps: [],
-  endMills: [16, 12, 10, 8, 6, 4], stepDown: 2, stepOver: 0.5, millSpeed: 80, feedPerTooth: 0.04, flutes: 4, allowance: 0.3, maxDrill: 25, face: { on: false, dia: 63, stock: 1 },
+  endMills: [16, 12, 10, 8, 6, 4], stepDown: 2, stepOver: 0.5, millSpeed: 80, feedPerTooth: 0.04, flutes: 4, allowance: 0.3, maxDrill: 25, face: { on: false, dia: 63, stock: 1 }, rotary: { offset: 0, reverse: false },
 }
 const none = { outer: new Map<number, number>(), inner: new Map<number, number>() }
 const block = (code: string, p: number, q: number) => code.split('\n').slice(code.split('\n').findIndex(l => l.startsWith(`N${p} `)), code.split('\n').findIndex(l => l.startsWith(`N${q} `)) + 1)
@@ -395,5 +396,34 @@ describe('inside threads', () => {
     const code = setups.map(s => s.code).join('\n')
     expect(code).toContain('(INSIDE THREAD 42 X 2)')
     expect(code).toMatch(/G76 X42\. Z-/)
+  })
+})
+
+describe('4th axis holes', () => {
+  const side = (angle: number, x: number, dia = 6.35): Hole => ({ dia, x, y: 85.7, top: 0, bottom: -28.9, through: true, flat: false, side: 'R', angle, note: null })
+  const holes = [side(0, -46.2), side(180, -46.2), side(270, -89.1, 6.5)]
+
+  test('turns A to each hole, drills from the outside through the wall', () => {
+    const p = rotaryProgram(holes, { ...mill, taps: [{ holeDia: 6.5, name: '5/16-18 UNC', pitch: 1.411, drillDia: 6.5 }] }, 'Ring', 88.9, 2002)!
+    expect(p.side).toBe('R')
+    expect(p.tools).toEqual(['T1 SPOT DRILL 90 DEG', 'T2 DRILL 6.35', 'T3 DRILL 6.5', 'T4 TAP 5/16-18 UNC'])
+    expect(p.code).toContain('G00 A180.\nG00 X-46.2 Y0.')
+    expect(p.code).toContain('G00 A270.\nG00 X-89.1 Y0.')
+    // Drill: from R85.7 to the bore (56.8), plus the point and 1 mm
+    expect(p.code).toContain('G98 G83 X-46.2 Y0. Z53.895 R87.7 Q6.35')
+    expect(p.code).toContain('G00 Z108.9')
+    expect(p.holes).toBe(3)
+  })
+
+  test('A can be offset and reversed, and an angled hole is only listed', () => {
+    expect(aAngle(90, { ...mill, rotary: { offset: 10, reverse: false } })).toBe(100)
+    expect(aAngle(90, { ...mill, rotary: { offset: 0, reverse: true } })).toBe(270)
+    const p = rotaryProgram([...holes, { ...side(45, -20), note: 'Angled hole: not drilled by this program' }], mill, 'Ring', 88.9, 2002)!
+    expect(p.holes).toBe(3)
+    expect(p.notes.join(' ')).toContain('Angled hole')
+  })
+
+  test('no radial holes, no program', () => {
+    expect(rotaryProgram([], mill, 'Ring', 88.9, 2002)).toBeNull()
   })
 })

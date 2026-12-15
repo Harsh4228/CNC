@@ -25,7 +25,7 @@ export interface CamSetup {
 }
 export interface CamDiameter { dia: number; internal: boolean; length: number }
 export interface CamDrillProgram {
-  side: 'A' | 'B'; code: string; minutes: number; holes: number; tools: string[]; notes: string[]
+  side: 'A' | 'B' | 'R'; code: string; minutes: number; holes: number; tools: string[]; notes: string[]
   /** Pocket outlines and the cutter's path, to draw */
   outlines: [number, number][][]; paths: [number, number][][]
 }

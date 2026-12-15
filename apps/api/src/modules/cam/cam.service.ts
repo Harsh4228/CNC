@@ -149,7 +149,7 @@ export async function generate(revId: string, input: GenerateInput) {
   const drawing = input.useDrawingTolerance && model.itemId ? await drawingTargets(model.itemId, part) : null
   const targets = drawing?.targets ?? { outer: new Map(), inner: new Map() }
   const setups = part.turned ? explain(() => lathePrograms(part, input.lathe, targets, model.drawingNo)) : []
-  const drill = explain(() => drillPrograms(part.holes, input.mill, model.drawingNo, part.pockets, part.turned ? undefined : part.extent))
+  const drill = explain(() => drillPrograms(part.holes, input.mill, model.drawingNo, part.pockets, part.turned ? undefined : part.extent, part.turned ? part.maxDia / 2 : 0))
   return {
     part: {
       turned: part.turned, length: round3(part.length), maxDia: round3(part.maxDia), holes: part.holes, pockets: part.pockets.length,

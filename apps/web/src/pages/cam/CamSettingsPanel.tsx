@@ -120,6 +120,10 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
           <label className="col-span-2 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={m.face.on} onChange={e => mill({ face: { ...m.face, on: e.target.checked } })} /> Face mill the top first (parts that are not turned)
           </label>
+          <FormField label="A axis zero (°)" hint="Radial holes"><Num value={m.rotary.offset} onChange={n => { if (n !== null) mill({ rotary: { ...m.rotary, offset: n } }) }} /></FormField>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" checked={m.rotary.reverse} onChange={e => mill({ rotary: { ...m.rotary, reverse: e.target.checked } })} /> A turns the other way
+          </label>
           {m.face.on && (
             <>
               <FormField label="Face mill Ø"><Num value={m.face.dia} onChange={n => { if (n !== null) mill({ face: { ...m.face, dia: n } }) }} /></FormField>

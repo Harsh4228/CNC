@@ -60,6 +60,7 @@ export const generateSchema = z.object({
     allowance: between(0, 2),
     maxDrill: between(5, 100),
     face: z.object({ on: z.boolean(), dia: between(10, 400), stock: between(0, 20) }),
+    rotary: z.object({ offset: between(-360, 360), reverse: z.boolean() }),
   }),
   useDrawingTolerance: z.boolean(),
 })
