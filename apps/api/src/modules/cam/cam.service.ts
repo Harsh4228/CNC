@@ -60,6 +60,18 @@ async function findModel(revId: string) {
   return { model, file }
 }
 
+/** The 3D model CAM can read for an item: the primary drawing's first, from its current revisions */
+export async function itemModelRevision(itemId: string): Promise<{ revId: string; drawingNo: string } | null> {
+  const rows = await db.select({
+    revId: drawingRevisions.id, drawingNo: drawings.drawingNo, isPrimary: drawings.isPrimary,
+    model: drawingRevisions.modelFilePath, file: drawingRevisions.filePath,
+  }).from(drawingRevisions).innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
+    .where(and(eq(drawings.itemId, itemId), eq(drawingRevisions.isCurrent, true)))
+  const usable = rows.filter(r => [r.model, r.file].some(p => !!p && MODEL_FILE.test(p) && fs.existsSync(p)))
+  usable.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
+  return usable[0] ? { revId: usable[0].revId, drawingNo: usable[0].drawingNo } : null
+}
+
 /** The item's route as it is now, for choosing which step gets a time */
 async function routeOf(itemId: string) {
   return db.select({

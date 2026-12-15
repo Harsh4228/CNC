@@ -139,7 +139,7 @@ export const engineeringApi = {
     api.post(`/engineering/items/${itemId}/drawing-conflicts/apply`, { fields }).then((r) => r.data),
 
   /** Plan the process; with instructions and/or the plan under review it improves that plan (else the saved routing) */
-  planProcess: (revId: string, data?: { instructions?: string; previousPlan?: PreviousPlanStep[] }) =>
+  planProcess: (revId: string, data?: { instructions?: string; previousPlan?: PreviousPlanStep[]; withoutModel?: boolean }) =>
     api.post(`/engineering/drawings/revisions/${revId}/plan-process`, data ?? {}, NO_RETRY).then((r) => r.data as AiJobStart),
   confirmPlan: (revId: string, data: unknown) =>
     api.post(`/engineering/drawings/revisions/${revId}/confirm-plan`, data, NO_RETRY).then((r) => r.data),

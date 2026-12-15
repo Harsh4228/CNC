@@ -19,6 +19,31 @@ import { tenantUploadDir } from '@/platform/uploads'
 import type { SetupPlan } from '@/services/ai.service'
 import { ncExtension } from './shared'
 
+/** Saves code as a new version of a step's NC program (creating the program on first save) */
+export async function saveNcCode(routingOperationId: string, userId: string, data: SaveNcProgramData) {
+  // Fails early (before writing the file) for an unknown / external step
+  await findNcStep(db, routingOperationId)
+  const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ncExtension(data.controller)}`)
+  const codeBytes = Buffer.byteLength(data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
+  assertStorageQuota(codeBytes)
+  await fs.promises.writeFile(filePath, data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
+
+  let program: Awaited<ReturnType<typeof addNcVersion>>
+  try {
+    program = await db.transaction(tx => addNcVersion(tx, {
+      routingOperationId, programNo: data.programRef, filePath, userId, source: data.source ?? 'AI',
+      machineId: data.machineId ?? null, controller: data.controller ?? null, description: data.description,
+      notes: data.notes ?? (data.source === 'MANUAL' ? 'Written in the editor — prove out before release' : 'AI-generated — prove out before release'),
+    }))
+  } catch (err) {
+    // Written but not yet counted: just remove it
+    await fs.promises.unlink(filePath).catch(() => {})
+    throw err
+  }
+  await trackStorageDelta(codeBytes)
+  return program
+}
+
 export const generationHandlers = {
   /**
    * AI step: runs as a background job — the response is { jobId }, poll GET /ai-jobs/:jobId. With `ncVersionId`
@@ -35,30 +60,7 @@ export const generationHandlers = {
   /** Saves reviewed NC code as a new version of the operation's program (creating the program on first save). */
   saveNcProgram: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const routingOperationId = req.params.opId
-      const userId = req.user!.userId
-      const data = req.body as SaveNcProgramData
-      // Fails early (before writing the file) for an unknown / external step
-      await findNcStep(db, routingOperationId)
-      const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ncExtension(data.controller)}`)
-      const codeBytes = Buffer.byteLength(data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
-      assertStorageQuota(codeBytes)
-      await fs.promises.writeFile(filePath, data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
-
-      let program: Awaited<ReturnType<typeof addNcVersion>>
-      try {
-        program = await db.transaction(tx => addNcVersion(tx, {
-          routingOperationId, programNo: data.programRef, filePath, userId, source: data.source ?? 'AI',
-          machineId: data.machineId ?? null, controller: data.controller ?? null, description: data.description,
-          notes: data.notes ?? (data.source === 'MANUAL' ? 'Written in the editor — prove out before release' : 'AI-generated — prove out before release'),
-        }))
-      } catch (err) {
-        // Written but not yet counted: just remove it
-        await fs.promises.unlink(filePath).catch(() => {})
-        throw err
-      }
-      await trackStorageDelta(codeBytes)
-      success(res, program, 'NC program saved', 201)
+      success(res, await saveNcCode(req.params.opId, req.user!.userId, req.body as SaveNcProgramData), 'NC program saved', 201)
     } catch (err) { next(err) }
   },
 

@@ -158,7 +158,7 @@ export type CreateItemFromDrawingData = {
 }
 
 export type ConfirmPlanBody = {
-  operations: Array<Omit<PlannedOperation, 'dimensionRefs' | 'reasoning'> & { dimensionIds: string[]; reasoning?: string | null }>
+  operations: Array<Omit<PlannedOperation, 'dimensionRefs' | 'reasoning'> & { dimensionIds: string[]; reasoning?: string | null; camProgram?: { ref: string; code: string; controller: 'FANUC' | 'SIEMENS'; minutes: number } }>
 }
 
 export type SaveNcProgramData = {

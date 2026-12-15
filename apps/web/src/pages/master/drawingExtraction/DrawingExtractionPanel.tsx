@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download, RefreshCw, CheckCircle, AlertTriangle, Plus, Upload, History, Sparkles, FileSpreadsheet, ShieldCheck } from 'lucide-react'
@@ -148,14 +149,21 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
 
   // ── AI process plan ──────────────────────────────────────────────────
   const [plan, setPlan] = useState<Plan | null>(null)
+  const [needsModel, setNeedsModel] = useState(false)
+  const [withoutModel, setWithoutModel] = useState(false)
 
   const planMutation = useMutation({
     mutationFn: () => {
       setElapsed(0)
-      return runAiJob<Plan>(() => engineeringApi.planProcess(revId!), setElapsed)
+      setNeedsModel(false)
+      return runAiJob<Plan>(() => engineeringApi.planProcess(revId!, withoutModel ? { withoutModel: true } : undefined), setElapsed)
     },
     onSuccess: (data) => setPlan(data),
-    onError: (e: any) => toast({ title: 'AI planning failed', description: errMsg(e), variant: 'destructive' }),
+    onError: (e: any) => {
+      // No 3D model: the setups and code are made from it, so it is asked for first
+      if (/no 3D model/i.test(errMsg(e) ?? '')) setNeedsModel(true)
+      else toast({ title: 'AI planning failed', description: errMsg(e), variant: 'destructive' })
+    },
   })
 
   const confirmPlanMutation = useMutation({
@@ -284,6 +292,15 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
       </div>
 
       {extractMutation.isPending && <AiProgress label="Reading the drawing — title block, dimensions, tolerances, notes…" elapsedSec={elapsed} />}
+      {needsModel && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-medium">This item has no 3D model yet.</p>
+          <p className="mt-1">The setups, program code and times are made from the 3D model, not guessed. Upload the model (STEP or Parasolid .x_t) in <Link className="underline" to="/cam">CAM</Link> or with New Revision below, then plan again.</p>
+          <Button variant="outline" size="sm" className="mt-2 h-7 text-xs" onClick={() => { setWithoutModel(true); setNeedsModel(false); setTimeout(() => planMutation.mutate(), 0) }}>
+            Plan without a model (AI estimate, no code)
+          </Button>
+        </div>
+      )}
       {planMutation.isPending && <AiProgress label="Planning the process — operations, machines, cutting data, work instructions…" elapsedSec={elapsed} />}
 
       {showUpload && (

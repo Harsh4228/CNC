@@ -49,3 +49,13 @@ works from the outside. A hole that crosses the bore is made twice, 180° apart.
 Z0 the part's axis. The settings hold the A zero and its direction; check them on the first part (the code cannot
 know how the rotary is mounted). Checked on PI-1729: Ø6.35 at A0 / A180 and the tapped pair at A0 / A270 agree with
 the shop's own program. Not proven on a machine.
+
+## In the Routing planner
+
+"Plan Process with AI" (Engineering → Drawing) now needs the item's 3D model. With one, `cam.plan.ts` makes the
+machining steps from CAM with its default settings: one lathe step per clamping, one VMC step per side (and one for
+radial holes), each with its program, its tools and the program's own time. The AI plans the rest (material, inspection,
+outside work) and assigns the dimensions; its own machining steps are replaced. Confirming the plan saves each program
+as a draft NC program of its step. "Generate NC code" on a machining step also takes the code from the model (the n-th
+lathe step gets the n-th lathe setup). Without a model the planner asks for one; "Plan without a model" gives the old
+AI estimate with no code. Threads and tapped holes appear only when chosen in CAM; setup times are a standard allowance.

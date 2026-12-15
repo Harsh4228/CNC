@@ -202,6 +202,11 @@ export const confirmPlanSchema = z.object({
     ])).max(60).default([]),
     workInstructions: z.string().max(20_000).default(''),
     reasoning: z.string().max(5000).nullable().optional(),
+    // Code made by CAM for this step: saved as its NC program (draft) when the routing is created
+    camProgram: z.object({
+      ref: z.string().trim().min(1).max(100), code: z.string().min(1).max(2_000_000),
+      controller: z.enum(['FANUC', 'SIEMENS']), minutes: z.number().min(0).max(100_000),
+    }).optional(),
   })).min(1, 'The plan has no operations').max(60),
 })
 
@@ -418,6 +423,8 @@ export const extractRequestSchema = z.object({
 /** Plan / re-plan the process: the engineer's instructions and the plan being improved (the one under review) */
 export const planProcessRequestSchema = z.object({
   instructions: optText(4000).optional(),
+  /** Plan without a 3D model: the machining setups are then the AI's own estimate, with no code */
+  withoutModel: z.boolean().optional(),
   previousPlan: z.array(z.object({
     sequence: z.coerce.number().int().min(0).max(9999),
     operationName: z.string().trim().min(1).max(255),

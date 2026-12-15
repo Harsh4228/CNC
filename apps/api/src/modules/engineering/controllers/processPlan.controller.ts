@@ -16,13 +16,14 @@ import { resolvePlanTools } from '../planTools'
 import { stepFieldsFor, workTypeOf } from '@/modules/master/stepWork'
 import { checkRowFor } from '../planGauges'
 import type { PreviousStep } from '../flow/planning'
+import { saveNcCode } from './ncProgram/generation'
 
 export const processPlanController = {
   /** AI step: runs as a background job — the response is { jobId }, poll GET /ai-jobs/:jobId. */
   plan: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const revId = req.params.revId
-      const body = (req.body ?? {}) as { instructions?: string | null; previousPlan?: PreviousStep[] }
+      const body = (req.body ?? {}) as { instructions?: string | null; previousPlan?: PreviousStep[]; withoutModel?: boolean }
       success(res, startAiJob('plan', req.user!.userId, () => planProcessForRevision(revId, body)), 'Planning started', 202)
     } catch (err) { next(err) }
   },
@@ -39,7 +40,7 @@ export const processPlanController = {
       await assertPlanSource(rev, 'create the routing')
       const itemId = rev.itemId
 
-      const { routingId, createdTools } = await db.transaction(async tx => {
+      const { routingId, createdTools, stepIds } = await db.transaction(async tx => {
         // Resolve every operation against the master (code → name), creating missing master entries
         const master: { id: string; code: string; name: string; operationType?: string | null }[] = await tx.select({ id: operations.id, code: operations.code, name: operations.name, operationType: operations.operationType }).from(operations)
         const codes = new Set(master.map(m => m.code.toUpperCase()))
@@ -141,12 +142,23 @@ export const processPlanController = {
             return { routingOperationId: d.routingOperationId!, ...checkRowFor(d, { qualityCheckType: op.qualityCheckType, inspectionFrequency: op.inspectionFrequency ?? null }, gaugeMaster) }
           })
         if (gaugeRows.length) await tx.insert(operationGauges).values(gaugeRows)
-        return { routingId: routing.id, createdTools: planTools.created }
+        return { routingId: routing.id, createdTools: planTools.created, stepIds: inserted.map(o => o.id) }
       })
 
-      const message = createdTools.length
+      // Code made by CAM becomes each step's draft NC program (to be simulated and proved out)
+      const savedPrograms: string[] = []
+      for (const [i, op] of body.operations.entries()) {
+        if (!op.camProgram) continue
+        await saveNcCode(stepIds[i], userId, {
+          programRef: op.camProgram.ref, code: op.camProgram.code, controller: op.camProgram.controller, source: 'MANUAL',
+          notes: `Made by CAM from the 3D model (about ${op.camProgram.minutes} min) — simulate and prove out before release`,
+        })
+        savedPrograms.push(op.camProgram.ref)
+      }
+
+      const message = (createdTools.length
         ? `Routing created from process plan — ${createdTools.length} new tool${createdTools.length === 1 ? '' : 's'} added to the tool master`
-        : 'Routing created from process plan'
+        : 'Routing created from process plan') + (savedPrograms.length ? `. ${savedPrograms.length} NC program(s) saved as drafts` : '')
       success(res, await findRouting(routingId), message, 201)
     } catch (err) { next(err) }
   },

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readParasolidSolid } from '@/modules/cam/parasolid'
 import { rotaryProgram, aAngle } from '@/modules/cam/rotary'
+import { latheTools, millTools } from '@/modules/cam/cam.plan'
 import { xtTube } from './helpers/xtWriter'
 import { readStepSolid } from '@/modules/cam/step'
 import { findFeatures, type Hole } from '@/modules/cam/features'
@@ -425,5 +426,22 @@ describe('4th axis holes', () => {
 
   test('no radial holes, no program', () => {
     expect(rotaryProgram([], mill, 'Ring', 88.9, 2002)).toBeNull()
+  })
+})
+
+describe('tools handed to the routing', () => {
+  test('a lathe program names each tool by the block that calls it', () => {
+    const part = findFeatures(readStepSolid(screw()))
+    const tools = lathePrograms(part, { ...lathe, threads: [{ dia: 24, major: 24, pitch: 2, internal: false }] }, { outer: new Map(), inner: new Map() }, 'Shaft').flatMap(s => latheTools(s.code))
+    expect(tools.map(t => t.position)).toContain('T0101')
+    expect(tools.find(t => t.name.includes('Rough outside'))?.toolType).toBe('TURNING_INSERT')
+    expect(tools.some(t => t.toolType === 'THREADING')).toBe(true)
+    expect(tools.some(t => t.toolType === 'GROOVING')).toBe(true)
+    expect(tools.every(t => t.existingToolCode === null)).toBe(true)
+  })
+
+  test('a mill program lists its tools with their kind', () => {
+    expect(millTools(['T1 SPOT DRILL 90 DEG', 'T2 DRILL 6.35', 'T3 TAP 3/8-16 UNC', 'T4 END MILL 10']).map(t => [t.position, t.toolType]))
+      .toEqual([['T1', 'CENTER_DRILL'], ['T2', 'DRILL'], ['T3', 'TAP'], ['T4', 'END_MILL']])
   })
 })

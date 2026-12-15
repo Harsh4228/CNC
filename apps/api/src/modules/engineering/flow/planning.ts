@@ -7,9 +7,55 @@ import { drawings, drawingRevisions, drawingExtractions, drawingDimensions, item
 import { AppError } from '@/middleware/errorHandler'
 import { isAiConfigured, isAiReadableDrawing, planProcess, generateNcCode, generateSetupPlan, ensureNcPlaceholders, type SetupPlan } from '@/services/ai.service'
 import { addNcVersion } from '../ncProgramVersions'
+import { camPlanForItem, type CamPlan } from '@/modules/cam/cam.plan'
 import { type MachineRow, assertPlanSource, balloonOrder, controllerFor, dimensionColumns, itemModelSummary, loadRevision, machineForAi, machineInfoColumns } from './shared'
 
 // ─── 2. PROCESS PLAN ───────────────────────────────────────────────────────
+
+/** What CAM made, for the AI to plan the rest of the route around */
+const camSummary = (cam: CamPlan) => [
+  `MACHINING FROM THE 3D MODEL (${cam.drawingNo}): CAM has made these machining setups and their code. They are fixed — plan the machining steps in this order and assign each dimension to the setup that produces it:`,
+  ...cam.steps.map((s, i) => `- Setup ${i + 1}: ${s.name} — about ${Math.round(s.program.minutes * 10) / 10} min; tools ${s.tools.map(t => t.name).join(', ') || 'none'}`),
+].join('\n')
+
+const machineTypeCodes = async () => {
+  const types = await listMachineTypes()
+  const find = (re: RegExp) => types.find(t => re.test(`${t.code} ${t.name}`))?.code ?? ''
+  return { LATHE: find(/lathe|turn/i) || find(/cnc/i), VMC: find(/vmc|mill|machining cent|hmc/i) || find(/cnc/i) }
+}
+
+type PlannedOps = Awaited<ReturnType<typeof planProcess>>['operations']
+/**
+ * The plan's in-house machining steps are replaced by CAM's setups, in the place of the first of them. Dimensions of
+ * a replaced lathe (or mill) step go to CAM's lathe (or mill) setups; the rest to the first setup.
+ */
+function withCamSteps<T extends PlannedOps[number] & { dimensionIds: string[] }>(ops: T[], cam: CamPlan, types: { LATHE: string; VMC: string }) {
+  const machining = (op: T) => op.operationType === 'MACHINING' && !op.isExternal
+  const kindOf = (op: T) => (/vmc|mill|machining cent|hmc/i.test(op.machineType) ? 'VMC' : 'LATHE') as 'LATHE' | 'VMC'
+  const removed = ops.filter(machining)
+  const camOps = cam.steps.map((step) => {
+    const mine = removed.filter(o => kindOf(o) === step.kind)
+    const first = cam.steps.find(x => x.kind === step.kind) === step
+    return {
+      sequence: 0, operationName: step.name, existingOperationCode: null, operationType: 'MACHINING' as const,
+      machineType: types[step.kind], isExternal: false, vendorCode: null as string | null,
+      setupTimeMin: step.setupTimeMin, cycleTimeMin: Math.round(step.program.minutes * 100) / 100,
+      dimensionRefs: [] as string[], dimensionIds: first ? mine.flatMap(o => o.dimensionIds) : [],
+      fixtureNote: null as string | null, cuttingSpeedMmin: null, feedMmRev: null, depthOfCutMm: null, spindleRpm: null,
+      coolantType: null, surfaceFinishRa: null, qualityCheckType: 'FIRST_PIECE' as const, inspectionFrequency: null,
+      tools: step.tools, workInstructions: step.notes.join('\n'),
+      reasoning: 'Made from the 3D model by CAM. Time is the program\'s own time; setup time is a standard allowance.',
+      camProgram: step.program,
+    }
+  })
+  // A kind with no CAM setup (or nothing machined at all) hands its dimensions to the first setup
+  const orphan = removed.filter(o => !camOps.some(c => c.machineType === types[kindOf(o)] && c.dimensionIds.length) && o.dimensionIds.length)
+  if (camOps[0]) camOps[0].dimensionIds.push(...orphan.filter(o => !cam.steps.some(s => s.kind === kindOf(o))).flatMap(o => o.dimensionIds))
+  const at = Math.max(0, ops.findIndex(machining))
+  const rest = ops.filter(o => !machining(o))
+  const beforeFirst = ops.slice(0, at).filter(o => !machining(o)).length
+  return [...rest.slice(0, beforeFirst), ...camOps, ...rest.slice(beforeFirst)].map((o, i) => ({ ...o, sequence: (i + 1) * 10 }))
+}
 
 /** One step of a plan being improved — the plan under review (sent by the screen) or the saved routing */
 export interface PreviousStep {
@@ -56,7 +102,7 @@ const savedRouting = async (itemId: string): Promise<PreviousStep[] | null> => {
   }))
 }
 
-export const planProcessForRevision = async (revisionId: string, opts: { instructions?: string | null; previousPlan?: PreviousStep[] | null } = {}) => {
+export const planProcessForRevision = async (revisionId: string, opts: { instructions?: string | null; previousPlan?: PreviousStep[] | null; withoutModel?: boolean } = {}) => {
   if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
   const rev = await loadRevision(revisionId)
   await assertPlanSource(rev, 'plan the process')
@@ -75,6 +121,11 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
     db.select({ code: vendors.code, name: vendors.name, vendorType: vendors.vendorType })
       .from(vendors).where(eq(vendors.isActive, true)).orderBy(asc(vendors.code)),
   ])
+  // The machining steps come from the item's 3D model (CAM): its code, tools and times are the steps' own
+  const cam = rev.itemId ? await camPlanForItem(rev.itemId) : null
+  if (!cam && !opts.withoutModel) {
+    throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP or Parasolid .x_t) in CAM, or under Engineering → Drawings, then plan again: the setups, code and times are made from the model.', 422)
+  }
   // The plan being improved: the one under review, else the routing saved for the item
   const previous = opts.previousPlan?.length ? opts.previousPlan : rev.itemId ? await savedRouting(rev.itemId) : null
 
@@ -102,7 +153,7 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
     instructions: opts.instructions ?? null,
     previousPlan: previous ? previousPlanText(previous) : null,
     machines: shopMachines.map(machineForAi),
-    modelSummary: await itemModelSummary(rev.itemId),
+    modelSummary: [await itemModelSummary(rev.itemId), cam && camSummary(cam)].filter(Boolean).join('\n\n') || null,
   })
 
   const assigned = new Set<string>()
@@ -126,6 +177,8 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
       const vendor = op.isExternal && op.vendorCode ? vendorList.find(v => v.code.toUpperCase() === op.vendorCode!.trim().toUpperCase()) : undefined
       return { ...op, tools: op.isExternal ? [] : opTools, vendorCode: vendor?.code ?? null, existingOperationCode: matched ? matched.code : null, dimensionIds }
     })
+  const camMachineTypes = cam ? await machineTypeCodes() : null
+  const planned = cam ? withCamSteps(ops, cam, camMachineTypes!) : ops
   const unassigned = refs.filter(r => !assigned.has(r.dim.id))
   // The engineer listed the steps ("Op 1: …", "Step 2 – …"): say so when the plan has a different number
   const listed = (opts.instructions ?? '').split(/\r?\n/).filter(l => /^\s*[-*•]?\s*(op(eration)?|step|setup)\s*\.?\s*\d+\s*[:.)–-]/i.test(l)).length
@@ -144,9 +197,14 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
     assumptions: [
       ...countWarning,
       ...plan.assumptions,
+      ...(cam ? [
+        `Machining setups, code and times are made from the 3D model (${cam.drawingNo}) by CAM: ${cam.steps.length} setup(s). Check each program against the drawing and prove it out before release.`,
+        'Threads and tapped holes are cut only when chosen in CAM (3D model → Make code → Lathe threads / tap sizes). Choose them there, then plan again.',
+        ...cam.warnings,
+      ] : []),
       ...(unassigned.length ? [`Not assigned to any operation: ${unassigned.map(r => r.dim.balloonNo ? `#${r.dim.balloonNo}` : r.dim.dimensionName).join(', ')} — assign them after confirming.`] : []),
     ],
-    operations: ops,
+    operations: planned,
     dimensions: refs.map(({ ref, dim }) => ({
       id: dim.id, ref, balloonNo: dim.balloonNo, dimensionName: dim.dimensionName, isCritical: dim.isCritical,
     })),
@@ -155,7 +213,46 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
 
 // ─── 3. NC PROGRAMS ────────────────────────────────────────────────────────
 
+/**
+ * A machining step's code from the item's 3D model (CAM): the n-th lathe (or mill) step of the routing gets CAM's
+ * n-th lathe (or mill) setup. Null for a step that is not machining here. No model: the person is asked for one.
+ */
+const camCodeForOperation = async (routingOperationId: string) => {
+  const [op] = await db.select({
+    id: routingOperations.id, routingId: routingOperations.routingId, sequence: routingOperations.sequence, machineType: routingOperations.machineType,
+    isExternal: routingOperations.isExternal, operationType: operations.operationType, itemId: itemRoutings.itemId, itemCode: items.code,
+  }).from(routingOperations)
+    .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
+    .innerJoin(items, eq(itemRoutings.itemId, items.id))
+    .leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .where(eq(routingOperations.id, routingOperationId)).limit(1)
+  if (!op || op.isExternal || op.operationType !== 'MACHINING') return null
+  const cam = await camPlanForItem(op.itemId)
+  if (!cam) {
+    throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP or Parasolid .x_t) in CAM, or under Engineering → Drawings: the program is made from the model, not guessed.', 422)
+  }
+  const kind = (t: string | null) => (/vmc|mill|machining cent|hmc/i.test(t ?? '') ? 'VMC' : 'LATHE') as 'LATHE' | 'VMC'
+  const mine = kind(op.machineType)
+  const same = (await db.select({ id: routingOperations.id, machineType: routingOperations.machineType })
+    .from(routingOperations).leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .where(and(eq(routingOperations.routingId, op.routingId), eq(routingOperations.isExternal, false), eq(operations.operationType, 'MACHINING')))
+    .orderBy(asc(routingOperations.sequence))).filter(o => kind(o.machineType) === mine)
+  const step = cam.steps.filter(x => x.kind === mine)[same.findIndex(o => o.id === op.id)]
+  if (!step) {
+    throw new AppError(`CAM made ${cam.steps.filter(x => x.kind === mine).length} ${mine === 'VMC' ? 'mill' : 'lathe'} setup(s) from the 3D model; this routing has more ${mine === 'VMC' ? 'mill' : 'lathe'} steps than that. Plan the process again, or remove the extra step.`, 422)
+  }
+  return {
+    programNo: step.program.ref, controller: step.program.controller, code: step.program.code,
+    toolList: step.tools.map(t => ({ toolNo: t.position, description: t.name, offset: null, speed: null, feed: null })),
+    workOffset: 'G54', setupNotes: step.notes, estimatedCycleTimeMin: Math.round(step.program.minutes * 100) / 100,
+    warnings: ['Made by CAM from the 3D model. Simulate and prove it out before release.', ...cam.warnings],
+    programRef: step.program.ref, machineId: null, machineName: null, operationId: routingOperationId, dimensionCount: 0,
+  }
+}
+
 export const generateNcCodeForOperation = async (routingOperationId: string, opts: { machineId?: string | null; controller?: string | null; programRef?: string | null; ncVersionId?: string | null }) => {
+  const fromModel = await camCodeForOperation(routingOperationId)
+  if (fromModel) return { ...fromModel, programRef: opts.programRef || fromModel.programRef }
   if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
 
   const [op] = await db
