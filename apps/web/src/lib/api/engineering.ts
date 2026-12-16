@@ -179,6 +179,9 @@ export const engineeringApi = {
   /** Tool room fixtures in service, for the setup plan */
   getFixtureOptions: (search?: string) =>
     api.get('/engineering/fixture-options', { params: { search: search || undefined } }).then((r) => r.data),
+  /** The item's 3D model for the code simulator (404 with a plain message when there is none) */
+  getNcModelShape: (programId: string) =>
+    api.get(`/engineering/nc-programs/${programId}/model-shape`).then((r) => r.data),
   /** Code into a draft version (kept with its setup plan): from the editor / AI, or the CAM system's posted file */
   saveVersionCode: (programId: string, versionId: string, data: { code: string; source: 'AI' | 'MANUAL' }) =>
     api.put(`/engineering/nc-programs/${programId}/versions/${versionId}/code`, data, NO_RETRY).then((r) => r.data),

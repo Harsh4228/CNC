@@ -59,3 +59,17 @@ outside work) and assigns the dimensions; its own machining steps are replaced. 
 as a draft NC program of its step. "Generate NC code" on a machining step also takes the code from the model (the n-th
 lathe step gets the n-th lathe setup). Without a model the planner asks for one; "Plan without a model" gives the old
 AI estimate with no code. Threads and tapped holes appear only when chosen in CAM; setup times are a standard allowance.
+
+## Simulating and editing code in the NC program page
+
+NC programs → a version → **Simulate on 3D model** (`NcSimulator.tsx`, `lib/ncSim.ts`, `lib/ncSimWorld.ts`). The code
+is on the left, the item's 3D model on the right with the tool path drawn on it and a tool that moves along it
+(play, step by tool, click a code line). The code can be edited there and is read again as you type; **Save code** puts it in the
+version. The reader follows Fanuc and Siemens: G0–G3, A axis, drilling and tapping cycles (G81–G89, CYCLE81–85, MCALL) and the lathe
+cycles G71 / G72 / G70 / G76 / G75 (roughing passes are drawn the way the control makes them, approximately).
+
+"Check against the model" tests the tool tip against the finished model: a cut deeper than 0.05 mm into the part, or a rapid
+through it, is an error. The model is tested with three rays that must agree, because free-form faces are not meshed (gaps).
+Threads are cut into the model on purpose and are skipped. A lathe's finishing pass is measured against the surface.
+Not known to it: the machine, fixture, clamps, holders, stock before the setup, cutter and nose compensation. It finds mistakes
+early; it does not replace proving out. The sign-off on the Simulation tab stays a person's.

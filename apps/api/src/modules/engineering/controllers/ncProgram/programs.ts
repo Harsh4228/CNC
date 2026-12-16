@@ -9,12 +9,24 @@ import { ncPrograms, ncProgramVersions, items, machines } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { NC_EXTENSIONS } from '@/middleware/upload'
 import { success } from '@/utils/response'
+import { itemModelRevision, modelShape } from '@/modules/cam/cam.service'
 import { addNcVersion, proveNcVersion, releaseNcVersion, revertNcRelease } from '../../ncProgramVersions'
 import { secondPersonRequired } from '../../ncVerification'
 import { versionColumns, type ListNcProgramsParams, type UploadNcProgramParams } from '../../engineering.types'
 import { q } from '../../engineering.helpers'
 
 export const programHandlers = {
+  /** The 3D model of the item a program belongs to, for the code simulator (same shape as CAM's 3D view) */
+  modelShape: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [prog] = await db.select({ itemId: ncPrograms.itemId }).from(ncPrograms).where(eq(ncPrograms.id, req.params.id)).limit(1)
+      if (!prog) throw new AppError('NC Program not found', 404)
+      const found = prog.itemId ? await itemModelRevision(prog.itemId) : null
+      if (!found) throw new AppError('This item has no 3D model yet. Upload it (STEP or Parasolid .x_t) in CAM to simulate the code on it.', 404)
+      success(res, await modelShape(found.revId))
+    } catch (err) { next(err) }
+  },
+
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const tq = tableQueryFor(req, res, {

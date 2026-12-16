@@ -14,7 +14,8 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, FlaskConical, Rocket, Sparkles, Send, Undo2, ClipboardList, Code2, MonitorPlay, Flag, Download, PenLine } from 'lucide-react'
+import { lazy, Suspense } from 'react'
+import { AlertTriangle, Box, Check, FlaskConical, Rocket, Sparkles, Send, Undo2, ClipboardList, Code2, MonitorPlay, Flag, Download, PenLine } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { AiProgress } from '@/components/shared/AiProgress'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -52,6 +53,8 @@ export default function NcVersionDetail() {
  * Edit as new version. Shown on its own page, and embedded in the item's routing step (embedded: no page header;
  * onOpenVersion switches to another version in place instead of navigating).
  */
+const NcSimulator = lazy(() => import('@/components/engineering/NcSimulator')) // three.js is its own download
+
 export function NcVersionWorkflow({ programId, versionId, embedded = false, onOpenVersion }: {
   programId: string
   versionId: string
@@ -284,6 +287,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
         <TabsList className="mb-4">
           <TabsTrigger value="plan"><ClipboardList className="mr-1 h-3.5 w-3.5" />Setup Plan</TabsTrigger>
           <TabsTrigger value="gcode"><Code2 className="mr-1 h-3.5 w-3.5" />G-code</TabsTrigger>
+          <TabsTrigger value="simulate"><Box className="mr-1 h-3.5 w-3.5" />Simulate on 3D model</TabsTrigger>
           <TabsTrigger value="simulation"><MonitorPlay className="mr-1 h-3.5 w-3.5" />Simulation</TabsTrigger>
           <TabsTrigger value="sheets"><Flag className="mr-1 h-3.5 w-3.5" />Sheets & Release</TabsTrigger>
         </TabsList>
@@ -365,6 +369,17 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
           )}
           {/* Cycle time worked out from this code (cuts, rapids, tool changes) */}
           {hasCode && currentCode && <CycleTimeCard code={currentCode} machineType={program.machineType} />}
+        </TabsContent>
+
+        {/* ── Simulate here: the code on the item's 3D model ── */}
+        <TabsContent value="simulate" className="space-y-4">
+          {!hasCode || !currentCode ? (
+            <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Put the code in first (G-code tab) — then simulate it here.</p>
+          ) : tab === 'simulate' && (
+            <Suspense fallback={<p className="py-10 text-center text-sm text-muted-foreground">Loading the simulator…</p>}>
+              <NcSimulator programId={programId} versionId={versionId} code={currentCode} canEdit={isDraft} />
+            </Suspense>
+          )}
         </TabsContent>
 
         {/* ── Step 3: Simulation (in the programmer's own software) ── */}

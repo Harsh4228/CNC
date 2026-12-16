@@ -7,7 +7,7 @@ import { drawings, drawingRevisions, drawingExtractions, drawingDimensions, item
 import { AppError } from '@/middleware/errorHandler'
 import { isAiConfigured, isAiReadableDrawing, planProcess, generateNcCode, generateSetupPlan, ensureNcPlaceholders, type SetupPlan } from '@/services/ai.service'
 import { addNcVersion } from '../ncProgramVersions'
-import { camPlanForItem, type CamPlan } from '@/modules/cam/cam.plan'
+import { camPlanForItem, camStepForOperation, type CamPlan } from '@/modules/cam/cam.plan'
 import { type MachineRow, assertPlanSource, balloonOrder, controllerFor, dimensionColumns, itemModelSummary, loadRevision, machineForAi, machineInfoColumns } from './shared'
 
 // ─── 2. PROCESS PLAN ───────────────────────────────────────────────────────
@@ -227,20 +227,13 @@ const camCodeForOperation = async (routingOperationId: string) => {
     .leftJoin(operations, eq(routingOperations.operationId, operations.id))
     .where(eq(routingOperations.id, routingOperationId)).limit(1)
   if (!op || op.isExternal || op.operationType !== 'MACHINING') return null
-  const cam = await camPlanForItem(op.itemId)
-  if (!cam) {
-    throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP or Parasolid .x_t) in CAM, or under Engineering → Drawings: the program is made from the model, not guessed.', 422)
-  }
-  const kind = (t: string | null) => (/vmc|mill|machining cent|hmc/i.test(t ?? '') ? 'VMC' : 'LATHE') as 'LATHE' | 'VMC'
-  const mine = kind(op.machineType)
-  const same = (await db.select({ id: routingOperations.id, machineType: routingOperations.machineType })
+  const siblings = await db.select({ id: routingOperations.id, machineType: routingOperations.machineType })
     .from(routingOperations).leftJoin(operations, eq(routingOperations.operationId, operations.id))
     .where(and(eq(routingOperations.routingId, op.routingId), eq(routingOperations.isExternal, false), eq(operations.operationType, 'MACHINING')))
-    .orderBy(asc(routingOperations.sequence))).filter(o => kind(o.machineType) === mine)
-  const step = cam.steps.filter(x => x.kind === mine)[same.findIndex(o => o.id === op.id)]
-  if (!step) {
-    throw new AppError(`CAM made ${cam.steps.filter(x => x.kind === mine).length} ${mine === 'VMC' ? 'mill' : 'lathe'} setup(s) from the 3D model; this routing has more ${mine === 'VMC' ? 'mill' : 'lathe'} steps than that. Plan the process again, or remove the extra step.`, 422)
-  }
+    .orderBy(asc(routingOperations.sequence))
+  const made = await camStepForOperation({ id: op.id, machineType: op.machineType, machining: true, itemId: op.itemId, siblings })
+  if (!made) return null
+  const { cam, step } = made
   return {
     programNo: step.program.ref, controller: step.program.controller, code: step.program.code,
     toolList: step.tools.map(t => ({ toolNo: t.position, description: t.name, offset: null, speed: null, feed: null })),
@@ -364,8 +357,6 @@ export const generateNcCodeForOperation = async (routingOperationId: string, opt
  * Never puts client-provided text into the prompt as instructions.
  */
 export const generateSetupPlanForOperation = async (routingOperationId: string, opts: { machineId?: string | null; userId: string; ncVersionId?: string | null }) => {
-  if (!isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
-
   const [op] = await db
     .select({
       id: routingOperations.id, routingId: routingOperations.routingId, sequence: routingOperations.sequence,
@@ -374,7 +365,7 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
       depthOfCutMm: routingOperations.depthOfCutMm, spindleRpm: routingOperations.spindleRpm,
       coolantType: routingOperations.coolantType, fixtureCode: routingOperations.fixtureCode,
       workInstructions: routingOperations.workInstructions, notes: routingOperations.notes,
-      operationName: operations.name,
+      operationName: operations.name, operationType: operations.operationType,
       itemId: itemRoutings.itemId, itemName: items.name, itemCode: items.code, material: items.materialSpec,
     })
     .from(routingOperations)
@@ -431,7 +422,23 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
       .orderBy(asc(fixtureAssets.code)).limit(60),
   ])
 
-  const aiPlan = await generateSetupPlan({
+  // A machining step's setup is made from the item's 3D model (CAM); without a model a person is asked for one
+  const siblings = await db.select({ id: routingOperations.id, machineType: routingOperations.machineType })
+    .from(routingOperations).leftJoin(operations, eq(routingOperations.operationId, operations.id))
+    .where(and(eq(routingOperations.routingId, op.routingId), eq(routingOperations.isExternal, false), eq(operations.operationType, 'MACHINING')))
+    .orderBy(asc(routingOperations.sequence))
+  const made = await camStepForOperation({ id: op.id, machineType: op.machineType, machining: op.operationType === 'MACHINING', itemId: op.itemId, siblings })
+  if (!made && !isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
+
+  const aiPlan = made ? {
+    assumptions: [
+      `Made by CAM from the 3D model (${made.cam.drawingNo}): the clamping, zero and features follow the program that is made for this step.`,
+      'Clamping, jaws and fixture are a suggestion — the programmer decides them and approves the plan.',
+      ...made.cam.warnings,
+    ],
+    operations: [{ opNo: String(op.sequence), machineType: op.machineType ?? '', ...made.step.setup }],
+    programmingNotes: 'The code for this setup is made from the same 3D model, so it follows these features.',
+  } : await generateSetupPlan({
     filePath: rev?.filePath && isAiReadableDrawing(rev.filePath) && fs.existsSync(rev.filePath) ? rev.filePath : null,
     operation: {
       sequence: op.sequence,

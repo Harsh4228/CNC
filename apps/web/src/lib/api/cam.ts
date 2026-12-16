@@ -48,7 +48,9 @@ export interface CamFace {
 export interface CamDimension {
   balloonNo: string | null; name: string; type: string; nominal: string | null; upper: string | null; lower: string | null
 }
-export interface CamShape { faces: CamFace[]; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[] }
+/** The part's machining frame in the model's coordinates */
+export interface CamFrame { turned: boolean; o: [number, number, number]; d: [number, number, number]; u: [number, number, number]; v: [number, number, number]; zMin: number; zMax: number }
+export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[] }
 export interface CamRouteChange {
   steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]
 }

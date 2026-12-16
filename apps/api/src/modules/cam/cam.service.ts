@@ -149,8 +149,11 @@ export async function modelShape(revId: string) {
     balloonNo: drawingDimensions.balloonNo, name: drawingDimensions.dimensionName, type: drawingDimensions.dimensionType,
     nominal: drawingDimensions.nominalValue, upper: drawingDimensions.upperLimit, lower: drawingDimensions.lowerLimit,
   }).from(drawingDimensions).where(eq(drawingDimensions.revisionId, rev.id)))
+  // Where the part's machining frame lies in these coordinates, to put a program's tool path on the model
+  const part = findFeatures(solid)
+  const frame = { turned: part.turned, o: xyz(part.frame.o), d: xyz(part.frame.d), u: xyz(part.frame.u), v: xyz(part.frame.v), zMin: round(part.zMin), zMax: round(part.zMax) }
   return {
-    faces, freeform: solid.freeform, unitNote: solid.unitNote,
+    faces, frame, freeform: solid.freeform, unitNote: solid.unitNote,
     drawing: rev ? `${rev.drawingNo} rev ${rev.revision}` : null, dimensions,
   }
 }

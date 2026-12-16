@@ -120,6 +120,7 @@ router.put('/routing-operations/:opId/dnc-program-no', edit, validate({ params: 
 // ─── NC PROGRAMS ──────────────────────────────────────────────────────────────
 
 router.get('/nc-programs', requireInternal, validate({ query: listNcProgramsQuery }), ncProgram.list)
+router.get('/nc-programs/:id/model-shape', requireInternal, validate({ params: ncProgramIdParams, query: emptyQuery }), ncProgram.modelShape)
 router.get('/nc-programs/:id', requireInternal, validate({ params: ncProgramIdParams, query: emptyQuery }), ncProgram.get)
 // create program + version (multipart)
 router.post('/nc-programs/upload', edit, ...uploadFile, validate({ body: uploadNcProgramSchema }), ncProgram.upload)

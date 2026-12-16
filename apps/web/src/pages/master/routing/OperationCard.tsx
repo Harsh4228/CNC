@@ -84,17 +84,17 @@ export function OperationCard({
       <button
         type="button"
         onClick={() => setOpen(v => !v)}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/30 transition-colors"
+        className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-left hover:bg-muted/30 transition-colors"
       >
         {open
           ? <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
           : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
         }
-        <span className="flex items-center gap-2 flex-1 min-w-0">
-          <span className="font-mono text-sm font-bold text-primary">
+        <span className="flex min-w-[14rem] flex-1 items-center gap-2">
+          <span className="whitespace-nowrap font-mono text-sm font-bold text-primary">
             Op {op.sequence}
           </span>
-          <span className="font-medium truncate">{op.operation?.name ?? 'Unknown Operation'}</span>
+          <span className="font-medium">{op.operation?.name ?? 'Unknown Operation'}</span>
           {op.machineType && (
             <Badge variant="outline" className="hidden sm:inline-flex text-xs shrink-0">
               {op.machineType}
@@ -104,9 +104,10 @@ export function OperationCard({
             <KindIcon className="h-3 w-3" />{WORK_KINDS[kind].label}
           </Badge>
         </span>
-        <span className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
-          {op.setupTimeMin && <span>Setup: {op.setupTimeMin} min</span>}
-          {op.cycleTimeMin && <span>Cycle: {formatStepTime(op.cycleTimeMin)}</span>}
+        <span className="flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
+          {/* Wraps under the name on narrow screens: the name is never squeezed out */}
+          {op.setupTimeMin && <span className="whitespace-nowrap">Setup: {op.setupTimeMin} min</span>}
+          {op.cycleTimeMin && <span className="whitespace-nowrap">Cycle: {formatStepTime(op.cycleTimeMin)}</span>}
           {hasDims && (
             <Badge variant="outline" className="text-xs">
               <Ruler className="mr-1 h-3 w-3" />

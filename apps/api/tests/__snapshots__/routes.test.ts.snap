@@ -221,6 +221,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /fixture-options  handlers=3",
     "PUT /routing-operations/:opId/dnc-program-no  handlers=3",
     "GET /nc-programs  handlers=3",
+    "GET /nc-programs/:id/model-shape  handlers=3",
     "GET /nc-programs/:id  handlers=3",
     "POST /nc-programs/upload  handlers=6",
     "PUT /nc-programs/:id/versions/:vId/prove  handlers=3",

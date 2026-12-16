@@ -40,6 +40,8 @@ export interface PartFeatures {
   pockets: Pocket[]
   /** Size across the axis: X and Y as seen from end A */
   extent: { x: [number, number]; y: [number, number] }
+  /** The part's machining frame in the model's own coordinates: origin on the main axis, direction, and X / Y across it */
+  frame: { o: V; d: V; u: V; v: V }
   warnings: string[]
 }
 
@@ -178,7 +180,7 @@ export function findFeatures(solid: Solid): PartFeatures {
   const { u, v } = across(axis.d)
   const range = (d: V): [number, number] => { const all = allPts.map(p => dot(sub(p, axis.o), d)); return [round3(Math.min(...all)), round3(Math.max(...all))] }
   const maxDia = turned ? 2 * Math.max(...outer.flatMap(p => [rAt(p.seg, p.z1), rAt(p.seg, p.z2), rAt(p.seg, (p.z1 + p.z2) / 2)])) : 0
-  return { turned, length: zMax - zMin, zMin, zMax, maxDia, outer, inner, holes, pockets: milled.pockets, extent: { x: range(u), y: range(v) }, warnings }
+  return { turned, length: zMax - zMin, zMin, zMax, maxDia, outer, inner, holes, pockets: milled.pockets, extent: { x: range(u), y: range(v) }, frame: { o: axis.o, d: axis.d, u, v }, warnings }
 }
 
 function boxAxis(faces: Face[], pts: V[]): Axis {
