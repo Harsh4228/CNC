@@ -1,0 +1,151 @@
+// Programming by hand, on the model: the person picks holes and pockets, gives each operation its tool and values and
+// puts them in order. Each operation is cut by the same code as the automatic programs (mill.ts), then they are
+// joined into one program per side.
+import type { PartFeatures } from './features'
+import { round3 } from './features'
+import { type ByHandOp, type DrillProgram, type MillSettings, drillPrograms } from './mill'
+import { type P2, type Pocket, circleLoop, inside, polygonOf } from './pockets'
+import { type Solid, type V, dot, sub } from './step'
+
+export interface ManualOperation {
+  kind: ByHandOp['kind']
+  /** H0, H1 … holes and P0, P1 … pockets, as modelFeatures names them */
+  features: string[]
+  toolNo: number
+  toolDia?: number
+  rpm?: number
+  feed?: number
+  stepDown?: number
+  thread?: { name: string; pitch: number }
+  side?: 'A' | 'B'
+  stock?: number
+}
+
+export interface ModelFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
+
+const segmentDistance = (p: P2, a: P2, b: P2) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1]
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+}
+
+/** What can be picked, with the model's faces that belong to each, so a click on the model selects it */
+export function modelFeatures(part: PartFeatures, solid: Solid): ModelFeature[] {
+  const { o, d, u, v } = part.frame
+  // A point as seen from one end: across (x, y) and height from that end's outermost face
+  const seen = (p: V, side: 'A' | 'B') => {
+    const w = sub(p, o), z = dot(w, d)
+    return { at: [dot(w, u), side === 'A' ? dot(w, v) : -dot(w, v)] as P2, h: side === 'A' ? z - part.zMax : part.zMin - z }
+  }
+  const facesWhere = (test: (i: number) => boolean) => solid.faces.map((_, i) => i).filter(test)
+
+  const holes = part.holes.flatMap((hole, i): ModelFeature[] => {
+    const side = hole.side
+    if (side === 'R') return []
+    const faces = facesWhere((n) => {
+      const f = solid.faces[n]
+      if ((f.kind !== 'CYL' && f.kind !== 'CONE') || f.same || Math.abs(dot(f.d, d)) < 0.99999) return false
+      if (f.kind === 'CYL' && Math.abs(f.R - hole.dia / 2) > 0.01) return false
+      const c = seen(f.o, side).at
+      return Math.hypot(c[0] - hole.x, c[1] - hole.y) < 0.02 && f.pts.every((p) => { const { h } = seen(p, side); return h <= hole.top + 0.05 && h >= hole.bottom - 0.05 })
+    })
+    return [{ id: `H${i}`, kind: 'HOLE', side, dia: hole.dia, faces, label: `Hole Ø${hole.dia} at X${hole.x} Y${hole.y}, ${round3(hole.top - hole.bottom)} deep${hole.through ? ' (through)' : ''}` }]
+  })
+
+  const pockets = part.pockets.map((pocket, i): ModelFeature => {
+    const loops = pocket.loops.map(polygonOf)
+    const edges = loops.flatMap(loop => loop.map((a, k) => [a, loop[(k + 1) % loop.length]] as const))
+    const faces = facesWhere((n) => {
+      const f = solid.faces[n]
+      if (!f.pts.length) return false
+      const pts = f.pts.map(p => seen(p, pocket.side))
+      if (pts.some(p => p.h > pocket.top + 0.05 || p.h < pocket.floor - 0.05)) return false
+      // The floor lies inside the outline; a wall lies on it
+      if (f.kind === 'PLANE' && Math.abs(dot(f.d, d)) > 0.99999 && pts.every(p => Math.abs(p.h - pocket.floor) < 0.05)) {
+        const mid: P2 = [pts.reduce((s, p) => s + p.at[0], 0) / pts.length, pts.reduce((s, p) => s + p.at[1], 0) / pts.length]
+        if (inside(mid, loops)) return true
+      }
+      return pts.every(p => edges.some(([a, b]) => segmentDistance(p.at, a, b) < 0.05))
+    })
+    return { id: `P${i}`, kind: 'POCKET', side: pocket.side, dia: null, faces, label: `${pocket.open ? 'Step / open slot' : 'Pocket'} ${i + 1}, ${round3((pocket.open ? 0 : pocket.top) - pocket.floor)} deep` }
+  })
+  return [...holes, ...pockets]
+}
+
+export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { side: 'A' | 'B' }
+
+const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping' }
+
+export function manualPrograms(part: PartFeatures, operations: ManualOperation[], base: MillSettings, name: string): ManualProgram[] {
+  const tools = new Map<number, string>()
+  const done: Record<'A' | 'B', { header: string[]; body: string[]; program: ManualProgram; cut: Pocket[]; drilled: Set<string>; ops: number }> = {} as never
+
+  // Pockets, and counterbores as round pockets: what can cover a lower face
+  const above: Pocket[] = [...part.pockets, ...part.holes.flatMap(h => h.side !== 'R' && h.note?.startsWith('Counterbore')
+    ? [{ side: h.side, top: h.top, floor: h.bottom, through: false, loops: [circleLoop([h.x, h.y], h.dia / 2)] }] : [])]
+
+  for (const [n, op] of operations.entries()) {
+    const at = `Operation ${n + 1} (${NAMES[op.kind]})`
+    const tool = `${op.kind} ${op.toolDia ?? ''} ${op.thread?.name ?? ''}`
+    // Drills take their size from the hole, so two sizes may not share a tool number
+    const holes = op.features.filter(id => id.startsWith('H')).map((id) => {
+      const hole = part.holes[Number(id.slice(1))]
+      if (!hole || hole.side === 'R') throw new Error(`${at}: a chosen hole is not on this model any more. Choose it again.`)
+      return { id, hole }
+    })
+    const pockets = op.features.filter(id => id.startsWith('P')).map((id) => {
+      const pocket = part.pockets[Number(id.slice(1))]
+      if (!pocket) throw new Error(`${at}: a chosen pocket is not on this model any more. Choose it again.`)
+      return pocket
+    })
+    if (op.kind === 'DRILL' && new Set(holes.map(h => h.hole.dia)).size > 1) throw new Error(`${at}: one drill makes one size. Make one drilling operation for each hole size.`)
+    const key = op.kind === 'DRILL' ? `DRILL ${holes[0]?.hole.dia}` : tool
+    if (tools.has(op.toolNo) && tools.get(op.toolNo) !== key) throw new Error(`${at}: T${op.toolNo} is already a different tool. Give this one another tool number.`)
+    tools.set(op.toolNo, key)
+    if (op.kind === 'FACE' && part.turned) throw new Error(`${at}: this is a turned part; the lathe makes its end faces.`)
+    if (op.kind === 'FACE' && done[op.side!]?.ops) throw new Error(`${at}: face milling must be the first operation of side ${op.side}.`)
+    if (op.kind !== 'FACE' && !op.features.length) throw new Error(`${at}: nothing is chosen.`)
+    if (op.kind !== 'MILL' && op.kind !== 'FACE' && pockets.length) throw new Error(`${at}: a pocket can only be milled.`)
+
+    const sides = op.kind === 'FACE' ? [op.side!] : (['A', 'B'] as const).filter(s => holes.some(h => h.hole.side === s) || pockets.some(p => p.side === s))
+    for (const side of sides) {
+      const mine = holes.filter(h => h.hole.side === side)
+      const settings: MillSettings = {
+        ...base,
+        spot: op.kind === 'SPOT',
+        taps: op.kind === 'TAP' ? [...new Set(mine.map(h => h.hole.dia))].map(dia => ({ holeDia: dia, drillDia: dia, ...op.thread! })) : [],
+        endMills: op.kind === 'MILL' ? [op.toolDia!] : base.endMills,
+        stepDown: op.stepDown ?? base.stepDown,
+        face: { on: op.kind === 'FACE', dia: op.toolDia ?? base.face.dia, stock: op.stock ?? 0 },
+      }
+      const state = done[side]
+      const made = drillPrograms(
+        mine.map(h => h.hole), settings, name, pockets.filter(p => p.side === side), part.turned ? undefined : part.extent, 0,
+        { kind: op.kind, toolNo: op.toolNo, rpm: op.rpm, feed: op.feed, cut: state?.cut ?? [], above, faceSide: op.side },
+      ).find(p => p.side === side)
+      if (!made) continue
+
+      const lines = made.code.split('\n')
+      const first = lines.findIndex(l => /^(\(|; )T\d+ = /.test(l))
+      const end = lines.lastIndexOf('M30')
+      const next = state ?? (done[side] = { header: lines.slice(0, first < 0 ? end : first), body: [], cut: [], drilled: new Set(), ops: 0, program: { side, code: '', minutes: 0, tools: [], notes: [], outlines: [], paths: [] } })
+      if (first >= 0) { next.body.push(...lines.slice(first, end)); next.ops++ }
+      else next.program.notes.push(`${at} cuts nothing on side ${side}. See the notes.`)
+      if (op.kind === 'TAP' && mine.some(h => !next.drilled.has(h.id))) next.program.notes.push(`${at}: some holes are tapped with no drilling operation before it. Make sure they are already drilled.`)
+      if (op.kind === 'DRILL') for (const h of mine) next.drilled.add(h.id)
+      next.cut.push(...made.milled)
+      next.program.minutes = round3(next.program.minutes + made.minutes)
+      next.program.tools.push(...made.tools)
+      next.program.notes.push(...made.notes.filter(x => !next.program.notes.includes(x)))
+      next.program.outlines.push(...made.outlines)
+      next.program.paths.push(...made.paths)
+    }
+  }
+
+  return (['A', 'B'] as const).flatMap((side) => {
+    const state = done[side]
+    if (!state) return []
+    const code = [...state.header, ...state.body, 'M30', ...(base.dialect === 'FANUC' ? ['%'] : [])].join('\n')
+    return [{ ...state.program, code }]
+  })
+}

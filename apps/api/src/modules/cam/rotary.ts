@@ -81,5 +81,5 @@ export function rotaryProgram(all: Hole[], s: MillSettings, name: string, maxRad
     code.push(`${fanuc ? 'G00' : 'G0'} Z${num(safe)}${fanuc ? ' M09' : ' M9'}`, fanuc ? 'M05' : 'M5', ...(fanuc ? ['G91 G28 Z0.', 'G90', 'M01'] : ['M1']))
   }
   code.push(`${fanuc ? 'G00' : 'G0'} A0.`, 'M30', ...(fanuc ? ['%'] : []))
-  return { side: 'R', code: code.join('\n'), minutes: round3(Math.round(minutes * 100) / 100), holes: here.length, tools, notes, outlines: [], paths: [] }
+  return { side: 'R', code: code.join('\n'), minutes: round3(Math.round(minutes * 100) / 100), holes: here.length, tools, notes, outlines: [], paths: [], milled: [] }
 }

@@ -66,6 +66,26 @@ export const generateSchema = z.object({
 })
 export type GenerateInput = z.infer<typeof generateSchema>
 
+/** Programming by hand: the operations in the order they are to be cut. */
+export const manualSchema = z.object({
+  mill: generateSchema.shape.mill,
+  operations: z.array(z.object({
+    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP']),
+    features: z.array(z.string().regex(/^[HP]\d{1,4}$/)).max(300),
+    toolNo: z.number().int().min(1).max(99),
+    toolDia: between(1, 400).optional(),
+    rpm: z.number().int().min(10).max(20_000).optional(),
+    feed: between(1, 20_000).optional(),
+    stepDown: between(0.1, 20).optional(),
+    thread: z.object({ name: threadName, pitch: between(0.2, 8) }).optional(),
+    side: z.enum(['A', 'B']).optional(),
+    stock: between(0, 20).optional(),
+  }).refine(o => (o.kind !== 'MILL' && o.kind !== 'FACE') || o.toolDia, 'Give the cutter diameter')
+    .refine(o => o.kind !== 'TAP' || o.thread, 'Choose the thread')
+    .refine(o => o.kind !== 'FACE' || o.side, 'Choose the side to face')).min(1).max(60),
+})
+export type ManualInput = z.infer<typeof manualSchema>
+
 export const routeSchema = z.object({
   steps: z.array(z.object({
     /** An existing step gets the new time; without it a new step is added */

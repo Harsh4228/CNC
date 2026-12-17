@@ -22,6 +22,14 @@ Permissions: `cam.view` (open models, make code), `cam.use` (upload, change the 
 
 Making code changes nothing.
 
+## By hand (VMC)
+
+The **By hand** tab: click holes and pockets on the model, add an operation (face milling, milling, spot drill, drill,
+tap) with a tool number and, if wanted, speed and feed, put them in order, make the code. One program per side. It uses
+the same cutting code as the automatic programs (`manual.ts` → `mill.ts`). A lower face counts as open only when
+nothing uncut in the model lies over it. The list is kept in the browser. Lathe work by hand is not there yet.
+What is left compared with NX: `docs/nx-parity.md`.
+
 ## Not done
 Grooves with angled or rounded walls and undercuts (reported, not cut), grooves narrower or deeper than the tool,
 steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 4th / 5th axis, countersinks, angled holes

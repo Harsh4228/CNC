@@ -1,0 +1,160 @@
+/**
+ * Programming by hand on the model: click holes and pockets, add an operation with your own tool and values, put the
+ * operations in order and make the code. VMC work only.
+ */
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { ArrowDown, ArrowUp, Play, Plus, Trash2 } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { toast } from '@/components/ui/use-toast'
+import { FormField } from '@/components/shared/FormField'
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { camApi, type CamManualKind, type CamManualOperation, type CamRouteStep } from '@/lib/api'
+import { threadsFor, type CamSettings } from '@/lib/camSettings'
+import { apiMessage } from '@/lib/errors'
+import { CamProgram } from './CamProgram'
+import { PocketMap } from './CamViews'
+
+const ModelViewer = lazy(() => import('./ModelViewer'))
+
+const KINDS: Record<CamManualKind, string> = { FACE: 'Face milling', MILL: 'Milling (pocket / bore)', SPOT: 'Spot drill', DRILL: 'Drill', TAP: 'Tap' }
+const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm'
+const storeKey = (revId: string) => `cam-by-hand-${revId}`
+const load = (revId: string): CamManualOperation[] => {
+  try { return JSON.parse(localStorage.getItem(storeKey(revId)) ?? '[]') as CamManualOperation[] } catch { return [] }
+}
+const optional = (v: string) => (v.trim() === '' ? undefined : Number(v))
+
+export function ByHand({ revId, fileName, settings, steps }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null }) {
+  const { data: shape } = useQuery({ queryKey: ['cam-shape', revId], queryFn: () => camApi.shape(revId) })
+  const features = shape?.features ?? []
+  const [chosen, setChosen] = useState<string[]>([])
+  const [ops, setOps] = useState<CamManualOperation[]>(() => load(revId))
+  const [form, setForm] = useState({ kind: 'DRILL' as CamManualKind, toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A' as 'A' | 'B', stock: '1' })
+  const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
+  useEffect(() => { try { localStorage.setItem(storeKey(revId), JSON.stringify(ops)) } catch { /* not kept */ } }, [revId, ops])
+
+  const make = useMutation({
+    mutationFn: () => camApi.manual(revId, { mill: settings.mill, operations: ops }),
+    onError: (e) => toast({ title: 'Could not make the code', description: apiMessage(e), variant: 'destructive' }),
+  })
+  const change = (next: CamManualOperation[]) => { setOps(next); make.reset() }
+
+  const toggle = (id: string) => setChosen(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]))
+  const picked = features.filter(f => chosen.includes(f.id))
+  const threads = threadsFor(picked.find(f => f.dia !== null)?.dia ?? 0)
+  const thread = threads.find(t => t.name === form.thread)
+  const nextTool = Math.max(0, ...ops.map(o => o.toolNo)) + 1
+  const needsDia = form.kind === 'MILL' || form.kind === 'FACE'
+  const missing = form.kind !== 'FACE' && !chosen.length ? 'Click a hole or pocket on the model first'
+    : needsDia && !Number(form.toolDia) ? 'Give the cutter diameter'
+      : form.kind === 'TAP' && !thread ? 'Choose the thread' : null
+
+  const add = () => {
+    change([...ops, {
+      kind: form.kind, features: form.kind === 'FACE' ? [] : chosen, toolNo: optional(form.toolNo) ?? nextTool,
+      toolDia: needsDia ? Number(form.toolDia) : undefined, rpm: optional(form.rpm), feed: optional(form.feed),
+      ...(form.kind === 'TAP' && thread ? { thread: { name: thread.name, pitch: thread.pitch } } : {}),
+      ...(form.kind === 'FACE' ? { side: form.side, stock: Number(form.stock) || 0 } : {}),
+    }])
+    setChosen([])
+    set({ toolNo: '' })
+  }
+  const move = (i: number, by: number) => {
+    const next = [...ops]
+    next.splice(i + by, 0, ...next.splice(i, 1))
+    change(next)
+  }
+  const nameOf = (id: string) => features.find(f => f.id === id)?.label ?? id
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">1. Click holes or pockets on the model. 2. Add an operation. 3. Put them in order and make the code. This is for VMC work; lathe by hand is not there yet.</p>
+      <Suspense fallback={<LoadingSpinner />}>
+        <ModelViewer revId={revId} select={{ faces: picked.flatMap(f => f.faces), onFace: face => { const hit = features.find(f => f.faces.includes(face)); if (hit) toggle(hit.id); else toast({ title: 'No hole or pocket on that face' }) } }} />
+      </Suspense>
+
+      <div className="rounded-md border p-3">
+        <p className="mb-2 text-sm font-semibold">Holes and pockets ({chosen.length} chosen)</p>
+        {!features.length ? <p className="text-sm text-muted-foreground">No holes or pockets were found on this model.</p> : (
+          <ul className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
+            {features.map(f => (
+              <li key={f.id}><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={chosen.includes(f.id)} onChange={() => toggle(f.id)} />{f.label} · side {f.side}</label></li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="rounded-md border p-3">
+        <p className="mb-2 text-sm font-semibold">New operation</p>
+        <div className="grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <FormField label="Operation">
+            <select aria-label="Operation" className={SELECT} value={form.kind} onChange={e => set({ kind: e.target.value as CamManualKind })}>
+              {Object.entries(KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </FormField>
+          <FormField label="Tool number"><Input type="number" min={1} max={99} placeholder={String(nextTool)} value={form.toolNo} onChange={e => set({ toolNo: e.target.value })} /></FormField>
+          {needsDia && <FormField label="Cutter Ø (mm)"><Input type="number" min={1} value={form.toolDia} onChange={e => set({ toolDia: e.target.value })} /></FormField>}
+          {form.kind === 'TAP' && (
+            <FormField label="Thread">
+              <select aria-label="Thread" className={SELECT} value={form.thread} onChange={e => set({ thread: e.target.value })}>
+                <option value="">{threads.length ? 'Choose' : 'Choose a hole first'}</option>
+                {threads.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
+              </select>
+            </FormField>
+          )}
+          {form.kind === 'FACE' && (
+            <>
+              <FormField label="Side"><select aria-label="Side" className={SELECT} value={form.side} onChange={e => set({ side: e.target.value as 'A' | 'B' })}><option value="A">A</option><option value="B">B</option></select></FormField>
+              <FormField label="Stock to remove (mm)"><Input type="number" min={0} value={form.stock} onChange={e => set({ stock: e.target.value })} /></FormField>
+            </>
+          )}
+          <FormField label="Speed (rpm)"><Input type="number" placeholder="auto" value={form.rpm} onChange={e => set({ rpm: e.target.value })} /></FormField>
+          {form.kind !== 'TAP' && <FormField label="Feed (mm/min)"><Input type="number" placeholder="auto" value={form.feed} onChange={e => set({ feed: e.target.value })} /></FormField>}
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <Button size="sm" variant="outline" disabled={!!missing} onClick={add}><Plus className="mr-1 h-3.5 w-3.5" />Add operation</Button>
+          {missing && <span className="text-xs text-muted-foreground">{missing}</span>}
+        </div>
+      </div>
+
+      {ops.length > 0 && (
+        <div className="rounded-md border p-3">
+          <p className="mb-2 text-sm font-semibold">Operations, in cutting order</p>
+          <ol className="divide-y">
+            {ops.map((o, i) => (
+              <li key={i} className="flex items-start gap-2 py-2 text-sm">
+                <span className="w-6 text-muted-foreground">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{KINDS[o.kind]} · T{o.toolNo}{o.toolDia ? ` · Ø${o.toolDia}` : ''}{o.thread ? ` · ${o.thread.name}` : ''}{o.rpm ? ` · ${o.rpm} rpm` : ''}{o.feed ? ` · F${o.feed}` : ''}</p>
+                  <p className="text-xs text-muted-foreground">{o.kind === 'FACE' ? `Side ${o.side}, ${o.stock} mm stock` : o.features.map(nameOf).join('; ')}</p>
+                </div>
+                <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" aria-label="Move down" disabled={i === ops.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" aria-label="Remove operation" onClick={() => change(ops.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
+              </li>
+            ))}
+          </ol>
+          <Button className="mt-3" disabled={make.isPending} onClick={() => make.mutate()}><Play className="mr-2 h-4 w-4" />{make.isPending ? 'Making the code…' : 'Make code from these operations'}</Button>
+          <p className="mt-1 text-xs text-muted-foreground">The list is kept on this computer only. Save the code to a route step to keep it in the system.</p>
+        </div>
+      )}
+
+      {make.data && (
+        <>
+          <Alert variant="destructive"><AlertDescription>Check this code on the control&apos;s graphics and dry run it before cutting metal.</AlertDescription></Alert>
+          {make.data.programs.map(p => (
+            <div key={p.side} className="space-y-2">
+              <p className="text-sm"><b>Side {p.side}</b> · about {p.minutes} min · {p.tools.join(', ')}</p>
+              <PocketMap outlines={p.outlines} paths={p.paths} />
+              <CamProgram key={p.code} code={p.code} notes={p.notes} steps={steps} controller={settings.mill.dialect}
+                fileName={`${fileName}-hand-${p.side}.${settings.mill.dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${fileName}-H${p.side}`} />
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}

@@ -42,6 +42,22 @@ export interface DrillProgram {
   /** Pocket outlines and the cutter's path, to draw */
   outlines: P2[][]
   paths: P2[][]
+  /** The pockets and round holes this program really milled */
+  milled: Pocket[]
+}
+
+/** One operation chosen by hand (manual.ts): only that kind of cutting, with the person's tool and values */
+export interface ByHandOp {
+  kind: 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP'
+  toolNo: number
+  rpm?: number
+  feed?: number
+  /** Milled by earlier operations: only these count as already open */
+  cut: Pocket[]
+  /** Every pocket and counterbore of the model, cut or not: what may lie over a face of a turned part */
+  above: Pocket[]
+  /** The side a face milling operation works on */
+  faceSide?: 'A' | 'B'
 }
 
 /** The part's size across the axis, for face milling */
@@ -62,13 +78,13 @@ interface Milled { pocket: Pocket; path: PocketPath; name: string }
  * `block` is the size of a part that is not turned. On a turned part the lathe has already made every end face; on
  * a block, a lower face may still be under metal this program does not cut.
  */
-export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pockets: Pocket[] = [], block?: Extent, radius = 0): DrillProgram[] {
-  const programs = sidePrograms(holes, s, name, pockets, block)
+export function drillPrograms(holes: Hole[], s: MillSettings, name: string, pockets: Pocket[] = [], block?: Extent, radius = 0, hand?: ByHandOp): DrillProgram[] {
+  const programs = sidePrograms(holes, s, name, pockets, block, hand)
   const side = radius > 0 ? rotaryProgram(holes, s, name, radius, s.programNo + 2) : null
   return side ? [...programs, side] : programs
 }
 
-function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Pocket[], block?: Extent): DrillProgram[] {
+function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Pocket[], block?: Extent, hand?: ByHandOp): DrillProgram[] {
   const clean = name.replace(/[^A-Za-z0-9 ._-]/g, ' ').slice(0, 40).toUpperCase()
   const mills = [...new Set(s.endMills)].sort((a, b) => b - a)
   const fit = (pocket: Pocket) => {
@@ -85,10 +101,12 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
     // Counterbores and holes too big to drill are milled as round pockets
     const counterbore = (h: Hole) => !!h.note?.startsWith('Counterbore')
     const big = (h: Hole) => !h.note && h.dia > s.maxDrill
-    const round = onSide.filter(h => counterbore(h) || big(h)).map(h => ({
-      hole: h, pocket: { side, top: h.top, floor: h.bottom, through: h.through && big(h), loops: [circleLoop([h.x, h.y], h.dia / 2)] } as Pocket,
+    // By hand, every hole given to a milling operation is bored round with the end mill
+    const toMill = (h: Hole) => hand ? hand.kind === 'MILL' && (counterbore(h) || !h.note) : counterbore(h) || big(h)
+    const round = onSide.filter(toMill).map(h => ({
+      hole: h, pocket: { side, top: h.top, floor: h.bottom, through: h.through && (hand ? !counterbore(h) : big(h)), loops: [circleLoop([h.x, h.y], h.dia / 2)] } as Pocket,
     }))
-    const here = onSide.filter(h => !h.note && !big(h))
+    const here = hand ? (hand.kind === 'MILL' ? [] : onSide.filter(h => !h.note)) : onSide.filter(h => !h.note && !big(h))
 
     const milled: Milled[] = []
     // Steps and open slots first, the highest first: a pocket may lie in the floor of one
@@ -105,12 +123,12 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
       const where = `Ø${hole.dia} at X${hole.x} Y${hole.y}`
       if (path) {
         milled.push({ pocket, path, name: where })
-        notes.push(`${where}: ${counterbore(hole) ? 'counterbore' : 'too big to drill, so it is'} milled with the ${path.tool} mm end mill.`)
+        notes.push(`${where}: ${counterbore(hole) ? 'counterbore' : hand ? 'bored round,' : 'too big to drill, so it is'} milled with the ${path.tool} mm end mill.`)
       } else notes.push(`${where} is NOT cut: none of the end mills fits it.`)
     }
     for (const h of onSide.filter(x => x.note)) notes.push(`Ø${h.dia} at X${h.x} Y${h.y}: ${h.note}`)
 
-    const face = s.face.on && block && (side === 'A' || here.length || milled.length) ? s.face : null
+    const face = s.face.on && block && (hand ? side === hand.faceSide : side === 'A' || here.length || milled.length) ? s.face : null
     // With nothing to cut, the reasons are still handed back
     if (!here.length && !milled.length && !face && !notes.length) return []
     if (side === 'B') notes.push('Side B: the part is turned over about its X axis.')
@@ -126,9 +144,10 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
 
     /* ── Milling (before drilling: a hole in a pocket floor is only open once the pocket is cut) ── */
     const millTool = (title: string, dia: number, body: (feed: number) => void) => {
-      const t = tools.push(`T${tools.length + 1} ${title}`)
-      const rpm = Math.round(Math.min(6000, 1000 * s.millSpeed / (Math.PI * dia)))
-      const feed = Math.max(1, Math.round(rpm * s.flutes * s.feedPerTooth))
+      const t = hand?.toolNo ?? tools.length + 1
+      tools.push(`T${t} ${title}`)
+      const rpm = hand?.rpm ?? Math.round(Math.min(6000, 1000 * s.millSpeed / (Math.PI * dia)))
+      const feed = hand?.feed ?? Math.max(1, Math.round(rpm * s.flutes * s.feedPerTooth))
       code.push(note(`T${t} = ${title}`), fanuc ? `T${t} M06` : `T${t} M6`)
       if (fanuc) code.push(`G54 G00 X0. Y0.`, `S${rpm} M03`, `G43 Z${num(s.safeZ)} H${t} M08`)
       else code.push(`S${rpm} M3`, 'G54 G0 X0. Y0.', `Z${num(s.safeZ)} D1 M8`)
@@ -186,8 +205,12 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
       else runs.push([m])
     }
     /** Already open down to this height over the pocket, by something cut before it */
-    const openedTo = (m: Milled, k: number) => !block || m.pocket.top > -0.01
-      || milled.slice(0, k).some(o => Math.abs(o.pocket.floor - m.pocket.top) < 0.01 && inside(m.pocket.loops[0][0].from, o.pocket.loops.map(polygonOf)))
+    // By hand the order is the person's, so a lower face counts as open only when an earlier cut really opened it
+    // (on a turned part the lathe made the faces, so only a pocket or counterbore of the model can cover one)
+    const openedTo = (m: Milled, k: number) => (!block && !hand) || m.pocket.top > -0.01
+      || (!block && !hand!.above.some(p => p.side === side && p !== m.pocket && Math.abs(p.floor - m.pocket.top) < 0.01 && inside(m.pocket.loops[0][0].from, p.loops.map(polygonOf))))
+      || [...(hand?.cut.filter(p => p.side === side) ?? []), ...milled.slice(0, k).map(o => o.pocket)]
+        .some(p => Math.abs(p.floor - m.pocket.top) < 0.01 && inside(m.pocket.loops[0][0].from, p.loops.map(polygonOf)))
     for (const run of runs) {
       const dia = run[0].path.tool
       millTool(`END MILL ${round3(dia)}`, dia, (feed) => {
@@ -264,17 +287,20 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
     const tapOf = (h: Hole) => s.taps.find(t => Math.abs(t.holeDia - h.dia) < 0.01)
     const drillDia = (h: Hole) => tapOf(h)?.drillDia ?? h.dia
     const under = (h: Hole, p: Pocket) => inside([h.x, h.y], p.loops.map(polygonOf))
-    const cleared = (h: Hole) => milled.some(m => Math.abs(m.pocket.floor - h.top) < 0.01 && under(h, m.pocket))
+    const cleared = (h: Hole) => [...(hand?.cut.filter(p => p.side === side) ?? []), ...milled.map(m => m.pocket)]
+      .some(p => Math.abs(p.floor - h.top) < 0.01 && under(h, p))
     // Under a counterbore no end mill could cut
     const buried = (h: Hole) => round.some(c => counterbore(c.hole) && !milled.some(m => m.pocket === c.pocket) && c.hole.dia > h.dia && Math.hypot(c.hole.x - h.x, c.hole.y - h.y) < 0.02)
     // Is the hole's own face certainly in the open by now? If not, the tool feeds in from over the whole part.
-    const open = (h: Hole) => !buried(h) && (!block || h.top > -0.01 || cleared(h))
+    const open = (h: Hole) => !buried(h) && ((!block && !hand) || h.top > -0.01 || cleared(h)
+      || (!block && !hand!.above.some(p => p.side === side && p.floor > h.top - 0.01 && under(h, p))))
     const top = face?.stock ?? 0
     const startOf = (h: Hole) => open(h) ? (h.top > -0.01 ? top : h.top) : top
     const ops: Op[] = []
-    if (s.spot) {
+    if (s.spot && (!hand || hand.kind === 'SPOT')) {
       // Not inside a counterbore (the spot drill would hit its rim), and only where the surface is certainly there
       const small = here.filter(h => drillDia(h) <= 16 && open(h) && !holes.some(o => o !== h && o.side === h.side && o.dia > h.dia && Math.hypot(o.x - h.x, o.y - h.y) < 0.02))
+      if (hand && small.length < here.length) notes.push(`${here.length - small.length} hole(s) are not spotted: bigger than 16 mm, or their face is not open yet.`)
       if (small.length) ops.push({ kind: 'SPOT', label: 'SPOT DRILL 90 DEG', dia: 16, holes: small.map(h => ({ h, z: h.top - Math.min(8, drillDia(h) / 2 + 0.2) })) })
     }
     for (const dia of [...new Set(here.map(drillDia))].sort((a, b) => a - b)) {
@@ -296,12 +322,13 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
       if (group.some(h => !h.through)) notes.push(`${tap.name}: blind hole — the tap stops ${round3(1.5 * tap.pitch)} mm above the bottom. Check the thread depth on the drawing.`)
     }
 
-    for (const op of ops) {
-      const t = tools.push(`T${tools.length + 1} ${op.label}`)
+    for (const op of hand ? ops.filter(o => o.kind === hand.kind) : ops) {
+      const t = hand?.toolNo ?? tools.length + 1
+      tools.push(`T${t} ${op.label}`)
       const speed = op.kind === 'TAP' ? s.tapSpeed : s.drillSpeed
-      const rpm = Math.round(Math.min(op.kind === 'TAP' ? 1500 : 3000, 1000 * speed / (Math.PI * (op.kind === 'SPOT' ? 10 : op.dia))))
+      const rpm = hand?.rpm ?? Math.round(Math.min(op.kind === 'TAP' ? 1500 : 3000, 1000 * speed / (Math.PI * (op.kind === 'SPOT' ? 10 : op.dia))))
       // A tap feeds exactly one pitch per turn
-      const feed = op.kind === 'TAP' ? Math.round(rpm * op.pitch! * 1000) / 1000 : Math.round(rpm * Math.min(0.2, Math.max(0.05, 0.02 * op.dia)))
+      const feed = op.kind === 'TAP' ? Math.round(rpm * op.pitch! * 1000) / 1000 : hand?.feed ?? Math.round(rpm * Math.min(0.2, Math.max(0.05, 0.02 * op.dia)))
       const first = op.holes[0].h
       code.push(note(`T${t} = ${op.label}`), fanuc ? `T${t} M06` : `T${t} M6`)
       if (fanuc) {
@@ -334,7 +361,7 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
 
     return [{
       side, code: code.join('\n'), minutes: round3(Math.round(minutes * 100) / 100), holes: here.length, tools, notes,
-      outlines: milled.flatMap(m => m.pocket.loops.map(polygonOf)), paths,
+      outlines: milled.flatMap(m => m.pocket.loops.map(polygonOf)), paths, milled: milled.map(m => m.pocket),
     }]
   })
 }

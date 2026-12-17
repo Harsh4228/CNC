@@ -7,6 +7,7 @@ import { readStepSolid } from '@/modules/cam/step'
 import { findFeatures, type Hole } from '@/modules/cam/features'
 import { lathePrograms, diaKey, type LatheSettings } from '@/modules/cam/lathe'
 import { drillPrograms, type MillSettings } from '@/modules/cam/mill'
+import { manualPrograms, modelFeatures } from '@/modules/cam/manual'
 import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, chamferedBore, block as blockPart, stepped, bossPlate, rect, roundRect, obround } from './helpers/stepWriter'
 
 const lathe: LatheSettings = {
@@ -443,5 +444,46 @@ describe('tools handed to the routing', () => {
   test('a mill program lists its tools with their kind', () => {
     expect(millTools(['T1 SPOT DRILL 90 DEG', 'T2 DRILL 6.35', 'T3 TAP 3/8-16 UNC', 'T4 END MILL 10']).map(t => [t.position, t.toolType]))
       .toEqual([['T1', 'CENTER_DRILL'], ['T2', 'DRILL'], ['T3', 'TAP'], ['T4', 'END_MILL']])
+  })
+})
+
+describe('programming by hand', () => {
+  const solid = readStepSolid(flange())
+  const part = findFeatures(solid)
+  const features = modelFeatures(part, solid)
+  const small = features.filter(f => f.dia === 6.5).map(f => f.id)
+
+  test('every hole can be clicked on the model', () => {
+    expect(features.length).toBeGreaterThan(0)
+    expect(features.every(f => f.faces.length > 0)).toBe(true)
+  })
+
+  test('one program in the chosen order, with the chosen tools, speed and feed', () => {
+    const [p, ...rest] = manualPrograms(part, [
+      { kind: 'DRILL', features: small, toolNo: 7, rpm: 900, feed: 90 },
+      { kind: 'SPOT', features: small, toolNo: 2 },
+    ], mill, 'Flange')
+    expect(rest).toHaveLength(0)
+    expect(p.tools).toEqual(['T7 DRILL 6.5', 'T2 SPOT DRILL 90 DEG'])
+    expect(p.code).toContain('S900 M03')
+    expect(p.code).toContain('F90')
+    expect(p.code).toContain('H7 M08')
+    expect(p.code.match(/^M30$/gm)).toHaveLength(1)
+    expect(p.code.indexOf('T7 M06')).toBeLessThan(p.code.indexOf('T2 M06'))
+  })
+
+  test('what would be wrong on the machine is refused', () => {
+    expect(() => manualPrograms(part, [{ kind: 'DRILL', features: features.map(f => f.id), toolNo: 1 }], mill, 'F')).toThrow('one drill makes one size')
+    expect(() => manualPrograms(part, [{ kind: 'DRILL', features: small, toolNo: 1 }, { kind: 'SPOT', features: small, toolNo: 1 }], mill, 'F')).toThrow('different tool')
+  })
+
+  test('a pocket is found by its faces and milled with the chosen cutter only', () => {
+    const block = readStepSolid(blockPart([{ outline: rect(10, 5, 60, 55), floor: 14 }]))
+    const shape = findFeatures(block)
+    const pockets = modelFeatures(shape, block).filter(f => f.kind === 'POCKET')
+    expect(pockets.length).toBeGreaterThan(0)
+    expect(pockets.every(f => f.faces.length > 0)).toBe(true)
+    const [p] = manualPrograms(shape, [{ kind: 'MILL', features: pockets.map(f => f.id), toolNo: 3, toolDia: 8 }], mill, 'Block')
+    expect(p.tools).toEqual(['T3 END MILL 8'])
   })
 })

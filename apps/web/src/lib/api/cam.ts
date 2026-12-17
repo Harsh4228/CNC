@@ -50,7 +50,15 @@ export interface CamDimension {
 }
 /** The part's machining frame in the model's coordinates */
 export interface CamFrame { turned: boolean; o: [number, number, number]; d: [number, number, number]; u: [number, number, number]; v: [number, number, number]; zMin: number; zMax: number }
-export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[] }
+export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[] }
+/** A hole or pocket that can be picked on the model, with the faces that belong to it */
+export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
+export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP'
+export interface CamManualOperation {
+  kind: CamManualKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
+  thread?: { name: string; pitch: number }; side?: 'A' | 'B'; stock?: number
+}
+export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B' }
 export interface CamRouteChange {
   steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]
 }
@@ -69,6 +77,9 @@ export const camApi = {
   /** Reads the model and returns the programs; changes nothing */
   generate: (revId: string, settings: CamSettings): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/generate`, settings).then((r) => r.data),
+  /** The programs for operations chosen by hand on the model; changes nothing */
+  manual: (revId: string, body: { mill: CamSettings['mill']; operations: CamManualOperation[] }): Promise<{ programs: CamManualProgram[] }> =>
+    api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),
   addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
     api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),
 }

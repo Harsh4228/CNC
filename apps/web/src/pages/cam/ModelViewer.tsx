@@ -18,7 +18,10 @@ const COLOURS = ['#2563eb', '#ea580c']
 const PLAIN = '#aab4c2'
 const VIEWS: [string, Point3][] = [['3D', [1, 0.8, 1]], ['Front', [0, 0, 1]], ['Top', [0, 1, 0.001]], ['Side', [1, 0, 0]]]
 
-export default function ModelViewer({ revId }: { revId: string }) {
+/** Picking for programming by hand: a click hands the face to the caller instead of measuring it */
+export interface FaceSelect { faces: number[]; onFace: (face: number) => void }
+
+export default function ModelViewer({ revId, select }: { revId: string; select?: FaceSelect }) {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['cam-shape', revId], queryFn: () => camApi.shape(revId) })
   if (isLoading) return <LoadingSpinner />
   if (error || !data) {
@@ -29,7 +32,7 @@ export default function ModelViewer({ revId }: { revId: string }) {
     )
   }
   if (!data.faces.length) return <p className="py-10 text-center text-sm text-muted-foreground">No faces could be read from this model.</p>
-  return <Viewer shape={data} />
+  return <Viewer shape={data} select={select} />
 }
 
 interface Scene {
@@ -38,7 +41,10 @@ interface Scene {
   cut: (on: boolean) => void
 }
 
-function Viewer({ shape }: { shape: CamShape }) {
+function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
+  // The scene's click handler is made once; it reads the caller's newest handler from here
+  const picking = useRef(select)
+  picking.current = select
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene | null>(null)
   const [picks, setPicks] = useState<Pick[]>([])
@@ -125,6 +131,7 @@ function Viewer({ shape }: { shape: CamShape }) {
       ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera)
       const hit = ray.intersectObjects(faces).find(h => !faces[0].material.clippingPlanes?.length || plane.distanceToPoint(h.point) >= 0)
       if (!hit) { setPicks([]); return }
+      if (picking.current) { picking.current.onFace(hit.object.userData.face as number); return }
       const at = part.worldToLocal(hit.point.clone()).toArray() as Point3
       const pick = { face: hit.object.userData.face as number, at }
       setPicks(old => old.length === 1 && old[0].face !== pick.face ? [old[0], pick] : [pick])
@@ -165,9 +172,9 @@ function Viewer({ shape }: { shape: CamShape }) {
   useEffect(() => {
     for (const mesh of scene.current?.faces ?? []) {
       const at = picks.findIndex(p => p.face === mesh.userData.face)
-      mesh.material.color.set(at < 0 ? PLAIN : COLOURS[at])
+      mesh.material.color.set(select?.faces.includes(mesh.userData.face as number) ? COLOURS[1] : at < 0 ? PLAIN : COLOURS[at])
     }
-  }, [picks, meshes])
+  }, [picks, meshes, select?.faces])
   useEffect(() => { scene.current?.cut(cut) }, [cut, meshes])
 
   if (failed) return <p className="py-10 text-center text-sm text-muted-foreground">This browser cannot show 3D.</p>
@@ -180,7 +187,7 @@ function Viewer({ shape }: { shape: CamShape }) {
         <label className="ml-1 flex items-center gap-2 text-sm"><input type="checkbox" checked={cut} onChange={e => setCut(e.target.checked)} /> Cut open</label>
       </div>
       <div ref={box} className="h-[55vh] w-full touch-none overflow-hidden rounded-md border" />
-      <p className="text-xs text-muted-foreground">Click a face for its size. Click a second face to measure between them. Drag to turn, scroll to zoom, right-drag to move.</p>
+      <p className="text-xs text-muted-foreground">{select ? 'Click a hole or pocket to choose it, click again to drop it.' : 'Click a face for its size. Click a second face to measure between them.'} Drag to turn, scroll to zoom, right-drag to move.</p>
       {(shape.freeform > 0 || empty > 0) && (
         <Alert><AlertDescription>{shape.freeform + empty} face(s) of this model are free-form or could not be drawn, so they show as gaps.</AlertDescription></Alert>
       )}
@@ -210,7 +217,7 @@ function Viewer({ shape }: { shape: CamShape }) {
         </div>
       )}
 
-      {shape.drawing && (
+      {!select && shape.drawing && (
         <div className="rounded-md border p-3 text-sm">
           <p className="mb-2 font-semibold">Model against drawing {shape.drawing}</p>
           {checks.length === 0 ? <p className="text-muted-foreground">The drawing has no diameter or radius dimensions yet.</p> : (

@@ -13,6 +13,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { camApi, type CamHole, type CamResult } from '@/lib/api'
 import { loadCamSettings, saveCamSettings, threadsFor, type CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
+import { ByHand } from './ByHand'
 import { CamProgram } from './CamProgram'
 import { CamRoute, type CamSetupRow } from './CamRoute'
 import { CamSettingsPanel } from './CamSettingsPanel'
@@ -91,6 +92,7 @@ export default function CamJob() {
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList className="h-auto flex-wrap justify-start">
               <TabsTrigger value="model">3D model</TabsTrigger>
+              <TabsTrigger value="hand">By hand</TabsTrigger>
               {made?.setups.map(s => <TabsTrigger key={s.end} value={s.end}>Lathe end {s.end}</TabsTrigger>)}
               {!!made?.drill.length && <TabsTrigger value="drill">VMC</TabsTrigger>}
               {!!made?.part.diameters.length && <TabsTrigger value="threads">Lathe threads</TabsTrigger>}
@@ -102,6 +104,9 @@ export default function CamJob() {
             {/* Kept mounted: the view, the picked faces and the zoom stay when looking at another tab */}
             <TabsContent value="model" forceMount>
               <div hidden={tab !== 'model'}><Suspense fallback={<LoadingSpinner />}><ModelViewer revId={revId} /></Suspense></div>
+            </TabsContent>
+            <TabsContent value="hand">
+              <ByHand revId={revId} fileName={model.drawingNo} settings={settings} steps={saveSteps} />
             </TabsContent>
           {made && (
             <>

@@ -14,9 +14,10 @@ import { stepFieldsFor, workTypeOf } from '../master/stepWork'
 import { findFeatures, rAt, round3, type PartFeatures } from './features'
 import { diaKey, lathePrograms, levelDiameters, type Targets } from './lathe'
 import { drillPrograms } from './mill'
+import { manualPrograms, modelFeatures } from './manual'
 import { readStepSolid } from './step'
 import { readParasolidSolid } from './parasolid'
-import type { GenerateInput, RouteInput } from './cam.validation'
+import type { GenerateInput, ManualInput, RouteInput } from './cam.validation'
 
 type TableQuery = ReturnType<typeof tableQueryFor>
 
@@ -155,7 +156,15 @@ export async function modelShape(revId: string) {
   return {
     faces, frame, freeform: solid.freeform, unitNote: solid.unitNote,
     drawing: rev ? `${rev.drawingNo} rev ${rev.revision}` : null, dimensions,
+    features: modelFeatures(part, solid),
   }
+}
+
+/** The programs for operations chosen by hand on the model; changes nothing */
+export async function generateByHand(revId: string, input: ManualInput) {
+  const { model, solid, explain } = await readModel(revId)
+  const part = explain(() => findFeatures(solid))
+  return { programs: explain(() => manualPrograms(part, input.operations, input.mill, model.drawingNo)) }
 }
 
 export async function generate(revId: string, input: GenerateInput) {
