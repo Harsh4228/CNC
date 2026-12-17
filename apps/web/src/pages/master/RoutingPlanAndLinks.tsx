@@ -21,6 +21,7 @@ import type { PreviousPlanStep } from '@/lib/api/engineering'
 import { Textarea } from '@/components/ui/textarea'
 import { PlanReview, type Plan, type PlanOp, type DrawingRow } from './DrawingExtractionPanel'
 import { errorText } from '@/lib/errors'
+import { NeedsModelBox, isNoModel } from '@/components/engineering/NeedsModelBox'
 
 const errMsg = (e: unknown) => errorText(e)
 
@@ -95,19 +96,11 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
       if (said) setAsked(a => [...a, said])
     },
     onError: (e) => {
-      if (/no 3D model/i.test(errMsg(e) ?? '')) setNeedsModel(true)
+      if (isNoModel(errMsg(e))) setNeedsModel(true)
       else toast({ title: 'AI planning failed', description: errMsg(e), variant: 'destructive' })
     },
   })
   const ask = () => ({ instructions: instructions.trim() || undefined, ...(withoutModel ? { withoutModel: true } : {}) })
-  const addModel = useMutation({
-    mutationFn: (file: File) => engineeringApi.uploadRevisionModel(revId!, file),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['item-drawings', itemId] })
-      planMutation.mutate(ask())
-    },
-    onError: (e) => toast({ title: '3D model not uploaded', description: errMsg(e), variant: 'destructive' }),
-  })
   const confirm = useMutation({
     mutationFn: (ops: PlanOp[]) => engineeringApi.confirmPlan(revId!, { operations: ops }),
     onSuccess: () => {
@@ -161,17 +154,8 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
           </p>
           <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={7} maxLength={4000} placeholder={EXAMPLE} className="text-sm" />
           {needsModel && (
-            <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
-              <p className="font-medium">This item has no 3D model yet.</p>
-              <p>The setups, program code and times are made from the model. Choose it here (STEP or Parasolid .x_t) and planning starts.</p>
-              <input type="file" accept=".step,.stp,.x_t" aria-label="3D model" disabled={addModel.isPending} className="block text-xs"
-                onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) addModel.mutate(file) }} />
-              {addModel.isPending && <p role="status">Uploading the model…</p>}
-              <Button variant="outline" size="sm" className="h-7 text-xs" disabled={addModel.isPending}
-                onClick={() => { setWithoutModel(true); planMutation.mutate({ ...ask(), withoutModel: true }) }}>
-                Plan without a model (AI estimate, no code)
-              </Button>
-            </div>
+            <NeedsModelBox itemId={itemId} revId={revId} onUploaded={() => planMutation.mutate(ask())}
+              onWithout={() => { setWithoutModel(true); planMutation.mutate({ ...ask(), withoutModel: true }) }} />
           )}
           {planMutation.isPending && <AiProgress label="Planning the process — operations, machines, cutting data, work instructions…" elapsedSec={elapsed} />}
         </div>

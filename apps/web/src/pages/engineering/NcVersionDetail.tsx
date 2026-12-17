@@ -24,6 +24,7 @@ import { GcodeViewer } from '@/components/engineering/GcodeViewer'
 import { CycleTimeCard } from '@/components/engineering/CycleTimeCard'
 import { useNcFile } from '@/components/engineering/useNcFile'
 import { NcCodeSource } from '@/components/engineering/NcCodeSource'
+import { NeedsModelBox, isNoModel } from '@/components/engineering/NeedsModelBox'
 import { SetupSheetView } from '@/components/engineering/SetupSheetView'
 import { ToolOffsetSheetView } from '@/components/engineering/ToolOffsetSheetView'
 import { RevertButton } from '@/components/shared/EditMode'
@@ -100,6 +101,9 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
 
   const err = (e: unknown) => toast({ title: 'Error', description: errorMessage(e), variant: 'destructive' })
 
+  // Asked for when the setup plan or the code cannot be made without the 3D model
+  const [needsModel, setNeedsModel] = useState<'plan' | 'code' | null>(null)
+
   // Setup plan for THIS version (AI job) — a suggestion until the programmer approves it
   const generateSetupPlan = useMutation({
     mutationFn: () => {
@@ -115,7 +119,10 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
       refresh()
       toast({ title: 'Setup plan ready', description: 'Check it, correct what is wrong and approve it.' })
     },
-    onError: (e: unknown) => toast({ title: 'Setup plan generation failed', description: errorMessage(e), variant: 'destructive' }),
+    onError: (e: unknown) => {
+      if (isNoModel(errorMessage(e))) setNeedsModel('plan')
+      else toast({ title: 'Setup plan generation failed', description: errorMessage(e), variant: 'destructive' })
+    },
   })
 
   // A proven / released version is never edited: its code and setup plan go into a new draft
@@ -327,6 +334,14 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
             </Card>
           )}
 
+          {needsModel && program && (
+            <NeedsModelBox itemId={program.itemId} onUploaded={() => {
+              if (needsModel === 'plan') generateSetupPlan.mutate()
+              else toast({ title: 'Model ready', description: 'Press Generate again for the code.' })
+              setNeedsModel(null)
+            }} />
+          )}
+
           {generateSetupPlan.isPending && (
             <AiProgress label="Generating setup plan…" elapsedSec={setupElapsed} />
           )}
@@ -347,6 +362,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
         <TabsContent value="gcode" className="space-y-4">
           {isDraft && (
             <NcCodeSource
+              onNeedsModel={() => setNeedsModel('code')}
               programId={programId}
               versionId={versionId}
               routingOperationId={program.routingOperationId ?? null}

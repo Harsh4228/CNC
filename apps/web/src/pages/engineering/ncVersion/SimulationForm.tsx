@@ -53,6 +53,7 @@ export interface NcProgramDetail {
   controller?: string | null
   machine?: { id: string; name: string; code: string } | null
   routingOperationId?: string | null
+  itemId?: string | null
   item?: { name?: string | null; code?: string | null } | null
   versions: NcVersionDetail[]
   /** Company setting: a simulation PASS must be signed by someone other than the code's author */

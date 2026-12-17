@@ -11,6 +11,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, FileUp, PenLine, Sparkles } from 'lucide-react'
 import { AiProgress } from '@/components/shared/AiProgress'
 import { FormField } from '@/components/shared/FormField'
+import { isNoModel } from '@/components/engineering/NeedsModelBox'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -38,7 +39,7 @@ export async function asNcFile(f: File): Promise<File> {
   return new File([text], `${f.name.trim().replace(/\s+/g, '_')}.nc`, { type: 'text/plain' })
 }
 
-export function NcCodeSource({ programId, versionId, routingOperationId, programNo, controller, hasCode, hasPlan, planApproved, currentCode }: {
+export function NcCodeSource({ programId, versionId, routingOperationId, programNo, controller, hasCode, hasPlan, planApproved, currentCode, onNeedsModel }: {
   programId: string
   versionId: string
   routingOperationId: string | null
@@ -50,6 +51,8 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
   planApproved: boolean
   /** The version's code now: the editor opens with it, so an error is fixed in place */
   currentCode?: string
+  /** The code cannot be made: the item has no 3D model */
+  onNeedsModel?: () => void
 }) {
   const qc = useQueryClient()
   const [tab, setTab] = useState(hasCode ? 'manual' : hasPlan ? 'ai' : 'file')
@@ -95,7 +98,10 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
       )
     },
     onSuccess: (r) => { setAiDraft(r); setAiCode(r.code) },
-    onError: failed('Code generation failed'),
+    onError: (e: unknown) => {
+      if (onNeedsModel && isNoModel(errorMessage(e))) onNeedsModel()
+      else failed('Code generation failed')(e)
+    },
   })
 
   const save = useMutation({
