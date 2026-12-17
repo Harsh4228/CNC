@@ -90,7 +90,7 @@ export default function ItemForm() {
   const [analysis, setAnalysis] = useState<DrawingAnalysis | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [size, setSize] = useState('')
-  // Read (and balloon) the drawing as soon as it is chosen — the person can switch that off; remembered
+  // Read the drawing as soon as it is chosen — the person can switch that off; remembered
   const [autoRead, setAutoRead] = useState(() => localStorage.getItem(AUTO_READ_KEY) !== 'off')
   // The supporting files the last reading used: others added since are offered to be read with it
   const [readWith, setReadWith] = useState<{ casting: File | null; model: File | null }>({ casting: null, model: null })
@@ -187,7 +187,7 @@ export default function ItemForm() {
       // Table drawings: one row → pick it; several → the user picks the size below
       const rows = result.extraction.sizeTable?.isParametric ? result.extraction.sizeTable.rows : []
       if (rows.length === 1) chooseSize(rows[0].size, result)
-      toast({ title: 'Drawing read', description: `${result.extraction.dimensions.length} dimensions found. Check the fields and save — the balloons are put on the drawing then.` })
+      toast({ title: 'Drawing read', description: `${result.extraction.dimensions.length} dimensions found. Check the fields and save.` })
     },
     onError: (e: any) => {
       // The drawing stays attached: read it again, or fill the form by hand and save
@@ -268,7 +268,7 @@ export default function ItemForm() {
       const revisionId = !analysis && drawingFile && created?.id ? await attachDrawing(created.id, created.code) : res?.revisionId
       if (created?.id) await attachFiles(created.id, revisionId, created.code)
       if (analysis && res?.item?.id) {
-        toast({ title: 'Item created from drawing', description: 'Check the dimensions and balloons, then plan the process.' })
+        toast({ title: 'Item created from drawing', description: 'Check the dimensions, then plan the process.' })
         navigate(`/master/items/${res.item.id}?tab=dimensions`)
       } else if (drawingFile && revisionId && created?.id) {
         toast({ title: 'Item saved with its drawing', description: 'Add the dimensions here — by hand or from Excel.' })
@@ -492,7 +492,7 @@ export default function ItemForm() {
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {aiReady
-                      ? 'Attach the drawing (PDF or image). Its dimensions and balloons come onto the item. If you have a 3D model or casting drawing, attach them below first — they are read together.'
+                      ? 'Attach the drawing (PDF or image). Its dimensions come onto the item; balloon it later only if you need to. If you have a 3D model or casting drawing, attach them below first — they are read together.'
                       : 'Attach the drawing — it is saved with the item. AI drawing reading is not part of your plan; ask SpindleIQ support to switch it on.'}
                   </p>
                 </div>
@@ -507,7 +507,7 @@ export default function ItemForm() {
               {aiReady && !drawingFile && (
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={autoRead} onChange={e => onToggleAutoRead(e.target.checked)} />
-                  Read it with AI and balloon it as soon as I choose it
+                  Read its dimensions with AI as soon as I choose it
                 </label>
               )}
               {drawingFile && newFiles && !analyzeMutation.isPending && (

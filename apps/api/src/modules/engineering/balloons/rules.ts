@@ -2,6 +2,7 @@
 //
 //   order    : page by page, clockwise starting with the top left (the way an inspector walks round a drawing)
 //   numbering: numbers already printed on the drawing are kept; the others continue from the highest one
+//   printed  : a drawing that already has balloons keeps them — ours go exactly on the printed ones
 //   locating : on a CAD PDF the callout is found in the text layer (exact); the position the reader gave picks
 //              between several matches
 
@@ -73,9 +74,46 @@ export const balloonSpot = (anchor: { x: number; y: number }, taken: { x: number
   return { x: clamp(anchor.x - 0.028), y: clamp(anchor.y - 0.032) }
 }
 
+// ── Balloons already printed on the drawing ──────────────────────────────────
+
+/**
+ * Where each balloon number is printed, on a drawing that came already ballooned (SolidWorks Inspection, …):
+ * whole numbers of one text size, inside the border (not the zone letters), that run 1..N with few gaps or
+ * repeats. Empty when the drawing has no such run.
+ */
+export const printedBalloons = (items: TextItem[]): Map<string, TextItem> => {
+  const sizes = new Map<number, TextItem[]>()
+  for (const i of items) {
+    if (!/^\d{1,3}$/.test(i.text.trim()) || i.x < 0.02 || i.x > 0.98 || i.y < 0.025 || i.y > 0.975) continue
+    const size = Math.round((i.h ?? 0) * 2)
+    sizes.set(size, [...(sizes.get(size) ?? []), i])
+  }
+  let best = new Map<string, TextItem>()
+  for (const group of sizes.values()) {
+    const found = new Map<string, TextItem>()
+    for (const i of group) {
+      const no = String(Number(i.text))
+      if (no !== '0' && !found.has(no)) found.set(no, i)
+    }
+    const top = Math.max(0, ...[...found.keys()].map(Number))
+    const isRun = found.size >= 5 && found.size >= top * 0.8 && group.length <= found.size * 1.1
+    if (isRun && found.size > best.size) best = found
+  }
+  return best
+}
+
+/** The text a printed balloon stands beside: the dimension's own callout when it is close, else the nearest. */
+export const calloutBeside = (
+  items: TextItem[], balloon: TextItem, dim: Parameters<typeof findCallout>[1], used: Set<TextItem>,
+): TextItem | null => {
+  const near = items.filter(i => i.page === balloon.page && Math.abs(i.x - balloon.x) < 0.07 && Math.abs(i.y - balloon.y) < 0.035)
+  const far = (i: TextItem) => Math.hypot(i.x - balloon.x, i.y - balloon.y)
+  return findCallout(near, dim, balloon, used) ?? near.filter(i => !used.has(i)).sort((a, b) => far(a) - far(b))[0] ?? null
+}
+
 // ── Finding a callout in the text layer ──────────────────────────────────────
 
-export interface TextItem { page: number; text: string; x: number; y: number }
+export interface TextItem { page: number; text: string; x: number; y: number; h?: number }
 
 const clean = (s: string) => s.toUpperCase().replace(/[⌀∅Φ]/g, 'Ø').replace(/\s+/g, '').replace(/,/g, '.')
 const numbersIn = (s: string) => (clean(s).match(/\d*\.?\d+/g) ?? []).map(Number)

@@ -124,6 +124,16 @@ export default function BallooningEditor() {
     onError: (e) => toast({ title: 'Not ballooned', description: apiMessage(e), variant: 'destructive' }),
   })
 
+  // Opening a drawing here is asking for balloons: one that was only read (no circle yet) gets them by itself
+  const ballooned = useRef('')
+  useEffect(() => {
+    if (!editable || dirty || read.isPending || !stored.length || stored.some(r => r.x != null)) return
+    const which = stored.map(r => r.key).join()
+    if (ballooned.current === which) return
+    ballooned.current = which
+    auto.mutate(false)
+  }, [editable, dirty, read.isPending, stored]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Sent here from the upload dialog with "read it now"
   const readOnce = useRef(!!(location.state as { read?: boolean } | null)?.read)
   useEffect(() => {
@@ -212,7 +222,7 @@ export default function BallooningEditor() {
             dims={rows.map(r => ({ id: r.key, balloonNo: r.balloonNo, dimensionName: r.dimensionName, balloonPage: r.page, balloonX: r.x, balloonY: r.y, anchorX: r.anchorX, anchorY: r.anchorY, balloonColor: r.balloonColor, balloonSize: r.balloonSize, markW: r.markW, markH: r.markH }))}
             editing={editable && !read.isPending} selected={picked} locate={locate} onSelect={pick} fileName={drawing.drawingNo} busy={auto.isPending}
             // A first click for a balloon not yet on the drawing is on its dimension; a drag moves only the circle
-            onMove={(key, spot) => setRow(key, rows.find(r => r.key === key)?.page ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y, rows.find(r => r.key === key)?.balloonSize ?? 100) })}
+            onMove={(key, spot) => setRow(key, rows.find(r => r.key === key)?.x != null ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y, rows.find(r => r.key === key)?.balloonSize ?? 100) })}
             onAdd={addRow}
             onMoveMark={(key, place) => setRow(key, place)}
             onSizeMark={(key, size) => setRow(key, size)}

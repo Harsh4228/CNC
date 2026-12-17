@@ -260,7 +260,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
         <div className="flex flex-wrap gap-1.5">
         {/* Ballooning is optional: the dimensions are here either way. Go there to place or draw balloons by hand */}
         {can('ballooning.view') && fileUrl && (
-          <Button size="sm" variant="outline" disabled={changeCount > 0} title={changeCount ? 'Save or discard your changes first' : 'Balloon this drawing by hand'}
+          <Button size="sm" variant="outline" disabled={changeCount > 0} title={changeCount ? 'Save or discard your changes first' : 'Put balloons on this drawing'}
             onClick={() => navigate(`/ballooning/${revId}`)}>
             <CircleDot className="mr-1 h-3.5 w-3.5" />Open in Ballooning
           </Button>

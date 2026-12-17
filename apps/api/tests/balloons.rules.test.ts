@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { balloonSpot, findCallout, inBalloonOrder, numberBalloons, renumberAround, type TextItem } from '@/modules/engineering/balloons/rules'
+import { balloonSpot, calloutBeside, findCallout, inBalloonOrder, numberBalloons, printedBalloons, renumberAround, type TextItem } from '@/modules/engineering/balloons/rules'
 
 const at = (x: number, y: number, page = 1) => ({ page, x, y })
 
@@ -64,5 +64,25 @@ describe('ballooning rules', () => {
   })
   test('nothing found for a value that is not printed', () => {
     expect(findCallout(items, { dimensionName: 'R9', nominalValue: '9' }, null, new Set())).toBeNull()
+  })
+})
+
+describe('a drawing that is already ballooned', () => {
+  const t = (text: string, x: number, y: number, h = 12): TextItem => ({ page: 1, text, x, y, h })
+  const marks = Array.from({ length: 12 }, (_, i) => t(String(i + 1), 0.1 + i * 0.05, 0.3))
+
+  test('the printed numbers are found; values, zone numbers and other sizes are not', () => {
+    const found = printedBalloons([...marks, t('125', 0.7, 0.6, 14.4), t('1', 0.75, 0.9, 8), t('3', 0.67, 0.986, 12), t('6.75', 0.4, 0.2, 17)])
+    expect(found.size).toBe(12)
+    expect([found.get('3')!.x.toFixed(2), found.get('3')!.y]).toEqual(['0.20', 0.3])
+  })
+  test('scattered whole numbers are not balloons', () => {
+    expect(printedBalloons([t('10', 0.2, 0.2), t('25', 0.3, 0.3), t('40', 0.4, 0.4), t('55', 0.5, 0.5), t('90', 0.6, 0.6)]).size).toBe(0)
+    expect(printedBalloons([t('1', 0.2, 0.2), t('2', 0.3, 0.3)]).size).toBe(0)
+  })
+  test('the line goes to the callout beside the printed balloon', () => {
+    const callouts = [t('6.75', 0.47, 0.237, 17), t('6.62', 0.6, 0.237, 17), t('.62', 0.5, 0.456, 17)]
+    expect(calloutBeside(callouts, t('3', 0.457, 0.224), { dimensionName: 'Ø6.75', nominalValue: '6.75' }, new Set())!.text).toBe('6.75')
+    expect(calloutBeside(callouts, t('9', 0.2, 0.8), { dimensionName: 'X' }, new Set())).toBeNull()
   })
 })

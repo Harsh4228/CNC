@@ -214,7 +214,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
     return markFrom((e.clientX - box.left - middle.x * box.width) / box.width, (e.clientY - box.top - middle.y * box.height) / box.width)
   }
 
-  const unplaced = dims.filter(d => !d.balloonPage)
+  const unplaced = dims.filter(d => d.balloonX == null)
   const pageCount = picture?.pageCount ?? 1
   const spotAt = (e: React.PointerEvent | React.MouseEvent): Spot => {
     const box = sheet.current!.getBoundingClientRect()
@@ -253,7 +253,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
               <Plus className="mr-1 h-3 w-3" />{adding ? 'Click on the drawing…' : 'Add balloon'}
             </Button>
           )}
-          {onAuto && unplaced.length > 0 && (
+          {onAuto && (unplaced.length > 0 || (editing && dims.length > 0)) && (
             <Button size="sm" variant="outline" className="h-6 text-xs" disabled={busy} onClick={onAuto}>
               <CircleDot className="mr-1 h-3 w-3" />{busy ? 'Placing…' : 'Auto balloon'}
             </Button>

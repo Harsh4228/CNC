@@ -1,4 +1,5 @@
-// Ballooning — puts every dimension of a revision on the drawing and numbers it (rules.ts).
+// Ballooning — numbers every dimension of a revision, remembers where each is on the drawing, and draws the balloons
+// when asked to (rules.ts). Reading a drawing alone draws none: not every drawing is to be ballooned.
 import { standardFontDataUrl } from '@/services/pdfFonts'
 import * as fs from 'fs'
 import * as path from 'path'
@@ -7,7 +8,10 @@ import { db } from '@/config/database'
 import { drawingDimensions, drawingRevisions } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { loadDrawingPages } from '@/services/drawingPipeline/pages'
-import { balloonSpot, findCallout, numberBalloons, renumberAround, type Point, type TextItem } from './rules'
+import { balloonSpot, calloutBeside, findCallout, numberBalloons, printedBalloons, renumberAround, type Point, type TextItem } from './rules'
+
+/** A balloon laid on a printed one is made this small (percent): just enough to cover it */
+const PRINTED_SIZE = 50
 
 type Q = Pick<typeof db, 'select' | 'update'>
 
@@ -61,7 +65,7 @@ async function textItems(filePath: string): Promise<TextItem[]> {
           const cx = e + (a / len) * (it.width / 2) - (b / len) * (it.height / 2)
           const cy = f + (b / len) * (it.width / 2) + (a / len) * (it.height / 2)
           const [x, y] = vp.convertToViewportPoint(cx, cy)
-          items.push({ page: n, text: it.str, x: x / vp.width, y: y / vp.height })
+          items.push({ page: n, text: it.str, x: x / vp.width, y: y / vp.height, h: it.height })
         }
       }
     } finally {
@@ -79,6 +83,10 @@ export interface PlaceOptions {
   previous?: PreviousSpot[]
   /** Number everything 1..N again (clockwise), dropping the present numbers */
   renumber?: boolean
+  /** Also move balloons already placed back onto the numbers printed on the drawing */
+  snapPrinted?: boolean
+  /** Draw the circles. Left out: only on a drawing that already has some */
+  circles?: boolean
 }
 
 export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions = {}) {
@@ -93,7 +101,11 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
   }).from(drawingDimensions).where(eq(drawingDimensions.revisionId, revisionId)).orderBy(asc(drawingDimensions.createdAt))
   if (!rows.length) return { total: 0, placed: 0 }
 
-  const items = rev?.filePath && rows.some(r => !r.balloonPage) ? await textItems(rev.filePath) : []
+  const circles = opts.circles ?? [...rows, ...(opts.previous ?? [])].some(r => r.balloonX)
+  const all = rev?.filePath && (opts.snapPrinted || rows.some(r => !r.balloonX)) ? await textItems(rev.filePath) : []
+  const printed = printedBalloons(all)
+  const marks = new Set(printed.values())
+  const items = all.filter(i => !marks.has(i))
   const used = new Set<TextItem>()
   const spots = rows.filter(r => r.balloonX && r.balloonY).map(r => ({ x: Number(r.balloonX), y: Number(r.balloonY) }))
   const previous = [...(opts.previous ?? [])]
@@ -114,17 +126,37 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
         if (balloonX && balloonY) spots.push({ x: Number(balloonX), y: Number(balloonY) })
       }
     }
-    if (!balloonPage) {
-      const hint = hints.get(nameKey(r.dimensionName))?.shift() ?? null
-      const found = findCallout(items, r, hint, used)
-      if (found) used.add(found)
-      const anchor = found ?? hint
+    // Printed on the drawing with this number: ours goes exactly there, whatever was guessed before
+    const mark = printed.get(balloonNo?.trim() ?? '')
+    if (mark && (!r.balloonX || opts.snapPrinted)) {
+      const beside = calloutBeside(items, mark, r, used)
+      if (beside) used.add(beside)
+      const anchor = beside ?? mark
+      balloonPage = mark.page
+      anchorX = frac(anchor.x); anchorY = frac(anchor.y)
+      if (circles) {
+        spots.push({ x: mark.x, y: mark.y })
+        balloonX = frac(mark.x); balloonY = frac(mark.y)
+        balloonSize ??= PRINTED_SIZE
+      }
+    }
+    if (!balloonX) {
+      // Where the dimension is: kept from the reading, else found now
+      let anchor: Point | null = balloonPage && anchorX && anchorY ? { page: balloonPage, x: Number(anchorX), y: Number(anchorY) } : null
+      if (!anchor) {
+        const hint = hints.get(nameKey(r.dimensionName))?.shift() ?? null
+        const found = findCallout(items, r, hint, used)
+        if (found) used.add(found)
+        anchor = found ?? hint
+      }
       if (anchor) {
-        const spot = balloonSpot(anchor, spots)
-        spots.push(spot)
         balloonPage = anchor.page
         anchorX = frac(anchor.x); anchorY = frac(anchor.y)
-        balloonX = frac(spot.x); balloonY = frac(spot.y)
+        if (circles) {
+          const spot = balloonSpot(anchor, spots)
+          spots.push(spot)
+          balloonX = frac(spot.x); balloonY = frac(spot.y)
+        }
       }
     }
     return { id: r.id, balloonNo, balloonPage, anchorX, anchorY, balloonX, balloonY, balloonColor, balloonSize, markW, markH, was: r }
@@ -145,7 +177,7 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
       await q.update(drawingDimensions).set(next).where(eq(drawingDimensions.id, p.id))
     }
   }
-  return { total: placed.length, placed: placed.filter(p => p.balloonPage).length }
+  return { total: placed.length, placed: placed.filter(p => p.balloonX).length }
 }
 
 /**
