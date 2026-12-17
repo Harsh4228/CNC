@@ -95,7 +95,7 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
       if (said) setAsked(a => [...a, said])
     },
     onError: (e) => {
-      if (/no 3D model/i.test(errMsg(e))) setNeedsModel(true)
+      if (/no 3D model/i.test(errMsg(e) ?? '')) setNeedsModel(true)
       else toast({ title: 'AI planning failed', description: errMsg(e), variant: 'destructive' })
     },
   })
