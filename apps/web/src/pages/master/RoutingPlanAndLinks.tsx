@@ -21,7 +21,7 @@ import type { PreviousPlanStep } from '@/lib/api/engineering'
 import { Textarea } from '@/components/ui/textarea'
 import { PlanReview, type Plan, type PlanOp, type DrawingRow } from './DrawingExtractionPanel'
 import { errorText } from '@/lib/errors'
-import { NeedsModelBox, isNoModel } from '@/components/engineering/NeedsModelBox'
+import { NeedsModelBox, isNoModel, useMissingModel } from '@/components/engineering/NeedsModelBox'
 
 const errMsg = (e: unknown) => errorText(e)
 
@@ -72,6 +72,9 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
   // The setups and code are made from the 3D model: asked for here when the item has none
   const [needsModel, setNeedsModel] = useState(false)
   const [withoutModel, setWithoutModel] = useState(false)
+  const missingModel = useMissingModel(itemId)
+  // Why the last try failed, shown in the dialog with what to do next
+  const [failed, setFailed] = useState<string | null>(null)
   const { data: aiStatus, isLoading: aiStatusLoading } = useQuery({ queryKey: ['ai-status'], queryFn: engineeringApi.getAiStatus, staleTime: 60_000 })
   const { data: ext, isLoading: extLoading } = useQuery({
     queryKey: ['item-dimensions', revId],
@@ -86,6 +89,7 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
     mutationFn: (req: { instructions?: string; previousPlan?: PreviousPlanStep[]; withoutModel?: boolean }) => {
       setElapsed(0)
       setNeedsModel(false)
+      setFailed(null)
       return runAiJob<Plan>(() => engineeringApi.planProcess(revId!, req), setElapsed)
     },
     onSuccess: (p, req) => {
@@ -97,7 +101,8 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
     },
     onError: (e) => {
       if (isNoModel(errMsg(e))) setNeedsModel(true)
-      else toast({ title: 'AI planning failed', description: errMsg(e), variant: 'destructive' })
+      else if (plan) toast({ title: 'The plan was not changed', description: errMsg(e), variant: 'destructive' })
+      else setFailed(errMsg(e) ?? 'No answer came from the server.')
     },
   })
   const ask = () => ({ instructions: instructions.trim() || undefined, ...(withoutModel ? { withoutModel: true } : {}) })
@@ -121,6 +126,8 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
       : !dimCount ? 'Add the dimensions first (Dimensions tab)'
         : unverified ? `Verify all dimensions first (${unverified} not verified — Dimensions tab)` : null
 
+  const waitingForModel = (missingModel || needsModel) && !withoutModel
+
   const closeReview = () => { setPlan(null); setAsked([]); setFollowUp('') }
 
   return (
@@ -128,7 +135,7 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
       {blocked && !aiStatusLoading && !extLoading && <span className="self-center text-xs text-muted-foreground">{blocked}</span>}
       <Button size="sm" variant="outline" className="border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100"
         disabled={!!blocked || planMutation.isPending} title={blocked ?? `Plan from ${drawing?.drawingNo ?? 'the primary drawing'}`}
-        onClick={() => setAsking(true)}>
+        onClick={() => { setFailed(null); setAsking(true) }}>
         <Sparkles className="mr-1 h-3 w-3" />{hasOps ? 'Re-plan with AI' : 'Plan with AI'}
       </Button>
 
@@ -139,13 +146,19 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
           <>
             <span className="mr-auto text-xs text-muted-foreground">Nothing is saved until you click &quot;Use these operations&quot; in the review.</span>
             <Button variant="outline" size="sm" disabled={planMutation.isPending} onClick={() => setAsking(false)}>Cancel</Button>
-            <Button size="sm" className="bg-purple-600 text-white hover:bg-purple-700" disabled={planMutation.isPending}
+            <Button size="sm" className="bg-purple-600 text-white hover:bg-purple-700" disabled={planMutation.isPending || waitingForModel}
+              title={waitingForModel ? 'Upload the 3D model first (above)' : undefined}
               onClick={() => planMutation.mutate(ask())}>
               <Sparkles className="mr-1 h-3.5 w-3.5" />{planMutation.isPending ? 'Planning…' : 'Plan'}
             </Button>
           </>
         )}>
         <div className="space-y-2 text-sm">
+          {waitingForModel && !planMutation.isPending && (
+            <NeedsModelBox itemId={itemId} revId={revId}
+              onUploaded={() => { if (needsModel) planMutation.mutate(ask()) }}
+              onWithout={() => { setWithoutModel(true); setNeedsModel(false) }} />
+          )}
           <p className="text-muted-foreground">
             {hasOps
               ? 'The AI reads the drawing and your current routing, and improves it the way you tell it here.'
@@ -153,9 +166,12 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
             {' '}Tell it what it cannot see on the drawing: which machine, how many setups, what goes outside and to which vendor.
           </p>
           <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={7} maxLength={4000} placeholder={EXAMPLE} className="text-sm" />
-          {needsModel && (
-            <NeedsModelBox itemId={itemId} revId={revId} onUploaded={() => planMutation.mutate(ask())}
-              onWithout={() => { setWithoutModel(true); planMutation.mutate({ ...ask(), withoutModel: true }) }} />
+          {failed && !planMutation.isPending && (
+            <div role="alert" className="space-y-1 rounded-md border border-red-300 bg-red-50 p-3 text-red-900">
+              <p className="font-semibold">The plan was not made. Nothing was changed.</p>
+              <p>{failed}</p>
+              <p><b>What to do:</b> press <b>Plan</b> to try again. If it fails again, send this message to SpindleIQ support.</p>
+            </div>
           )}
           {planMutation.isPending && <AiProgress label="Planning the process — operations, machines, cutting data, work instructions…" elapsedSec={elapsed} />}
         </div>
