@@ -367,6 +367,8 @@ describe('AI jobs are per user and capped', () => {
 
   test('AI error messages: file problems stay readable, set-up / provider details are hidden', () => {
     expect(userFacingAiError(new AppError('This file type cannot be read. Upload a PDF.', 400)).message).toBe('This file type cannot be read. Upload a PDF.')
+    const needsModel = 'This item has no 3D model yet. Upload its 3D model (STEP or Parasolid .x_t) in CAM.'
+    expect(userFacingAiError(new AppError(needsModel, 422)).message).toBe(needsModel)
     expect(userFacingAiError(new AppError('Check AZURE_AI_KEY in apps/api/.env.', 502)).message).toMatch(/not available right now/)
     expect(userFacingAiError(new AppError('The Anthropic account has no credits left.', 402))).toEqual({ message: expect.stringMatching(/not available right now/), statusCode: 503 })
     expect(userFacingAiError(new AppError('Claude could not process the request: prompt too long', 400)).message).not.toMatch(/Claude/)

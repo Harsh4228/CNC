@@ -72,6 +72,9 @@ const AI_UNAVAILABLE = 'The AI service is not available right now. Please try ag
 /** Server set-up words a company user must never see: setting names, file paths, providers / models, keys */
 const INTERNAL = /\.env\b|apps\/api|[A-Z][A-Z0-9]*_[A-Z0-9_]+|api key|\bkey\b|anthropic|azure|openai|gemini|claude|deployment|model|credits?\b|tokens?\b|dpi\b/i
 
+/** A message about the person's own 3D model ("3D model", ".x_t") is theirs to read, not a set-up word */
+const internal = (message: string) => INTERNAL.test(message.replace(/3D models?|\.x_t/gi, ''))
+
 /**
  * What the person who started the task is told. Problems with their file or request keep a readable message;
  * set-up / provider / billing problems become one plain sentence (details stay in the server log).
@@ -80,11 +83,11 @@ export function userFacingAiError(err: unknown): { message: string; statusCode: 
   if (!(err instanceof AppError)) return { message: 'The AI task failed unexpectedly. Please retry.', statusCode: 500 }
   const { statusCode, message } = err
   if (statusCode === 413) return { message: 'The drawing is too large for AI reading. Upload a smaller file or fewer pages.', statusCode }
-  if (statusCode === 429) return { message: INTERNAL.test(message) ? 'The AI service is busy. Wait a minute and try again.' : message, statusCode }
+  if (statusCode === 429) return { message: internal(message) ? 'The AI service is busy. Wait a minute and try again.' : message, statusCode }
   if (statusCode >= 500 || statusCode === 402 || statusCode === 401 || statusCode === 403) {
-    return { message: INTERNAL.test(message) ? AI_UNAVAILABLE : message, statusCode: statusCode >= 500 ? statusCode : 503 }
+    return { message: internal(message) ? AI_UNAVAILABLE : message, statusCode: statusCode >= 500 ? statusCode : 503 }
   }
-  return { message: INTERNAL.test(message) ? 'The AI could not read this. Try a clearer PDF or image, or enter the details by hand.' : message, statusCode }
+  return { message: internal(message) ? 'The AI could not read this. Try a clearer PDF or image, or enter the details by hand.' : message, statusCode }
 }
 
 export function startAiJob(kind: string, userId: string, run: () => Promise<unknown>) {

@@ -68,6 +68,9 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
   const [followUp, setFollowUp] = useState('')
   // What was asked during this review, oldest first (shown like a chat)
   const [asked, setAsked] = useState<string[]>([])
+  // The setups and code are made from the 3D model: asked for here when the item has none
+  const [needsModel, setNeedsModel] = useState(false)
+  const [withoutModel, setWithoutModel] = useState(false)
   const { data: aiStatus, isLoading: aiStatusLoading } = useQuery({ queryKey: ['ai-status'], queryFn: engineeringApi.getAiStatus, staleTime: 60_000 })
   const { data: ext, isLoading: extLoading } = useQuery({
     queryKey: ['item-dimensions', revId],
@@ -79,8 +82,9 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
   const dimCount: number = ext?.dimensions?.length ?? 0
 
   const planMutation = useMutation({
-    mutationFn: (req: { instructions?: string; previousPlan?: PreviousPlanStep[] }) => {
+    mutationFn: (req: { instructions?: string; previousPlan?: PreviousPlanStep[]; withoutModel?: boolean }) => {
       setElapsed(0)
+      setNeedsModel(false)
       return runAiJob<Plan>(() => engineeringApi.planProcess(revId!, req), setElapsed)
     },
     onSuccess: (p, req) => {
@@ -90,7 +94,19 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
       const said = req.instructions?.trim()
       if (said) setAsked(a => [...a, said])
     },
-    onError: (e) => toast({ title: 'AI planning failed', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => {
+      if (/no 3D model/i.test(errMsg(e))) setNeedsModel(true)
+      else toast({ title: 'AI planning failed', description: errMsg(e), variant: 'destructive' })
+    },
+  })
+  const ask = () => ({ instructions: instructions.trim() || undefined, ...(withoutModel ? { withoutModel: true } : {}) })
+  const addModel = useMutation({
+    mutationFn: (file: File) => engineeringApi.uploadRevisionModel(revId!, file),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['item-drawings', itemId] })
+      planMutation.mutate(ask())
+    },
+    onError: (e) => toast({ title: '3D model not uploaded', description: errMsg(e), variant: 'destructive' }),
   })
   const confirm = useMutation({
     mutationFn: (ops: PlanOp[]) => engineeringApi.confirmPlan(revId!, { operations: ops }),
@@ -131,7 +147,7 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
             <span className="mr-auto text-xs text-muted-foreground">Nothing is saved until you click &quot;Use these operations&quot; in the review.</span>
             <Button variant="outline" size="sm" disabled={planMutation.isPending} onClick={() => setAsking(false)}>Cancel</Button>
             <Button size="sm" className="bg-purple-600 text-white hover:bg-purple-700" disabled={planMutation.isPending}
-              onClick={() => planMutation.mutate({ instructions: instructions.trim() || undefined })}>
+              onClick={() => planMutation.mutate(ask())}>
               <Sparkles className="mr-1 h-3.5 w-3.5" />{planMutation.isPending ? 'Planning…' : 'Plan'}
             </Button>
           </>
@@ -144,6 +160,19 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
             {' '}Tell it what it cannot see on the drawing: which machine, how many setups, what goes outside and to which vendor.
           </p>
           <Textarea value={instructions} onChange={e => setInstructions(e.target.value)} rows={7} maxLength={4000} placeholder={EXAMPLE} className="text-sm" />
+          {needsModel && (
+            <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
+              <p className="font-medium">This item has no 3D model yet.</p>
+              <p>The setups, program code and times are made from the model. Choose it here (STEP or Parasolid .x_t) and planning starts.</p>
+              <input type="file" accept=".step,.stp,.x_t" aria-label="3D model" disabled={addModel.isPending} className="block text-xs"
+                onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) addModel.mutate(file) }} />
+              {addModel.isPending && <p role="status">Uploading the model…</p>}
+              <Button variant="outline" size="sm" className="h-7 text-xs" disabled={addModel.isPending}
+                onClick={() => { setWithoutModel(true); planMutation.mutate({ ...ask(), withoutModel: true }) }}>
+                Plan without a model (AI estimate, no code)
+              </Button>
+            </div>
+          )}
           {planMutation.isPending && <AiProgress label="Planning the process — operations, machines, cutting data, work instructions…" elapsedSec={elapsed} />}
         </div>
       </Modal>
@@ -176,7 +205,7 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
               <div className="flex items-center justify-end gap-2">
                 <span className="mr-auto text-2xs text-muted-foreground">The AI gets this plan with your edits and improves it; what you do not mention stays.</span>
                 <Button size="sm" variant="outline" className="border-purple-300 text-purple-700" disabled={!followUp.trim() || planMutation.isPending}
-                  onClick={() => planMutation.mutate({ instructions: followUp.trim(), previousPlan: asPreviousPlan(plan) })}>
+                  onClick={() => planMutation.mutate({ instructions: followUp.trim(), previousPlan: asPreviousPlan(plan), ...(withoutModel ? { withoutModel: true } : {}) })}>
                   <Sparkles className="mr-1 h-3.5 w-3.5" />{planMutation.isPending ? 'Planning again…' : 'Plan again'}
                 </Button>
               </div>
