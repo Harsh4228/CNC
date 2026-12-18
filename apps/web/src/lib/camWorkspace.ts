@@ -3,6 +3,7 @@
 import type { CamManualKind, CamManualOperation, CamStepPlan } from './api'
 import { EXTRA_LABELS, extraSummary } from './camExtra'
 import { PLANAR_LABELS, planarSummary } from './camPlanar'
+import { UNDERCUT_LABELS, WRAP_LABELS, undercutSummary } from './camUndercut'
 
 /** model -> setup -> operations -> code -> check, as a programmer works */
 export const CAM_STEPS = [
@@ -109,7 +110,8 @@ export function buildOperation(f: OperationForm, chosen: string[], nextTool: num
 }
 
 export const kindName = (k: CamManualOperation['kind']): string =>
-  k in KIND_LABELS ? KIND_LABELS[k as CamManualKind] : k in PLANAR_LABELS ? PLANAR_LABELS[k as keyof typeof PLANAR_LABELS] : EXTRA_LABELS[k as keyof typeof EXTRA_LABELS]
+  k in KIND_LABELS ? KIND_LABELS[k as CamManualKind] : k in PLANAR_LABELS ? PLANAR_LABELS[k as keyof typeof PLANAR_LABELS]
+    : k in UNDERCUT_LABELS ? UNDERCUT_LABELS[k as keyof typeof UNDERCUT_LABELS] : k in WRAP_LABELS ? WRAP_LABELS[k as keyof typeof WRAP_LABELS] : EXTRA_LABELS[k as keyof typeof EXTRA_LABELS]
 
 /** One short line for an operation card: the values that were set */
 export function operationSummary(o: CamManualOperation): string {
@@ -118,7 +120,7 @@ export function operationSummary(o: CamManualOperation): string {
     o.thread ? `${o.thread.name}${o.leftHand ? ' (left hand)' : ''}` : '', o.csDia ? `Ø${o.csDia} countersink` : '',
     o.peck ? `peck ${o.peck}` : '', o.shift ? `shift ${o.shift}` : '', o.dwell ? `dwell ${o.dwell}s` : '',
     o.entry === 'HELIX' ? 'helical entry' : '', o.lead && o.lead !== 'NONE' ? `${o.lead === 'ARC' ? 'arc' : 'line'} lead` : '', o.comp ? 'G41/G42' : '', o.trochoidal ? 'trochoidal' : '',
-    o.rpm ? `${o.rpm} rpm` : '', o.feed ? `F${o.feed}` : '', extraSummary(o), planarSummary(o),
+    o.rpm ? `${o.rpm} rpm` : '', o.feed ? `F${o.feed}` : '', extraSummary(o), planarSummary(o), undercutSummary(o),
   ]
   return bits.filter(Boolean).join(' · ')
 }
@@ -126,7 +128,7 @@ export function operationSummary(o: CamManualOperation): string {
 /** Where the operation cuts: its holes and pockets, or the face it works on */
 export function operationTarget(o: CamManualOperation, nameOf: (id: string) => string): string {
   if (o.kind === 'FACE') return `Side ${o.side}, ${o.stock} mm stock`
-  return o.features.map(nameOf).join('; ') || (o.kind === 'ENGRAVE' ? `outer face of side ${o.side}` : '')
+  return o.features.map(nameOf).join('; ') || (o.kind === 'ENGRAVE' || o.kind === 'T_SLOT' || o.kind === 'DOVETAIL' ? `outer face of side ${o.side}` : o.kind === 'WRAP_TEXT' || o.kind === 'WRAP_PATH' ? `cylinder on the ${o.wrap?.axis ?? ''} axis` : '')
 }
 
 type PlanRow = { key: string; on: boolean; tool: string; speed: string }

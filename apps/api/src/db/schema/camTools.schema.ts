@@ -6,6 +6,7 @@ import { tools } from './master.schema'
 
 export const camToolKindEnum = pgEnum('cam_tool_kind', [
   'END_MILL', 'DRILL', 'TAP', 'REAMER', 'CHAMFER_MILL', 'FACE_MILL', 'TURN_INSERT', 'GROOVE', 'THREAD',
+  'T_SLOT_CUTTER', 'DOVETAIL_CUTTER',
 ])
 
 /** Holders (milling chuck, collet chuck, shrink-fit, turret block…): what limits speed and reach */
@@ -31,6 +32,11 @@ export const camToolSpecs = pgTable('cam_tool_specs', {
   flutes: integer('flutes'),
   cornerRadiusMm: numeric('corner_radius_mm', { precision: 8, scale: 3 }),
   tipDiameterMm: numeric('tip_diameter_mm', { precision: 8, scale: 3 }),
+  /** T-slot and dovetail cutters: neck (stem) diameter, height of the cutting head, length of the neck above the head, flank angle of a dovetail from the cutter axis */
+  neckDiameterMm: numeric('neck_diameter_mm', { precision: 8, scale: 3 }),
+  headThicknessMm: numeric('head_thickness_mm', { precision: 8, scale: 3 }),
+  neckLengthMm: numeric('neck_length_mm', { precision: 8, scale: 2 }),
+  flankAngleDeg: numeric('flank_angle_deg', { precision: 6, scale: 2 }),
   /** Length out of the holder */
   stickOutMm: numeric('stick_out_mm', { precision: 8, scale: 2 }),
   holderId: uuid('holder_id').references(() => camHolders.id),

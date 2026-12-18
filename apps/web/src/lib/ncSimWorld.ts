@@ -1,6 +1,6 @@
 // Puts a program's tool path on the 3D model and checks it against it: the part's machining frame (from the model),
 // the model's triangles, and tests for a tool tip inside the finished part.
-import type { Mode, Parsed, Seg, V3 } from './ncSim'
+import { startAngle, type Mode, type Parsed, type Seg, type V3 } from './ncSim'
 
 export interface Frame { turned: boolean; o: V3; d: V3; u: V3; v: V3; zMin: number; zMax: number }
 export interface RotaryAxis { offset: number; reverse: boolean }
@@ -184,6 +184,12 @@ const samples = (s: { a: V3; b: V3 }, step: number): V3[] => {
   return Array.from({ length: n + 1 }, (_, i): V3 => [s.a[0] + (s.b[0] - s.a[0]) * i / n, s.a[1] + (s.b[1] - s.a[1]) * i / n, s.a[2] + (s.b[2] - s.a[2]) * i / n])
 }
 
+/** The direction from the part's axis to a point, as a unit vector (null on the axis) */
+function radialOut(q: V3, f: Frame): V3 | null {
+  const w = sub(q, f.o), r = sub(w, mul(f.d, dot(w, f.d))), l = len(r)
+  return l < 1e-9 ? null : [r[0] / l, r[1] / l, r[2] / l]
+}
+
 export interface Checked { issues: Issue[]; worldSegs: { a: V3; b: V3; rapid: boolean; line: number; tool: number }[]; deviation: number | null; checkedPoints: number }
 
 /**
@@ -193,7 +199,7 @@ export interface Checked { issues: Issue[]; worldSegs: { a: V3; b: V3; rapid: bo
 export function checkAgainstModel(parsed: Parsed, frame: Frame, rot: RotaryAxis, mesh: MeshIndex): Checked {
   const issues: Issue[] = []
   const world = parsed.segs.map(s => ({
-    a: toWorld(parsed.mode, s.a, s.angle, frame, rot), b: toWorld(parsed.mode, s.b, s.angle, frame, rot),
+    a: toWorld(parsed.mode, s.a, startAngle(s), frame, rot), b: toWorld(parsed.mode, s.b, s.angle, frame, rot),
     rapid: s.rapid, line: s.line, tool: s.tool, cycle: s.cycle,
   }))
   // A thread is cut into the cylinder the model shows, so its path is inside the model on purpose
@@ -201,7 +207,8 @@ export function checkAgainstModel(parsed: Parsed, frame: Frame, rot: RotaryAxis,
   const seen = new Map<string, { n: number; first: V3; line: number }>()
   let checked = 0
   for (const s of world) {
-    if (s.cycle === 'thread') continue
+    // A thread, a slot undercut and an engraving are cut into the cylinder the model shows, so their path is inside the model on purpose
+    if (s.cycle === 'thread' || s.cycle === 'wrap' || (s.cycle === 'undercut')) continue
     for (const q of samples(s, s.rapid ? 4 : 2)) {
       if (budget-- <= 0) break
       checked++
@@ -219,6 +226,26 @@ export function checkAgainstModel(parsed: Parsed, frame: Frame, rot: RotaryAxis,
     })
   }
   if (budget <= 0) issues.push({ severity: 'info', line: 1, text: 'The program is long: the check covered the first 30 000 points of its path' })
+
+  // A wrapped program: the tool must stand where the model's surface is, the typed depth below it. A cylinder typed too big or too small shows here.
+  if (parsed.wrap) {
+    const cuts = world.filter(x => x.cycle === 'wrap' && !x.rapid)
+    let worst = 0, n = 0, at = cuts[0]
+    for (const x of cuts) {
+      if (n >= 150) break
+      const q = samples(x, 8)[0]
+      const out = radialOut(q, frame), outB = radialOut(x.b, frame)
+      if (!q || !out || !outB) continue
+      // Down and up moves (the tool changes radius) are not the cut: only moves round the cylinder at one radius
+      const rad = (p: V3) => { const w = sub(p, frame.o); return len(sub(w, mul(frame.d, dot(w, frame.d)))) }
+      if (Math.abs(rad(x.a) - rad(x.b)) > 0.01) continue
+      n++
+      const d = mesh.distance([q[0] + out[0] * parsed.wrap.depth, q[1] + out[1] * parsed.wrap.depth, q[2] + out[2] * parsed.wrap.depth])
+      if (d > worst) { worst = d; at = x }
+    }
+    if (n && worst > 0.15) issues.push({ severity: 'error', line: at.line, at: at.a, text: `The wrapped cut is not on the model's surface: with the typed depth ${parsed.wrap.depth} mm it ends ${Math.round(worst * 100) / 100} mm away from the surface. Check the cylinder diameter and the position along the part.` })
+    else if (n) issues.push({ severity: 'info', line: cuts[0].line, text: `The wrapped cut lies on the model's surface (within ${Math.round(worst * 100) / 100} mm, ${n} points tried), ${parsed.wrap.depth} mm deep.` })
+  }
 
   // Finishing path against the surface (turning: the G70 pass). The way in and out of it is not on the surface.
   let deviation: number | null = null

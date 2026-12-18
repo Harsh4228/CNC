@@ -9,9 +9,11 @@ import { R_PLANE, num } from './mill'
 import { Block, type ExtraCtx, type ExtraSide, fail, mouthOpen, peckLevels, pickedHoles, rpmFor, sidesOf } from './extra'
 import { GUN_DRILL_DEFAULT, type SideMill, forSide as forSideSafe } from './sideSetup'
 import type { MillDialect } from './dialects'
+import { wrapSetupProblem } from './wrap'
 
 /** What the person's chosen control cannot do for these operations (the code is made from Fanuc text, then translated) */
 export function dialectRefusal(kind: string, dialect: MillDialect | undefined): string | null {
+  if (kind === 'WRAP_TEXT' || kind === 'WRAP_PATH') return wrapSetupProblem(dialect, 'AB', 'A')
   if (kind !== 'BACK_BORE') return null
   if (dialect === 'HAAS') return 'back boring is not written for Haas: its G87 is a different cycle (bore in and manual retract), and its back-bore cycle is G77. Choose Fanuc, or write this operation by hand.'
   if (dialect === 'MITSUBISHI') return 'back boring is not written for Mitsubishi: the shift word of G87 depends on a parameter of the machine. Choose Fanuc, or write this operation by hand.'

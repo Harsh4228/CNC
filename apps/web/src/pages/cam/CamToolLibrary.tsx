@@ -80,7 +80,7 @@ function ToolDialog({ tool, holders, onClose }: { tool: CamLibraryTool | null; h
   const [toolId, setToolId] = useState('')
   const [f, setF] = useState({
     kind: (tool?.kind ?? 'END_MILL') as CamToolKind, dia: txt(tool?.diameterMm), flutes: txt(tool?.flutes), cr: txt(tool?.cornerRadiusMm),
-    tip: txt(tool?.tipDiameterMm), stick: txt(tool?.stickOutMm), holderId: tool?.holderId ?? '', tno: txt(tool?.toolNumber),
+    tip: txt(tool?.tipDiameterMm), stick: txt(tool?.stickOutMm), neck: txt(tool?.neckDiameterMm), head: txt(tool?.headThicknessMm), neckLen: txt(tool?.neckLengthMm), flank: txt(tool?.flankAngleDeg), holderId: tool?.holderId ?? '', tno: txt(tool?.toolNumber),
     ono: txt(tool?.offsetNumber), life: txt(tool?.lifeMinutes), notes: tool?.notes ?? '', isActive: tool?.isActive ?? true,
   })
   const [data, setData] = useState(() => CAM_MATERIAL_GROUPS.map(([g]) => {
@@ -97,7 +97,7 @@ function ToolDialog({ tool, holders, onClose }: { tool: CamLibraryTool | null; h
       }))
       const body = {
         kind: f.kind, diameterMm: num(f.dia), flutes: num(f.flutes), cornerRadiusMm: num(f.cr), tipDiameterMm: num(f.tip),
-        stickOutMm: num(f.stick), holderId: f.holderId || null, toolNumber: num(f.tno), offsetNumber: num(f.ono), lifeMinutes: num(f.life),
+        stickOutMm: num(f.stick), neckDiameterMm: num(f.neck), headThicknessMm: num(f.head), neckLengthMm: num(f.neckLen), flankAngleDeg: num(f.flank), holderId: f.holderId || null, toolNumber: num(f.tno), offsetNumber: num(f.ono), lifeMinutes: num(f.life),
         cuttingData, notes: f.notes, isActive: f.isActive,
       }
       return tool ? camToolApi.update(tool.id, body) : camToolApi.create({ ...body, toolId })
@@ -135,6 +135,14 @@ function ToolDialog({ tool, holders, onClose }: { tool: CamLibraryTool | null; h
           <FormField label="Corner radius (mm)"><Input inputMode="decimal" value={f.cr} onChange={e => set({ cr: e.target.value })} /></FormField>
           <FormField label="Tip diameter (mm)" hint="Chamfer mills and spot drills"><Input inputMode="decimal" value={f.tip} onChange={e => set({ tip: e.target.value })} /></FormField>
           <FormField label="Length out of holder (mm)"><Input inputMode="decimal" value={f.stick} onChange={e => set({ stick: e.target.value })} /></FormField>
+          {(f.kind === 'T_SLOT_CUTTER' || f.kind === 'DOVETAIL_CUTTER') && (
+            <>
+              <FormField label="Neck diameter (mm)" hint="The stem above the head: it must pass the slot opening"><Input inputMode="decimal" value={f.neck} onChange={e => set({ neck: e.target.value })} /></FormField>
+              <FormField label={f.kind === 'T_SLOT_CUTTER' ? 'Head thickness (mm)' : 'Cutting height (mm)'} hint={f.kind === 'T_SLOT_CUTTER' ? 'Height of the cutting head' : 'Height of the cutting flank'}><Input inputMode="decimal" value={f.head} onChange={e => set({ head: e.target.value })} /></FormField>
+              <FormField label="Neck length (mm)" hint="Neck above the head, before the thick shank"><Input inputMode="decimal" value={f.neckLen} onChange={e => set({ neckLen: e.target.value })} /></FormField>
+              {f.kind === 'DOVETAIL_CUTTER' && <FormField label="Flank angle (degrees)" hint="From the cutter axis, for example 45 or 60"><Input inputMode="decimal" value={f.flank} onChange={e => set({ flank: e.target.value })} /></FormField>}
+            </>
+          )}
           <FormField label="Holder"><select className={SELECT} value={f.holderId} onChange={e => set({ holderId: e.target.value })}><option value="">No holder saved</option>{holders.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></FormField>
           <FormField label="Tool number (T)"><Input inputMode="numeric" value={f.tno} onChange={e => set({ tno: e.target.value })} /></FormField>
           <FormField label="Offset number"><Input inputMode="numeric" value={f.ono} onChange={e => set({ ono: e.target.value })} /></FormField>

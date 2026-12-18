@@ -11,10 +11,12 @@ import { type PlanarParams, edgeList } from './planar'
 import { type Solid, type V, dot, sub } from './step'
 import { type TransformSpec, prepareOperations, sidesUsed } from './transform'
 import { checkSides, forSide } from './sideSetup'
+import { type WrapKind, type WrapParams, isWrapKind, WRAP_NAMES } from './undercutKinds'
+import { type WrapProgram, wrapProgram } from './wrap'
 import { type ZeroChoice, type Side, checkZero, describeZero, isAxisZero, resolveZero, shiftPart, sideExtent, unshift } from './zero'
 
 export interface ManualOperation extends ExtraParams, MillOptionInput {
-  kind: ByHandOp['kind'] | ExtraKind
+  kind: ByHandOp['kind'] | ExtraKind | WrapKind
   /** H0, H1 … holes and P0, P1 … pockets, as modelFeatures names them */
   features: string[]
   toolNo: number
@@ -39,6 +41,8 @@ export interface ManualOperation extends ExtraParams, MillOptionInput {
   suppressed?: boolean
   /** Planar contour, boundary face milling and flat-floor cleanup (planar.ts) */
   planar?: PlanarParams
+  /** 4th-axis wrapping of text or a path round a cylinder (wrap.ts) */
+  wrap?: WrapParams
 }
 
 export interface ModelFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[]; /** Added in the model editor, not in the model file */ added?: true }
@@ -95,7 +99,8 @@ export function modelFeatures(part: PartFeatures, solid: Solid): ModelFeature[] 
   return [...holes, ...pockets, ...edges]
 }
 
-export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { side: 'A' | 'B' }
+/** Side R is a 4th-axis program: the part lies on the rotary axis (wrapping) */
+export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { side: 'A' | 'B' | 'R' }
 
 const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping', CHAMFER: 'chamfering', REAM: 'reaming', BORE: 'fine boring', CSINK: 'countersinking' }
 
@@ -108,7 +113,7 @@ export function manualPrograms(model: PartFeatures, all: ManualOperation[], base
   // The whole part is moved to the chosen zero before any code is made
   const shifted = shiftPart(model, zeros)
   // Copies for patterns and mirrors, and the order of each operation's features, before any code is made
-  const prepared = prepareOperations(shifted, listed, (o, n) => `Operation ${n + 1} (${isExtraKind(o.kind) ? EXTRA_NAMES[o.kind] : NAMES[o.kind]})`)
+  const prepared = prepareOperations(shifted, listed, (o, n) => `Operation ${n + 1} (${isExtraKind(o.kind) ? EXTRA_NAMES[o.kind] : isWrapKind(o.kind) ? WRAP_NAMES[o.kind] : NAMES[o.kind]})`)
   const part = prepared.part, operations = prepared.operations
   const sideNotes = checkSides(base, sidesUsed(part, operations))
   const tools = new Map<number, string>()
@@ -121,14 +126,23 @@ export function manualPrograms(model: PartFeatures, all: ManualOperation[], base
   /** The cutter that milled each pocket (last one wins): rest milling needs to know what was left */
   const cutBy = new Map<Pocket, number>()
   const drawn = (side: Side) => done[side]
+  const wraps: WrapProgram[] = []
 
   for (const [n, raw] of operations.entries()) {
-    if (isExtraKind(raw.kind)) {
-      const at = `Operation ${n + 1} (${EXTRA_NAMES[raw.kind]})`
-      const key = raw.kind === 'BACK_BORE' ? `BACK_BORE ${raw.toolDia ?? ''}` : raw.kind === 'GUN_DRILL' ? `GUN ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : raw.kind === 'REST' ? `MILL ${raw.toolDia ?? ''}  ` : raw.kind === 'DEEP_DRILL' ? `DRILL ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : `${raw.kind} ${raw.toolDia ?? ''} ${raw.thread?.name ?? ''}`
+    if (isWrapKind(raw.kind)) {
+      const at = `Operation ${n + 1} (${WRAP_NAMES[raw.kind]})`
+      const key = `${raw.kind === 'WRAP_TEXT' ? 'ENGRAVE' : 'MILL'} ${raw.toolDia ?? ''}`
       if (tools.has(raw.toolNo) && tools.get(raw.toolNo) !== key) throw new Error(`${at}: T${raw.toolNo} is already a different tool. Give this one another tool number.`)
       tools.set(raw.toolNo, key)
-      if (raw.kind === 'ENGRAVE' || raw.kind === 'PLAN_FACE' ? false : !raw.features.length && !(raw.kind === 'THREAD_MILL' && raw.external)) throw new Error(`${at}: nothing is chosen.`)
+      wraps.push(wrapProgram({ at, op: { ...raw, kind: raw.kind }, base, part, name }))
+      continue
+    }
+    if (isExtraKind(raw.kind)) {
+      const at = `Operation ${n + 1} (${EXTRA_NAMES[raw.kind]})`
+      const key = raw.kind === 'T_SLOT' || raw.kind === 'DOVETAIL' ? `${raw.kind} ${raw.toolDia ?? ''} ${raw.undercut?.neckDia ?? ''}` : raw.kind === 'BACK_BORE' ? `BACK_BORE ${raw.toolDia ?? ''}` : raw.kind === 'GUN_DRILL' ? `GUN ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : raw.kind === 'REST' ? `MILL ${raw.toolDia ?? ''}  ` : raw.kind === 'DEEP_DRILL' ? `DRILL ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : `${raw.kind} ${raw.toolDia ?? ''} ${raw.thread?.name ?? ''}`
+      if (tools.has(raw.toolNo) && tools.get(raw.toolNo) !== key) throw new Error(`${at}: T${raw.toolNo} is already a different tool. Give this one another tool number.`)
+      tools.set(raw.toolNo, key)
+      if (raw.kind === 'ENGRAVE' || raw.kind === 'PLAN_FACE' || raw.kind === 'T_SLOT' || raw.kind === 'DOVETAIL' ? false : !raw.features.length && !(raw.kind === 'THREAD_MILL' && raw.external)) throw new Error(`${at}: nothing is chosen.`)
       const made = extraOperation({
         at, op: { ...raw, kind: raw.kind }, part, base, tops: { A: -zeros.A.z, B: -zeros.B.z },
         cut: side => drawn(side)?.cut ?? [], cutBy,
@@ -213,10 +227,12 @@ export function manualPrograms(model: PartFeatures, all: ManualOperation[], base
     }
   }
 
-  return (['A', 'B'] as const).flatMap((side) => {
+  const sidePrograms = (['A', 'B'] as const).flatMap((side): ManualProgram[] => {
     const state = done[side]
     if (!state) return []
     const code = [...state.header, ...state.body, 'M30', ...(base.dialect === 'FANUC' ? ['%'] : [])].join('\n')
     return [{ ...state.program, notes: [...state.program.notes, ...sideNotes.filter(x => !state.program.notes.includes(x))], code }]
   })
+  // Each wrapped operation is a program of its own: the part lies on the rotary axis, not flat on a side
+  return [...sidePrograms, ...wraps]
 }

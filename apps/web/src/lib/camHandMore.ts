@@ -69,9 +69,11 @@ export function moveFeature(ids: string[], i: number, by: number): string[] {
 export interface MoreForm {
   safeA: string; safeB: string; dirA: '' | 'CLIMB' | 'CONVENTIONAL'; dirB: '' | 'CLIMB' | 'CONVENTIONAL'
   maxFeed: string; rapidRate: string; toolChangeSec: string
+  /** Rotary axes of the machine (from the machine library): wrapping needs them */
+  rotary: '' | 'NONE' | 'A' | 'B' | 'AB'
   gunMin: string; gunMax: string; gunRatio: string
 }
-export const EMPTY_MORE: MoreForm = { safeA: '', safeB: '', dirA: '', dirB: '', maxFeed: '', rapidRate: '', toolChangeSec: '', gunMin: '', gunMax: '', gunRatio: '' }
+export const EMPTY_MORE: MoreForm = { safeA: '', safeB: '', dirA: '', dirB: '', maxFeed: '', rapidRate: '', toolChangeSec: '', rotary: '', gunMin: '', gunMax: '', gunRatio: '' }
 
 /** The settings to send, or what is missing. A group left empty is left out. */
 export function buildMore(f: MoreForm): { more: CamHandMore } | { error: string } {
@@ -90,6 +92,7 @@ export function buildMore(f: MoreForm): { more: CamHandMore } | { error: string 
     if (m.some(v => v === undefined || !Number.isFinite(v) || v < 0)) return { error: 'Give all three machine limits (maximum feed, rapid rate, tool change time), or none' }
     more.machine = { maxFeed: m[0]!, rapidRate: m[1]!, toolChangeSec: m[2]! }
   }
+  if (f.rotary) more.machineRotary = f.rotary
   const g = [f.gunMin, f.gunMax, f.gunRatio].map(num)
   if (g.some(v => v !== undefined)) {
     if (g.some(v => v === undefined || !Number.isFinite(v) || v <= 0)) return { error: 'Give all three gun drill limits (smallest, biggest, deepest in diameters), or none' }

@@ -13,6 +13,7 @@ import { kindName, operationSummary, operationTarget } from '@/lib/camWorkspace'
 const ICONS: Record<string, typeof Drill> = {
   FACE: Layers, MILL: Square, SPOT: CircleDot, DRILL: Drill, TAP: Hash, REAM: Circle, BORE: Scan, CSINK: Cylinder, CHAMFER: Ruler,
   THREAD_MILL: Hash, DEEP_DRILL: Drill, REST: Square, ENGRAVE: Type, BACK_BORE: Scan, GUN_DRILL: Drill,
+  T_SLOT: Square, DOVETAIL: Square, WRAP_TEXT: Type, WRAP_PATH: Cylinder,
 }
 
 interface Props {

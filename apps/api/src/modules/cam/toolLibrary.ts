@@ -2,7 +2,7 @@
 // suggests the spindle speed and feed, and lists what to check before the tool goes into a program.
 import { z } from 'zod'
 
-export const TOOL_KINDS = ['END_MILL', 'DRILL', 'TAP', 'REAMER', 'CHAMFER_MILL', 'FACE_MILL', 'TURN_INSERT', 'GROOVE', 'THREAD'] as const
+export const TOOL_KINDS = ['END_MILL', 'DRILL', 'TAP', 'REAMER', 'CHAMFER_MILL', 'FACE_MILL', 'TURN_INSERT', 'GROOVE', 'THREAD', 'T_SLOT_CUTTER', 'DOVETAIL_CUTTER'] as const
 export type ToolKind = (typeof TOOL_KINDS)[number]
 
 /** ISO material groups: steel, stainless, cast iron, non-ferrous, super alloys, hardened steel */
@@ -135,5 +135,5 @@ export const worst = (checks: Check[]): 'ok' | 'warn' | 'error' =>
 /** Library kinds that make a CAM hole or pocket operation, for the By-hand picker */
 export const KINDS_FOR: Record<string, ToolKind[]> = {
   drill: ['DRILL'], tap: ['TAP'], ream: ['REAMER'], mill: ['END_MILL', 'FACE_MILL'], chamfer: ['CHAMFER_MILL'],
-  turn: ['TURN_INSERT'], groove: ['GROOVE'], thread: ['THREAD'],
+  tslot: ['T_SLOT_CUTTER'], dovetail: ['DOVETAIL_CUTTER'], turn: ['TURN_INSERT'], groove: ['GROOVE'], thread: ['THREAD'],
 }

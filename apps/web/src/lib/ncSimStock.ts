@@ -5,6 +5,7 @@
 // is local z (x = y = 0). The numbers are assumptions the user can change; none of this knows the real machine.
 import type { CamEditsView } from './api'
 import type { Mode, Seg, V3 } from './ncSim'
+import { startAngle, type Mode, type Seg, type V3 } from './ncSim'
 import type { Frame, RotaryAxis } from './ncSimWorld'
 import { holderPoints } from './latheHolders'
 
@@ -384,7 +385,7 @@ export class StockRun {
 
   private move(s: Seg) {
     const o = this.o, g = o.grid
-    const a = o.toLocalPoint(s.a, s.angle), b = o.toLocalPoint(s.b, s.angle)
+    const a = o.toLocalPoint(s.a, startAngle(s)), b = o.toLocalPoint(s.b, s.angle)
     const axis = toolAxisLocal(o.mode, s.angle, o.rot)
     const tool = o.toolFor(s.tool)
     const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
