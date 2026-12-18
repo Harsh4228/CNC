@@ -27,10 +27,32 @@ Making code changes nothing.
 The **By hand** tab: click holes and pockets on the model, add an operation (face milling, milling, spot drill, drill,
 tap) with a tool number and, if wanted, speed and feed, put them in order, make the code. One program per side. It uses
 the same cutting code as the automatic programs (`manual.ts` → `mill.ts`). A lower face counts as open only when
-nothing uncut in the model lies over it. The list is kept in the browser. Lathe work by hand is not there yet.
+nothing uncut in the model lies over it. The working list is kept in the browser; **Saved lists** (below) keeps it on the server. Lathe work by hand is not there yet.
 On a turned part the same tab starts with **Lathe**: per end, choose which tool steps to make (rough face, rough and finish
 outside, rough and finish bore, grooves, threads), their order, and each one's tool word and speed. The code refuses an
 order that would crash (`lathe.ts`: finishing needs its roughing first; grooves and threads need their side finished).
+
+### Saved lists, copy and templates
+
+The **Saved lists** panel on the By hand tab keeps operation lists on the server, per model revision (`cam_operation_lists`,
+API `/cam/operation-lists`, `cam.view` to read, `cam.use` to change). A list holds exactly what the code maker takes
+(`manualSchema` for VMC, `latheHandSchema` for lathe, checked again on save and on every update) and a snapshot of the
+model's holes and pockets (`listMapping.ts describeFeatures`). Names are unique per model and kind; a deleted list is
+removed for good, with an audit entry. The browser copy stays as the fallback working list.
+
+**Copy to a similar part** (`POST /cam/operation-lists/:id/copy`): features are matched on the other model, one to one, by what
+they are, not by their id. Holes: same side, diameter within 0.02 mm, position within 0.5 mm. Pockets: same side, outline
+size and depth within 0.5 mm. A work zero set on a hole follows the hole, or goes back to the part axis with a note.
+Everything that finds no partner is listed with the reason (operation, feature, why); an operation left with no feature is not
+in the copy; target features no operation covers are listed too. Without a name the call only previews; with a name it saves
+the copy on the target. Nothing is guessed: check the preview before saving. Lathe lists are copied as they are, because
+their steps are named by the turned shape; the report says to check each step.
+
+**Templates per part family**: a list marked as a template (with a free-text part family and an optional item category, as in
+Master → Items) is listed for every model (`GET /cam/operation-lists/templates`). Applying one is the same mapping as a copy.
+
+Not done: a screen for lathe lists (the API accepts them), matching by pocket shape beyond the outline's size, and
+matching pockets whose outline is not the same shape but has the same box.
 
 ### Work zero (VMC by hand)
 The **Work zero** panel sets, per side, where X0 Y0 Z0 is. Default: part axis and the outer face. Choices: the part axis,
