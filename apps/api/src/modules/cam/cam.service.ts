@@ -121,7 +121,7 @@ async function drawingTargets(itemId: string, part: PartFeatures) {
 }
 
 /** The model file, STEP or Parasolid, read into faces */
-async function readModel(revId: string) {
+export async function readModel(revId: string) {
   const { model, file } = await findModel(revId)
   if (!fs.existsSync(file)) throw new AppError('The model file is missing — upload it again', 404)
   if ((await fs.promises.stat(file)).size > MAX_MODEL_BYTES) throw new AppError('This model is over 20 MB. Export only the one part, then upload it again.', 422)

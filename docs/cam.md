@@ -35,8 +35,8 @@ What is left compared with NX: `docs/nx-parity.md`.
 
 ## Not done
 Grooves with angled or rounded walls and undercuts (reported, not cut), grooves narrower or deeper than the tool,
-steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 4th / 5th axis, countersinks, angled holes
-(listed only), collision check with chuck, jaws, clamps or fixtures. Which holes are tapped and which diameters are
+steps on turned parts, pockets with angled or rounded floors, free-form (spline) surfaces, simultaneous 4th / 5th axis,
+collision check with chuck, jaws, clamps or fixtures. Angled holes and tilted pockets: see 3+2 below. Which holes are tapped and which diameters are
 threads is chosen by the person: the model does not carry it.
 
 Safety rules in the code: every pocket path is checked point by point against the walls; a drill feeds in from above
@@ -52,6 +52,56 @@ Web: `apps/web/src/pages/cam/`; the 3D view's triangles and measuring are in `ap
 `parasolid.ts` reads the text transmit format from Siemens' published XT layout. It was checked against one real NX
 export (PI-1729). A file it cannot follow is refused with a message. A file with several bodies uses the largest one.
 Swept lines and circles are read as planes and cylinders; other swept, offset and spline surfaces count as free-form.
+
+## Beyond 2.5D: 3D roughing and 3+2 axis
+
+Two extra functions, in `apps/api/src/modules/cam/`: `mesh.ts` (the model's faces as a closed triangle mesh, or an STL),
+`surface.ts` (roughing), `indexed.ts` (3+2). Routes: `POST /cam/models/:revId/roughing`, `POST /cam/models/:revId/tilted`,
+`POST /cam/roughing-stl` (an STL, read and deleted). Web: `pages/cam/Surface3D.tsx`, to be mounted under the By hand tab.
+Both only read and make code; nothing is stored. Tests: `apps/api/tests/surface3d.test.ts`.
+
+**What the mesh covers.** Planes, cylinders, cones, tori and spheres: the faces the STEP and Parasolid readers read. A model with
+free-form faces is refused with a plain message (it would have holes in it, and the clearance checks need the whole model). Give
+the STEP with analytic faces, or an STL of the part (units: mm). Tests: the mesh of four synthetic solids closes (no open edges)
+and its volume is within 0.1 to 1.5 % of the exact one (the difference is the flat triangles on round faces).
+
+**3D roughing by Z-level.** Flat or bull-nose end mill (a bull-nose is treated as a flat cutter of the same diameter: its rounded
+corner reaches less far, so only ever further away than needed). From the top of the part (Z0) down by the step-down, with a level
+of its own just over every upward-facing flat floor. Each level goes round the part at tool radius + wall allowance, outermost
+ring first (every pass takes about one step-over, climb milling), entering from outside the stock or by a helix. The cutter may only go where
+nothing of the part lies over it (an end mill cannot cut under an overhang in 3 axes: that stock stays, and the notes say
+so). The stock is the part's outline box plus a margin, its top at the part's top: face the top first.
+Safety, all measured, not assumed: every point of every cutting move is checked against the real triangles of the mesh (the cutter
+cylinder, from its tip up, must be at least its radius away), the holder is checked from the tool's stick-out upwards, rapids
+between passes are above the part. A program that fails any check is refused, not written. Proven on a stepped block, a half ball and a
+cone (cutting points against the true shapes, the ball and the cone against the exact surface; the stock round the part is cleared
+on a 1 mm grid; the floor allowance holds; a checker that must find a path that is too close does). Not proven: real
+parts, cutting loads, any machine. A ring too small for the helical entry is left uncut and reported. The program does not
+finish anything. Heavy models are limited (300 000 triangles, 400 levels).
+
+**3+2 axis (indexed 5-axis).** For holes and closed pockets that do not point along the part's main axis (angled holes, holes in the
+sides of a block, pockets on a sloping face). For each direction the tool must come from, the code works out the two rotary
+angles, lays the features in that tilted work plane (the plane's origin is at the highest point of the part in that direction, above
+the model's origin) and makes the drilling and pocket code with the same functions as the other VMC programs.
+- The machine is chosen by the person: table-table or tilting head with a rotary table, A (about X) or B (about Y) as the tilting
+  axis, C as the turn, signs, offsets and travel. **The defaults are a stand-in, labelled as such, not a real machine.**
+- Table-table: the program tilts with plain positioning moves (`G91 G28 Z0.`, `G90`, `G00 A.. C..`) after Z goes home, then runs the
+  3-axis cycles with a work offset of its own per plane (G55 ...), which the setter must set at the plane origin with the table at those
+  angles. At the end the rotary axes go back to zero. **No G68.2, CYCLE800 or tool-centre-point command is ever written by this
+  code**: their syntax is the control's own.
+- Head-table: the angles are given, but code is made only if the control's own tilted-plane lines are typed in the settings; they
+  go into the program word for word ({A} {B} {C} become the angles). They are not checked.
+- Refused in plain words: a direction that needs a tilt outside the travel set; a hole whose mouth is not clear to the tool (the part is
+  in the way); a tool holder (diameter and tool length set by the person) that would touch the part at that tilt; stepped holes, open steps and
+  slots; free-form models; Siemens (written for Fanuc only).
+- Proven by tests: the angle maths for both layouts and both tilt axes (the tool direction comes out exactly); every point going to the plane and
+  back to the model unchanged; on a wedge with a Ø8 hole square to a sloping face, the drill position in the code goes back to the hole's flat bottom in the
+  model; on a block turned 35° with a pocket, every cut of the pocket's path goes back to the model inside the pocket outline at the right
+  depth; the refusals above.
+- Not known and not checked: the machine's real axes, signs and zero positions (check them on the first part, slowly), its envelope, the table, the
+  fixture, the spindle head, the other axes' positions when tilted, whether the part clears the spindle when it turns. The control's graphics and dry run
+  with the part and fixture in place are the check.
+- **True simultaneous 5-axis (moving the rotary axes while cutting) is not done.** There is no 4th-axis wrapping, no blade or impeller work, and no finishing of 3D surfaces.
 
 ## 4th axis (radial holes)
 

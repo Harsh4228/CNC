@@ -101,6 +101,9 @@ exports[`routes of every module stay the same 1`] = `
     "POST /models/:revId/generate  handlers=3",
     "POST /models/:revId/lathe  handlers=3",
     "POST /models/:revId/manual  handlers=3",
+    "POST /models/:revId/tilted  handlers=3",
+    "POST /models/:revId/roughing  handlers=3",
+    "POST /roughing-stl  handlers=7",
     "POST /models/:revId/route  handlers=4",
   ],
   "dashboard/dashboard.routes.ts": [
