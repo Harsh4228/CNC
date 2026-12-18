@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, Plus, Save, Trash2, Truck, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, Cpu, FileCode, GripVertical, Hand, LayoutGrid, PanelLeftClose, PanelLeftOpen, Plus, Save, Trash2, Truck, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -83,6 +83,9 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const [tab, setTab] = useState('timing')
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [copyOpen, setCopyOpen] = useState(false)
+  // The operations list can be folded to a thin strip (like the main menu) to give the operation more room; kept on this device
+  const [railOpen, setRailOpen] = useState(() => { try { return localStorage.getItem('routing-ops-rail') !== '0' } catch { return true } })
+  const toggleRail = () => setRailOpen((o) => { try { localStorage.setItem('routing-ops-rail', o ? '0' : '1') } catch { /* not kept */ } return !o })
   const [runsOnOpen, setRunsOnOpen] = useState(false)
 
   // Fresh copy when the saved routing changes. With unsaved edits, only the checks added / taken off elsewhere
@@ -324,9 +327,23 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
         {routing.approvedAt && !readOnly && (
           <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">This routing is approved. Saving changes or changing a file puts it back to Draft, so it needs approving again.</p>
         )}
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <div className={cn('grid min-w-0 grid-cols-1 items-start gap-4', railOpen ? 'lg:grid-cols-[16rem_minmax(0,1fr)]' : 'lg:grid-cols-[3.5rem_minmax(0,1fr)]')}>
           {/* ── The part and its operations ── */}
           <aside className="min-w-0 space-y-2 rounded-lg border p-2">
+            {!railOpen ? (
+              <div className="flex flex-row flex-wrap items-center gap-2 lg:flex-col">
+                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Show the operations list" title="Show the operations list" onClick={toggleRail}><PanelLeftOpen className="h-4 w-4" /></Button>
+                {routing.itemId && (
+                  <Link to={`/master/items/${routing.itemId}`} title="Part overview" aria-label="Part overview" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-muted/60"><LayoutGrid className="h-4 w-4" /></Link>
+                )}
+                {ops.map((o, i) => (
+                  <button key={o.id || o._tempId || i} type="button" title={nameOf(o) || 'Choose the operation'} aria-label={`Operation ${i + 1}: ${nameOf(o) || 'not chosen'}`}
+                    aria-current={i === opIndex ? 'step' : undefined} onClick={() => setSelected(i)}
+                    className={cn('flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold', i === opIndex ? 'bg-primary text-primary-foreground' : 'border bg-background hover:bg-muted/60')}>{i + 1}</button>
+                ))}
+                {!readOnly && <Button type="button" variant="outline" size="icon" className="h-8 w-8 border-dashed" aria-label="Add operation" title="Add operation" onClick={addOp}><Plus className="h-4 w-4" /></Button>}
+              </div>
+            ) : (<>
             {routing.itemId && (
               <Link to={`/master/items/${routing.itemId}`} className="flex items-center gap-3 rounded-md p-2 transition-colors hover:bg-muted/60">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
@@ -343,6 +360,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
             <div className="flex items-center justify-between gap-2 px-2 pt-1 text-xs text-muted-foreground">
               <span className="font-semibold uppercase tracking-wide">Operations · {ops.length}</span>
               {!readOnly && ops.length > 1 && <span>drag to reorder</span>}
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Fold the operations list" title="Fold the list for more room" onClick={toggleRail}><PanelLeftClose className="h-4 w-4" /></Button>
             </div>
             <ol className="space-y-1">
               {ops.map((o, i) => {
@@ -406,6 +424,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                 </Button>
               </div>
             )}
+            </>)}
           </aside>
 
           {/* ── The chosen operation ── */}
