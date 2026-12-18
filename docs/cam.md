@@ -84,3 +84,27 @@ through it, is an error. The model is tested with three rays that must agree, be
 Threads are cut into the model on purpose and are skipped. A lathe's finishing pass is measured against the surface.
 Not known to it: the machine, fixture, clamps, holders, stock before the setup, cutter and nose compensation. It finds mistakes
 early; it does not replace proving out. The sign-off on the Simulation tab stays a person's.
+
+## CAM tool library
+
+Screen: **CAM tool library** (menu, under CAM; address `/cam/tool-library`). Seeing it needs `cam.view`, changing it
+needs `cam.use`; the super admin can switch it off as the feature `cam.tool-library`.
+
+- It sits **on the tool master** (Master, Tools). A library line is one tool of the master plus what CAM needs:
+  type (end mill, drill, tap, reamer, chamfer mill, face mill, turning, grooving, thread), diameter, flutes, corner
+  radius, tip diameter, length out of the holder, holder, tool number and offset number, and speed (m/min) with feed
+  (per tooth or per revolution) for each ISO material group: P steel, M stainless, K cast iron, N aluminium and
+  brass, S heat-resistant, H hardened. Cost, stock and life stay in the master; nothing is copied.
+- **Holders** (`cam_holders`): name, type, gauge length, diameter, highest rpm.
+- Tools and holders are switched off (untick "In use"), never deleted, so old programs keep their references.
+- API under `/api/v1/cam/tool-library`: `GET /` (filters `kinds=DRILL,TAP`, `search`), `GET /master-tools`,
+  `POST /`, `PUT /:id`, `GET|POST /holders`, `PUT /holders/:id`, `POST /:id/suggest`.
+- `suggest` (pure code in `modules/cam/toolLibrary.ts`) returns rpm, feed and a check list: rpm against the
+  holder's and machine's limit (the speed is lowered and the user told), stick-out against the deepest cut, tool
+  size against the hole or pocket. Turning tools take the speed from the part diameter.
+- **Picker for By-hand:** `pages/cam/ToolPicker.tsx`. To hook it in, render it next to the diameter box of an
+  operation, e.g. `<ToolPicker kinds={['DRILL']} materialGroup={group} featureKind="HOLE" featureMm={hole.dia}
+  depthMm={depth} onPick={(t) => t && set({ dia: Number(t.diameterMm) })} />`. ByHand.tsx was not changed here
+  because other work is editing it; the work-material group still has to be asked for on that screen.
+- Not done: the generators (mill.ts, manual.ts, lathe.ts) do not yet read the library; a work-material choice on
+  the By-hand screen; tool shapes in the 3D view; collision checks with the holder.

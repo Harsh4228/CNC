@@ -59,6 +59,7 @@ const navGroups: NavGroup[] = [
       { label: 'Quick Quote', href: '/sales/quick-quotes', icon: Calculator, module: 'sales' },
       { label: 'Ballooning', href: '/ballooning', icon: CircleDot, module: 'ballooning' },
       { label: 'CAM', href: '/cam', icon: Axis3d, module: 'cam' },
+      { label: 'CAM tool library', href: '/cam/tool-library', icon: Wrench, module: 'cam' },
     ],
   },
   {

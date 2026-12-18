@@ -52,6 +52,7 @@ export const FEATURES: FeatureDef[] = [
 
   // CAM
   f('cam', 'models', 'Code from 3D models', ['/cam']),
+  f('cam', 'tool-library', 'CAM tool library', ['/cam/tool-library']),
 
   // Procurement
   f('procurement', 'purchase-orders', 'Purchase orders', ['/procurement/purchase-orders']),
