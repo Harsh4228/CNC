@@ -46,7 +46,7 @@ on a model of planes / cylinders / cones / spheres / tori / B-spline surfaces or
 P Z-level finishing (3-axis, ball or bull-nose, gouge-checked, synthetic proof only) · P scallop (raster) finishing, same limits ·
 P rest roughing (height-field stock, synthetic proof only) · N **simultaneous 5-axis (not done: needs machine kinematics, RTCP and a
 collision model, unprovable without the machine)** · P free-form STEP surfaces (B-spline / NURBS read and trimmed or refused; revolution,
-extrusion, offset, swept and Parasolid free-form not read; hairline T-junctions at shared edges) · N blade / impeller · N probing
+extrusion, offset, swept and Parasolid free-form not read; hairline T-junctions at shared edges) · N blade / impeller · P probing (work-zero routines are the shop's own macro lines typed as templates with {X} {Y} {Z} {D}, put in after the work offset line; no control's probe macros are known, so none is written and nothing is proven; N probing cycles of our own, N tool setting)
 
 What the P marks mean (details in `docs/cam.md`, "Beyond 2.5D"):
 - **3+2.** Proven by tests on synthetic parts: the angle maths for both layouts (the tool direction comes out exactly), every
@@ -74,12 +74,12 @@ vice collision (simple shapes with assumed sizes; rapids and feeds, with line nu
 
 P material removal view (grid of cells, flat cutter or lathe nose, feed moves; no compensation) · P holder, shank, chuck, jaw and
 vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder only as a typical outline you pick, see docs/cam.md) · P fixture library (CAM fixtures screen: your chucks, vices and holders, picked from a sourced public reference list or typed; the mapping to the simulator's sizes is tested but not yet wired into the simulator panel; sizes not found stay your own assumption) ·
-N machine simulation (no machine travels or kinematics) · P compare left-over material and over-cut with the model (to one cell,
+P machine tool definitions (a company library of machines: name, control, X Y Z travel, spindle, feed, rapid rate, tool pockets, rotary axes; a made VMC program is checked against one for travel from a typed machine position of the work offset, speed, feed, pockets and rotary axes, with end points of arcs only; no kinematics, never tried on a real machine) · P machining cost of a program (cutting + rapid + tool change minutes times the machine type's hour rate from Machine rates, internal screens; no rate set: no cost, said in words; setup, material and tools not included) · N machine simulation (no machine travels or kinematics) · P compare left-over material and over-cut with the model (to one cell,
 shown in volume and colour) · P cycle time from machine limits (VMC by hand: maximum feed, rapid rate and tool change time in the settings; read back from the generated code; a model, not a measurement; N lathe, N automatic programs)
 
 ## Output
 Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lathe and Siemens code from the PI-1729 programs; choose Program style in CAM settings; not the cutting strategy, see docs/cam.md) · N other controls (Haas, Mitsubishi, Heidenhain) ·
-P setup sheet and tool list · P setup sheet with pictures (browser-drawn model and path pictures, tool list with holders and times, sign-off boxes, print / save as PDF; see `docs/cam.md`) · Y NC program versions, approval and release · Y route and
+P setup sheet and tool list · P machine, travel check and optional cost line on the setup sheet (chosen on the sheet, not saved with the program; not looked at in a browser) · P setup sheet with pictures (browser-drawn model and path pictures, tool list with holders and times, sign-off boxes, print / save as PDF; see `docs/cam.md`) · Y NC program versions, approval and release · Y route and
 
 Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lathe and Siemens code from the PI-1729 programs; choose Program style in CAM settings; not the cutting strategy, see docs/cam.md) · P other controls (Haas, Mitsubishi: milling and lathe text from the Fanuc code, with tapping / fine boring / dwell refused on Mitsubishi; Heidenhain ISO mode: plain drilling only, no tapping, arcs or milling, no Klartext; from the published manuals, unproven on machines, see docs/cam.md "Other controls") ·
 P setup sheet and tool list · N setup sheet with pictures · Y NC program versions, approval and release · Y route and

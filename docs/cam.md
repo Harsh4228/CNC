@@ -207,6 +207,42 @@ the whole part unless its own face is certainly open.
 
 **Every program must be checked on the control's graphics and dry run before cutting.**
 
+## Machine library, machine check, machining cost and probing (VMC)
+
+Machine tool definitions, a price of the program, and probing, built from what the shop types in. None of it has been run on a real machine
+or looked at in a browser; the pure rules are unit-tested (`apps/api/tests/cam-machine.test.ts`, `apps/web/src/lib/camMachine.test.ts`).
+
+**Machine library** (`cam_machines`, API `/cam/machines`, `cam.view` to read, `cam.use` to change, staff only; a machine is switched off, never deleted, with an audit entry).
+A machine has a name, the control, X / Y / Z travel (mm), whether its position display runs from 0 to minus or to plus, highest spindle speed, highest cutting
+feed, rapid rate, time of one tool change, tool pockets, rotary axes (none, A, B, A and B) and, optionally, a machine type. It is managed in the Code step, in the folded
+panel **Machine check, time and cost** of every milling program (Add a machine, Change this machine). No machine is delivered ready made: every number is typed by the shop.
+
+**Machine check** (`machineCheck.ts`, `POST /cam/machines/:id/review`). The program's moves are read from its text and measured from work zero. The travel can only be
+checked when the person types the **machine position of the work offset**: move the tool to work zero and read X, Y, Z on the machine position screen. Without it
+the check says plainly that the travel was not checked, and it does not pass. With it, every X, Y and Z (also the Z and R of drilling cycles) must lie inside the
+travel; a refusal names the axis, the line and how many mm it is past the end. Also refused: a speed word above the machine's highest rpm, a feed above its highest
+cutting feed, more different tools than tool pockets, an A or B move on a machine without that axis. Warned: several work offsets in one program (only one zero is
+checked), G92 / G10, incremental moves (G91, not followed), a tool number above the pocket count. Not read, and told: Siemens CYCLE calls, macro lines, the swing of an
+arc between its end points (only end points are tested), constant surface speed and feed per revolution (not compared). Lathe programs are not checked.
+
+**Machining cost** (internal). The time is read back from the program with the machine's own feed limit, rapid rate and tool change time (the same reader as the
+cycle time above): cutting + rapid + tool change (+ dwell) minutes. The price is that time times the hour rate of the machine's **machine type** as quotes use it
+(`getMachineTypeRates`: a fixed rate of the type, else the average of its rated machines; the rate carries the machine costs and the Finance, Shop costs share). Nothing is invented:
+a machine with no machine type, or a type with no rate, shows the minutes and says "No cost" with what to set. The cost leaves out material, tools and setup. It is
+shown only on the Code step (and on the setup sheet when its box is ticked), which is for staff; the review route is behind `authenticate` and `requireInternal`.
+
+**Probing** (`probing.ts`, `POST /cam/machines/probing`). We do not know any control's probe macros, so none is written. For each routine (find a corner, a bore centre, a boss
+centre) the person types the macro call lines of their own machine with `{X} {Y} {Z} {D}` where our numbers go; the approximate position and diameter are typed too. The
+lines are put, as typed (capitals), right after the first work offset line, between two marker comments. A template that is empty, uses another placeholder, needs a
+number that was not given, or looks like a program start (% or an O number) is refused, and so is a program with no G54 to G59 line. The panel shows a red warning that these are the
+shop's own words, that CAM has not checked them or the probe's moves, and that they must be proved with the tool and probe raised. The machine check skips the lines
+between the markers. The templates are kept in this browser only. Not done: probing cycles of our own, tool setting, writing the measured value into the offset,
+in-process probing, and any check that the probe path is clear of the part.
+
+**Setup sheet.** On the NC program page the setup sheet's toolbar has a Machine choice with the machine position of the work offset: the sheet then prints a
+**Machine check** paragraph (inside the limits or not, the reach from work zero, the time, the refusals and warnings) and, only when "Print the cost" is ticked, the machining cost.
+The choice is not saved with the program version.
+
 ## Code
 `apps/api/src/modules/cam/`: `step.ts` (reader), `features.ts` (profile and holes), `pockets.ts` (pockets and the
 cutter path in them), `lathe.ts`, `mill.ts`.
