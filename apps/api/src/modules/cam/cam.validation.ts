@@ -67,6 +67,11 @@ export const generateSchema = z.object({
 })
 export type GenerateInput = z.infer<typeof generateSchema>
 
+/** Lathe by hand: the settings, and per end the steps to make, in order, with their own tool or speed */
+const latheStepList = z.array(z.object({ key: z.string().regex(/^[A-Z_]+( \d{1,2})?$/), tool: toolWord.optional(), speed: between(10, 3000).optional() })).max(30)
+export const latheHandSchema = generateSchema.extend({ plan: z.object({ A: latheStepList.optional(), B: latheStepList.optional() }) })
+export type LatheHandInput = z.infer<typeof latheHandSchema>
+
 /** Programming by hand: the operations in the order they are to be cut. */
 export const manualSchema = z.object({
   mill: generateSchema.shape.mill,

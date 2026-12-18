@@ -28,6 +28,9 @@ The **By hand** tab: click holes and pockets on the model, add an operation (fac
 tap) with a tool number and, if wanted, speed and feed, put them in order, make the code. One program per side. It uses
 the same cutting code as the automatic programs (`manual.ts` → `mill.ts`). A lower face counts as open only when
 nothing uncut in the model lies over it. The list is kept in the browser. Lathe work by hand is not there yet.
+On a turned part the same tab starts with **Lathe**: per end, choose which tool steps to make (rough face, rough and finish
+outside, rough and finish bore, grooves, threads), their order, and each one's tool word and speed. The code refuses an
+order that would crash (`lathe.ts`: finishing needs its roughing first; grooves and threads need their side finished).
 What is left compared with NX: `docs/nx-parity.md`.
 
 ## Not done

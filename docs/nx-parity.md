@@ -22,7 +22,7 @@ by CAM · N holders · N tool shapes in the view · N cutting data by material �
 
 ## Operations: how you work
 Y automatic programs · Y by hand: pick on the model, add operation, order them (VMC) · Y own speed and feed (VMC) ·
-N by hand on the lathe · N save operation lists on the server · N copy an operation list to a similar part ·
+Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · N save operation lists on the server · N copy an operation list to a similar part ·
 N templates per part family · N pattern / mirror / transform of tool paths · N re-order inside one operation
 
 ## Holes

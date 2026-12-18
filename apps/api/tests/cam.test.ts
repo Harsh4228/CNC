@@ -522,3 +522,41 @@ describe('programming by hand', () => {
     expect(run([{ kind: 'MILL', features: [id], toolNo: 1, toolDia: 8 }] as never, { workOffset: 56 }).code).toContain('G56 G00')
   })
 })
+
+describe('lathe by hand', () => {
+  const part = findFeatures(readStepSolid(flange()))
+  const auto = lathePrograms(part, lathe, { outer: new Map(), inner: new Map() }, 'Flange')
+  const make = (plan: Parameters<typeof lathePrograms>[4]) => lathePrograms(part, lathe, { outer: new Map(), inner: new Map() }, 'Flange', plan)
+
+  test('lists the steps of each end, in the automatic order, with their time', () => {
+    const keys = auto[0].steps.map(x => x.key)
+    expect(keys.slice(0, 2)).toEqual(['ROUGH_FACE', 'ROUGH_OD'])
+    expect(keys.indexOf('FINISH_OD')).toBeGreaterThan(keys.indexOf('ROUGH_OD'))
+    expect(auto[0].steps.every(x => x.minutes > 0 && /^T\d{4}$/.test(x.tool))).toBe(true)
+    // The times of the steps add up to the program's time
+    expect(Math.abs(auto[0].steps.reduce((n, x) => n + x.minutes, 0) - auto[0].minutes)).toBeLessThan(0.02)
+  })
+
+  test('the same steps in the same order give the same program', () => {
+    const same = make({ A: auto[0].steps.map(x => ({ key: x.key })), B: auto[1].steps.map(x => ({ key: x.key })) })
+    expect(same[0].code).toBe(auto[0].code)
+    expect(same[1].code).toBe(auto[1].code)
+  })
+
+  test('a step can be left out, and takes its time with it; its tool and speed can change', () => {
+    const [first] = make({ A: [{ key: 'ROUGH_OD', tool: 'T0909', speed: 120 }, { key: 'FINISH_OD' }] })
+    expect(first.code).toContain('T0909')
+    expect(first.code).toContain('G96 S120 M03')
+    expect(first.code).not.toContain('ROUGH FACE')
+    expect(first.code.match(/^M30$/gm)).toHaveLength(1)
+    expect(first.minutes).toBeLessThan(auto[0].minutes)
+    expect(first.notes.join(' ')).toContain('Left out by hand')
+  })
+
+  test('an order that would crash is refused', () => {
+    expect(() => make({ A: [{ key: 'FINISH_OD' }, { key: 'ROUGH_OD' }] })).toThrow('must come after rough outside')
+    expect(() => make({ A: [{ key: 'FINISH_OD' }] })).toThrow('must come after rough outside')
+    expect(() => make({ A: [{ key: 'ROUGH_OD' }, { key: 'ROUGH_OD' }] })).toThrow('twice')
+    expect(() => make({ A: [{ key: 'NOPE' }] })).toThrow('not a step')
+  })
+})

@@ -16,6 +16,7 @@ import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
 import { CamProgram } from './CamProgram'
 import { PocketMap } from './CamViews'
+import { LatheByHand } from './LatheByHand'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
 
@@ -80,7 +81,8 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">1. Click holes or pockets on the model. 2. Add an operation. 3. Put them in order and make the code. This is for VMC work; lathe by hand is not there yet.</p>
+      {shape?.frame.turned && <LatheByHand revId={revId} fileName={fileName} settings={settings} steps={steps} />}
+      <p className="text-sm text-muted-foreground">{shape?.frame.turned ? 'Milling and drilling on the same part. ' : ''}1. Click holes or pockets on the model. 2. Add an operation. 3. Put them in order and make the code..</p>
       <Suspense fallback={<LoadingSpinner />}>
         <ModelViewer revId={revId} select={{ faces: picked.flatMap(f => f.faces), onFace: face => { const hit = features.find(f => f.faces.includes(face)); if (hit) toggle(hit.id); else toast({ title: 'No hole or pocket on that face' }) } }} />
       </Suspense>

@@ -39,8 +39,14 @@ interface Path { start: Move; moves: Move[]; dips: Dip[]; spans: Span[] }
 interface Groove { from: number; to: number; level: number; floor: number }
 type Sign = 1 | -1
 
+/** One tool step of a lathe program: it can be left out, moved, given another tool or speed (programming by hand) */
+export interface LatheStep { key: string; title: string; kind: 'TURN' | 'THREAD'; tool: string; minutes: number }
+export interface LathePlan { A?: { key: string; tool?: string; speed?: number }[]; B?: { key: string; tool?: string; speed?: number }[] }
+
 export interface Setup {
   end: 'A' | 'B'
+  /** Every step this end can make, in the automatic order */
+  steps: LatheStep[]
   code: string
   minutes: number
   stockR: number
@@ -300,7 +306,7 @@ function deviationOf(blocks: string[], spans: Span[], limit: number, sign: Sign)
   return round3(worst)
 }
 
-export function lathePrograms(part: PartFeatures, settings: LatheSettings, targets: Targets, name: string): Setup[] {
+export function lathePrograms(part: PartFeatures, settings: LatheSettings, targets: Targets, name: string, plan?: LathePlan): Setup[] {
   const s = settings
   const stockR = (s.stockDia ?? part.maxDia + 2 * s.stockPerSide) / 2
   if (stockR < part.maxDia / 2 - EPS) throw new Error(`The stock Ø${round3(2 * stockR)} is smaller than the part Ø${round3(part.maxDia)}`)
@@ -399,13 +405,18 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     const home = `${s.home} U0. W0.`
     const rough: Setup['rough'] = []
     let minutes = 0
+    // Cutting time is kept per step, so a step left out takes its time with it
+    const spent: Record<string, number> = {}
+    let cur = ''
+    const spend = (v: number) => { minutes += v; spent[cur] = (spent[cur] ?? 0) + v }
+    const blocks: { key: string; title: string; kind: 'TURN' | 'THREAD'; internal: boolean; lines: string[] }[] = []
     const rpm = (dia: number) => Math.min(s.maxRpm, 1000 * s.cuttingSpeed / (Math.PI * Math.max(Math.abs(dia), 1)))
-    const cutTime = (length: number, dia: number, feed: number) => { minutes += length / (feed * rpm(dia)) }
+    const cutTime = (length: number, dia: number, feed: number) => { spend(length / (feed * rpm(dia))) }
     const pass = (z1: number, r1: number, z2: number, r2: number) => {
       rough.push([round3(z1), round3(r1), round3(z2), round3(r2)])
       const length = Math.hypot(z2 - z1, r2 - r1)
       cutTime(length, r1 + r2, s.roughFeed)
-      minutes += length / 8000   // back at rapid
+      spend(length / 8000)   // back at rapid
     }
 
     const code: string[] = [
@@ -414,14 +425,15 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       `(STOCK DIA ${num(stockD)} - LENGTH ${num(length + 2 * faceStock)})`,
       `(Z0 = FINISHED FACE ON END ${end})`,
     ]
-    const tool = (title: string, t: string, body: string[]) => {
-      code.push(`(${title})`, 'G21 G40 G99', home, t, `${s.maxSpeedCode} S${s.maxRpm}`, `G96 S${Math.round(s.cuttingSpeed)} M03`, ...body, 'G97 M09', 'M05', home, 'M01')
-      minutes += 0.2
+    const tool = (key: string, title: string, t: string, body: string[], internal = false) => {
+      cur = key
+      blocks.push({ key, title, kind: 'TURN', internal, lines: [`(${title})`, 'G21 G40 G99', home, t, `${s.maxSpeedCode} S${s.maxRpm}`, `G96 S${Math.round(s.cuttingSpeed)} M03`, ...body, 'G97 M09', 'M05', home, 'M01'] })
+      spend(0.2)
     }
 
     // ── Roughing ────────────────────────────────────────────────────────────
     if (faceStock > s.finishZ) {
-      tool('ROUGH FACE', s.tools.roughOd, [
+      tool('ROUGH_FACE', 'ROUGH FACE', s.tools.roughOd, [
         `G00 X${num(stockD + 4)} Z10.`,
         `G00 Z${num(faceStock + 1)} M08`,
         `G72 W${num(s.depthOfCut)} R${num(s.retract)}`,
@@ -442,7 +454,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     if (od) {
       finishOd = sample(od)
       odBlocks = cycleBlocks(od, 100, 199, stockD)
-      tool('ROUGH OUTSIDE', s.tools.roughOd, [
+      tool('ROUGH_OD', 'ROUGH OUTSIDE', s.tools.roughOd, [
         `G00 X${num(stockD + 4)} Z10.`,
         'G00 Z2. M08',
         `G00 X${num(stockD)}`,
@@ -463,14 +475,14 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       finishBore = sample(idPath)
       const endZ = finishBore.at(-1)![0]
       boreBlocks = cycleBlocks(idPath, 200, 299, 2 * preHoleR)
-      tool('ROUGH BORE', s.tools.roughBore, [
+      tool('ROUGH_BORE', 'ROUGH BORE', s.tools.roughBore, [
         `G00 X${num(2 * preHoleR)} Z10.`,
         'G00 Z2. M08',
         `G71 U${num(s.depthOfCut)} R${num(s.retract)}`,
         `G71 P200 Q299 U-${num(s.finishX)} W${num(s.finishZ)} F${num(s.roughFeed)}`,
         ...boreBlocks,
         'G00 Z10.',
-      ])
+      ], true)
       for (let r = preHoleR + s.depthOfCut; r < idPath.start.r - s.finishX / 2; r += s.depthOfCut) pass(2, r, Math.max(endZ, reach(finishBore, r + s.finishX / 2, -1)) + s.finishZ, r)
     }
 
@@ -491,7 +503,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         const down = (bottom: number) => {
           for (let r = g.level - sign * s.groove.peck; sign * r > sign * bottom; r -= sign * s.groove.peck) out.push(`G01 X${num(2 * r)} ${f}`, `G00 X${num(2 * r + sign)}`)
           out.push(`G01 X${num(2 * bottom)} ${f}`)
-          minutes += Math.abs(g.level - bottom) / (s.groove.feed * rpm(2 * g.level)) * 1.2
+          spend(Math.abs(g.level - bottom) / (s.groove.feed * rpm(2 * g.level)) * 1.2)
         }
         const up = () => out.push(`G01 X${num(over)} F0.2`)
         out.push(`G00 Z${num(mid)}`, `G01 X${num(over)} F0.2`)
@@ -515,7 +527,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       return out
     }
 
-    const threadBlocks: { title: string; toolWord: string; rpm: number; body: string[] }[] = []
+    const threadBlocks: { key: string; internal: boolean; title: string; toolWord: string; rpm: number; body: string[] }[] = []
     for (const t of threads) {
       const path = t.internal ? idPath : od
       const [z1, z2] = [toZ(t.z1), toZ(t.z2)]
@@ -541,10 +553,11 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       if (near - zEnd < t.pitch) { notes.push(`${t.what}: the diameter is too short, so it is NOT cut.`); t.done = true; continue }
       if (t.internal && startX < 6) { notes.push(`${t.what}: too small to cut with a bar. Tap it.`); t.done = true; continue }
       t.done = true
+      cur = `THREAD ${threads.indexOf(t)}`
       const speed = Math.round(Math.min(s.maxRpm, 1000 * s.threadSpeed / (Math.PI * t.major)))
       const final = t.internal ? t.major : t.major - 2 * depth
       threadBlocks.push({
-        title: t.what.toUpperCase(), toolWord: t.internal ? s.tools.threadBore : s.tools.threadOd, rpm: speed,
+        key: cur, internal: t.internal, title: t.what.toUpperCase(), toolWord: t.internal ? s.tools.threadBore : s.tools.threadOd, rpm: speed,
         body: [
           ...(t.internal ? [`G00 X${num(startX)} Z10.`, `G00 Z${num(zStart)} M08`] : [`G00 X${num(stockD + 4)} Z10.`, `G00 Z${num(zStart)} M08`, `G00 X${num(startX)}`]),
           `G76 P01${relief ? '00' : '10'}60 Q50 R0.05`,
@@ -553,7 +566,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         ],
       })
       threadsCut.push([round3(near), round3(zEnd), round3(Math.min(beforeThread(t), final) / 2), round3(Math.max(beforeThread(t), final) / 2)])
-      minutes += 10 * (zStart - zEnd) / (t.pitch * speed)
+      spend(10 * (zStart - zEnd) / (t.pitch * speed))
       notes.push(`${t.what}: cut with G76 (two-line form, Fanuc 0i and later). ${t.internal ? 'Bored' : 'Turned'} to Ø${round3(beforeThread(t))} first.${shoulder ? ' No relief groove: it pulls out before the shoulder, check the thread length on the drawing.' : ''} Check it with a thread gauge.`)
     }
 
@@ -564,8 +577,9 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         cutTime(Math.hypot(z1 - z0, r1 - r0), r0 + r1, s.finishFeed)
       }
     }
+    cur = 'FINISH_OD'
     cutTime(stockR - Math.max(0, faceEndX / 2), stockR, s.finishFeed)
-    tool('FINISH FACE AND OUTSIDE', s.tools.finishOd, [
+    tool('FINISH_OD', 'FINISH FACE AND OUTSIDE', s.tools.finishOd, [
       `G00 X${num(stockD + 2)} Z10.`,
       'G00 Z0. M08',
       `G01 X${num(faceEndX)} F${num(s.finishFeed)}`,
@@ -579,23 +593,55 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     ])
     along(finishOd)
     if (boreBlocks) {
-      tool('FINISH BORE', s.tools.finishBore, [
+      tool('FINISH_BORE', 'FINISH BORE', s.tools.finishBore, [
         `G00 X${num(2 * preHoleR)} Z10.`,
         'G00 Z5. M08',
         `G00 ${s.noseComp ? 'G41 ' : ''}X${num(2 * preHoleR)} Z2. F${num(s.finishFeed)}`,
         'G70 P200 Q299',
         `G00 ${s.noseComp ? 'G40 ' : ''}Z10.`,
-      ])
+      ], true)
       along(finishBore)
     }
-    if (odGrooves.length) tool('GROOVE OUTSIDE', s.tools.grooveOd, groove(odGrooves, 1))
-    if (idGrooves.length) tool('GROOVE BORE', s.tools.grooveBore, groove(idGrooves, -1))
+    if (odGrooves.length) { cur = 'GROOVE_OD'; tool('GROOVE_OD', 'GROOVE OUTSIDE', s.tools.grooveOd, groove(odGrooves, 1)) }
+    if (idGrooves.length) { cur = 'GROOVE_BORE'; tool('GROOVE_BORE', 'GROOVE BORE', s.tools.grooveBore, groove(idGrooves, -1), true) }
     for (const t of threadBlocks) {
-      code.push(`(${t.title.replace(/[()]/g, ' ')})`, 'G21 G40 G99', home, t.toolWord, `G97 S${t.rpm} M03`, ...t.body, 'M09', 'M05', home, 'M01')
-      minutes += 0.2
+      cur = t.key
+      blocks.push({ key: t.key, title: t.title, kind: 'THREAD', internal: t.internal, lines: [`(${t.title.replace(/[()]/g, ' ')})`, 'G21 G40 G99', home, t.toolWord, `G97 S${t.rpm} M03`, ...t.body, 'M09', 'M05', home, 'M01'] })
+      spend(0.2)
     }
     // A thread no setup could reach is said, not silently left out
     if (index === 1) for (const t of threads) if (!t.done) notes.push(`${t.what} is NOT cut: neither clamping turns that diameter.`)
+    // The steps in the order asked for (or the automatic order). A step may be left out, but not put where it would crash.
+    const steps: LatheStep[] = blocks.map(b => ({ key: b.key, title: b.title, kind: b.kind, tool: b.lines[3], minutes: round3(spent[b.key] ?? 0) }))
+    const order = plan?.[end] ?? blocks.map(b => ({ key: b.key }) as { key: string; tool?: string; speed?: number })
+    const position = new Map(order.map((o, i) => [o.key, i]))
+    if (position.size !== order.length) throw new Error(`End ${end}: a step is in the list twice.`)
+    for (const o of order) if (!blocks.some(b => b.key === o.key)) throw new Error(`End ${end}: "${o.key}" is not a step of this end.`)
+    const mustFollow = (b: typeof blocks[number], before: string, why: string) => {
+      const at = position.get(b.key)
+      if (at === undefined || !blocks.some(x => x.key === before)) return
+      if (!(position.get(before) !== undefined && position.get(before)! < at)) throw new Error(`End ${end}: ${b.title.toLowerCase()} ${why}`)
+    }
+    for (const b of blocks) {
+      if (b.key === 'FINISH_OD') mustFollow(b, 'ROUGH_OD', 'must come after rough outside: it finishes the shape the roughing cycle holds.')
+      if (b.key === 'FINISH_BORE') mustFollow(b, 'ROUGH_BORE', 'must come after rough bore: it finishes the shape the roughing cycle holds.')
+      if (b.key === 'GROOVE_OD' || (b.kind === 'THREAD' && !b.internal)) mustFollow(b, 'FINISH_OD', 'must come after finish outside: it is cut into the finished diameter.')
+      if (b.key === 'GROOVE_BORE' || (b.kind === 'THREAD' && b.internal)) mustFollow(b, 'FINISH_BORE', 'must come after finish bore: it is cut into the finished bore.')
+    }
+    let used = 0
+    for (const o of order) {
+      const b = blocks.find(x => x.key === o.key)!
+      const lines = [...b.lines]
+      if (o.tool) lines[3] = o.tool
+      if (o.speed) for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(b.kind === 'TURN' ? /^G96 S\d+ M03$/ : /^G97 S\d+ M03$/, b.kind === 'TURN' ? `G96 S${Math.round(o.speed)} M03` : `G97 S${Math.round(o.speed)} M03`)
+      code.push(...lines)
+      used += spent[b.key] ?? 0
+    }
+    if (plan?.[end]) {
+      const left = blocks.filter(b => !position.has(b.key)).map(b => b.title.toLowerCase())
+      if (left.length) notes.push(`Left out by hand: ${left.join(', ')}. Make sure another setup or tool does them.`)
+      minutes = used
+    }
     code.push('M30', '%')
 
     const deviation = Math.max(
@@ -619,6 +665,6 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     notes.push(`Z0 is the finished face on end ${end}. Finished length ${round3(part.length)}.`)
     if (s.noseComp) notes.push('Enter each finishing tool\'s nose radius and tip number in its offset, or G42 / G41 will cut wrong.')
 
-    return { end, code: code.join('\n'), minutes: Math.round(minutes * 100) / 100, stockR, faceStock, preHoleR, model, rough, finishOd, finishBore, grooves, threads: threadsCut, notes, deviation }
+    return { end, steps, code: code.join('\n'), minutes: Math.round(minutes * 100) / 100, stockR, faceStock, preHoleR, model, rough, finishOd, finishBore, grooves, threads: threadsCut, notes, deviation }
   })
 }

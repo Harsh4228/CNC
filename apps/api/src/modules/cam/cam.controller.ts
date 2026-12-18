@@ -26,6 +26,10 @@ export const camController = {
     try { success(res, await generate(req.params.revId, req.body)) } catch (err) { next(err) }
   },
 
+  lathe: async (req: Request, res: Response, next: NextFunction) => {
+    try { const { plan, ...input } = req.body; success(res, await generate(req.params.revId, input, plan)) } catch (err) { next(err) }
+  },
+
   manual: async (req: Request, res: Response, next: NextFunction) => {
     try { success(res, await generateByHand(req.params.revId, req.body)) } catch (err) { next(err) }
   },

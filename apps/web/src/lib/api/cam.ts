@@ -17,8 +17,11 @@ export interface CamHole {
   dia: number; x: number; y: number; top: number; bottom: number; through: boolean; flat: boolean
   side: 'A' | 'B' | 'R'; angle: number | null; note: string | null
 }
+export interface CamStep { key: string; title: string; kind: 'TURN' | 'THREAD'; tool: string; minutes: number }
+/** Lathe by hand: per end the steps to make, in order */
+export type CamStepPlan = Partial<Record<'A' | 'B', { key: string; tool?: string; speed?: number }[]>>
 export interface CamSetup {
-  end: 'A' | 'B'; code: string; minutes: number; stockR: number; faceStock: number; preHoleR: number
+  end: 'A' | 'B'; steps: CamStep[]; code: string; minutes: number; stockR: number; faceStock: number; preHoleR: number
   model: [number, number][]; rough: [number, number, number, number][]; finishOd: [number, number][]; finishBore: [number, number][]
   grooves: [number, number, number, number][]; threads: [number, number, number, number][]
   notes: string[]; deviation: number
@@ -78,6 +81,9 @@ export const camApi = {
   /** Reads the model and returns the programs; changes nothing */
   generate: (revId: string, settings: CamSettings): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/generate`, settings).then((r) => r.data),
+  /** Lathe: the steps of each end (empty plan), or the programs for the steps chosen by hand */
+  latheByHand: (revId: string, settings: CamSettings, plan: CamStepPlan): Promise<CamResult> =>
+    api.post(`/cam/models/${revId}/lathe`, { ...settings, plan }).then((r) => r.data),
   /** The programs for operations chosen by hand on the model; changes nothing */
   manual: (revId: string, body: { mill: CamSettings['mill'] & { workOffset?: number }; operations: CamManualOperation[] }): Promise<{ programs: CamManualProgram[] }> =>
     api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),

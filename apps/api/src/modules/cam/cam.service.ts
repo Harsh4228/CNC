@@ -12,7 +12,7 @@ import { ensureItemRouting, markRoutingEdited } from '../master/itemRouting'
 import { assertMachineType } from '../master/machineTypes'
 import { stepFieldsFor, workTypeOf } from '../master/stepWork'
 import { findFeatures, rAt, round3, type PartFeatures } from './features'
-import { diaKey, lathePrograms, levelDiameters, type Targets } from './lathe'
+import { diaKey, lathePrograms, levelDiameters, type LathePlan, type Targets } from './lathe'
 import { drillPrograms } from './mill'
 import { manualPrograms, modelFeatures } from './manual'
 import { readStepSolid } from './step'
@@ -167,12 +167,12 @@ export async function generateByHand(revId: string, input: ManualInput) {
   return { programs: explain(() => manualPrograms(part, input.operations, input.mill, model.drawingNo)) }
 }
 
-export async function generate(revId: string, input: GenerateInput) {
+export async function generate(revId: string, input: GenerateInput, plan?: LathePlan) {
   const { model, solid, explain } = await readModel(revId)
   const part = explain(() => findFeatures(solid))
   const drawing = input.useDrawingTolerance && model.itemId ? await drawingTargets(model.itemId, part) : null
   const targets = drawing?.targets ?? { outer: new Map(), inner: new Map() }
-  const setups = part.turned ? explain(() => lathePrograms(part, input.lathe, targets, model.drawingNo)) : []
+  const setups = part.turned ? explain(() => lathePrograms(part, input.lathe, targets, model.drawingNo, plan)) : []
   const drill = explain(() => drillPrograms(part.holes, input.mill, model.drawingNo, part.pockets, part.turned ? undefined : part.extent, part.turned ? part.maxDia / 2 : 0))
   return {
     part: {
