@@ -55,6 +55,16 @@ M30`)
     expect(r.segs.at(-1)!.angle).toBe(90)
   })
 
+  test('arc approach with compensation: the arcs (G40) and the straight G41 / G40 moves are all drawn', () => {
+    const r = parseNc('G21 G17 G90\nG00 X0 Y0\nG01 Z-2. F100\nG03 X10. Y5. I0. J5. F200\nG01 G41 D5 X20. Y5. F200\nG01 X40.\nG01 G40 X50. Y5.\nG03 X60. Y10. I0. J5.\nM30')
+    const feed = r.segs.filter(x => !x.rapid)
+    // arcs are cut into short pieces; both arcs and the three straight moves end where they were programmed
+    expect(feed.length).toBeGreaterThan(6)
+    const ends = (x: number, y: number) => feed.some(g => Math.abs(g.b[0] - x) < 1e-6 && Math.abs(g.b[1] - y) < 1e-6)
+    expect(ends(10, 5) && ends(20, 5) && ends(40, 5) && ends(50, 5) && ends(60, 10)).toBe(true)
+    expect(r.notes.filter(n => n.text.includes('G41')).length).toBe(1)
+  })
+
   test('what is not followed is said', () => {
     const r = parseNc('G41 G1 X5. F100\nG1 X6.')
     expect(r.notes.map(n => n.text).join(' ')).toContain('G41')

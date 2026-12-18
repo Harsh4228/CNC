@@ -112,7 +112,7 @@ export interface CamManualOperation {
   /** Milling options (all off when left out): helical entry, lead-in / lead-out, cutter compensation G41 / G42, trochoidal slots */
   entry?: 'RAMP' | 'HELIX'; helixDia?: number; helixAngle?: number
   lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number
-  comp?: boolean; compNo?: number; trochoidal?: boolean
+  comp?: boolean; compNo?: number; compArc?: boolean; compArcAngle?: number; compClear?: number; trochoidal?: boolean
   planar?: CamPlanarParams
   undercut?: CamUndercutParams
   wrap?: CamWrapParams

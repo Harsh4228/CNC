@@ -275,6 +275,9 @@ export const manualSchema = z.object({
     leadSize: between(0.2, 50).optional(),
     comp: z.boolean().optional(),
     compNo: z.number().int().min(1).max(200).optional(),
+    compArc: z.boolean().optional(),
+    compArcAngle: between(10, 180).optional(),
+    compClear: between(0, 20).optional(),
     trochoidal: z.boolean().optional(),
     preDia: between(1, 400).optional(),
     planar: planarSchema.optional(),
@@ -313,7 +316,8 @@ export const manualSchema = z.object({
     .refine(o => o.kind !== 'WRAP_PATH' || (o.wrap?.path && o.wrap.path.length >= 2), 'Give at least two points of the path')
     .refine(o => !['T_SLOT', 'DOVETAIL', 'WRAP_TEXT', 'WRAP_PATH'].includes(o.kind) || (!o.transform && o.order !== 'NEAREST'), 'Pattern, mirror and nearest-first order are not made for slots and wrapping')
     .refine(o => o.kind === 'MILL' || !hasMillOptions(o), 'Helical entry, lead-in / lead-out, compensation and trochoidal paths belong to milling only')
-    .refine(o => !o.comp || o.lead !== 'ARC', 'Cutter compensation must start on a straight move: choose a line lead-in or turn compensation off')).min(1).max(60),
+    .refine(o => !o.comp || o.lead !== 'ARC' || !!o.compArc, 'Cutter compensation must start on a straight move: choose a line lead-in, switch on the arc approach (arc cut with compensation off), or turn compensation off')
+    .refine(o => !o.compArc || (!!o.comp && o.lead === 'ARC'), 'The arc approach needs cutter compensation on and "Tangent arc" as the lead-in')).min(1).max(60),
 })
 export type ManualInput = z.infer<typeof manualSchema>
 
