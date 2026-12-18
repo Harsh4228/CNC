@@ -37,7 +37,7 @@ export default function QuotationList() {
   const columns: ColumnDef<Quotation>[] = [
     {
       accessorKey: 'quotNo',
-      header: 'Quot#',
+      header: 'Quotation no.',
       cell: ({ getValue }) => <span className="font-mono font-medium">{getValue() as string}</span>,
     },
     {
@@ -46,14 +46,14 @@ export default function QuotationList() {
       cell: ({ row }) => (row.original as any).customer?.name || row.original.customerId || '-', accessorFn: (record) => record?.customerId},
     {
       accessorKey: 'rfqId',
-      header: 'RFQ#',
+      header: 'Enquiry',
       cell: ({ getValue }) => getValue() ? (
-        <span className="font-mono text-xs text-muted-foreground">{(getValue() as string).slice(0, 8)}â€¦</span>
+        <span className="font-mono text-xs text-muted-foreground">{(getValue() as string).slice(0, 8)}…</span>
       ) : '-',
     },
     {
       accessorKey: 'validUntil',
-      header: 'Valid Until',
+      header: 'Valid until',
       cell: ({ getValue, row }) => {
         const v = getValue() as string
         if (!v) return <span className="text-muted-foreground">-</span>
@@ -87,19 +87,19 @@ export default function QuotationList() {
     <div>
       <PageHeader
         title="Quotations"
-        description="Manage customer quotations"
+        description="Prices you have given to customers, and where each one stands"
         breadcrumbs={[{ label: 'Sales' }, { label: 'Quotations' }]}
         actions={
-          <div className="flex gap-2">
+          <>
             {canEditSales && (
               <Button variant="outline" onClick={() => setSettingsOpen(true)}>
                 <SlidersHorizontal className="mr-2 h-4 w-4" />Quote settings
               </Button>
             )}
             <Button onClick={() => navigate('/sales/quotations/new')}>
-              <Plus className="mr-2 h-4 w-4" />New Quotation
+              <Plus className="mr-2 h-4 w-4" />New quotation
             </Button>
-          </div>
+          </>
         }
       />
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Quotation>(params => salesApi.getQuotations({ ...(status !== 'ALL' && { status }), ...params }))}
@@ -110,7 +110,7 @@ export default function QuotationList() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search quotations..."
+        searchPlaceholder="Search by number or customer…"
         toolbar={<>{
           <Select value={status} onValueChange={(v) => { setStatus(v); tableQuery.resetPage() }}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>

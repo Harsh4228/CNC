@@ -1,3 +1,5 @@
+import { StatTile, StatTileRow } from '@/components/sales/DocBlocks'
+import { portalSummary } from '@/components/sales/docLogic'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -68,17 +70,17 @@ function OrderCard({ order }: { order: PortalOrder }) {
   return (
     <Card className="overflow-hidden">
       <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <CardTitle className="text-base font-mono">{order.soNo}</CardTitle>
-              <Badge variant="outline" className="text-xs">{order.poNumber || 'No PO#'}</Badge>
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="break-all text-base font-mono">{order.soNo}</CardTitle>
+              <Badge variant="outline" className="max-w-full truncate text-xs">{order.poNumber ? `PO ${order.poNumber}` : 'No PO number'}</Badge>
             </div>
-            <div className="text-sm text-muted-foreground mt-0.5">
-              Order Date: {formatDate(order.soDate)} · Due: <span className="font-medium">{formatDate(order.deliveryDate)}</span>
+            <div className="mt-0.5 text-sm text-muted-foreground">
+              Ordered {formatDate(order.soDate)} · Due <span className="font-medium text-foreground">{formatDate(order.deliveryDate)}</span>
             </div>
           </div>
-          <div className={`flex items-center gap-1.5 ${config.color}`}>
+          <div className={`flex shrink-0 items-center gap-1.5 ${config.color}`}>
             <StatusIcon className="h-4 w-4" />
             <span className="text-sm font-medium">{config.label}</span>
           </div>
@@ -89,12 +91,12 @@ function OrderCard({ order }: { order: PortalOrder }) {
         {/* Items */}
         <div className="space-y-2">
           {order.items.map((item) => (
-            <div key={item.id} className="flex items-center justify-between text-sm rounded-md bg-slate-50 px-3 py-2">
-              <div>
-                <span className="font-medium">{item.itemName}</span>
-                <span className="text-muted-foreground text-xs ml-1">({item.itemCode})</span>
+            <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-muted/50 px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1 basis-48">
+                <span className="break-words font-medium">{item.itemName}</span>
+                <span className="ml-1 break-all text-xs text-muted-foreground">({item.itemCode})</span>
               </div>
-              <div className="text-right">
+              <div className="shrink-0 text-right">
                 <div className="font-medium">
                   <span className="text-green-600">{item.qtyDispatched}</span>/{item.qty} pcs
                 </div>
@@ -109,7 +111,7 @@ function OrderCard({ order }: { order: PortalOrder }) {
         {/* Dispatch progress */}
         <div className="space-y-1">
           <div className="flex justify-between text-xs text-muted-foreground">
-            <span>Dispatch Progress</span>
+            <span>Sent to you so far</span>
             <span>{dispatchedQty}/{totalQty} pcs ({progressPct}%)</span>
           </div>
           <Progress value={progressPct} className="h-2" />
@@ -117,7 +119,7 @@ function OrderCard({ order }: { order: PortalOrder }) {
 
         {/* Production progress (expandable) */}
         <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)} className="w-full">
-          {expanded ? 'Hide' : 'Show'} Production Details
+          {expanded ? 'Hide' : 'Show'} production steps and deliveries
         </Button>
 
         {expanded && (
@@ -191,6 +193,7 @@ export default function PortalOrders() {
   })
 
   const orders: PortalOrder[] = data?.items || []
+  const summary = portalSummary(orders)
 
   const handleLogout = async () => {
     sessionStorage.removeItem('portal-customer')
@@ -201,7 +204,7 @@ export default function PortalOrders() {
   return (
     <div className="min-h-screen bg-background">
       <header className="bg-card border-b sticky top-0 z-10">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <BrandLogo className="h-9 max-w-[160px]" />
             <span className="h-8 w-px shrink-0 bg-slate-200" />
@@ -217,10 +220,19 @@ export default function PortalOrders() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-lg">Your Orders</h2>
-          {!isLoading && <span className="text-sm text-muted-foreground">{orders.length} order(s)</span>}
+        <div>
+          <h2 className="text-lg font-semibold">Your orders</h2>
+          <p className="text-sm text-muted-foreground">Where each order stands, and what has been delivered to you.</p>
         </div>
+
+        {!isLoading && orders.length > 0 && (
+          <StatTileRow>
+            <StatTile label="Orders">{summary.orders}</StatTile>
+            <StatTile label="Still open">{summary.open}</StatTile>
+            <StatTile label="Pieces to come">{summary.pending.toLocaleString()}</StatTile>
+            <StatTile label="Late" tone={summary.late ? 'danger' : 'good'} hint={summary.late ? 'Past the due date' : 'Nothing late'}>{summary.late}</StatTile>
+          </StatTileRow>
+        )}
 
         {isLoading && (
           <div className="text-center py-12 text-muted-foreground">
@@ -232,8 +244,8 @@ export default function PortalOrders() {
           <Card>
             <CardContent className="pt-8 pb-8 text-center text-muted-foreground">
               <Package className="h-12 w-12 mx-auto mb-3 opacity-20" />
-              <p>No active orders found.</p>
-              <p className="text-sm mt-1">Contact your account manager if you believe this is an error.</p>
+              <p className="font-medium text-foreground">No active orders right now.</p>
+              <p className="mt-1 text-sm">New orders show up here as soon as they are entered. If one is missing, ask your account manager.</p>
             </CardContent>
           </Card>
         )}

@@ -34,7 +34,7 @@ export default function CustomerReturns() {
     { accessorKey: 'pieces', header: 'Pieces', meta: { filterType: 'number' } },
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() === 'OPEN' ? 'AWAITING_DECISION' : 'CLOSED'} />, meta: { filterType: 'select', csvValue: (r: Row) => (r.status === 'OPEN' ? 'Waiting for decision' : 'Closed') } },
     {
-      id: 'actions', header: 'Actions',
+      id: 'actions', header: '',
       cell: ({ row }) => (
         <Button size="sm" variant={row.original.status === 'OPEN' && editable ? 'default' : 'outline'} onClick={() => navigate(`/dispatch/customer-returns/${row.original.id}`)}>
           {row.original.status === 'OPEN' && editable ? 'Decide' : 'Open'}

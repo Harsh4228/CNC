@@ -1,3 +1,4 @@
+import { MoreMenu } from '@/components/sales/DocBlocks'
 // Dispatch → Credit notes: notes to customers against an invoice. Draft → Issue (the customer owes less on the
 // invoice) → Cancel if needed (the amount goes back on the invoice).
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
@@ -66,22 +67,26 @@ export default function CreditNotes() {
     { accessorKey: 'totalAmount', header: 'Amount', cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue()))}</span>, meta: { filterType: 'number' } },
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} />, meta: { filterType: 'select' } },
     {
-      id: 'actions', header: 'Actions',
+      id: 'actions', header: '',
       cell: ({ row }) => (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/credit-notes/${row.original.id}/print`)}>
-            <FileText className="mr-1 h-3 w-3" />Print
-          </Button>
-          {editable && row.original.status === 'DRAFT' && <Button size="sm" onClick={() => setIssueRow(row.original)}>Issue</Button>}
-          {editable && row.original.status === 'ISSUED' && (data?.einvoiceMode !== 'OFF' || !!row.original.irn) && (
-            <Button size="sm" variant="ghost" onClick={() => setEinvoice({ kind: 'credit-notes', id: row.original.id, number: row.original.noteNo, irn: row.original.irn })}>
-              {row.original.irn ? 'IRN ✓' : 'E-invoice'}
-            </Button>
-          )}
-          {editable && row.original.status !== 'CANCELLED' && (
-            <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setCancelRow(row.original)}>Cancel</Button>
-          )}
-        </div>
+        (() => {
+          const r = row.original
+          const open = () => navigate(`/dispatch/credit-notes/${r.id}/print`)
+          const draft = editable && r.status === 'DRAFT'
+          return (
+            <div className="flex items-center justify-end gap-2" onClick={(ev) => ev.stopPropagation()}>
+              {draft
+                ? <Button size="sm" onClick={() => setIssueRow(r)}>Issue</Button>
+                : <Button variant="outline" size="sm" onClick={open}><FileText className="mr-1 h-3 w-3" />Print</Button>}
+              <MoreMenu iconOnly actions={[
+                { label: 'Open / print', hidden: !draft, onSelect: open },
+                { label: r.irn ? 'E-invoice (IRN done)' : 'E-invoice', hidden: !(editable && r.status === 'ISSUED' && (data?.einvoiceMode !== 'OFF' || !!r.irn)),
+                  onSelect: () => setEinvoice({ kind: 'credit-notes', id: r.id, number: r.noteNo, irn: r.irn }) },
+                { label: 'Cancel credit note', danger: true, hidden: !(editable && r.status !== 'CANCELLED'), onSelect: () => setCancelRow(r) },
+              ]} />
+            </div>
+          )
+        })()
       ),
     },
   ]

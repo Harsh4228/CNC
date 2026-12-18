@@ -1,3 +1,4 @@
+import { MoreMenu } from '@/components/sales/DocBlocks'
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useState } from 'react'
 import { useTableQuery } from '@/hooks/useTableQuery'
@@ -69,37 +70,32 @@ export default function Invoices() {
       }, meta: { filterType: 'date' }},
     { accessorKey: 'totalAmount', header: 'Amount', cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue()) || 0)}</span> , meta: { filterType: 'number' }},
     { accessorKey: 'taxAmount', header: 'Tax', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) , meta: { filterType: 'number' }},
-    { accessorKey: 'balanceDue', header: 'Balance', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) , meta: { filterType: 'date' }},
+    { accessorKey: 'balanceDue', header: 'Balance', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) , meta: { filterType: 'number' }},
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
-      id: 'actions', header: 'Actions',
+      id: 'actions', header: '',
       cell: ({ row }) => (
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/invoices/${row.original.id}/print`)}>
-            <FileText className="mr-1 h-3 w-3" />Print
-          </Button>
-          {['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'].includes(row.original.status) && (() => {
-            const e = row.original as WithIrn
-            const live = !!e.irn && !e.irnCancelledAt
-            return (
-              <>
-                {(einvoiceOn || live) && (
-                  <Button variant="ghost" size="sm" onClick={() => setEinvoice({ kind: 'invoices', id: row.original.id, number: row.original.invNo, irn: e.irn ?? null, irnCancelled: !!e.irnCancelledAt })}>
-                    {live ? 'IRN ✓' : 'E-invoice'}
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={() => navigate(`/dispatch/credit-notes/new?invoiceId=${row.original.id}`)}>
-                  Credit note
-                </Button>
-              </>
-            )
-          })()}
-          {row.original.status === 'DRAFT' && (
-            <Button size="sm" onClick={() => setSendId(row.original.id)}>
-              <Send className="mr-1 h-3 w-3" />Send
-            </Button>
-          )}
-        </div>
+        (() => {
+          const r = row.original
+          const e = r as WithIrn
+          const live = !!e.irn && !e.irnCancelledAt
+          const sent = ['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'].includes(r.status)
+          const open = () => navigate(`/dispatch/invoices/${r.id}/print`)
+          // One visible action: Send for a draft, otherwise Print; everything else in the menu
+          return (
+            <div className="flex items-center justify-end gap-2" onClick={(ev) => ev.stopPropagation()}>
+              {r.status === 'DRAFT'
+                ? <Button size="sm" onClick={() => setSendId(r.id)}><Send className="mr-1 h-3 w-3" />Send</Button>
+                : <Button variant="outline" size="sm" onClick={open}><FileText className="mr-1 h-3 w-3" />Print</Button>}
+              <MoreMenu iconOnly actions={[
+                { label: 'Open / print', hidden: r.status !== 'DRAFT', onSelect: open },
+                { label: live ? 'E-invoice (IRN done)' : 'E-invoice', hidden: !(sent && (einvoiceOn || live)),
+                  onSelect: () => setEinvoice({ kind: 'invoices', id: r.id, number: r.invNo, irn: e.irn ?? null, irnCancelled: !!e.irnCancelledAt }) },
+                { label: 'Make a credit note', hidden: !sent, onSelect: () => navigate(`/dispatch/credit-notes/new?invoiceId=${r.id}`) },
+              ]} />
+            </div>
+          )
+        })()
       ),
     },
   ]
@@ -108,9 +104,9 @@ export default function Invoices() {
     <div className="space-y-6">
       <PageHeader
         title="Invoices"
-        description="Create and manage customer invoices"
+        description="Bills raised against dispatched goods, and what is still to be paid"
         breadcrumbs={[{ label: 'Dispatch' }, { label: 'Invoices' }]}
-        actions={<Button onClick={() => navigate('/dispatch/invoices/new')}><Plus className="mr-2 h-4 w-4" />New Invoice</Button>}
+        actions={<Button onClick={() => navigate('/dispatch/invoices/new')}><Plus className="mr-2 h-4 w-4" />New invoice</Button>}
       />
 
       <div className="grid gap-4 sm:grid-cols-3">

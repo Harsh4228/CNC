@@ -97,7 +97,7 @@ export default function SalesOrderList() {
     <div>
       <PageHeader
         title="Sales Orders"
-        description="Manage customer sales orders"
+        description="Confirmed customer orders: what is due, what has gone"
         breadcrumbs={[{ label: 'Sales' }, { label: 'Sales Orders' }]}
         actions={
           <Button onClick={() => navigate('/sales/orders/new')}>
@@ -114,7 +114,7 @@ export default function SalesOrderList() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search orders..."
+        searchPlaceholder="Search by order, PO or customer…"
         onRowClick={(row) => navigate(`/sales/orders/${row.id}`)}
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}

@@ -32,7 +32,7 @@ export default function Complaints() {
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     { accessorKey: 'description', header: 'Description', cell: ({ getValue }) => <span className="truncate max-w-[200px] block text-sm">{getValue() as string}</span> },
     {
-      id: 'actions', header: 'Actions',
+      id: 'actions', header: '',
       cell: ({ row }) => (
         row.original.status !== 'CLOSED' && (
           <Button variant="outline" size="sm" onClick={() => {
@@ -49,9 +49,9 @@ export default function Complaints() {
     <div>
       <PageHeader
         title="Customer Complaints"
-        description="Track and manage customer complaints"
+        description="What customers have complained about, and how each was closed"
         breadcrumbs={[{ label: 'Sales' }, { label: 'Complaints' }]}
-        actions={<Button onClick={() => navigate('/sales/complaints/new')}><Plus className="mr-2 h-4 w-4" />Report Complaint</Button>}
+        actions={<Button onClick={() => navigate('/sales/complaints/new')}><Plus className="mr-2 h-4 w-4" />Report complaint</Button>}
       />
       <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => salesApi.getComplaints({ ...params }))}
         columns={columns}
