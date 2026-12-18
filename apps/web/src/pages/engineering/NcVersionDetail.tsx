@@ -32,7 +32,8 @@ import { RevertButton } from '@/components/shared/EditMode'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
+import { ScrollTabs } from '@/components/engineering/ScrollTabs'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
@@ -41,6 +42,14 @@ import { formatDateTime, getFileUrl, cn } from '@/lib/utils'
 import { SIM_CHECKS } from '@/lib/ncVerification'
 import { useAuth } from '@/hooks/useAuth'
 import { type MachineOption, type NcProgramDetail, type NcVersionDetail, ProgressBar, SIM_TOOLS, SOURCE_LABEL, STATUS_MAP, SimulationForm } from './ncVersion/SimulationForm'
+
+const TAB_HINT: Record<string, string> = {
+  plan: 'How the part is held and where zero is. The AI suggests it; you check it and approve it.',
+  gcode: 'The program the machine will run. Attach the file from your CAM software, or write it here.',
+  simulate: 'Watch the program cut the 3D model and look for crashes, before it goes near a machine.',
+  simulation: 'Write down the result of the simulation you ran in your own software (pass or fail, with proof).',
+  sheets: 'Send the program for prove-out, release it to the shop floor, and print the sheets for the operator.',
+}
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
@@ -242,43 +251,47 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
     : !simPassed && hasPlan ? 3
     : 4
 
+  // Program, version and where it stands, as badges under the title (the buttons stay in the header)
+  const statusBadges = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge variant="outline" className="font-mono">{program.programNo}</Badge>
+      <Badge variant="outline">v{version.version}</Badge>
+      <Badge variant={s.variant}>{s.label}</Badge>
+      {version.source && <Badge variant="outline" className="text-xs font-normal">Code: {SOURCE_LABEL[version.source] ?? version.source}</Badge>}
+      {version.simulationStatus === 'PASS' && (
+        <Badge variant="success" className="text-xs">Simulation passed{version.simulationTool ? ` (${version.simulationTool})` : ''}</Badge>
+      )}
+      {version.simulationStatus === 'FAIL' && <Badge variant="destructive" className="text-xs">Simulation failed</Badge>}
+    </div>
+  )
+
   const headerActions = (
-          <div className="flex items-center gap-2 flex-wrap">
-            <Badge variant={s.variant}>{s.label}</Badge>
-            {version.source && <Badge variant="outline" className="text-xs">Code: {SOURCE_LABEL[version.source] ?? version.source}</Badge>}
-            {version.simulationStatus === 'PASS' && (
-              <Badge variant="success" className="text-xs">
-                Sim PASS{version.simulationTool ? ` (${version.simulationTool})` : ''}
-              </Badge>
-            )}
-            {version.simulationStatus === 'FAIL' && (
-              <Badge variant="destructive" className="text-xs">Sim FAIL</Badge>
-            )}
-            {!isDraft && (
-              <Button size="sm" disabled={newDraft.isPending} onClick={() => newDraft.mutate()}
-                title="Copies this version's setup plan and code into a new draft to change — this version stays as it is">
-                <PenLine className="mr-1.5 h-4 w-4" />{newDraft.isPending ? 'Making…' : 'Edit as new version'}
-              </Button>
-            )}
-            {/* Everything the NX programmer needs, with a journal that builds the CAM setup in NX */}
-            <Button variant="outline" size="sm" disabled={!version.setupPlan || nxDownload.isPending}
-              title={version.setupPlan ? 'Part model, program, setup plan, tools and an NX journal that creates the setups — see README.txt in the zip' : 'Make the setup plan first (tab 1)'}
-              onClick={() => nxDownload.mutate()}>
-              <Download className="mr-1.5 h-4 w-4" />{nxDownload.isPending ? 'Preparing…' : 'Download for NX'}
-            </Button>
-          </div>
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {/* Everything the NX programmer needs, with a journal that builds the CAM setup in NX */}
+      <Button variant="outline" size="sm" disabled={!version.setupPlan || nxDownload.isPending}
+        title={version.setupPlan ? 'Part model, program, setup plan, tools and an NX journal that creates the setups — see README.txt in the zip' : 'Make the setup plan first (Setup plan tab)'}
+        onClick={() => nxDownload.mutate()}>
+        <Download className="mr-1.5 h-4 w-4" />{nxDownload.isPending ? 'Preparing…' : 'Download for NX'}
+      </Button>
+      {!isDraft && (
+        <Button size="sm" disabled={newDraft.isPending} onClick={() => newDraft.mutate()}
+          title="Copies this version's setup plan and code into a new draft to change — this version stays as it is">
+          <PenLine className="mr-1.5 h-4 w-4" />{newDraft.isPending ? 'Making…' : 'Edit as new version'}
+        </Button>
+      )}
+    </div>
   )
 
   return (
     <div>
       {embedded ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="font-semibold">Program <span className="font-mono">{program.programNo}</span> · v{version.version}</p>
+          {statusBadges}
           {headerActions}
         </div>
       ) : (
       <PageHeader
-        title={`NC Program v${version.version} — ${program.programNo}`}
+        title={`NC program ${program.programNo}`}
         description={program.description ?? undefined}
         backHref="/engineering/nc-programs"
         breadcrumbs={[
@@ -290,17 +303,19 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
         actions={headerActions}
       />
       )}
+      {!embedded && <div className="-mt-2 mb-4">{statusBadges}</div>}
 
       <ProgressBar activeStep={activeStep} />
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="mb-4">
-          <TabsTrigger value="plan"><ClipboardList className="mr-1 h-3.5 w-3.5" />Setup Plan</TabsTrigger>
+        <ScrollTabs>
+          <TabsTrigger value="plan"><ClipboardList className="mr-1 h-3.5 w-3.5" />Setup plan</TabsTrigger>
           <TabsTrigger value="gcode"><Code2 className="mr-1 h-3.5 w-3.5" />G-code</TabsTrigger>
-          <TabsTrigger value="simulate"><Box className="mr-1 h-3.5 w-3.5" />Simulate on 3D model</TabsTrigger>
-          <TabsTrigger value="simulation"><MonitorPlay className="mr-1 h-3.5 w-3.5" />Simulation</TabsTrigger>
-          <TabsTrigger value="sheets"><Flag className="mr-1 h-3.5 w-3.5" />Sheets & Release</TabsTrigger>
-        </TabsList>
+          <TabsTrigger value="simulate"><Box className="mr-1 h-3.5 w-3.5" />3D preview</TabsTrigger>
+          <TabsTrigger value="simulation"><MonitorPlay className="mr-1 h-3.5 w-3.5" />Simulation record</TabsTrigger>
+          <TabsTrigger value="sheets"><Flag className="mr-1 h-3.5 w-3.5" />Sheets & release</TabsTrigger>
+        </ScrollTabs>
+        <p className="-mt-2 mb-4 text-xs text-muted-foreground">{TAB_HINT[tab] ?? ''}</p>
 
         {/* ── Step 1: Setup Plan ── */}
         <TabsContent value="plan" className="space-y-4">

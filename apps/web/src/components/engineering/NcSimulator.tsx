@@ -456,7 +456,7 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
 
   return (
     <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border bg-muted/30 px-3 py-2">
         <label className="flex items-center gap-2 text-sm">Kind of program
           <select className="h-8 rounded-md border bg-background px-2 text-sm" value={mode} onChange={e => setMode(e.target.value as Mode)}>
             {MODES.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
@@ -464,21 +464,21 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
         </label>
         <span className="text-xs text-muted-foreground">{total} moves · {parsed.tools.length} tool(s) · {shape.unitNote}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={runChecks} disabled={checking}>
+          <label className="flex items-center gap-1.5 text-sm" title="Draw the cutter, its shank and the holder at the current line"><input type="checkbox" checked={showTool} onChange={e => setShowTool(e.target.checked)} />Show tool</label>
+          <Button size="sm" variant="outline" aria-pressed={stockOpen} onClick={() => setStockOpen(v => !v)} title="Set the material, the vice or chuck and the holder, to see what is left and where the tool would hit">{stockOpen ? 'Hide material and clearance' : 'Material and clearance'}</Button>
+          {canEdit && <Button size="sm" variant="outline" aria-pressed={editing} onClick={() => setEditing(v => !v)}>{editing ? 'Done editing' : 'Edit code'}</Button>}
+          <Button size="sm" variant={canEdit && changed ? 'outline' : 'default'} onClick={runChecks} disabled={checking}>
             <ShieldCheck className="mr-1 h-4 w-4" />{checking ? 'Checking…' : modelChecks ? 'Check again' : 'Check against the model'}
           </Button>
-          <Button size="sm" variant={stockOpen ? 'default' : 'outline'} onClick={() => setStockOpen(v => !v)}>Material and clearance</Button>
-          <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={showTool} onChange={e => setShowTool(e.target.checked)} />Show tool and holder</label>
-          {canEdit && <Button size="sm" variant={editing ? 'default' : 'outline'} onClick={() => setEditing(v => !v)}>{editing ? 'Done editing' : 'Edit code'}</Button>}
           {canEdit && changed && <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}><Save className="mr-1 h-4 w-4" />{save.isPending ? 'Saving…' : 'Save code'}</Button>}
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         {/* Code */}
-        <div ref={codeBox} className="max-h-[60vh] min-h-[22rem] min-w-0 overflow-auto rounded-md border bg-slate-950 font-mono text-xs text-slate-100">
+        <div ref={codeBox} className="order-last max-h-[50vh] min-h-[16rem] min-w-0 overflow-auto rounded-md border bg-slate-950 xl:order-none xl:max-h-[min(70vh,40rem)] xl:min-h-[22rem] font-mono text-xs text-slate-100">
           {editing ? (
-            <Textarea value={draft} onChange={e => setDraft(e.target.value)} spellCheck={false} className="h-[60vh] w-full resize-none rounded-none border-0 bg-slate-950 font-mono text-xs text-slate-100" />
+            <Textarea value={draft} onChange={e => setDraft(e.target.value)} spellCheck={false} className="h-[50vh] w-full resize-none rounded-none border-0 bg-slate-950 font-mono text-xs text-slate-100" />
           ) : (
             <div className="py-1">
               {first > 0 && <div className="px-3 text-slate-500">… {first} lines above</div>}
@@ -503,19 +503,19 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
         {/* 3D */}
         <div className="min-w-0 space-y-2">
           {failed ? <p className="py-10 text-center text-sm text-muted-foreground">This browser cannot show 3D.</p>
-            : <div ref={box} className="h-[50vh] w-full touch-none overflow-hidden rounded-md border" />}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => stepTool(-1)} title="Previous tool"><ChevronsLeft className="h-4 w-4" /></Button>
-            <Button size="icon" className="h-8 w-8" onClick={() => { if (at >= total) setAt(0); setPlaying(p => !p) }} title={playing ? 'Pause' : 'Play'}>
+            : <div ref={box} className="h-[clamp(18rem,46vh,34rem)] w-full touch-none overflow-hidden rounded-md border bg-muted/20" />}
+          <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-2 py-1.5">
+            <Button size="icon" variant="outline" className="h-8 w-8" aria-label="Previous tool" onClick={() => stepTool(-1)} title="Previous tool"><ChevronsLeft className="h-4 w-4" /></Button>
+            <Button size="icon" className="h-8 w-8" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (at >= total) setAt(0); setPlaying(p => !p) }} title={playing ? 'Pause' : 'Play'}>
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </Button>
-            <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => stepTool(1)} title="Next tool"><ChevronsRight className="h-4 w-4" /></Button>
-            <select className="h-8 rounded-md border bg-background px-1 text-xs" value={speed} onChange={e => setSpeed(Number(e.target.value))}>
+            <Button size="icon" variant="outline" className="h-8 w-8" aria-label="Next tool" onClick={() => stepTool(1)} title="Next tool"><ChevronsRight className="h-4 w-4" /></Button>
+            <select aria-label="Playback speed" className="h-8 rounded-md border bg-background px-1 text-xs" value={speed} onChange={e => setSpeed(Number(e.target.value))}>
               {SPEEDS.map(s => <option key={s} value={s}>{s}×</option>)}
             </select>
-            <input type="range" min={0} max={Math.max(total, 1)} step={0.01} value={Math.min(at, total)} className="min-w-[8rem] flex-1"
+            <input type="range" min={0} max={Math.max(total, 1)} step={0.01} value={Math.min(at, total)} aria-label="Position in the program" className="min-w-[8rem] flex-1"
               onChange={e => { setPlaying(false); setAt(Number(e.target.value)) }} />
-            <label className="flex items-center gap-1 text-xs">Part
+            <label className="flex items-center gap-1 text-xs text-muted-foreground" title="How see-through the part is">Part
               <input type="range" min={0} max={1} step={0.05} value={opacity} onChange={e => setOpacity(Number(e.target.value))} className="w-20" />
             </label>
           </div>

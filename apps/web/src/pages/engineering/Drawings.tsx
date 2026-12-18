@@ -4,7 +4,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Upload, CheckCircle, Download, History, Pencil, Star, Sparkles } from 'lucide-react'
+import { Upload, CheckCircle, Download, History, Pencil, Star, Sparkles, MoreHorizontal } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
@@ -13,7 +13,9 @@ import { UploadDrawingDialog, DRAWING_TYPES } from '@/components/shared/UploadDr
 import { DrawingExtractionPanel } from '@/pages/master/DrawingExtractionPanel'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsTrigger } from '@/components/ui/tabs'
+import { ScrollTabs } from '@/components/engineering/ScrollTabs'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { formatDate, formatDateTime, getFileUrl } from '@/lib/utils'
@@ -117,12 +119,19 @@ export default function Drawings() {
               <CheckCircle className="h-3.5 w-3.5 mr-1 text-green-600" />Approve
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={() => setRevise(r)}><Upload className="h-3.5 w-3.5 mr-1" />New Rev</Button>
-          {r.currentRevisionData?.filePath && (
-            <Button variant="ghost" size="sm" onClick={() => setExtracting(r)}><Sparkles className="h-3.5 w-3.5 mr-1" />AI / Dimensions</Button>
-          )}
-          <Button variant="ghost" size="sm" onClick={() => navigate(`/engineering/drawings/${r.id}/edit`)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
-          <Button variant="ghost" size="sm" onClick={() => setHistoryDrawing(r)}><History className="h-3.5 w-3.5 mr-1" />Revisions</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`More actions for ${r.drawingNo}`}><MoreHorizontal className="h-4 w-4" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => navigate(`/engineering/drawings/${r.id}/edit`)}><Pencil className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setRevise(r)}><Upload className="mr-2 h-4 w-4" />Upload new revision</DropdownMenuItem>
+              {r.currentRevisionData?.filePath && (
+                <DropdownMenuItem onSelect={() => setExtracting(r)}><Sparkles className="mr-2 h-4 w-4" />Read dimensions with AI</DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => setHistoryDrawing(r)}><History className="mr-2 h-4 w-4" />Revision history</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ),
     },
@@ -134,14 +143,14 @@ export default function Drawings() {
         title="Drawings"
         description="Every drawing belongs to an item. Upload a drawing before creating its item, or add revisions when the customer sends a new one."
         breadcrumbs={[{ label: 'Engineering' }, { label: 'Drawings' }]}
-        actions={<Button onClick={() => navigate('/engineering/drawings/new')}><Upload className="mr-2 h-4 w-4" />Upload Drawing</Button>}
+        actions={<Button onClick={() => navigate('/engineering/drawings/new')}><Upload className="mr-2 h-4 w-4" />Upload drawing</Button>}
       />
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v as 'all' | 'unassigned'); tableQuery.resetPage() }} className="mb-4">
-        <TabsList>
-          <TabsTrigger value="all">All Drawings</TabsTrigger>
-          <TabsTrigger value="unassigned">Unassigned</TabsTrigger>
-        </TabsList>
+        <ScrollTabs className="mb-0">
+          <TabsTrigger value="all">All drawings</TabsTrigger>
+          <TabsTrigger value="unassigned">Not linked to an item</TabsTrigger>
+        </ScrollTabs>
       </Tabs>
 
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Drawing>(params => engineeringApi.getDrawings({ unassigned: tab === 'unassigned' || undefined, ...params }))}

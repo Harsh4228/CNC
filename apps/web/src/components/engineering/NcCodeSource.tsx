@@ -15,7 +15,8 @@ import { isNoModel } from '@/components/engineering/NeedsModelBox'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
+import { ScrollTabs } from './ScrollTabs'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, runAiJob } from '@/lib/api'
@@ -121,11 +122,11 @@ export function NcCodeSource({ programId, versionId, routingOperationId, program
       </CardHeader>
       <CardContent>
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="mb-3">
+          <ScrollTabs secondary className="mb-3">
             <TabsTrigger value="file"><FileUp className="mr-1 h-3.5 w-3.5" />CAM file</TabsTrigger>
             {hasPlan && <TabsTrigger value="ai"><Sparkles className="mr-1 h-3.5 w-3.5" />From setup plan (AI)</TabsTrigger>}
             <TabsTrigger value="manual"><PenLine className="mr-1 h-3.5 w-3.5" />{hasCode ? 'Edit code' : 'Write / paste'}</TabsTrigger>
-          </TabsList>
+          </ScrollTabs>
 
           <TabsContent value="file" className="space-y-3">
             <FormField label="Posted NC file" hint="The program your CAM software (NX, Mastercam, Fusion 360…) posted for this machine">
