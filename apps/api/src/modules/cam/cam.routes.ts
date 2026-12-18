@@ -7,6 +7,8 @@ import { validate } from '@/middleware/validate'
 import { drawingController as drawing } from '../engineering/controllers/drawing.controller'
 import { emptyQuery } from '../engineering/engineering.validation'
 import { camController as cam } from './cam.controller'
+import { surfaceController as surface } from './surface.controller'
+import { roughingSchema, stlSchema, tiltedSchema } from './surface.validation'
 import { generateSchema, latheHandSchema, listQuery, manualSchema, modelParams, routeSchema, uploadSchema } from './cam.validation'
 
 const router = Router()
@@ -20,6 +22,9 @@ router.get('/models/:revId/shape', view, validate({ params: modelParams, query: 
 router.post('/models/:revId/generate', view, validate({ params: modelParams, body: generateSchema }), cam.generate)
 router.post('/models/:revId/lathe', view, validate({ params: modelParams, body: latheHandSchema }), cam.lathe)
 router.post('/models/:revId/manual', view, validate({ params: modelParams, body: manualSchema }), cam.manual)
+router.post('/models/:revId/tilted', view, validate({ params: modelParams, body: tiltedSchema }), surface.tilted)
+router.post('/models/:revId/roughing', view, validate({ params: modelParams, body: roughingSchema }), surface.roughing)
+router.post('/roughing-stl', use, ...uploadFile, surface.onlyStl, validate({ body: stlSchema }), surface.roughingStl)
 router.post('/models/:revId/route', use, requirePermission('routings.edit'), validate({ params: modelParams, body: routeSchema }), cam.addToRoute)
 
 export default router

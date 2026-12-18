@@ -29,7 +29,7 @@ N templates per part family · N pattern / mirror / transform of tool paths · N
 ## Holes
 Y spot drill · Y drill · Y peck drill with own peck depth · Y tap right and left hand (left: Fanuc) · Y bore round with end mill ·
 Y counterbore milling · Y ream (G85 / CYCLE85) · Y fine bore with shift (G76, Fanuc) · Y countersink 90° with dwell ·
-P radial holes with 4th axis (automatic only) · N back bore · N deep-hole (gun) drill · N thread milling · N angled holes
+P radial holes with 4th axis (automatic only) · N back bore · N deep-hole (gun) drill · N thread milling · P angled holes (3+2 positioning, below)
 
 ## Milling
 Y face mill · Y closed pockets with islands · Y slots · Y steps and open slots · Y finishing pass · P depth per pass ·
@@ -38,8 +38,24 @@ dovetail · N high-speed (trochoidal) paths · N helical entry · N lead in / le
 G42 · N climb / conventional choice
 
 ## 3D surfaces, 4th and 5th axis
-P 4th axis indexing for radial holes · N 4th axis wrapping · N 3D roughing · N Z-level finishing · N scallop finishing ·
-N 5-axis positioning · N simultaneous 5-axis · N blade / impeller · N probing
+P 4th axis indexing for radial holes · P 3+2 axis (indexed) positioning: angles for table-table or head-table, then holes and
+closed pockets of that plane made with the usual 3-axis code · P 3D roughing by Z-level with a flat or bull-nose end mill,
+on a model of planes / cylinders / cones / spheres / tori or on an STL · N 4th axis wrapping · N Z-level finishing ·
+N scallop finishing · N rest roughing · N **simultaneous 5-axis (not done)** · N free-form (spline) surfaces in STEP · N blade /
+impeller · N probing
+
+What the P marks mean (details in `docs/cam.md`, "Beyond 2.5D"):
+- **3+2.** Proven by tests on synthetic parts: the angle maths for both layouts (the tool direction comes out exactly), every
+  point going to the work plane and back to the model unchanged, drill and pocket code mapping back to the model's holes and
+  pocket, the refusals (travel, holder). Not proven: any real machine. The rotary layout is the user's to set; the defaults are a
+  stand-in. Table-table only gets explicit rotary moves after a Z retract (no G68.2 / CYCLE800 / RTCP is ever written by us);
+  head-table gets code only with the control's own tilted-plane lines typed into the settings. Fanuc only. Open steps / slots,
+  stepped holes and free-form faces are not made in tilted planes. Machine envelope, table, fixture and head are not known.
+- **3D roughing.** Proven by tests on synthetic parts (stepped block, ball, cone): the cutter never gets nearer the model than
+  its radius plus the allowance (checked against the real triangles and, for the ball and the cone, against the true surface),
+  the stock round the part is cleared, floors keep the axial allowance, rapids are above the part. Not proven: any real part,
+  any machine, cutting load. It cannot cut under overhangs (3 axes), a ring too small for the helical entry is left uncut and
+  said so, the stock is the part's outline box, and a bull-nose is treated as a flat cutter.
 
 ## Turning
 Y facing · Y OD roughing and finishing · Y bore roughing and finishing · Y straight grooves · Y threads (G76) ·
@@ -76,3 +92,5 @@ times from the program
 2. Your shop's program style, then one real job proven on the machine.
 3. Contour, chamfer, ream and bore operations; tool library with holders.
 4. 3D surfaces and 5-axis only if your parts need them.
+
+5. Z-level finishing and rest roughing, then simultaneous 5-axis, only with real parts to prove them on. 3+2 and roughing exist but are unproven on a machine.
