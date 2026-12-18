@@ -125,10 +125,19 @@ export const manualSchema = z.object({
     conventional: z.boolean().optional(),
     /** Deepest hole for the deep-hole drill, in diameters: a plain drill, and one with coolant through it */
     deepDrill: z.object({ maxRatio: between(1, 100), maxRatioCoolant: between(1, 100) }).optional(),
+    /** Gun drill limits: smallest and biggest diameter (mm), deepest hole in diameters. Shop settings, not published limits. */
+    gunDrill: z.object({ minDia: between(0.5, 100), maxDia: between(0.5, 100), maxRatio: between(5, 300) }).refine(g => g.minDia < g.maxDia, 'The smallest gun drill must be smaller than the biggest').optional(),
+    /** Safe height above Z0 and milling direction for each side (A / B) */
+    safeBy: z.object({ A: between(5, 500).optional(), B: between(5, 500).optional() }).optional(),
+    directionBy: z.object({ A: z.enum(['CLIMB', 'CONVENTIONAL']).optional(), B: z.enum(['CLIMB', 'CONVENTIONAL']).optional() }).optional(),
+    /** The machine's limits, for the cycle time: highest cutting feed and rapid rate (mm/min), one tool change (seconds) */
+    machine: z.object({ maxFeed: between(10, 100_000), rapidRate: between(100, 200_000), toolChangeSec: between(0, 600) }).optional(),
   }),
+  /** Life of the library tool in each tool pocket, in cutting minutes, and minutes it has already cut (from the tool library) */
+  toolLife: z.record(z.string().regex(/^\d{1,2}$/), z.object({ lifeMin: between(1, 100_000).nullable(), usedMin: between(0, 100_000).optional() })).optional(),
   zero: z.object({ A: zeroChoice.optional(), B: zeroChoice.optional() }).optional(),
   operations: z.array(z.object({
-    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER', 'THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE']),
+    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER', 'THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL']),
     features: z.array(z.string().regex(/^[HP]\d{1,4}$/)).max(300),
     toolNo: z.number().int().min(1).max(99),
     toolDia: between(1, 400).optional(),
@@ -162,9 +171,19 @@ export const manualSchema = z.object({
     x: between(-5000, 5000).optional(),
     y: between(-5000, 5000).optional(),
     angle: between(-360, 360).optional(),
+    preDia: between(1, 400).optional(),
+    transform: z.object({
+      pattern: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('LINEAR'), count: z.number().int().min(2).max(50), dx: between(-5000, 5000), dy: between(-5000, 5000) }),
+        z.object({ kind: z.literal('CIRCULAR'), count: z.number().int().min(2).max(100), step: between(-360, 360), cx: between(-5000, 5000).optional(), cy: between(-5000, 5000).optional() }),
+      ]).optional(),
+      mirror: z.enum(['X', 'Y', 'XY']).optional(),
+    }).optional(),
+    order: z.enum(['PICKED', 'NEAREST']).optional(),
   }).refine(o => (o.kind !== 'MILL' && o.kind !== 'FACE') || o.toolDia, 'Give the cutter diameter')
     .refine(o => o.kind !== 'TAP' || o.thread, 'Choose the thread')
     .refine(o => o.kind !== 'THREAD_MILL' || (o.thread && o.majorDia && o.toolDia), 'Give the thread, its diameter and the thread mill diameter')
+    .refine(o => o.kind !== 'BACK_BORE' || (o.toolDia && o.preDia), 'Give the boring bar diameter and the diameter of the hole already there')
     .refine(o => o.kind !== 'REST' || o.toolDia, 'Give the diameter of the smaller cutter')
     .refine(o => o.kind !== 'ENGRAVE' || (o.text && o.height && o.depth && o.toolDia), 'Give the text, letter height, depth and tool tip diameter')
     .refine(o => o.kind !== 'FACE' || o.side, 'Choose the side to face')).min(1).max(60),

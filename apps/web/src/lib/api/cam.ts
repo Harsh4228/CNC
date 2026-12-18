@@ -61,7 +61,21 @@ export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number;
 export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
 export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK' | 'CHAMFER'
 /** Thread milling, deep-hole drilling, rest milling of corners, engraving (cam/extra.ts on the server) */
-export type CamExtraKind = 'THREAD_MILL' | 'DEEP_DRILL' | 'REST' | 'ENGRAVE'
+export type CamExtraKind = 'THREAD_MILL' | 'DEEP_DRILL' | 'REST' | 'ENGRAVE' | 'BACK_BORE' | 'GUN_DRILL'
+/** Copies of the chosen features (pattern, mirror about the X or Y of the work zero) and the order they are cut in */
+export interface CamTransform {
+  pattern?: { kind: 'LINEAR'; count: number; dx: number; dy: number } | { kind: 'CIRCULAR'; count: number; step: number; cx?: number; cy?: number }
+  mirror?: 'X' | 'Y' | 'XY'
+}
+/** Safe height and milling direction per side, the machine's limits, the gun drill limits */
+export interface CamHandMore {
+  gunDrill?: { minDia: number; maxDia: number; maxRatio: number }
+  safeBy?: { A?: number; B?: number }
+  directionBy?: { A?: 'CLIMB' | 'CONVENTIONAL'; B?: 'CLIMB' | 'CONVENTIONAL' }
+  machine?: { maxFeed: number; rapidRate: number; toolChangeSec: number }
+}
+export interface CamToolUse { toolNo: number; cutMin: number; lifeMin: number | null; usedMin: number; level: 'ok' | 'near' | 'over' | 'unknown'; text: string }
+export interface CamHandTime { cutMin: number; rapidMin: number; changeMin: number; dwellMin: number; totalMin: number; changes: number; unread: number; estimateMin: number }
 export interface CamManualOperation {
   kind: CamManualKind | CamExtraKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
   thread?: { name: string; pitch: number }; side?: 'A' | 'B'; stock?: number
@@ -69,6 +83,7 @@ export interface CamManualOperation {
   majorDia?: number; threadDepth?: number; external?: boolean; at?: [number, number][]; conventionalThread?: boolean; cutLength?: number
   chipBreak?: boolean; retract?: number; coolantThrough?: boolean; bigDia?: number
   text?: string; height?: number; depth?: number; x?: number; y?: number; angle?: number
+  preDia?: number; transform?: CamTransform; order?: 'PICKED' | 'NEAREST'
 }
 /** Where X0 Y0 Z0 is on one side; left out it is the part axis and the outer face. z is the height of Z0 from the outer face (0 or negative) */
 export interface CamZeroChoice {
@@ -76,7 +91,8 @@ export interface CamZeroChoice {
   z?: number
 }
 export type CamZero = { A?: CamZeroChoice; B?: CamZeroChoice }
-export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B' }
+export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B'; time?: CamHandTime }
+export interface CamManualResult { programs: CamManualProgram[]; toolUse?: CamToolUse[] }
 export interface CamRouteChange {
   steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]
 }
@@ -109,7 +125,7 @@ export const camApi = {
   latheByHand: (revId: string, settings: CamSettings, plan: CamStepPlan): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/lathe`, { ...settings, plan }).then((r) => r.data),
   /** The programs for operations chosen by hand on the model; changes nothing */
-  manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number; conventional?: boolean; deepDrill?: { maxRatio: number; maxRatioCoolant: number } }; operations: CamManualOperation[]; zero?: CamZero }): Promise<{ programs: CamManualProgram[] }> =>
+  manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number; conventional?: boolean; deepDrill?: { maxRatio: number; maxRatioCoolant: number } } & CamHandMore; operations: CamManualOperation[]; zero?: CamZero; toolLife?: Record<string, { lifeMin: number | null; usedMin?: number }> }): Promise<CamManualResult> =>
     api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),
   addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
     api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),

@@ -30,6 +30,7 @@ const specFields = {
   tipDiameterMm: num(0, 2000),
   stickOutMm: num(0.1, 2000),
   holderId: z.preprocess(v => (blank(v) ? null : v), uuid.nullable()),
+  lifeMinutes: whole(1, 100000),
   toolNumber: whole(1, 9999),
   offsetNumber: whole(1, 9999),
   cuttingData: z.array(cuttingRowSchema).max(MATERIAL_GROUPS.length).default([])

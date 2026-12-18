@@ -17,6 +17,8 @@ const EXTRA_HELP: Record<CamExtraKind, string> = {
   DEEP_DRILL: 'Drills deep holes in pecks so the chips clear. Click the holes on the model.',
   REST: 'Cleans the corners a bigger cutter left in a pocket. The pocket must be milled earlier in the list.',
   ENGRAVE: 'Writes text in one stroke on a pocket floor or the outer face.',
+  BACK_BORE: 'Bores a through hole bigger from the far side with a back-boring bar (Fanuc only). Drill the small hole first. Click the through holes.',
+  GUN_DRILL: 'Drills very deep small holes with a gun drill in long pecks. Needs coolant through the spindle. Click the holes.',
 }
 const Check = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />{label}</label>
@@ -36,7 +38,7 @@ export function ByHandExtra({ kind, chosen, nextTool, onAdd }: {
       <p className="text-xs text-muted-foreground">{EXTRA_HELP[kind]}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {text('toolNo', 'Tool number', { placeholder: String(nextTool) })}
-        {text('toolDia', kind === 'THREAD_MILL' ? 'Thread mill Ø (mm)' : kind === 'REST' ? 'Smaller cutter Ø (mm)' : kind === 'ENGRAVE' ? 'Tool tip Ø (mm)' : 'Drill Ø (from the hole)', { step: '0.1' })}
+        {text('toolDia', kind === 'THREAD_MILL' ? 'Thread mill Ø (mm)' : kind === 'BACK_BORE' ? 'Boring bar Ø (mm)' : kind === 'REST' ? 'Smaller cutter Ø (mm)' : kind === 'ENGRAVE' ? 'Tool tip Ø (mm)' : 'Drill Ø (from the hole)', { step: '0.1' })}
         {kind === 'THREAD_MILL' && (
           <>
             {text('majorDia', 'Thread Ø (mm)')}
@@ -62,6 +64,13 @@ export function ByHandExtra({ kind, chosen, nextTool, onAdd }: {
             <Check label="Coolant-through drill" checked={form.coolantThrough} onChange={v => set({ coolantThrough: v })} />
           </>
         )}
+        {kind === 'BACK_BORE' && (
+          <>
+            {text('preDia', 'Hole already there Ø (mm)')}
+            {text('shift', 'Shift (mm)', { step: '0.1', placeholder: 'worked out' })}
+          </>
+        )}
+        {kind === 'GUN_DRILL' && text('peck', 'Peck depth (mm)', { placeholder: '3 diameters' })}
         {kind === 'REST' && text('bigDia', 'Bigger cutter Ø (auto)', { placeholder: 'from the earlier milling' })}
         {kind === 'ENGRAVE' && (
           <>
