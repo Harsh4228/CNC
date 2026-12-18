@@ -59,10 +59,17 @@ export interface CamDimension {
 export interface CamFrame { turned: boolean; o: [number, number, number]; d: [number, number, number]; u: [number, number, number]; v: [number, number, number]; zMin: number; zMax: number }
 export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[] }
 /** A hole or pocket that can be picked on the model, with the faces that belong to it */
-export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
+export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
 export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK' | 'CHAMFER'
 /** Thread milling, deep-hole drilling, rest milling of corners, engraving (cam/extra.ts on the server) */
 export type CamExtraKind = 'THREAD_MILL' | 'DEEP_DRILL' | 'REST' | 'ENGRAVE' | 'BACK_BORE' | 'GUN_DRILL'
+/** Planar contour along a free edge, face milling inside a boundary, flat-floor cleanup (cam/planar.ts on the server) */
+export type CamPlanarKind = 'PLAN_CONTOUR' | 'PLAN_FACE' | 'FLOOR_CLEAN'
+export interface CamPlanarParams {
+  edgeSide?: 'INSIDE' | 'OUTSIDE'; wallStock?: number; floorStock?: number; finishPass?: boolean; cutDepth?: number; margin?: number; cornerRound?: number
+  lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number; pattern?: 'ZIG' | 'ZIGZAG' | 'OFFSET'; boundary?: [number, number][]; overrun?: number
+  engage?: number; retract?: number; clearance?: number
+}
 /** Copies of the chosen features (pattern, mirror about the X or Y of the work zero) and the order they are cut in */
 export interface CamTransform {
   pattern?: { kind: 'LINEAR'; count: number; dx: number; dy: number } | { kind: 'CIRCULAR'; count: number; step: number; cx?: number; cy?: number }
@@ -78,7 +85,7 @@ export interface CamHandMore {
 export interface CamToolUse { toolNo: number; cutMin: number; lifeMin: number | null; usedMin: number; level: 'ok' | 'near' | 'over' | 'unknown'; text: string }
 export interface CamHandTime { cutMin: number; rapidMin: number; changeMin: number; dwellMin: number; totalMin: number; changes: number; unread: number; estimateMin: number }
 export interface CamManualOperation {
-  kind: CamManualKind | CamExtraKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
+  kind: CamManualKind | CamExtraKind | CamPlanarKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
   thread?: { name: string; pitch: number }; side?: 'A' | 'B'; stock?: number
   peck?: number; dwell?: number; shift?: number; csDia?: number; leftHand?: boolean; chamfer?: number; walls?: boolean
   majorDia?: number; threadDepth?: number; external?: boolean; at?: [number, number][]; conventionalThread?: boolean; cutLength?: number
@@ -88,6 +95,8 @@ export interface CamManualOperation {
   entry?: 'RAMP' | 'HELIX'; helixDia?: number; helixAngle?: number
   lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number
   comp?: boolean; compNo?: number; trochoidal?: boolean
+  planar?: CamPlanarParams
+  stepDown?: number
   preDia?: number; transform?: CamTransform; order?: 'PICKED' | 'NEAREST'
   /** Switched off: kept in the list but left out of the program */
   suppressed?: boolean
