@@ -32,6 +32,7 @@ import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL, ScrapSummary, type DrawingWeight } from './ItemExtraFields'
 import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
 import { ItemPhotoPanel } from '@/components/master/ItemPhotos'
+import { ItemManufacturing } from './itemDetail/ItemManufacturing'
 import { ItemNcPrograms, ItemPpapDocuments, ItemProductionHistory } from './itemDetail/ItemRecordTabs'
 
 // ── Item edit schema ──────────────────────────────────────────────────────────
@@ -202,7 +203,7 @@ function ItemDetailPage() {
           backTo="/master/items"
           // Same order as the engineering flow: drawing → dimensions → material → routing → NC programs
           tabs={[
-            { value: 'details', label: 'Details' }, { value: 'drawings', label: 'Drawings' },
+            { value: 'details', label: 'Details' }, { value: 'make', label: 'Manufacturing' }, { value: 'drawings', label: 'Drawings' },
             { value: 'dimensions', label: 'Dimensions' }, { value: 'bom', label: 'BOM' },
             { value: 'routing', label: 'Routing' },
             ...(canSeeCosts ? [{ value: 'cost', label: 'Piece Cost' }] : []),
@@ -384,6 +385,11 @@ function ItemDetailPage() {
           </Card>
           {id && <ItemPhotoPanel itemId={id} canEdit={perms.can('items.edit')} className="lg:sticky lg:top-20" />}
           </div>
+        </TabsContent>
+
+        {/* Manufacturing: the part's way from 3D model to release */}
+        <TabsContent value="make" className="mt-4">
+          {id && <ItemManufacturing itemId={id} onOpenTab={setTab} />}
         </TabsContent>
 
         {/* ── Routing (kept mounted so unsaved step changes survive switching tabs) ── */}

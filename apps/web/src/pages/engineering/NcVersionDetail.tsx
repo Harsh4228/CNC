@@ -12,7 +12,7 @@
  * Versions without a setup plan (the older upload / editor flow) are still proven by hand.
  */
 import { useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
 import { AlertTriangle, Box, Check, FlaskConical, Rocket, Sparkles, Send, Undo2, ClipboardList, Code2, MonitorPlay, Flag, Download, PenLine } from 'lucide-react'
@@ -68,7 +68,9 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
 
   const [machineId, setMachineId] = useState('')
   const [setupElapsed, setSetupElapsed] = useState(0)
-  const [tab, setTab] = useState('plan')
+  // ?tab= opens a tab straight away (links from the item's Manufacturing tab)
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState(['plan', 'gcode', 'simulate', 'simulation', 'sheets'].includes(searchParams.get('tab') ?? '') ? searchParams.get('tab')! : 'plan')
   const { user } = useAuth()
 
   // Program + version detail

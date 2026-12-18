@@ -3,7 +3,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { setMachineRates } from './machineRates'
 import { z } from 'zod'
-import { requirePermission } from '@/middleware/rbac'
+import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { revertReasonSchema, tabletPinSchema } from '@/utils/validation'
 import * as v from './master.validation'
@@ -14,6 +14,7 @@ import { vendorController as vendor } from './controllers/vendor.controller'
 import { employeeController as employee } from './controllers/employee.controller'
 import { machineController as machine } from './controllers/machine.controller'
 import { itemController as item } from './controllers/item.controller'
+import { itemManufacturingController as itemManufacturing } from './itemManufacturing'
 import { routingController as routing } from './controllers/routing.controller'
 import { operationController as operation } from './controllers/operation.controller'
 import { costHeadController as costHead } from './controllers/costHead.controller'
@@ -115,6 +116,8 @@ router.post('/items', requirePermission('items.edit'), validate({ body: v.create
 router.put('/items/:id', requirePermission('items.edit'), validate({ params: v.idParams, body: v.updateItemSchema }), item.update)
 router.delete('/items/:id', requirePermission('items.delete'), requirePasswordConfirmation, byId, item.remove)
 router.get('/items/:id/routing', byId, item.getRouting)
+// "Make it": the process strip, steps and warnings of the item (read only)
+router.get('/items/:id/manufacturing', requireInternal, validate({ params: v.idParams, query: v.emptyObject }), itemManufacturing.get)
 // Other documents of the item (not drawings): name + file
 router.get('/items/:id/documents', byId, itemDocument.list)
 router.post('/items/:id/documents', requirePermission('items.edit'), ...uploadFile, validate({ params: v.idParams, body: v.itemDocumentSchema }), itemDocument.create)
