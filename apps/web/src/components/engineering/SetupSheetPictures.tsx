@@ -9,7 +9,8 @@ import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Image as ImageIcon, Printer, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { engineeringApi, camToolApi } from '@/lib/api'
+import { engineeringApi, camToolApi, camMachineApi } from '@/lib/api'
+import { parseZero, rupees } from '@/lib/camMachine'
 import type { CamShape } from '@/lib/api'
 import { meshShape } from '@/lib/camMesh'
 import { loadCamSettings } from '@/lib/camSettings'
@@ -111,6 +112,31 @@ function SheetBody({ programId, versionId, code, onClose }: { programId: string;
     return () => clearTimeout(t)
   }, [shapeQ.data, calc, view])
 
+  // Machine, travel check and (only when ticked) the cost of the program, from the CAM machine library
+  const [machineId, setMachineId] = useState('')
+  const [zero, setZero] = useState({ x: '', y: '', z: '' })
+  const [showCost, setShowCost] = useState(false)
+  const machinesQ = useQuery({ queryKey: ['cam-machines'], queryFn: () => camMachineApi.list(), retry: false, staleTime: 60_000 })
+  const z = parseZero(zero.x, zero.y, zero.z)
+  const reviewQ = useQuery({
+    queryKey: ['setup-sheet-machine', machineId, programId, versionId, z.zero?.x, z.zero?.y, z.zero?.z, code.length],
+    queryFn: () => camMachineApi.review(machineId, { programs: [{ label: 'Program', code }], ...(z.zero ? { zero: z.zero } : {}) }),
+    enabled: !!machineId && !!code.trim() && !('error' in z && z.error), retry: false,
+  })
+  const review = reviewQ.data?.programs[0]
+  const machineBlock = review && reviewQ.data && (
+    <>
+      <h2>Machine check: {reviewQ.data.machine.name}</h2>
+      <p style={{ margin: '2px 0' }}>
+        {review.check.ok ? 'Inside the machine limits' : 'NOT inside the machine limits'}{review.check.travelChecked ? '' : ' (travel not checked: machine position of the work offset not given)'}.
+        {' '}Reach from work zero: X {review.check.reach.x?.join(' to ') ?? '-'} · Y {review.check.reach.y?.join(' to ') ?? '-'} · Z {review.check.reach.z?.join(' to ') ?? '-'} mm.
+        {' '}Time on this machine {review.time.totalMin.toFixed(1)} min (cutting {review.time.cutMin.toFixed(1)}, rapid {review.time.rapidMin.toFixed(1)}, tool changes {review.time.changeMin.toFixed(1)}).
+        {showCost && (review.cost.cost !== null ? <> Machining cost {rupees(review.cost.cost)}.</> : <> No cost: {review.cost.rateText}</>)}
+      </p>
+      {review.check.findings.filter(w => w.level !== 'note').length > 0 && <ul className="ssheet-warn" style={{ margin: '2px 0', paddingLeft: 18 }}>{review.check.findings.filter(w => w.level !== 'note').map((w, i) => <li key={i}>{w.level === 'refuse' ? 'REFUSED: ' : 'WARNING: '}{w.text}</li>)}</ul>}
+    </>
+  )
+
   const data = sheet.data
   const setups: PlanSetup[] = data?.version.setupPlan?.operations ?? []
   const pages: (PlanSetup | null)[] = setups.length ? setups : [null]
@@ -181,6 +207,7 @@ function SheetBody({ programId, versionId, code, onClose }: { programId: string;
             </table>
           )}
 
+          {machineBlock}
           <h2>Notes and warnings</h2>
           {st?.notes && <p style={{ margin: '2px 0' }}>{st.notes}</p>}
           {data.operation?.workInstructions && <p style={{ margin: '2px 0' }}>{data.operation.workInstructions}</p>}
@@ -204,6 +231,16 @@ function SheetBody({ programId, versionId, code, onClose }: { programId: string;
             {SHEET_VIEWS.map(v => <option key={v.value} value={v.value}>{v.label}</option>)}
           </select>
         </label>
+        <label style={{ fontSize: 13 }}>Machine{' '}
+          <select aria-label="Machine for the check" value={machineId} onChange={e => setMachineId(e.target.value)} style={{ color: '#000' }}>
+            <option value="">None</option>
+            {(machinesQ.data ?? []).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>
+        {machineId && (['x', 'y', 'z'] as const).map(k => (
+          <input key={k} aria-label={`Work offset machine ${k.toUpperCase()}`} placeholder={`Zero ${k.toUpperCase()}`} type="number" value={zero[k]} onChange={e => setZero({ ...zero, [k]: e.target.value })} style={{ color: '#000', width: 80 }} />
+        ))}
+        {machineId && <label style={{ fontSize: 13 }}><input type="checkbox" checked={showCost} onChange={e => setShowCost(e.target.checked)} /> Print the cost</label>}
         <Button size="sm" variant="secondary" onClick={() => window.print()}><Printer className="mr-1 h-3.5 w-3.5" />Print / Save as PDF</Button>
         <span style={{ flex: 1 }} />
         <Button size="sm" variant="secondary" onClick={onClose}><X className="mr-1 h-3.5 w-3.5" />Close</Button>
