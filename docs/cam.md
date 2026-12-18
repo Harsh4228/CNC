@@ -99,7 +99,7 @@ off the programs are byte for byte what they were.
   none has a default and the code is refused while a needed one is empty. They must come after the finished outside and
   before parting off.
 
-Not proven on a machine, and not checked by the simulator (it ignores C and the live tool). Check the C direction, the
+Not proven on a machine. The simulator draws the live moves at their C angle (see "What the reader follows") but does not draw the live tool. Check the C direction, the
 live tool's offsets and the clearance of the jaws on the control's graphics first.
 
 ### Face grooves, undercuts, drilling and work zero (lathe, by hand)
@@ -138,6 +138,24 @@ diameter 30 mm, max depth 50 mm. Haas documents list G83 front drilling as live 
 decide to refuse G83. Not obtained: the Fanuc 0i-T operator's manual itself (not reachable by search), Iscar and Kennametal
 undercut tool pages, real clearance angles of undercut inserts (the code therefore uses the footprint and the corner radius
 you enter, not a clearance angle), a confirmed Fanuc G50 work shift form.
+
+### Lathe G83 and G50: researched again, still refused
+Read this time (secondary only; the Fanuc manuals B-64304EN / B-64484EN on fanuc.com or Scribd could not be fetched: Scribd gave the
+title page, pdfcoffee reset the connection, dokumen.tips and cnczone attachments refused):
+- **G83 on a Fanuc lathe is the live-tool front drilling cycle** on the X and C axes with Z as the drilling axis: format
+  `G83 X(U)_ C(H)_ Z(W)_ R_ Q_ P_ F_ K_ M_` with M the C-axis clamp code; example `G00 X50.0 C0.0 ;` then `G83 Z-40.0 R-5.0 P500 F5.0 M31 ;`; cancel with G80;
+  whether it pecks fully or by high-speed peck is parameter 5101 bit 2 (search summary of the Fanuc 0i-TD / B-64304EN text on Scribd:
+  https://www.scribd.com/document/717588462/FANUC-0i-TD-User-s-manual and https://www.scribd.com/doc/237892504/64304EN-1-01-Users-Manual,
+  the second page text itself could not be read). The machine must have the C axis and the option.
+- **G50 in Fanuc T-series G-code system A** is both `G50 S_` (maximum spindle speed) and `G50 X_ Z_` (coordinate system setting); in systems B and C the
+  words are G92 (https://industrialmonitordirect.com/blogs/knowledgebase/fanuc-g-code-systems-a-vs-b-vs-c-configuration-guide, a knowledge-base article, not the manual;
+  its claim that G50 S writes parameter 3741 is unverified). Haas uses G50 S only as the speed limit. Which system a control uses is parameter 3401 bit 0 (same article).
+- G10 L2 (work offset data) and G54 to G59 on lathes: no lathe manual page was read; written as offered by the milling manuals only.
+
+No primary manual page was read, and the live-tool form depends on the machine option and its M-codes, so **the generator still refuses G83 and G50**, as before.
+What a change would need: for G83, an operator's manual page (or the shop's own working program) with the form of the machine; for G50 shift, which G-code system the
+shop's control uses (parameter 3401). Then `lathe.ts` could write `G83 Z.. R.. Q.. F..` at each C position (the simulator already reads that form) and the work shift as
+`G50 X.. Z..` or `G10`. `lathe.ts` was not changed.
 
 ## Not done
 Undercuts the tool cannot reach (reported), grooves narrower or deeper than the tool, lathe G83 / G50, face grooves not listed by hand,
@@ -243,6 +261,27 @@ through it, is an error. The model is tested with three rays that must agree, be
 Threads are cut into the model on purpose and are skipped. A lathe's finishing pass is measured against the surface.
 Not known to it: the machine, fixture, clamps, holders, stock before the setup, cutter and nose compensation. It finds mistakes
 early; it does not replace proving out. The sign-off on the Simulation tab stays a person's.
+
+### What the reader follows of the newer operations
+`apps/web/src/lib/ncSimPrograms.test.ts` feeds it programs written by our own generators (copied as text into
+`apps/web/src/lib/fixtures/*.nc`; the API code is not imported) and checks endpoints, notes and stock cut:
+- **Thread milling**: G02 / G03 with Z are helices (the Z is spread over the arc); the test checks radius, rise per turn and, on a pre-drilled
+  Ø8.5 hole, that the cut volume is about the Ø10 thread and nothing is over-cut.
+- **Deep drilling**: G83 (full retract to R), G73 (short retract), Siemens written-out pecks; engraving is many short feed moves (checked at depth and inside the face).
+- **Lathe**: G74 peck drilling (`G74 R..` then `G74 Z.. Q..`; Q with no decimal point is 0.001 mm, Haas K is mm), face grooves and profile
+  grooves (plain plunge moves), parting off, Haas one-block G71 / G72 with D (the depth of cut on the radius, no retract word).
+- **Live tooling (C axis)**: a C word is carried as the move's angle; the point is drawn turned round the axis by C (from the model's X towards
+  Y seen from end A, the other way from end B; C zero and direction as in the generator's default, not the shop's live settings), so four holes
+  at C 0 / 90 / 180 / 270 show at four places. The live tool is a point; the machine builder's M-codes are not read. Said in the notes.
+- **Work zero**: the header `(Z0 = STOCK FACE ..)` or `(Z0 = PLANE n MM IN ..)` moves the program onto the model by the stock allowance
+  (stock length minus part length, halved) or by n, so the finished face is still where the model has it. G54 to G59 words are not moves.
+  `G10 ...` (offset data) is not a move and its offset is not applied (said). `G50 X Z` (lathe) and `G92 X Y Z` set where the tool is and do not move;
+  `G50 S` / `G92 S` is only the speed limit.
+- **Heidenhain ISO**: only `G200` / `G201` drilling called by `M99` is drawn (Q200 clearance, Q201 depth, Q202 peck, Q203 surface); an ISO arc, tapping, compensation
+  or other cycle is said as not drawn and not guessed. Klartext is not read.
+- A lathe G81-G89 with a C word (live tool cycles) is read as front (along Z) or side (along X) drilling and the note says so; our generators do not write it.
+Limits shown by the tests: the lathe tool is its nose only, so a bore drilled by a real drill (G74) cuts a thin line; compare therefore
+reports the core as material left, not as an error. The dwell P (seconds on Haas, milliseconds on Fanuc) does not change the path and is not read.
 
 ## CAM tool library
 
@@ -394,7 +433,7 @@ seconds (P milliseconds / 1000) and the Haas thread height K and first cut D (mi
 shop style (Heidenhain ISO keeps its own layout). Nothing here is proven on a real machine; prove every program out.
 Not available for these controls: 3D roughing and 3+2 (Fanuc / Siemens only), the Routing planner (default Fanuc / Siemens).
 The simulator (`ncSim.ts`) reads Fanuc / Siemens milling text: Haas and Mitsubishi milling text uses the same canned-cycle words and is read,
-but this was not tested; Heidenhain ISO and the Haas one-block G71 are NOT simulated.
+tested on a Haas drilling program; the Haas one-block G71 / G72 with D is read; Heidenhain ISO draws G200 / G201 drilling with M99 only (nothing else).
 
 ### Sources read (downloaded and read as text, 2026-12)
 | Source | Used for |
