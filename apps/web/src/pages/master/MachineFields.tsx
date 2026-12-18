@@ -192,8 +192,8 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
     <>
       {/* ── Basic ─────────────────────────────────────────── */}
       {details && <Card>
-        <CardHeader><CardTitle>Basic Information</CardTitle></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardHeader><CardTitle>Basic information</CardTitle></CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           <FormField label="Code" required error={errors.code?.message}><Input {...register('code')} placeholder="VMC-001" className={cls} /></FormField>
           <FormField label="Name" required error={errors.name?.message}><Input {...register('name')} placeholder="Makino V56i" className={cls} /></FormField>
           <FormField label="Machine Type" required error={errors.machineType?.message}>{selectField('machineType', machineTypes.map(t => ({ value: t.code, label: t.name })), 'Select type...', () => setAddingType(true))}
@@ -219,7 +219,7 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
           <CardTitle>Technical Specification</CardTitle>
           <CardDescription>All optional. Fill what applies to this machine type.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           <FormField label="No. of Axes">{numInput('numberOfAxes', '3', '1')}</FormField>
           <FormField label="Spindle Max RPM">{numInput('spindleMaxRpm', '12000', '1')}</FormField>
           <FormField label="Spindle Power (kW)">{numInput('spindlePowerKw')}</FormField>
@@ -237,10 +237,10 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
       {/* ── Capacity ──────────────────────────────────────── */}
       {details && <Card>
         <CardHeader>
-          <CardTitle>Capacity &amp; Utilisation</CardTitle>
+          <CardTitle>Working hours</CardTitle>
           <CardDescription>Used to convert monthly/yearly costs into a per-hour rate. Blank = 8 h × 1 shift × 26 days.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           <FormField label="Hours per Shift">{numInput('shiftCapacityHours', '8')}</FormField>
           <FormField label="Shifts per Day">{numInput('shiftsPerDay', '1', '1')}</FormField>
           <FormField label="Working Days / Month">{numInput('workingDaysPerMonth', '26', '1')}</FormField>
@@ -250,7 +250,7 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
       {/* ── Asset (cost part on the Costs tab, dates on the Details tab) ── */}
       {(details || costs) && <Card>
         <CardHeader><CardTitle>{costs ? 'Asset & Depreciation' : 'Asset Dates'}</CardTitle></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {costs && <>
             <FormField label="Purchase Cost (₹)">{numInput('purchaseCost')}</FormField>
             <FormField label="Installation Cost (₹)" hint="Foundation, transport, commissioning">{numInput('installationCost')}</FormField>
@@ -326,7 +326,7 @@ function RunningCostsCard({ form, cls, numInput }: {
     <Card>
       <CardHeader>
         <CardTitle>Running Costs</CardTitle>
-        <CardDescription>Pick the cost heads that apply to this machine. Manage the list under Master Data → Cost Heads.</CardDescription>
+        <CardDescription>Pick the cost heads that apply to this machine. Manage the list under Master Data → Machines → Shop costs.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -388,7 +388,7 @@ function RunningCostsCard({ form, cls, numInput }: {
           </div>
         )}
 
-        <div className="grid gap-4 rounded-md bg-muted/40 p-4 sm:grid-cols-4">
+        <div className="grid gap-4 rounded-md bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <p className="text-xs text-muted-foreground">Running cost / hr</p>
             <p className="font-mono text-lg">{rate ? formatCurrency(rate.running) : '—'}</p>

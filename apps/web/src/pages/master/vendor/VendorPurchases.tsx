@@ -134,7 +134,7 @@ export function VendorPurchaseTabs({ p }: { p: VendorPurchases }) {
           <Card className="mt-4">
             <CardHeader><CardTitle className="text-sm">Orders by Status</CardTitle></CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
                 {['DRAFT', 'SENT', 'PARTIAL', 'RECEIVED', 'CLOSED', 'CANCELLED'].map((s) => {
                   const count = statusCounts[s] ?? 0
                   if (count === 0) return null

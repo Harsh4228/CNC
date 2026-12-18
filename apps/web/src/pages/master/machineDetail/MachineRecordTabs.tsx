@@ -178,7 +178,7 @@ export function MachineOee({ machineId }: { machineId: string }) {
   return (
       <div className="space-y-4">
         {oee ? (
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { label: 'Availability', value: oee.availability, color: 'text-blue-600' },
               { label: 'Performance', value: oee.performance, color: 'text-green-600' },

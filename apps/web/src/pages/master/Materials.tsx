@@ -96,16 +96,16 @@ export default function Materials() {
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="sm" onClick={() => navigate(`/master/materials/${row.original.id}/edit`, { state: { row: row.original } })} title="Edit">
-            <Edit2 className="h-3.5 w-3.5" />
+            <Edit2 className="mr-1 h-3.5 w-3.5" />Edit
           </Button>
           <Button variant="ghost" size="sm" asChild title="View lots">
             <Link to={`/stores/stock?tab=lots&materialId=${row.original.id}`}>
-              <Layers className="h-3.5 w-3.5" />
+              <Layers className="mr-1 h-3.5 w-3.5" />Lots
             </Link>
           </Button>
           <Button variant="ghost" size="sm" asChild title="Stock ledger">
             <Link to={`/stores/ledger?materialId=${row.original.id}`}>
-              <BookOpen className="h-3.5 w-3.5" />
+              <BookOpen className="mr-1 h-3.5 w-3.5" />Ledger
             </Link>
           </Button>
         </div>
@@ -117,7 +117,7 @@ export default function Materials() {
     <div>
       <PageHeader
         title="Materials"
-        description="Manage raw materials, consumables, and spare parts"
+        description="Raw materials, consumables and spare parts you buy, with their unit and price."
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Materials' }]}
         actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="materials" /><Button onClick={() => navigate('/master/materials/new')}><Plus className="mr-2 h-4 w-4" />New Material</Button></div>}
       />
@@ -130,7 +130,8 @@ export default function Materials() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search by name or code..."
+        searchPlaceholder="Search by name or code…"
+        emptyMessage="None found. Clear the search or filters, or press New Material at the top to add one."
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}
     </div>

@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { FileUp, Sparkles, AlertTriangle, X, Star } from 'lucide-react'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { FormPage } from '@/components/shared/FormPage'
+import { FormSection } from './ui/FormSection'
 import { FormField } from '@/components/shared/FormField'
 import { AiProgress } from '@/components/shared/AiProgress'
 import { Button } from '@/components/ui/button'
@@ -426,7 +427,7 @@ export default function ItemForm() {
       submitLabel={analysis ? 'Create Item with Drawing' : 'Save'}
       card={false}
     >
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <FormSection title="Item details" hint="Pick the type first: the part code is made for you. Only the type and the name are needed.">
             {/* Type (small, left) and Product name share one row */}
             <div className="flex flex-col gap-4 md:col-span-2 md:flex-row">
               <FormField label="Item type" required error={errors.itemType?.message} className="md:w-44 md:shrink-0">
@@ -479,8 +480,10 @@ export default function ItemForm() {
             <FormField label="Description" error={errors.description?.message} className="md:col-span-2">
               <Input {...register('description')} placeholder="Brief description…" />
             </FormField>
-            <FormField label="Category" hint="Optional grouping, e.g. Shafts" error={errors.category?.message}><Input {...register('category')} placeholder="MACHINED_PART" /></FormField>
-          </div>
+            <FormField label="Category" hint="Optional grouping, e.g. Shafts" error={errors.category?.message}><Input {...register('category')} placeholder="e.g. Shafts" /></FormField>
+          </FormSection>
+
+          <FormSection columns={1} title="Drawing and files" hint="Optional. Attach the customer drawing and, if you have them, the 3D model and casting drawing. Everything is saved with the item.">
 
           {/* ── Drawing and supporting files, below the fields ───────────── */}
           {(
@@ -618,6 +621,7 @@ export default function ItemForm() {
             )
           )}
 
+          </FormSection>
     </FormPage>
   )
 }

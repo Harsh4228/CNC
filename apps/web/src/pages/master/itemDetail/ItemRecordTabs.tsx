@@ -192,7 +192,7 @@ export function ItemProductionHistory({ itemId }: { itemId: string }) {
   return (
     <>
         {analyticsSummary && (
-          <div className="mb-4 grid gap-4 sm:grid-cols-4">
+          <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card><CardContent className="pt-6">
               <p className="text-sm text-muted-foreground">Total Batches</p>
               <p className="mt-1 text-2xl font-bold">{analyticsSummary.total ?? 0}</p>

@@ -95,7 +95,8 @@ export default function Routings() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search routings..."
+        searchPlaceholder="Search by item code or name…"
+        emptyMessage="None found. Clear the search or filters, or press New Routing at the top to add one."
         onRowClick={(row) => navigate(`/master/routings/${row.id}`)}
       />
     </div>

@@ -132,9 +132,9 @@ function MachineDetailPage() {
           tabs={[
             { value: 'details', label: 'Details' },
             ...(rate ? [{ value: 'costs', label: 'Costs' }] : []),
-            { value: 'pm', label: 'PM Schedule' },
-            { value: 'maintenance', label: 'Maintenance History' },
-            { value: 'oee', label: 'OEE Analytics' },
+            { value: 'pm', label: 'Service plan' },
+            { value: 'maintenance', label: 'Service history' },
+            { value: 'oee', label: 'Utilisation (OEE)' },
             { value: 'current', label: 'Current Job' },
             { value: 'connection', label: 'Machine connection' },
           ]}

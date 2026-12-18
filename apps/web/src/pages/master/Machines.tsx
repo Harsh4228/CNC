@@ -132,13 +132,14 @@ export default function Machines() {
       {...tableQuery.tableProps}
       searchable
 
-      searchPlaceholder="Search machines..."
+      searchPlaceholder="Search by code, name or make…"
+      emptyMessage="None found. Clear the search or filters, or press New Machine at the top to add one."
       onRowClick={(row) => navigate(`/master/machines/${row.id}`)}
      {...del.tableProps} toolbar={del.button}/>
   )
 
   const headerAction = tab === 'rates' ? undefined : tab === 'cost-heads'
-    ? <Button onClick={() => costHeadsRef.current?.openCreate()}><Plus className="mr-2 h-4 w-4" />New Cost Head</Button>
+    ? <Button onClick={() => costHeadsRef.current?.openCreate()}><Plus className="mr-2 h-4 w-4" />New shop cost</Button>
     : <div className="flex flex-wrap gap-2">
         {viewSwitch}
         {can('machines.edit') && <Button variant="outline" onClick={() => setTypesOpen(true)}><Tags className="mr-2 h-4 w-4" />Machine types</Button>}
@@ -151,7 +152,7 @@ export default function Machines() {
       {del.dialog}
       <PageHeader
         title="Machines"
-        description="Machines, their cost heads and hour rates (each machine can carry a share of the shop costs)"
+        description="Your machines, what each costs per hour, and the shop costs shared across them."
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Machines' }]}
         actions={headerAction}
       />
@@ -159,8 +160,8 @@ export default function Machines() {
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="machines">Machines</TabsTrigger>
-            <TabsTrigger value="rates">Machine Rates</TabsTrigger>
-            <TabsTrigger value="cost-heads">Cost Heads</TabsTrigger>
+            <TabsTrigger value="rates">Hourly rates</TabsTrigger>
+            <TabsTrigger value="cost-heads">Shop costs</TabsTrigger>
           </TabsList>
           <TabsContent value="machines">{machinesTable}</TabsContent>
           <TabsContent value="rates"><MachineRatesPanel /></TabsContent>
