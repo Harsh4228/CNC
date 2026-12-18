@@ -7,6 +7,7 @@ import { CamRoute, type CamSetupRow } from './CamRoute'
 import { CamThreads } from './CamThreads'
 import { Fold, Hint, SELECT } from './CamUi'
 import { HoleMap } from './CamViews'
+import { DfmReport } from './DfmReport'
 
 const SIDE = { A: 'from end A', B: 'from end B', R: 'from the side' }
 
@@ -18,6 +19,7 @@ export function CheckStep({ made, programs, settings, onChange, revId, routeRows
   if (!made && !pictures.length) return <Hint>Nothing to check yet. Make code first (top right, or under Operations): the tool path pictures and the checks appear here.</Hint>
   return (
     <div className="min-w-0 space-y-3">
+      <Fold title="Can it be made well?" summary="thin walls, deep holes, tight tolerances, set-ups"><DfmReport revId={revId} /></Fold>
       {made?.part.warnings.length ? (
         <Alert><AlertDescription><ul className="list-disc pl-4">{made.part.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></AlertDescription></Alert>
       ) : null}
