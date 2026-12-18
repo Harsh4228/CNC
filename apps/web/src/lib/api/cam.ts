@@ -191,7 +191,7 @@ export const camApi = {
   latheByHand: (revId: string, settings: CamSettings, plan: CamStepPlan): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/lathe`, { ...settings, plan }).then((r) => r.data),
   /** The programs for operations chosen by hand on the model; changes nothing */
-  manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number; conventional?: boolean; deepDrill?: { maxRatio: number; maxRatioCoolant: number } } & CamHandMore; operations: CamManualOperation[]; zero?: CamZero; toolLife?: Record<string, { lifeMin: number | null; usedMin?: number }> }): Promise<CamManualResult> =>
+  manual: (revId: string, body: { style?: CamSettings['style']; fanucStd?: CamSettings['fanucStd']; mill: CamSettings['mill'] & { workOffset?: number; conventional?: boolean; deepDrill?: { maxRatio: number; maxRatioCoolant: number } } & CamHandMore; operations: CamManualOperation[]; zero?: CamZero; toolLife?: Record<string, { lifeMin: number | null; usedMin?: number }> }): Promise<CamManualResult> =>
     api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),
   /** Suggests an operation list from the holes and pockets and the tool library; changes nothing */
   propose: (revId: string, body: { materialGroup: CamMaterialGroup; features?: string[]; callouts?: Record<string, string>; reservedToolNos?: number[]; edgeBreakMm?: number }): Promise<CamProposal> =>

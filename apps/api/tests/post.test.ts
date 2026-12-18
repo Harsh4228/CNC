@@ -218,5 +218,5 @@ describe('post-processor: property, random programs', () => {
 })
 
 test('every style is registered', () => {
-  expect(Object.keys(STYLES)).toEqual(['DEFAULT', 'SHOP'])
+  expect(Object.keys(STYLES)).toEqual(['DEFAULT', 'SHOP', 'FANUC_STD'])
 })

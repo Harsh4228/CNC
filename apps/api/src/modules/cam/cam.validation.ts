@@ -3,6 +3,7 @@ import { TEMPLATE_OK, liveMillDefault, liveTapDefault } from './latheLive'
 import { barFeedDefault, subSpindleDefault } from './latheSub'
 import { faceMillDefault } from './latheFace'
 import { STYLE_NAMES, MILL_DIALECTS, LATHE_CONTROLLERS } from './post'
+import { fanucStdSchema } from './fanucStd'
 import { hasMillOptions } from './millOptions'
 import { MATERIAL_GROUPS } from './toolLibrary'
 import { listQueryWith, optText, reqText, uuid, uuidParams } from '@/utils/validation'
@@ -139,6 +140,8 @@ export const generateSchema = z.object({
   useDrawingTolerance: z.boolean(),
   /** How the program text is written: the CAM module's own, or the shop's (post.ts) */
   style: z.enum(STYLE_NAMES).optional(),
+  /** Choices of the style "Fanuc standard (from public sources)" where the sources differ (fanucStd.ts); left out = the defaults */
+  fanucStd: fanucStdSchema.partial().optional(),
 })
 export type GenerateInput = z.infer<typeof generateSchema>
 
@@ -213,6 +216,7 @@ const wrapSchema = z.object({
 /** Programming by hand: the operations in the order they are to be cut. */
 export const manualSchema = z.object({
   style: z.enum(STYLE_NAMES).optional(),
+  fanucStd: fanucStdSchema.partial().optional(),
   mill: generateSchema.shape.mill.extend({
     /** Conventional milling of pocket and contour loops (left out: climb) */
     conventional: z.boolean().optional(),

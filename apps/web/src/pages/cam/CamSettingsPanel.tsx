@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import { CAM_DIALECTS, type CamSettings } from '@/lib/camSettings'
+import { CAM_DIALECTS, DEFAULT_FANUC_STD, type CamFanucStd, type CamSettings } from '@/lib/camSettings'
 import { Fold } from './CamUi'
 
 type Lathe = CamSettings['lathe']
@@ -136,16 +136,40 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
           )}
         </Group>
         <Group title="Program" open help="How the program text is laid out, and whether the code aims at the drawing tolerance.">
-          <FormField label="Program style" hint="Shop style writes the code the way the PI-1729 programs are written: same moves, different layout">
-            <select className={selectClass} value={settings.style ?? 'DEFAULT'} onChange={e => onChange({ ...settings, style: e.target.value as 'DEFAULT' | 'SHOP' })}>
+          <FormField label="Program style" hint="Shop style writes the code the way the PI-1729 programs are written. Fanuc standard writes the usual public layout of a Fanuc milling program. Both change only the layout and safety lines, never a cut.">
+            <select className={selectClass} value={settings.style ?? 'DEFAULT'} onChange={e => onChange({ ...settings, style: e.target.value as NonNullable<CamSettings['style']> })}>
               <option value="DEFAULT">Default</option><option value="SHOP">Shop style (PI-1729)</option>
+              <option value="FANUC_STD">Fanuc standard (from public sources)</option>
             </select>
           </FormField>
+          {settings.style === 'FANUC_STD' && <FanucStdChoices value={settings.fanucStd ?? DEFAULT_FANUC_STD} onChange={fanucStd => onChange({ ...settings, fanucStd })} />}
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input type="checkbox" checked={settings.useDrawingTolerance} onChange={e => onChange({ ...settings, useDrawingTolerance: e.target.checked })} />
             Aim at the middle of the drawing tolerance (from the item's ballooned drawing)
           </label>
         </Group>
+    </div>
+  )
+}
+
+/** Where public sources differ, the person picks; each choice is said in plain words. Fanuc milling programs only. */
+function FanucStdChoices({ value, onChange }: { value: CamFanucStd; onChange: (v: CamFanucStd) => void }) {
+  const set = (p: Partial<CamFanucStd>) => onChange({ ...value, ...p })
+  return (
+    <div className="space-y-3 rounded-md border p-3 text-sm sm:col-span-2">
+      <p className="text-xs text-muted-foreground">Used only for Fanuc milling programs. The sources do not all agree on the lines below, so you choose. Sources and confidence: docs/cam-fanuc-style.md. Not written at all: M19 and M99 (no source found).</p>
+      <FormField label="Go home with" hint={value.returnWord === 'G30' ? 'G30 P2: the second reference point. Only if your builder set it as the tool change height.' : 'G28: the first reference point (machine zero). The usual choice.'}>
+        <select className={selectClass} value={value.returnWord} onChange={e => set({ returnWord: e.target.value as CamFanucStd['returnWord'] })}>
+          <option value="G28">G28 (machine zero)</option><option value="G30">G30 P2 (second reference point)</option>
+        </select>
+      </FormField>
+      <FormField label="At the program end" hint={value.endReturn === 'Z' ? 'Z home only (the Haas sample).' : 'Z home first, then X and Y (course notes, Fanuc India slide).'}>
+        <select className={selectClass} value={value.endReturn} onChange={e => set({ endReturn: e.target.value as CamFanucStd['endReturn'] })}>
+          <option value="Z_THEN_XY">Z, then X and Y home</option><option value="Z">Z home only</option>
+        </select>
+      </FormField>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={value.cancelG49} onChange={e => set({ cancelG49: e.target.checked })} /> Write G49 before going home (do not rely on G28 to cancel the tool length)</label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={value.keepStopBeforeEnd} onChange={e => set({ keepStopBeforeEnd: e.target.checked })} /> Keep an optional stop (M01) right before M30</label>
     </div>
   )
 }

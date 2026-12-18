@@ -221,7 +221,7 @@ export async function generateByHand(revId: string, input: ManualInput) {
     if (!active.length) throw new Error('Every operation in the list is switched off. Switch at least one on to make code.')
     checkDialect(active, input.mill.dialect)
     const made = annotatePrograms(manualPrograms(part, active, mill, model.drawingNo, input.zero), mill, input.toolLife)
-    return { programs: styledPrograms(made.programs, input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect }), toolUse: made.toolUse }
+    return { programs: styledPrograms(made.programs, input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect, fanucStd: input.fanucStd }), toolUse: made.toolUse }
   })
 }
 
@@ -262,7 +262,7 @@ export async function generate(revId: string, input: GenerateInput, plan?: Lathe
       diameters: part.turned ? levelDiameters(part).map(d => ({ dia: d.dia, internal: d.internal, length: round3(d.z2 - d.z1) })) : [],
     },
     setups: explain(() => styledPrograms(setups.map(p => ({ ...p, time: readLatheTime(p.code) })), input.style, { drawingNo: model.drawingNo, lathe: input.lathe.controller })),
-    drill: explain(() => styledPrograms(drill.map(p => ({ ...p, time: readCodeTime(p.code, mill.safeZ) })), input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect })),
+    drill: explain(() => styledPrograms(drill.map(p => ({ ...p, time: readCodeTime(p.code, mill.safeZ) })), input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect, fanucStd: input.fanucStd })),
     tolerance: drawing && { drawing: drawing.drawing, matched: drawing.matched, unmatched: drawing.unmatched },
   }
 }

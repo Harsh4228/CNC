@@ -95,8 +95,13 @@ export interface CamSettings {
   }
   useDrawingTolerance: boolean
   /** How the program text is written: the CAM module's own, or the shop's (post.ts on the server) */
-  style?: 'DEFAULT' | 'SHOP'
+  style?: 'DEFAULT' | 'SHOP' | 'FANUC_STD'
+  /** Choices of "Fanuc standard (from public sources)" where the public sources differ; left out = the defaults */
+  fanucStd?: CamFanucStd
 }
+
+export interface CamFanucStd { returnWord: 'G28' | 'G30'; endReturn: 'Z' | 'Z_THEN_XY'; cancelG49: boolean; keepStopBeforeEnd: boolean }
+export const DEFAULT_FANUC_STD: CamFanucStd = { returnWord: 'G28', endReturn: 'Z_THEN_XY', cancelG49: true, keepStopBeforeEnd: false }
 
 export const DEFAULT_CAM_SETTINGS: CamSettings = {
   lathe: {

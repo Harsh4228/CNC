@@ -5,10 +5,11 @@
 // Words it does not understand (CYCLE81(...), MCALL, CR=.5, "text") and all comments are passed through whole.
 // The style "DEFAULT" changes nothing, byte for byte.
 
+import { applyFanucStandard, type FanucStdOptions } from './fanucStd'
 import { translateProgram, needsTranslation, type MillDialect, type LatheController } from './dialects'
 export { MILL_DIALECTS, LATHE_CONTROLLERS, DialectError, generationDialect, programExtension, translateProgram, type MillDialect, type LatheController } from './dialects'
 
-export const STYLE_NAMES = ['DEFAULT', 'SHOP'] as const
+export const STYLE_NAMES = ['DEFAULT', 'SHOP', 'FANUC_STD'] as const
 export type StyleName = (typeof STYLE_NAMES)[number]
 
 export type ProgramKind = 'LATHE' | 'FANUC_MILL' | 'SIEMENS_MILL'
@@ -102,7 +103,14 @@ export const SHOP_STYLE: PostStyle = {
   },
 }
 
-export const STYLES: Record<StyleName, PostStyle> = { DEFAULT: DEFAULT_STYLE, SHOP: SHOP_STYLE }
+/**
+ * "Fanuc standard (from public sources)": layout and safety lines of FANUC milling programs only (fanucStd.ts, rules and
+ * sources in reference/fanucMill.ts). It does not use the word-by-word restyler: every kind is left as it is there.
+ * The PI-1729 shop style above is not touched by it.
+ */
+export const FANUC_STD_STYLE: PostStyle = { name: 'FANUC_STD', label: 'Fanuc standard (from public sources)', lathe: plain, fanucMill: plain, siemensMill: plain }
+
+export const STYLES: Record<StyleName, PostStyle> = { DEFAULT: DEFAULT_STYLE, SHOP: SHOP_STYLE, FANUC_STD: FANUC_STD_STYLE }
 
 /* ── Tokenizer ─────────────────────────────────────────────────────────────── */
 
@@ -385,7 +393,7 @@ export function restyleProgram(code: string, post: PostStyle, ctx: PostContext =
  * Returns copies with the `code` restyled; with the default style the very same array comes back.
  * Everything else about a program (notes, minutes, tools, tool path) is untouched.
  */
-export function styledPrograms<T extends { code: string }>(programs: T[], style: StyleName | undefined, ctx: { drawingNo?: string; dialect?: MillDialect; lathe?: LatheController } = {}): T[] {
+export function styledPrograms<T extends { code: string }>(programs: T[], style: StyleName | undefined, ctx: { drawingNo?: string; dialect?: MillDialect; lathe?: LatheController; fanucStd?: Partial<FanucStdOptions> } = {}): T[] {
   const post = STYLES[style ?? 'DEFAULT']
   const targets = { mill: ctx.dialect, lathe: ctx.lathe }
   const translate = needsTranslation(targets)
@@ -399,6 +407,10 @@ export function styledPrograms<T extends { code: string }>(programs: T[], style:
     seen[kind] = index + 1
     // First the control's own forms (Haas, Mitsubishi, Heidenhain); the shop style then only restyles the words (Heidenhain ISO keeps its own layout)
     const code = translate ? translateProgram(p.code, kind, targets) : p.code
+    if (post.name === 'FANUC_STD') {
+      // Only Fanuc milling text of a Fanuc-dialect request; the other controls' own forms and every lathe program stay as they are
+      return kind === 'FANUC_MILL' && (ctx.dialect === undefined || ctx.dialect === 'FANUC') ? { ...p, code: applyFanucStandard(code, ctx.fanucStd).code } : { ...p, code }
+    }
     if (post.name === 'DEFAULT' || (ctx.dialect === 'HEIDENHAIN_ISO' && kind !== 'LATHE')) return { ...p, code }
     return { ...p, code: restyleProgram(code, post, { drawingNo: ctx.drawingNo, index, kind, fileName: `${base}-${index + 1}` }) }
   })

@@ -499,7 +499,7 @@ What the research found and did not find (2026-12):
 
 ## Your shop's program style (post-processor)
 
-CAM settings -> **Program style**: Default (what the module always wrote) or **Shop style (PI-1729)**. The style changes only how
+CAM settings -> **Program style**: Default (what the module always wrote), **Shop style (PI-1729)** or **Fanuc standard (from public sources)** (Fanuc milling layout and safety lines with sourced rules and options where sources disagree; see `docs/cam-fanuc-style.md`). The style changes only how
 the text is written, never a move: `post.ts` reads each program word by word and writes it again. A number keeps its digits
 (only "10." / "10.0" / "0.5" / ".5" notation changes); cycle calls such as `CYCLE84(...)`, names and comments are passed through
 whole. Tests: Default is byte-for-byte unchanged; restyling twice equals once; no coordinate, feed or tool word changes

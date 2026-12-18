@@ -41,7 +41,7 @@ export function useHandState(revId: string, settings: CamSettings, onMade: (r: {
       const built = buildMore(more)
       if ('error' in built) return Promise.reject(new Error(built.error))
       const used = Object.fromEntries(ops.filter(o => lives[o.toolNo]).map(o => [String(o.toolNo), lives[o.toolNo]]))
-      return camApi.manual(revId, { style: settings.style, mill: { ...settings.mill, workOffset: offset, ...(conventional ? { conventional: true } : {}), ...built.more }, operations: ops, zero, ...(Object.keys(used).length ? { toolLife: used } : {}) })
+      return camApi.manual(revId, { style: settings.style, ...(settings.fanucStd ? { fanucStd: settings.fanucStd } : {}), mill: { ...settings.mill, workOffset: offset, ...(conventional ? { conventional: true } : {}), ...built.more }, operations: ops, zero, ...(Object.keys(used).length ? { toolLife: used } : {}) })
     },
     onSuccess: onMade,
     onError: (e) => toast({ title: 'Could not make the code', description: apiMessage(e), variant: 'destructive' }),
