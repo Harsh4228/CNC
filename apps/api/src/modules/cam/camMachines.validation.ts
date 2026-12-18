@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { bool, optText, reqText, uuidParams } from '@/utils/validation'
 import { PROBE_KINDS } from './probing'
+import { ROUTINE_CONTROLS, ROUTINE_KINDS } from './probeRoutine'
 
 export const idParams = uuidParams('id')
 export const machineListQuery = z.object({ includeInactive: bool.optional() })
@@ -41,4 +42,25 @@ export const probingSchema = z.object({
     x: z.coerce.number().min(-100000).max(100000).optional(), y: z.coerce.number().min(-100000).max(100000).optional(),
     z: z.coerce.number().min(-100000).max(100000).optional(), d: z.coerce.number().min(0).max(100000).optional(),
   })).min(1).max(6),
+})
+
+const num = (min = -100000, max = 100000) => z.coerce.number().min(min).max(max)
+const sign = z.union([z.literal(1), z.literal(-1)])
+const varText = z.string().trim().max(10).optional()
+const typed = z.array(z.string().max(200)).max(6).optional()
+
+/** A generated probing routine (Fanuc and Haas only). Per-kind needs are checked by the generator, with plain messages */
+export const probeRoutineSchema = z.object({
+  control: z.enum(ROUTINE_CONTROLS), kind: z.enum(ROUTINE_KINDS), mode: z.enum(['SET', 'CHECK']).optional(),
+  safeZ: num(-1000, 5000), approach: num(0, 1000), positioningFeed: num(0, 100000), probeFeed: num(0, 100000), overTravel: num(0, 1000), ballRadius: num(0, 100), tolerance: num(0, 100),
+  x: num().optional(), y: num().optional(), z: num().optional(), depth: num().optional(),
+  dir: sign.optional(), dirX: sign.optional(), dirY: sign.optional(), lateral: num(0, 1000).optional(),
+  d: num(0, 100000).optional(), width: num(0, 100000).optional(), length: num(0, 100000).optional(), axis: z.enum(['X', 'Y']).optional(),
+  offsetX: varText, offsetY: varText, offsetZ: varText,
+  probeToolNo: z.coerce.number().int().min(1).max(999).optional(), probeOn: typed, probeOff: typed,
+  lengthMin: num(0, 10000).optional(), lengthMax: num(0, 10000).optional(), diaMin: num(0, 10000).optional(), diaMax: num(0, 10000).optional(),
+  lengthOffsetNo: z.coerce.number().int().min(1).max(999).optional(), touchZ: num().optional(), store: z.enum(['DIAMETER', 'RADIUS']).optional(),
+  scratchStart: z.coerce.number().int().min(0).max(999).optional(),
+  /** The program text to put the routine in (left out: only the lines are returned) */
+  code: z.string().max(2_000_000).optional(),
 })

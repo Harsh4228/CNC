@@ -35,3 +35,20 @@ export const camMachineApi = {
   probing: (body: { code: string; control: string; templates: CamProbeTemplate[] }): Promise<{ code: string; inserted: number; warning: string }> =>
     api.post('/cam/machines/probing', body).then((r) => r.data),
 }
+
+export type CamRoutineKind = 'SURFACE_X' | 'SURFACE_Y' | 'SURFACE_Z' | 'BORE' | 'BOSS' | 'WEB' | 'POCKET' | 'CORNER' | 'TOOL_LENGTH' | 'TOOL_DIAMETER'
+export type CamRoutineBody = { control: 'FANUC' | 'HAAS'; kind: CamRoutineKind; mode?: 'SET' | 'CHECK'; code?: string } & Record<string, unknown>
+export interface CamRoutineResult {
+  title: string; lines: string[]; warnings: string[]; variables: { name: string; meaning: string }[]
+  picture: { kind: CamRoutineKind; ball: number; cx: number; cy: number; shape: { type: 'circle' | 'rect' | 'none'; w: number; h: number; inside: boolean }; segments: { t: 'rapid' | 'pos' | 'probe'; x1: number; y1: number; x2: number; y2: number }[]; touches: { x: number; y: number }[] }
+  code?: string
+}
+export interface CamProbeWords {
+  words: { control: string; word: string; meaning: string; rule: string; source: string; confidence: 'high' | 'medium' | 'low'; note?: string }[]
+  notFound: { control: string; topic: string; text: string }[]
+  sources: { id: string; maker: string; title: string; url: string | null; checked: string }[]
+}
+export const camProbeApi = {
+  routine: (body: CamRoutineBody): Promise<CamRoutineResult> => api.post('/cam/machines/probe-routine', body).then((r) => r.data),
+  words: (): Promise<CamProbeWords> => api.get('/cam/machines/probe-words').then((r) => r.data),
+}

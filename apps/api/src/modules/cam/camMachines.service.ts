@@ -7,6 +7,8 @@ import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { readCodeTime } from './codeTime'
 import { checkProgram, programCost, type MachineSpec, type WorkZeroAt } from './machineCheck'
 import { insertProbing, ProbingError, type ProbeTemplate } from './probing'
+import { generateRoutine, insertRoutine, RoutineError, type RoutineInput } from './probeRoutine'
+import { PROBE_NOT_FOUND, PROBE_WORDS, sourceById } from './reference'
 
 type Row = typeof camMachines.$inferSelect
 const NUMS = ['travelX', 'travelY', 'travelZ', 'toolChangeSec'] as const
@@ -97,4 +99,22 @@ export function probe(body: { code: string; control: string; templates: ProbeTem
     if (e instanceof ProbingError) throw new AppError(e.message, 400)
     throw e
   }
+}
+
+/** A probing routine written by us (Fanuc, Haas); with `code` it is also put into the program */
+export function probeRoutine(body: RoutineInput & { code?: string }) {
+  try {
+    const { code, ...input } = body
+    const r = generateRoutine(input)
+    return { ...r, ...(code ? { code: insertRoutine(code, r.lines, input.control) } : {}) }
+  } catch (e) {
+    if (e instanceof RoutineError) throw new AppError(e.message, 400)
+    throw e
+  }
+}
+
+/** The probing words we write, each with its source and confidence, and the controls we write nothing for */
+export function probeWords() {
+  const ids = [...new Set(PROBE_WORDS.map(w => w.source))]
+  return { words: PROBE_WORDS, notFound: PROBE_NOT_FOUND, sources: ids.map(id => sourceById(id)).filter(Boolean) }
 }

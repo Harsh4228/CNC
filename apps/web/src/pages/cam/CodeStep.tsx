@@ -8,6 +8,7 @@ import { isMillTab } from '@/lib/camMachine'
 import { CamProgram } from './CamProgram'
 import { MachinePanel, ProbingPanel } from './CodeMachine'
 import { Hint } from './CamUi'
+import { ProbeRoutinePanel } from './ProbeRoutine'
 
 export interface ProgramTab {
   id: string
@@ -43,6 +44,7 @@ export function CodeStep({ programs, value, onValue, stale, steps }: { programs:
             {isMillTab(p.id) && (
               <>
                 <ProbingPanel code={shown(p)} control={p.controller} onInsert={code => setProbed({ ...probed, [p.id]: { from: p.code, code } })} />
+                <ProbeRoutinePanel code={shown(p)} control={p.controller} onInsert={code => setProbed({ ...probed, [p.id]: { from: p.code, code } })} />
                 <MachinePanel label={p.label} code={shown(p)} />
               </>
             )}
