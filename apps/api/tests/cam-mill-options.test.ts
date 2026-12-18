@@ -297,6 +297,69 @@ describe('cutter compensation G41 / G42', () => {
   })
 })
 
+describe('cutter compensation with a safe arc approach', () => {
+  const arcComp = (extra: Partial<ManualOperation> = {}, settings: Partial<MillSettings> = {}) => cut({ comp: true, compNo: 5, lead: 'ARC', compArc: true, ...extra }, pocketId, settings)
+
+  test('order: arc with G40 off, G01 G41 straight, wall, G01 G40 straight, arc; no G41 / G40 in an arc block', () => {
+    const p = arcComp()
+    const lines = p.code.split('\n')
+    const i = lines.findIndex(l => /^G01 G41 D5 /.test(l))
+    expect(i).toBeGreaterThan(1)
+    expect(lines[i - 1]).toMatch(/^G0[23] X[\d.-]+ Y[\d.-]+ I[\d.-]+ J[\d.-]+/)
+    const j = lines.findIndex((l, k) => k > i && /^G01 G40 /.test(l))
+    expect(j).toBeGreaterThan(i)
+    expect(lines[j + 1]).toMatch(/^G0[23] /)
+    expect(lines.filter(l => /^G0[23]/.test(l) && /G4[012]/.test(l))).toEqual([])
+    expect(p.notes.join(' ')).toContain('arc approach')
+    const w = walk(p.code, pocketRoom, pocketFloor)
+    expect(w.closest).toBeGreaterThan(-0.03)
+    expect(w.closest).toBeLessThan(0.02)
+    expect(w.tooDeep + w.rapidsLow).toBe(0)
+  })
+
+  test('the start-up and cancel moves are at least cutter radius + clearance long', () => {
+    const lines = arcComp({ compClear: 1.5 }).code.split('\n')
+    const xy = (l: string): [number, number] => [Number(/ X([\d.-]+)/.exec(l)![1]), Number(/ Y([\d.-]+)/.exec(l)![1])]
+    const i = lines.findIndex(l => /^G01 G41/.test(l)), j = lines.findIndex((l, k) => k > i && /^G01 G40/.test(l))
+    const prev = (k: number) => xy(lines[k - 1])
+    expect(Math.hypot(xy(lines[i])[0] - prev(i)[0], xy(lines[i])[1] - prev(i)[1])).toBeGreaterThanOrEqual(5.5 - 0.01)
+    const before = (() => { for (let k = j - 1; k >= 0; k--) if (/ X/.test(lines[k])) return xy(lines[k]); throw new Error('x') })()
+    expect(Math.hypot(xy(lines[j])[0] - before[0], xy(lines[j])[1] - before[1])).toBeGreaterThanOrEqual(5.5 - 0.01)
+  })
+
+  test('conventional uses G42; Siemens writes the same words', () => {
+    expect(arcComp({}, { conventional: true }).code).toMatch(/^G01 G42 D5 /m)
+    const s = arcComp({}, { dialect: 'SIEMENS' })
+    expect(s.code).toMatch(/^G01 G41 D5 X/m)
+    expect(s.code).toMatch(/^G01 G40 X/m)
+  })
+
+  test('off by default: a plain program is byte for byte the same, and arc + compensation still needs the switch', () => {
+    expect(cut({ compArc: undefined }).code).toBe(cut({}).code)
+    expect(cut({ comp: true, compNo: 5 }).code).toBe(cut({ comp: true, compNo: 5, compArc: false }).code)
+    const at = 'Operation 1'
+    expect(() => millOptionsOf({ kind: 'MILL', toolNo: 3, toolDia: 8, comp: true, lead: 'ARC' }, at)).toThrow('arc approach')
+    expect(() => millOptionsOf({ kind: 'MILL', toolNo: 3, toolDia: 8, comp: true, compArc: true, lead: 'LINE' }, at)).toThrow('Tangent arc')
+    expect(() => millOptionsOf({ kind: 'MILL', toolNo: 3, toolDia: 8, compArc: true }, at)).toThrow('compensation')
+    const base = { kind: 'MILL', features: ['P0'], toolNo: 1, toolDia: 8 }
+    expect(manualSchema.safeParse({ mill, operations: [{ ...base, comp: true, lead: 'ARC', compArc: true, compArcAngle: 60, compClear: 1 }] }).success).toBe(true)
+    expect(manualSchema.safeParse({ mill, operations: [{ ...base, comp: true, lead: 'ARC', compArc: true, compArcAngle: 500 }] }).success).toBe(false)
+    expect(manualSchema.safeParse({ mill, operations: [{ ...base, compArc: true }] }).success).toBe(false)
+  })
+
+  test('no room: refused in words with the numbers, the wall is cut plain', () => {
+    const plan = finishPlan({
+      loop: circleLoop([0, 0], 0.5), wall: circleLoop([0, 0], 4.5), pocket: { side: 'A', top: 0, floor: -5, through: false, loops: [circleLoop([0, 0], 4.5)] },
+      tool: 8, allowance: 0.3, sg: 1, lead: { kind: 'ARC' }, comp: { dNo: 1, arc: { angle: 90, clear: 1 } }, dialect: 'FANUC',
+    })
+    expect('why' in plan).toBe(true)
+    if ('why' in plan) expect(plan.why).toMatch(/5 mm|radius 4/)
+    const p = arcComp({ compClear: 12 })
+    expect(p.notes.join(' ')).toContain('16 mm')
+    expect(p.code).not.toMatch(/G41/)
+  })
+})
+
 describe('trochoidal clearing of a slot', () => {
   const slot = cut({ trochoidal: true }, slotId)
 

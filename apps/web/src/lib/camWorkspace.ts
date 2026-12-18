@@ -60,11 +60,11 @@ export interface OperationForm {
   kind: CamManualKind; toolNo: string; toolDia: string; rpm: string; feed: string; thread: string; side: 'A' | 'B'; stock: string
   peck: string; dwell: string; shift: string; csDia: string; left: boolean; chamfer: string; walls: boolean
   /** Milling options (advanced): helical entry, lead-in / lead-out, cutter compensation, trochoidal slots */
-  entry: 'RAMP' | 'HELIX'; helixDia: string; lead: 'NONE' | 'ARC' | 'LINE'; leadSize: string; comp: boolean; compNo: string; trochoidal: boolean
+  entry: 'RAMP' | 'HELIX'; helixDia: string; lead: 'NONE' | 'ARC' | 'LINE'; leadSize: string; comp: boolean; compNo: string; compArc: boolean; compArcAngle: string; compClear: string; trochoidal: boolean
 }
 export const EMPTY_OPERATION: OperationForm = {
   kind: 'DRILL', toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A', stock: '1', peck: '', dwell: '', shift: '0.5', csDia: '', left: false, chamfer: '1', walls: false,
-  entry: 'RAMP', helixDia: '', lead: 'NONE', leadSize: '', comp: false, compNo: '', trochoidal: false,
+  entry: 'RAMP', helixDia: '', lead: 'NONE', leadSize: '', comp: false, compNo: '', compArc: false, compArcAngle: '', compClear: '', trochoidal: false,
 }
 
 /** What stops the operation being added, in plain words; null when it can be added */
@@ -81,11 +81,13 @@ const optional = (v: string) => (v.trim() === '' ? undefined : Number(v))
 /** The milling options that are on; nothing at all when they are all off (the program stays exactly as before) */
 export function millOptionsOf(f: OperationForm): Partial<CamManualOperation> {
   // Compensation starts on a straight move, so a lead of arcs becomes a line when it is on
-  const lead = f.comp && f.lead === 'ARC' ? 'LINE' : f.lead
+  const arcApproach = f.comp && f.compArc && f.lead === 'ARC'
+  const lead = f.comp && f.lead === 'ARC' && !arcApproach ? 'LINE' : f.lead
   return {
     ...(f.entry === 'HELIX' ? { entry: 'HELIX' as const, helixDia: optional(f.helixDia) } : {}),
     ...(lead !== 'NONE' && !f.comp ? { lead, leadSize: optional(f.leadSize) } : {}),
-    ...(f.comp ? { comp: true, compNo: optional(f.compNo), lead: 'LINE' as const, leadSize: optional(f.leadSize) } : {}),
+    ...(f.comp && !arcApproach ? { comp: true, compNo: optional(f.compNo), lead: 'LINE' as const, leadSize: optional(f.leadSize) } : {}),
+    ...(arcApproach ? { comp: true, compNo: optional(f.compNo), lead: 'ARC' as const, leadSize: optional(f.leadSize), compArc: true, compArcAngle: optional(f.compArcAngle), compClear: optional(f.compClear) } : {}),
     ...(f.trochoidal ? { trochoidal: true } : {}),
   }
 }

@@ -17,7 +17,7 @@ export interface MillOptions {
   /** Finish passes of closed pockets: tangent arc (radius) or straight line (length) in and out */
   lead?: { kind: 'ARC' | 'LINE'; size?: number }
   /** Cutter compensation on the finish pass: the offset number (Fanuc D register, Siemens cutting edge D) */
-  comp?: { dNo: number }
+  comp?: { dNo: number; /** Safe arc approach: arc with compensation off, then a straight G41 / G40 move; angle in degrees, clearance in mm */ arc?: { angle: number; clear: number } }
   /** Slots: trochoidal loops instead of a slotting pass */
   trochoidal?: boolean
 }
@@ -27,6 +27,8 @@ export interface MillOptionInput {
   entry?: 'RAMP' | 'HELIX'; helixDia?: number; helixAngle?: number
   lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number
   comp?: boolean; compNo?: number
+  /** Arc approach with compensation (see compArcApproach): the arc is cut with G40, only the straight move has G41 / G40 */
+  compArc?: boolean; compArcAngle?: number; compClear?: number
   trochoidal?: boolean
 }
 
@@ -34,14 +36,27 @@ const DEG = Math.PI / 180
 /** A straight lead is drawn at 45° to the wall */
 const LEAD_ANGLE = 45 * DEG
 const MAX_TURNS = 40
+/** Default clearance added to the cutter radius for the straight start-up and cancel move of the arc approach, mm */
+const ARC_CLEAR = 1
 
-export const hasMillOptions = (o: MillOptionInput) => o.entry === 'HELIX' || (!!o.lead && o.lead !== 'NONE') || !!o.comp || !!o.trochoidal
+export const hasMillOptions = (o: MillOptionInput) => o.entry === 'HELIX' || (!!o.lead && o.lead !== 'NONE') || !!o.comp || !!o.compArc || !!o.trochoidal
 
 /** The options of one operation, or a plain refusal. `tool` is the cutter diameter. */
 export function millOptionsOf(op: MillOptionInput & { kind: string; toolNo: number; toolDia?: number }, at: string): MillOptions | undefined {
   if (!hasMillOptions(op)) return undefined
   if (op.kind !== 'MILL') throw new Error(`${at}: helical entry, lead-in / lead-out, cutter compensation and trochoidal paths belong to milling only.`)
-  if (op.comp && op.lead === 'ARC') throw new Error(`${at}: cutter compensation (G41 / G42) must start on a straight move. Choose a line lead-in, or turn compensation off.`)
+  if (!op.comp && (op.compArc || op.compArcAngle !== undefined || op.compClear !== undefined)) throw new Error(`${at}: the arc approach belongs to cutter compensation. Turn compensation on, or clear the arc approach.`)
+  if (op.comp && op.compArc && op.lead !== 'ARC') throw new Error(`${at}: the arc approach needs "Tangent arc" as the lead-in.`)
+  if (op.comp && op.lead === 'ARC' && !op.compArc) throw new Error(`${at}: cutter compensation (G41 / G42) must start on a straight move. Choose a line lead-in, switch on the arc approach (arc cut with compensation off, then a straight start-up move), or turn compensation off.`)
+  if (op.comp && op.compArc) {
+    const clear = op.compClear ?? ARC_CLEAR
+    return {
+      lead: { kind: 'ARC', size: op.leadSize },
+      comp: { dNo: op.compNo ?? op.toolNo, arc: { angle: op.compArcAngle ?? 90, clear } },
+      ...(op.entry === 'HELIX' && { helix: { dia: op.helixDia, angle: op.helixAngle ?? 3 } }),
+      ...(op.trochoidal && { trochoidal: true }),
+    }
+  }
   if (op.comp && op.leadSize !== undefined && op.toolDia && op.leadSize * Math.sin(LEAD_ANGLE) < op.toolDia / 2 + 0.1) {
     throw new Error(`${at}: with cutter compensation the lead-in line must be at least ${Math.ceil((op.toolDia / 2 + 0.1) / Math.sin(LEAD_ANGLE) * 10) / 10} mm long for a Ø${op.toolDia} cutter, or the cutter would cut into the wall on the way in.`)
   }
@@ -252,6 +267,7 @@ function leadPiece(kind: 'ARC' | 'LINE', size: number, S: P2, d: P2, ni: P2, int
 export function finishPlan(i: FinishInput): FinishPlan | { why: string } {
   const rings = ringsOf(i.pocket), r = i.tool / 2, keep = r + i.allowance
   const comp = !!i.comp
+  if (i.comp?.arc && i.lead.kind === 'ARC') return compArcApproach(i, i.comp.arc)
   if (comp && i.lead.kind !== 'LINE') return { why: 'compensation needs a straight lead-in' }
   const run = rotated(comp ? i.wall : i.loop)
   const S = run.start
@@ -285,3 +301,55 @@ export function finishPlan(i: FinishInput): FinishPlan | { why: string } {
   }
   return { why: `no room for a ${i.lead.kind === 'ARC' ? 'tangent arc' : 'straight'} lead-in of that size${comp ? ' that keeps the cutter off the wall at the start-up' : ''}` }
 }
+
+/**
+ * Safe arc approach with cutter compensation. No G41 / G42 word is ever read inside a G02 / G03 block (Fanuc raises
+ * an alarm for a start-up or cancel inside an arc). So:
+ *   in:  arc cut with compensation OFF (G02 / G03, ends tangent to the wall at a point one cutter radius off the wall)
+ *        then `G01 G41|G42 D..` straight along the wall (tangent, length = radius + clearance) onto the programmed wall
+ *   wall: the contour with compensation on
+ *   out: `G01 G40` straight along the wall (same length) to a point one radius off the wall, then an arc, comp off.
+ * The straight moves are parallel to the wall, so the compensation vector builds up without gouging.
+ * Rule: the start-up and cancel move must be longer than the cutter radius (MASSO G41 page, Acurite 3500i manual).
+ */
+function compArcApproach(i: FinishInput, a: { angle: number; clear: number }): FinishPlan | { why: string } {
+  const rings = ringsOf(i.pocket), r = i.tool / 2, keep = r + i.allowance, L = r + a.clear
+  const run = rotated(i.wall), S = run.start
+  if (run.body[0].arc) return { why: `the wall has no straight piece for the start-up move (needs ${num3(L)} mm: radius ${num3(r)} + clearance ${num3(a.clear)})` }
+  const d = directionAt(run.body[0], false), dOut = directionAt(run.body[run.body.length - 1], true)
+  const l = left(d), n: P2 = [i.sg * l[0], i.sg * l[1]]
+  const lo = left(dOut), nOut: P2 = [i.sg * lo[0], i.sg * lo[1]]
+  const Q = at(at(S, d, -L), n, r), E = at(at(S, dOut, L), nOut, r)
+  const roomAhead = (p: P2, dir: P2) => { let k = 0; while (k < 200 && free(at(p, dir, k + 0.25), rings, r)) k += 0.25; return k }
+  const lineBack = along({ from: Q, to: at(S, n, r) }, 0.25), lineFwd = along({ from: at(S, nOut, r), to: E }, 0.25)
+  if (!lineBack.every(p => free(p, rings, r)) || !lineFwd.every(p => free(p, rings, r))) {
+    const room = Math.min(roomAhead(at(S, n, r), [-d[0], -d[1]]), roomAhead(at(S, nOut, r), dOut))
+    return { why: `no room for the straight start-up and cancel move: it must be ${num3(L)} mm long (cutter radius ${num3(r)} + clearance ${num3(a.clear)}) along the wall, only about ${num3(room)} mm is free` }
+  }
+  const ang = a.angle * DEG
+  const rot = (v: P2, t: number): P2 => [v[0] * Math.cos(t) - v[1] * Math.sin(t), v[0] * Math.sin(t) + v[1] * Math.cos(t)]
+  const ccwIn = d[0] * n[1] - d[1] * n[0] > 0, ccwOut = dOut[0] * nOut[1] - dOut[1] * nOut[0] > 0
+  const base = i.lead.size ?? Math.max(2 * r, 1.5)
+  for (const R of [base, base / 2, base / 4].filter((v, k) => k === 0 || v >= 0.4)) {
+    const cIn = at(Q, n, R), cOut = at(E, nOut, R)
+    const startV = rot([-n[0], -n[1]], ccwIn ? -ang : ang), endV = rot([-nOut[0], -nOut[1]], ccwOut ? ang : -ang)
+    const arcIn: Seg2 = { from: at(cIn, startV, R), to: Q, arc: { c: cIn, r: R, ccw: ccwIn } }
+    const arcOut: Seg2 = { from: E, to: at(cOut, endV, R), arc: { c: cOut, r: R, ccw: ccwOut } }
+    if (!free(arcIn.from, rings, keep) || !free(arcOut.to, rings, r)) continue
+    if (![...along(arcIn, 0.25), ...along(arcOut, 0.25)].every(p => free(p, rings, r))) continue
+    const side = i.sg === 1 ? 'G41' : 'G42', dNo = i.comp?.dNo ?? 0
+    const moves: Move[] = [
+      { seg: arcIn },
+      { seg: { from: Q, to: S }, words: `${side} D${dNo}` },
+      ...run.body.map((seg): Move => ({ seg })),
+      { seg: { from: S, to: E }, words: 'G40' },
+      { seg: arcOut },
+    ]
+    return {
+      plunge: arcIn.from, moves,
+      note: `arc approach: arc radius ${num3(R)} mm over ${num3(a.angle)} degrees cut with compensation off, then a straight ${num3(L)} mm move with ${side} D${dNo} onto the wall; out by a straight ${num3(L)} mm G40 move and an arc (${i.dialect === 'FANUC' ? 'Fanuc: offset register D' : 'Siemens: cutting edge D'} must hold the cutter radius ${num3(r)} mm)`,
+    }
+  }
+  return { why: `no room for a tangent arc of radius ${num3(base)} mm over ${num3(a.angle)} degrees (also tried half and a quarter) that keeps the cutter off the walls` }
+}
+const num3 = (v: number) => String(Math.round(v * 1000) / 1000)

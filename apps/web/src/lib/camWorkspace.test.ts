@@ -57,6 +57,8 @@ describe('adding an operation', () => {
     expect(all).toMatchObject({ entry: 'HELIX', helixDia: 5, lead: 'ARC', leadSize: 3, trochoidal: true })
     const comp = buildOperation(form({ kind: 'MILL', toolDia: '8', lead: 'ARC', comp: true, compNo: '12' }), ['P1'], 3)
     expect(comp).toMatchObject({ comp: true, compNo: 12, lead: 'LINE' })
+    const arc = buildOperation(form({ kind: 'MILL', toolDia: '8', lead: 'ARC', comp: true, compArc: true, compArcAngle: '60', compClear: '1.5', leadSize: '4' }), ['P1'], 3)
+    expect(arc).toMatchObject({ comp: true, lead: 'ARC', leadSize: 4, compArc: true, compArcAngle: 60, compClear: 1.5 })
     expect(buildOperation(form({ kind: 'DRILL', entry: 'HELIX', comp: true }), ['H1'], 3)).not.toHaveProperty('comp')
     expect(operationSummary(comp)).toContain('G41/G42')
   })
