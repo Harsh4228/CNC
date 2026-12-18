@@ -19,7 +19,7 @@ import { PocketMap } from './CamViews'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
 
-const KINDS: Record<CamManualKind, string> = { FACE: 'Face milling', MILL: 'Milling (pocket / bore)', SPOT: 'Spot drill', DRILL: 'Drill', TAP: 'Tap' }
+const KINDS: Record<CamManualKind, string> = { FACE: 'Face milling', MILL: 'Milling (pocket / bore)', SPOT: 'Spot drill', DRILL: 'Drill', TAP: 'Tap', REAM: 'Ream', BORE: 'Fine bore (Fanuc)', CSINK: 'Countersink' }
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm'
 const storeKey = (revId: string) => `cam-by-hand-${revId}`
 const load = (revId: string): CamManualOperation[] => {
@@ -32,7 +32,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   const features = shape?.features ?? []
   const [chosen, setChosen] = useState<string[]>([])
   const [ops, setOps] = useState<CamManualOperation[]>(() => load(revId))
-  const [form, setForm] = useState({ kind: 'DRILL' as CamManualKind, toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A' as 'A' | 'B', stock: '1' })
+  const [form, setForm] = useState({ kind: 'DRILL' as CamManualKind, toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A' as 'A' | 'B', stock: '1', peck: '', dwell: '', shift: '0.5', csDia: '', left: false })
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
   useEffect(() => { try { localStorage.setItem(storeKey(revId), JSON.stringify(ops)) } catch { /* not kept */ } }, [revId, ops])
 
@@ -50,6 +50,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   const needsDia = form.kind === 'MILL' || form.kind === 'FACE'
   const missing = form.kind !== 'FACE' && !chosen.length ? 'Click a hole or pocket on the model first'
     : needsDia && !Number(form.toolDia) ? 'Give the cutter diameter'
+      : form.kind === 'CSINK' && !Number(form.csDia) ? 'Give the countersink diameter'
       : form.kind === 'TAP' && !thread ? 'Choose the thread' : null
 
   const add = () => {
@@ -58,6 +59,11 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
       toolDia: needsDia ? Number(form.toolDia) : undefined, rpm: optional(form.rpm), feed: optional(form.feed),
       ...(form.kind === 'TAP' && thread ? { thread: { name: thread.name, pitch: thread.pitch } } : {}),
       ...(form.kind === 'FACE' ? { side: form.side, stock: Number(form.stock) || 0 } : {}),
+      ...(form.kind === 'DRILL' ? { peck: optional(form.peck) } : {}),
+      ...(form.kind === 'BORE' ? { shift: optional(form.shift), dwell: optional(form.dwell) } : {}),
+      ...(form.kind === 'CSINK' ? { csDia: Number(form.csDia), dwell: optional(form.dwell) } : {}),
+      ...(form.kind === 'REAM' ? { dwell: optional(form.dwell) } : {}),
+      ...(form.kind === 'TAP' && form.left ? { leftHand: true } : {}),
     }])
     setChosen([])
     set({ toolNo: '' })
@@ -111,6 +117,11 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
               <FormField label="Stock to remove (mm)"><Input type="number" min={0} value={form.stock} onChange={e => set({ stock: e.target.value })} /></FormField>
             </>
           )}
+          {form.kind === 'DRILL' && <FormField label="Peck depth (mm)"><Input type="number" placeholder="auto" value={form.peck} onChange={e => set({ peck: e.target.value })} /></FormField>}
+          {form.kind === 'CSINK' && <FormField label="Countersink Ø (90°)"><Input type="number" min={1} value={form.csDia} onChange={e => set({ csDia: e.target.value })} /></FormField>}
+          {form.kind === 'BORE' && <FormField label="Shift at the bottom (mm)"><Input type="number" min={0} step="0.1" value={form.shift} onChange={e => set({ shift: e.target.value })} /></FormField>}
+          {(form.kind === 'BORE' || form.kind === 'CSINK' || form.kind === 'REAM') && <FormField label="Dwell (s)"><Input type="number" min={0} placeholder="0" value={form.dwell} onChange={e => set({ dwell: e.target.value })} /></FormField>}
+          {form.kind === 'TAP' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.left} onChange={e => set({ left: e.target.checked })} />Left-hand thread</label>}
           <FormField label="Speed (rpm)"><Input type="number" placeholder="auto" value={form.rpm} onChange={e => set({ rpm: e.target.value })} /></FormField>
           {form.kind !== 'TAP' && <FormField label="Feed (mm/min)"><Input type="number" placeholder="auto" value={form.feed} onChange={e => set({ feed: e.target.value })} /></FormField>}
         </div>
@@ -128,7 +139,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
               <li key={i} className="flex items-start gap-2 py-2 text-sm">
                 <span className="w-6 text-muted-foreground">{i + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{KINDS[o.kind]} · T{o.toolNo}{o.toolDia ? ` · Ø${o.toolDia}` : ''}{o.thread ? ` · ${o.thread.name}` : ''}{o.rpm ? ` · ${o.rpm} rpm` : ''}{o.feed ? ` · F${o.feed}` : ''}</p>
+                  <p className="font-medium">{KINDS[o.kind]} · T{o.toolNo}{o.toolDia ? ` · Ø${o.toolDia}` : ''}{o.thread ? ` · ${o.thread.name}${o.leftHand ? ' (left hand)' : ''}` : ''}{o.csDia ? ` · Ø${o.csDia} countersink` : ''}{o.peck ? ` · peck ${o.peck}` : ''}{o.shift ? ` · shift ${o.shift}` : ''}{o.dwell ? ` · dwell ${o.dwell}s` : ''}{o.rpm ? ` · ${o.rpm} rpm` : ''}{o.feed ? ` · F${o.feed}` : ''}</p>
                   <p className="text-xs text-muted-foreground">{o.kind === 'FACE' ? `Side ${o.side}, ${o.stock} mm stock` : o.features.map(nameOf).join('; ')}</p>
                 </div>
                 <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-4 w-4" /></Button>

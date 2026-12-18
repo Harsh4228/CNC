@@ -53,10 +53,11 @@ export interface CamFrame { turned: boolean; o: [number, number, number]; d: [nu
 export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[] }
 /** A hole or pocket that can be picked on the model, with the faces that belong to it */
 export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
-export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP'
+export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK'
 export interface CamManualOperation {
   kind: CamManualKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
   thread?: { name: string; pitch: number }; side?: 'A' | 'B'; stock?: number
+  peck?: number; dwell?: number; shift?: number; csDia?: number; leftHand?: boolean
 }
 export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B' }
 export interface CamRouteChange {

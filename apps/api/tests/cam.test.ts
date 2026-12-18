@@ -473,7 +473,7 @@ describe('programming by hand', () => {
   })
 
   test('what would be wrong on the machine is refused', () => {
-    expect(() => manualPrograms(part, [{ kind: 'DRILL', features: features.map(f => f.id), toolNo: 1 }], mill, 'F')).toThrow('one drill makes one size')
+    expect(() => manualPrograms(part, [{ kind: 'DRILL', features: features.map(f => f.id), toolNo: 1 }], mill, 'F')).toThrow('one tool makes one size')
     expect(() => manualPrograms(part, [{ kind: 'DRILL', features: small, toolNo: 1 }, { kind: 'SPOT', features: small, toolNo: 1 }], mill, 'F')).toThrow('different tool')
   })
 
@@ -485,5 +485,20 @@ describe('programming by hand', () => {
     expect(pockets.every(f => f.faces.length > 0)).toBe(true)
     const [p] = manualPrograms(shape, [{ kind: 'MILL', features: pockets.map(f => f.id), toolNo: 3, toolDia: 8 }], mill, 'Block')
     expect(p.tools).toEqual(['T3 END MILL 8'])
+  })
+
+  test('ream, countersink, fine bore, left-hand tap and own peck depth', () => {
+    const one = (op: Record<string, unknown>, dialect: 'FANUC' | 'SIEMENS' = 'FANUC') =>
+      manualPrograms(part, [{ kind: 'DRILL', features: small, toolNo: 1 }, { features: small, toolNo: 5, ...op } as never], { ...mill, dialect }, 'Flange')[0].code
+    expect(one({ kind: 'REAM' })).toMatch(/G85 X[\d.-]+ Y[\d.-]+ Z-[\d.]+ R-?[\d.]+ F/)
+    expect(one({ kind: 'BORE', shift: 0.3, dwell: 1 })).toContain('G76')
+    expect(one({ kind: 'BORE', shift: 0.3, dwell: 1 })).toContain('Q0.3 P1000')
+    // 90 degree countersink to Ø9 in a Ø6.5 hole: 1.25 mm below the face
+    expect(one({ kind: 'CSINK', csDia: 9, dwell: 0.5 })).toMatch(/G82 .*Z-26\.25 .*P500/)
+    expect(one({ kind: 'TAP', thread: { name: 'M8', pitch: 1.25 }, leftHand: true })).toContain('G74')
+    expect(one({ kind: 'REAM' }, 'SIEMENS')).toContain('CYCLE85(')
+    expect(() => one({ kind: 'BORE' }, 'SIEMENS')).toThrow('Fanuc only')
+    expect(() => one({ kind: 'TAP', thread: { name: 'M8', pitch: 1.25 }, leftHand: true }, 'SIEMENS')).toThrow('Fanuc only')
+    expect(() => one({ kind: 'CSINK' })).toThrow('countersink diameter')
   })
 })

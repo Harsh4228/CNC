@@ -16,6 +16,11 @@ export interface ManualOperation {
   rpm?: number
   feed?: number
   stepDown?: number
+  peck?: number
+  dwell?: number
+  shift?: number
+  csDia?: number
+  leftHand?: boolean
   thread?: { name: string; pitch: number }
   side?: 'A' | 'B'
   stock?: number
@@ -74,7 +79,7 @@ export function modelFeatures(part: PartFeatures, solid: Solid): ModelFeature[] 
 
 export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { side: 'A' | 'B' }
 
-const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping' }
+const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping', REAM: 'reaming', BORE: 'fine boring', CSINK: 'countersinking' }
 
 export function manualPrograms(part: PartFeatures, operations: ManualOperation[], base: MillSettings, name: string): ManualProgram[] {
   const tools = new Map<number, string>()
@@ -86,7 +91,9 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
 
   for (const [n, op] of operations.entries()) {
     const at = `Operation ${n + 1} (${NAMES[op.kind]})`
-    const tool = `${op.kind} ${op.toolDia ?? ''} ${op.thread?.name ?? ''}`
+    const tool = `${op.kind} ${op.toolDia ?? ''} ${op.thread?.name ?? ''} ${op.csDia ?? ''}`
+    if (base.dialect === 'SIEMENS' && op.kind === 'BORE') throw new Error(`${at}: fine boring with a shift is made for Fanuc only. Choose reaming, or the Fanuc dialect.`)
+    if (base.dialect === 'SIEMENS' && op.kind === 'TAP' && op.leftHand) throw new Error(`${at}: left-hand tapping is made for Fanuc only.`)
     // Drills take their size from the hole, so two sizes may not share a tool number
     const holes = op.features.filter(id => id.startsWith('H')).map((id) => {
       const hole = part.holes[Number(id.slice(1))]
@@ -98,12 +105,13 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
       if (!pocket) throw new Error(`${at}: a chosen pocket is not on this model any more. Choose it again.`)
       return pocket
     })
-    if (op.kind === 'DRILL' && new Set(holes.map(h => h.hole.dia)).size > 1) throw new Error(`${at}: one drill makes one size. Make one drilling operation for each hole size.`)
-    const key = op.kind === 'DRILL' ? `DRILL ${holes[0]?.hole.dia}` : tool
+    if ((op.kind === 'DRILL' || op.kind === 'REAM' || op.kind === 'BORE') && new Set(holes.map(h => h.hole.dia)).size > 1) throw new Error(`${at}: one tool makes one size. Make one operation for each hole size.`)
+    const key = op.kind === 'DRILL' || op.kind === 'REAM' || op.kind === 'BORE' ? `${op.kind} ${holes[0]?.hole.dia}` : tool
     if (tools.has(op.toolNo) && tools.get(op.toolNo) !== key) throw new Error(`${at}: T${op.toolNo} is already a different tool. Give this one another tool number.`)
     tools.set(op.toolNo, key)
     if (op.kind === 'FACE' && part.turned) throw new Error(`${at}: this is a turned part; the lathe makes its end faces.`)
     if (op.kind === 'FACE' && done[op.side!]?.ops) throw new Error(`${at}: face milling must be the first operation of side ${op.side}.`)
+    if (op.kind === 'CSINK' && !op.csDia) throw new Error(`${at}: give the countersink diameter.`)
     if (op.kind !== 'FACE' && !op.features.length) throw new Error(`${at}: nothing is chosen.`)
     if (op.kind !== 'MILL' && op.kind !== 'FACE' && pockets.length) throw new Error(`${at}: a pocket can only be milled.`)
 
@@ -121,7 +129,7 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
       const state = done[side]
       const made = drillPrograms(
         mine.map(h => h.hole), settings, name, pockets.filter(p => p.side === side), part.turned ? undefined : part.extent, 0,
-        { kind: op.kind, toolNo: op.toolNo, rpm: op.rpm, feed: op.feed, cut: state?.cut ?? [], above, faceSide: op.side },
+        { kind: op.kind, toolNo: op.toolNo, rpm: op.rpm, feed: op.feed, peck: op.peck, dwell: op.dwell, shift: op.shift, csDia: op.csDia, leftHand: op.leftHand, cut: state?.cut ?? [], above, faceSide: op.side },
       ).find(p => p.side === side)
       if (!made) continue
 

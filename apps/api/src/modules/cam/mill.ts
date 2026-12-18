@@ -48,8 +48,14 @@ export interface DrillProgram {
 
 /** One operation chosen by hand (manual.ts): only that kind of cutting, with the person's tool and values */
 export interface ByHandOp {
-  kind: 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP'
+  kind: 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK'
   toolNo: number
+  /** Peck depth of a drill (mm); dwell at the bottom (s); fine boring shift (mm); countersink diameter (90°); tapping left hand */
+  peck?: number
+  dwell?: number
+  shift?: number
+  csDia?: number
+  leftHand?: boolean
   rpm?: number
   feed?: number
   /** Milled by earlier operations: only these count as already open */
@@ -71,7 +77,7 @@ const num = (n: number) => {
 /** How far over its starting height a drill or tap begins to feed */
 const R_PLANE = 2
 
-interface Op { kind: 'SPOT' | 'DRILL' | 'TAP'; label: string; dia: number; pitch?: number; holes: { h: Hole; z: number }[] }
+interface Op { kind: 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK'; label: string; dia: number; pitch?: number; holes: { h: Hole; z: number }[] }
 interface Milled { pocket: Pocket; path: PocketPath; name: string }
 
 /**
@@ -312,6 +318,18 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
       })
       if (group.some(h => !h.through && h.flat)) notes.push(`Ø${round3(dia)}: the model has a flat-bottomed hole. The drill stops at that depth and leaves its point; finish it with an end mill if it must be flat.`)
     }
+    if (hand?.kind === 'REAM' || hand?.kind === 'BORE') {
+      for (const dia of [...new Set(here.map(h => h.dia))].sort((a, b) => a - b)) {
+        ops.push({ kind: hand.kind, label: `${hand.kind} ${round3(dia)}`, dia, holes: here.filter(h => h.dia === dia).map(h => ({ h, z: h.through ? h.bottom - 2 : h.bottom })) })
+      }
+      if (here.some(h => !h.through && h.flat === false)) notes.push('A blind hole with a drill point in the model is finished to its full depth: the reamer or bar must clear the point.')
+    }
+    if (hand?.kind === 'CSINK') {
+      const cs = hand.csDia ?? 0
+      const fits = here.filter(h => cs > h.dia + 0.01)
+      if (fits.length < here.length) notes.push(`${here.length - fits.length} hole(s) are not countersunk: the countersink Ø${cs} is not bigger than the hole.`)
+      if (fits.length) ops.push({ kind: 'CSINK', label: `COUNTERSINK ${round3(cs)}`, dia: cs, holes: fits.map(h => ({ h, z: round3(h.top - (cs - h.dia) / 2) })) })
+    }
     for (const tap of s.taps) {
       const group = here.filter(h => Math.abs(tap.holeDia - h.dia) < 0.01)
       if (!group.length) continue
@@ -342,15 +360,21 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
       for (const { h, z: depthZ } of op.holes) {
         const from = startOf(h)
         const depth = from + R_PLANE - depthZ
-        const peck = op.kind === 'DRILL' && depth > 3 * op.dia
+        const peck = op.kind === 'DRILL' && (hand?.peck ? depth > hand.peck : depth > 3 * op.dia)
         minutes += 0.04 + depth / feed * (op.kind === 'TAP' ? 2 : peck ? 1.3 : 1)
         if (fanuc) {
-          if (op.kind === 'TAP') code.push(`M29 S${rpm}`, `G98 G84 X${num(h.x)} Y${num(h.y)} Z${num(depthZ)} R${num(from + R_PLANE + 1)} F${num(feed)}`)
-          else code.push(`G98 ${peck ? 'G83' : 'G81'} X${num(h.x)} Y${num(h.y)} Z${num(depthZ)} R${num(from + R_PLANE)}${peck ? ` Q${num(op.dia)}` : ''} F${feed}`)
+          const at = `X${num(h.x)} Y${num(h.y)} Z${num(depthZ)}`, ms = Math.round((hand?.dwell ?? 0) * 1000)
+          if (op.kind === 'TAP') code.push(`M29 S${rpm}`, `G98 ${hand?.leftHand ? 'G74' : 'G84'} ${at} R${num(from + R_PLANE + 1)} F${num(feed)}`)
+          else if (op.kind === 'REAM') code.push(`G98 G85 ${at} R${num(from + R_PLANE)} F${feed}`)
+          else if (op.kind === 'BORE') code.push(`G98 G76 ${at} R${num(from + R_PLANE)} Q${num(hand?.shift ?? 0.5)} P${ms} F${feed}`)
+          else if (op.kind === 'CSINK') code.push(`G98 G82 ${at} R${num(from + R_PLANE)} P${ms} F${feed}`)
+          else code.push(`G98 ${peck ? 'G83' : 'G81'} X${num(h.x)} Y${num(h.y)} Z${num(depthZ)} R${num(from + R_PLANE)}${peck ? ` Q${num(hand?.peck ?? op.dia)}` : ''} F${feed}`)
         } else {
           code.push(`G0 X${num(h.x)} Y${num(h.y)}`)
-          if (op.kind === 'TAP') code.push(`CYCLE84(${num(s.safeZ)},${num(from)},3,${num(depthZ)},,0,3,,${num(op.pitch!)},0,${rpm},${rpm})`)
-          else if (peck) code.push(`CYCLE83(${num(s.safeZ)},${num(from)},2,${num(depthZ)},,,${num(1.5 * op.dia)},${num(0.25 * op.dia)},0,0,1,1)`)
+          if (op.kind === 'REAM') code.push(`CYCLE85(${num(s.safeZ)},${num(from)},2,${num(depthZ)},,${num(hand?.dwell ?? 0)},${feed},${feed})`)
+          else if (op.kind === 'CSINK') code.push(`CYCLE82(${num(s.safeZ)},${num(from)},2,${num(depthZ)},,${num(hand?.dwell ?? 0)})`)
+          else if (op.kind === 'TAP') code.push(`CYCLE84(${num(s.safeZ)},${num(from)},3,${num(depthZ)},,0,3,,${num(op.pitch!)},0,${rpm},${rpm})`)
+          else if (peck) code.push(`CYCLE83(${num(s.safeZ)},${num(from)},2,${num(depthZ)},,,${num(hand?.peck ? 1.5 * hand.peck : 1.5 * op.dia)},${num(hand?.peck ? 0.25 * hand.peck : 0.25 * op.dia)},0,0,1,1)`)
           else code.push(`CYCLE81(${num(s.safeZ)},${num(from)},2,${num(depthZ)})`)
         }
       }

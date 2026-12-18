@@ -26,9 +26,9 @@ N by hand on the lathe · N save operation lists on the server · N copy an oper
 N templates per part family · N pattern / mirror / transform of tool paths · N re-order inside one operation
 
 ## Holes
-Y spot drill · Y drill · Y peck drill · Y tap (right hand) · Y bore round with end mill · Y counterbore milling ·
-P radial holes with 4th axis (automatic only) · N ream · N boring bar cycle · N back bore · N countersink / chamfer ·
-N deep-hole (gun) drill · N thread milling · N left-hand tap · N angled holes · N choose peck depth and dwell
+Y spot drill · Y drill · Y peck drill with own peck depth · Y tap right and left hand (left: Fanuc) · Y bore round with end mill ·
+Y counterbore milling · Y ream (G85 / CYCLE85) · Y fine bore with shift (G76, Fanuc) · Y countersink 90° with dwell ·
+P radial holes with 4th axis (automatic only) · N back bore · N deep-hole (gun) drill · N thread milling · N angled holes
 
 ## Milling
 Y face mill · Y closed pockets with islands · Y slots · Y steps and open slots · Y finishing pass · P depth per pass ·
