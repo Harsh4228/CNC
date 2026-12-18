@@ -15,11 +15,23 @@ export interface CamLive {
   on: boolean; tool: string; drillDia: number | null; driveOn: string; driveOff: string; spindleOn: string; spindleOff: string
   cClamp: string; cUnclamp: string; rpm: number; feedRev: number; peck: number; cOffset: number; cReverse: boolean
 }
+/** The controls the code can be made for. Haas, Mitsubishi and Heidenhain (ISO mode only) are made from the Fanuc text on the server (docs/cam.md, "Other controls"). */
+export type CamDialect = 'FANUC' | 'SIEMENS' | 'HAAS' | 'MITSUBISHI' | 'HEIDENHAIN_ISO'
+export type CamLatheControl = 'FANUC' | 'HAAS' | 'MITSUBISHI'
+export const CAM_DIALECTS: { value: CamDialect; label: string }[] = [
+  { value: 'SIEMENS', label: 'Siemens' }, { value: 'FANUC', label: 'Fanuc' }, { value: 'HAAS', label: 'Haas' },
+  { value: 'MITSUBISHI', label: 'Mitsubishi' }, { value: 'HEIDENHAIN_ISO', label: 'Heidenhain (ISO mode, drilling only)' },
+]
+/** The extension of a downloaded file: Siemens .mpf, Heidenhain ISO .i (its file type), the rest .nc */
+export const programExtension = (dialect: CamDialect, lathe = false): string => (lathe ? 'nc' : dialect === 'SIEMENS' ? 'mpf' : dialect === 'HEIDENHAIN_ISO' ? 'i' : 'nc')
+
 export interface CamSettings {
   lathe: {
     stockDia: number | null; stockPerSide: number; preHoleDia: number | null
     depthOfCut: number; retract: number; finishX: number; finishZ: number; roughFeed: number; finishFeed: number
     cuttingSpeed: number; maxRpm: number; maxSpeedCode: 'G50' | 'G92'; home: 'G28' | 'G30'; noseComp: boolean; programNo: number
+    /** Which control the lathe code is for; Fanuc if not set */
+    controller?: CamLatheControl
     tools: { roughOd: string; finishOd: string; roughBore: string; finishBore: string; grooveOd: string; grooveBore: string; threadOd: string; threadBore: string }
     groove: { cut: boolean; width: number; feed: number; peck: number; reach: number }
     threads: CamThread[]
@@ -28,7 +40,7 @@ export interface CamSettings {
     live: CamLive
   }
   mill: {
-    dialect: 'FANUC' | 'SIEMENS'; programNo: number; spot: boolean; drillSpeed: number; tapSpeed: number; safeZ: number; taps: CamTap[]
+    dialect: CamDialect; programNo: number; spot: boolean; drillSpeed: number; tapSpeed: number; safeZ: number; taps: CamTap[]
     endMills: number[]; stepDown: number; stepOver: number; millSpeed: number; feedPerTooth: number; flutes: number; allowance: number
     maxDrill: number; face: { on: boolean; dia: number; stock: number }; rotary: { offset: number; reverse: boolean }
   }

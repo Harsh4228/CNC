@@ -9,11 +9,12 @@ import { toast } from '@/components/ui/use-toast'
 import { FormField } from '@/components/shared/FormField'
 import { engineeringApi, type CamRouteStep } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
+import type { CamDialect } from '@/lib/camSettings'
 
 interface Props {
   code: string
   fileName: string
-  controller: 'FANUC' | 'SIEMENS'
+  controller: CamDialect
   programNo: string
   notes: string[]
   /** Machine steps the program can be saved to; null: saving is not open to this person */
@@ -27,7 +28,7 @@ export function CamProgram({ code, fileName, controller, programNo, notes, steps
 
   const save = useMutation({
     mutationFn: () => engineeringApi.saveNcProgram(stepId, {
-      programRef: name.trim(), code, controller, source: 'MANUAL',
+      programRef: name.trim(), code, controller: controller === 'HEIDENHAIN_ISO' ? 'HEIDENHAIN' : controller, source: 'MANUAL',
       notes: 'Made by CAM from the 3D model — simulate and prove out before release',
     }),
     onSuccess: (r: { programId: string }) => { setSavedId(r.programId); toast({ title: 'Saved as a draft NC program' }) },

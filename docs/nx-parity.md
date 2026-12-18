@@ -70,7 +70,7 @@ N machine simulation (no machine travels or kinematics) · P compare left-over m
 shown in volume and colour) · N cycle time from machine limits
 
 ## Output
-Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lathe and Siemens code from the PI-1729 programs; choose Program style in CAM settings; not the cutting strategy, see docs/cam.md) · N other controls (Haas, Mitsubishi, Heidenhain) ·
+Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lathe and Siemens code from the PI-1729 programs; choose Program style in CAM settings; not the cutting strategy, see docs/cam.md) · P other controls (Haas, Mitsubishi: milling and lathe text from the Fanuc code, with tapping / fine boring / dwell refused on Mitsubishi; Heidenhain ISO mode: plain drilling only, no tapping, arcs or milling, no Klartext; from the published manuals, unproven on machines, see docs/cam.md "Other controls") ·
 P setup sheet and tool list · N setup sheet with pictures · Y NC program versions, approval and release · Y route and
 times from the program
 

@@ -257,3 +257,39 @@ What was read: the lathe programs O1729 / O1730 (Fanuc) and the Siemens VMC prog
 Guessed or machine-dependent, check on the first program: M07 vs M7, spindle direction, the Siemens start-up words, the O number rule
 (drawing number digits), and that block numbers every line on Siemens suit the control. The shop's program text files are not
 in the repository; the tests use small programs written for them.
+
+## Other controls: Haas, Mitsubishi, Heidenhain (ISO mode)
+
+CAM settings -> Control (milling) and Lathe control. The generators still write Fanuc or Siemens text; `dialects.ts` (called from
+`styledPrograms()` in `post.ts`) translates the finished Fanuc text, line by line, with a strict reader. A line it does not understand
+is not passed on: the request fails with a plain message (HTTP 422). Motion words keep their digits. The only numbers that are computed
+are the ones a different cycle form needs, as exact decimal sums (no floating point): the Heidenhain cycle depth (Z minus R), the dwell in
+seconds (P milliseconds / 1000) and the Haas thread height K and first cut D (micrometres / 1000). Order: control translation first, then the
+shop style (Heidenhain ISO keeps its own layout). Nothing here is proven on a real machine; prove every program out.
+Not available for these controls: 3D roughing and 3+2 (Fanuc / Siemens only), the Routing planner (default Fanuc / Siemens).
+The simulator (`ncSim.ts`) reads Fanuc / Siemens milling text: Haas and Mitsubishi milling text uses the same canned-cycle words and is read,
+but this was not tested; Heidenhain ISO and the Haas one-block G71 are NOT simulated.
+
+### Sources read (downloaded and read as text, 2026-12)
+| Source | Used for |
+|---|---|
+| Haas "Mill Programming Workbook" (haascnc.com/content/dam/haascnc/en/service/reference/programming-workbooks/mill---programming-workbook.pdf) | G84: "You don't need to start the spindle with M03 ... G84 turns on the spindle", S before the cycle, example `G84 G99 Z-0.65 R0.1 J3 F35.7143` (no M29 anywhere in the workbook); G82 `P0.2` = ".2 of a second" (seconds, not milliseconds); G76 words X Y Z P Q I J R F; "On the HAAS, only one M code may be programmed per block"; programs begin and end with `%`, O number; `T1 M06`, `G43 H01 Z.. M08`, `G28 G91 Z0.`, G81/G83/G85 words as Fanuc; G98 / G99 |
+| Haas "Lathe (ST/TL) Programming Workbook" (web.mae.ufl.edu/designlab/TA/Manuals/Haas SL-10 Programming Workbook.pdf) | G50 S = spindle speed limit (G92 is a threading cycle on Haas); one-block `G71 P Q U W D F` (D = depth of cut, no retract word; R1 is only for Yasnac type II), G72 same; G70 `P Q`; G76 `X Z K D A F` (+ P method), K = thread height, D = first pass, A = tool angle, finish allowance Setting 86, last cut Setting 99, chamfer M23 / Settings 95 96; `G28 U0. W0.` home; canned cycles "should not be executed after a tool nose compensation command (G41 or G42)" |
+| Mitsubishi "700/70 Series Programming Manual (Lathe System)" IB-1500057F (dl.mitsubishielectric.com/dl/fa/document/manual/cnc/ib1500057/ib1500057f.pdf) | Normal format G70 `A P Q`, G71 `U R` + `P Q U W F`, G72 `W R` + `P Q U W F`, G76 `P(mra) Q(dmin) R(d)` + `X Z R(i) P(k) Q(d) F(l)`: the same words as Fanuc, so the lathe text is unchanged; G30 without P = 2nd reference position; spindle clamp is G50 or G92 depending on the G-code list |
+| Mitsubishi "700/70 Series Programming Manual (Machining Center System)" IB-1500072F (dl.mitsubishielectric.com/dl/fa/document/manual/cnc/ib1500072/ib1500072f.pdf) | G81 G82 G83 G85 G98 G99 with Fanuc words; G84 `X Y Z R F P ,R(sync) S`: synchronous or asynchronous tapping depends on `,R` and a control parameter and F is feed or pitch by parameter; G76 / G87 shift is Q or I J K by parameter; dwell P unit by parameters #8112 / #1078; no M29 in the manual |
+| Heidenhain "TNC 640 ISO Programming User's Manual" 892909-2C, 10/2023 (content.heidenhain.de/doku/tnc_guide/pdf_files/TNC640/34059x-18/diniso/892909-2C.pdf) | `%NAME G71 *` ... `N99999999 %NAME G71 *` (G71 = mm), `N30 T5 G17 S4500*` tool call, `M99` cycle call, cycle definition `N50 G200 DRILLING` followed by `Qnn=value ;TEXT` lines (no `*`), M0 M1 M3 M5 M8 M9 M30, ISO file type `.I`, comment blocks start with `;`; G54 / G53 is the DATUM SHIFT cycle, G80 resets the working plane, G28 is MIRRORING, G02 / G03 take the circle centre CC from I J |
+| Heidenhain "TNC 640 Programming of Machining Cycles" 1303406-22, 10/2022 (content.heidenhain.de/doku/tnc_guide/pdf_files/TNC640/34059x-17/zyklen_bearbeitung/1303406-22.pdf) | G200 DRILLING (Q200 set-up clearance, Q201 depth, Q206 feed, Q202 plunging depth, Q210, Q203 surface coordinate, Q204 2nd clearance, Q211 dwell in seconds, Q395), G201 REAMING (Q208 retraction feed), G207 RIGID TAPPING (Q239 pitch); depth incremental from the surface, must be negative |
+
+### What is written per control
+| | Milling | Lathe |
+|---|---|---|
+| **Haas** | Same as Fanuc, and: no `M29` (the speed `S` stays; G84 / G74 start the spindle), dwell P of G82 / G76 in seconds, `%` ... `%` and O number kept, one M code per block (else refused). Extension `.nc` (a guess) | `G92 S` becomes `G50 S`, `G30` becomes `G28`, `G71 U R` + `G71 P Q U W F` becomes `G71 P Q U W D F` (same for G72; the retract R is dropped and a comment line says so), G76 two-line becomes `G76 X Z K D [A] F` with a comment about Settings 86 / 99 / 95 / 96. Refused: nose compensation (G41 / G42) written before G70 (turn "Nose compensation" off or write the finish pass by hand) |
+| **Mitsubishi** | Fanuc text unchanged when it has no tapping, no G76 / G87, and no nonzero dwell. Refused with a message: tapping (G84 / G74 / M29), fine boring, nonzero dwell | Fanuc text unchanged (same words in the manual). G92 / G50 follows the "Spindle limit code" setting; check which one your G-code list uses |
+| **Heidenhain ISO** | Drilling only: `%O2000 G71 *`, tool call `T1 G17 S1910`, positions, G81 / G82 / G83 as `G200 DRILLING` with Q parameters (Q203 = R plane, Q200 = 0, Q201 = Z - R, Q204 = start height - R, Q211 = P / 1000), G85 as `G201 REAMING`, `M99` at each hole, `N10` steps, `*` ends. G54 / G43 / G49 / G80 / G21 / G94 / `G91 G28 Z0.` are removed (they mean other things on a TNC; datum comes from the preset, tool length from the tool table with the tool number as H). Extension `.i` | not written |
+
+### Refused on purpose (not confirmed, or different in meaning)
+- Heidenhain: tapping (the pitch is not in the Fanuc text), G76 / G73, ISO arcs (I J are the circle centre CC, not incremental), radius compensation (G41 / G42 with D), milling, anything outside plain drilling. Klartext (`BEGIN PGM`, `CYCL DEF`, `TOOL CALL`) is not written at all: ISO mode only. Whether `M6` is needed with a tool call, the workpiece blank (BLK FORM) and the safe retract before a tool change are machine matters and are not written.
+- Mitsubishi: tapping, fine boring, dwell (parameters decide the unit or the words).
+- Haas: tool nose compensation before a G70 cycle; two M codes in a block; the Haas G71 Type II / pocket form and G73-G75 (not generated by the lathe code anyway).
+- Not looked up at all: Haas TSC (`M88` / `M89`) and `G154 P` work offsets (the code uses G54-G59 only), Haas "Next Generation Control" differences newer than the workbooks above (the workbooks are older: check G71 / G76 on your control's G-code help), Mitsubishi M80 / M800, Heidenhain Klartext.
+- The Haas pages on haascnc.com blocked automatic download (HTTP 403); only the two workbook PDFs were read. Mitsubishi's .in site gave 404; the dl.mitsubishielectric.com PDFs above were read.

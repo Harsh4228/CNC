@@ -9,7 +9,7 @@ import { writeAudit } from '@/services/auditLog'
 import type { tableQueryFor } from '@/utils/tableQuery'
 import { findPrimaryRevision } from '../engineering/drawingLinks'
 import { ensureItemRouting, markRoutingEdited } from '../master/itemRouting'
-import { styledPrograms } from './post'
+import { generationDialect, styledPrograms } from './post'
 import { assertMachineType } from '../master/machineTypes'
 import { stepFieldsFor, workTypeOf } from '../master/stepWork'
 import { findFeatures, rAt, round3, type PartFeatures } from './features'
@@ -165,7 +165,9 @@ export async function modelShape(revId: string) {
 export async function generateByHand(revId: string, input: ManualInput) {
   const { model, solid, explain } = await readModel(revId)
   const part = explain(() => findFeatures(solid))
-  return { programs: styledPrograms(explain(() => manualPrograms(part, input.operations, input.mill, model.drawingNo, input.zero)), input.style, { drawingNo: model.drawingNo }) }
+  // Haas, Mitsubishi and Heidenhain code is made from the Fanuc text (post.ts / dialects.ts); a refusal is said in plain words
+  const mill = { ...input.mill, dialect: generationDialect(input.mill.dialect) }
+  return { programs: explain(() => styledPrograms(manualPrograms(part, input.operations, mill, model.drawingNo, input.zero), input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect })) }
 }
 
 export async function generate(revId: string, input: GenerateInput, plan?: LathePlan) {
@@ -174,7 +176,8 @@ export async function generate(revId: string, input: GenerateInput, plan?: Lathe
   const drawing = input.useDrawingTolerance && model.itemId ? await drawingTargets(model.itemId, part) : null
   const targets = drawing?.targets ?? { outer: new Map(), inner: new Map() }
   const setups = part.turned ? explain(() => lathePrograms(part, input.lathe, targets, model.drawingNo, plan)) : []
-  const drill = explain(() => drillPrograms(part.holes, input.mill, model.drawingNo, part.pockets, part.turned ? undefined : part.extent, part.turned ? part.maxDia / 2 : 0))
+  const mill = { ...input.mill, dialect: generationDialect(input.mill.dialect) }
+  const drill = explain(() => drillPrograms(part.holes, mill, model.drawingNo, part.pockets, part.turned ? undefined : part.extent, part.turned ? part.maxDia / 2 : 0))
   return {
     part: {
       turned: part.turned, length: round3(part.length), maxDia: round3(part.maxDia), holes: part.holes, pockets: part.pockets.length,
@@ -182,8 +185,8 @@ export async function generate(revId: string, input: GenerateInput, plan?: Lathe
       // The diameters a thread can be chosen for
       diameters: part.turned ? levelDiameters(part).map(d => ({ dia: d.dia, internal: d.internal, length: round3(d.z2 - d.z1) })) : [],
     },
-    setups: styledPrograms(setups, input.style, { drawingNo: model.drawingNo }),
-    drill: styledPrograms(drill, input.style, { drawingNo: model.drawingNo }),
+    setups: explain(() => styledPrograms(setups, input.style, { drawingNo: model.drawingNo, lathe: input.lathe.controller })),
+    drill: explain(() => styledPrograms(drill, input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect })),
     tolerance: drawing && { drawing: drawing.drawing, matched: drawing.matched, unmatched: drawing.unmatched },
   }
 }

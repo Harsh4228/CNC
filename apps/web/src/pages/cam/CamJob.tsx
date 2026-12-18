@@ -11,7 +11,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { usePermissions } from '@/hooks/usePermissions'
 import { camApi, type CamHole, type CamResult } from '@/lib/api'
-import { loadCamSettings, saveCamSettings, threadsFor, type CamSettings } from '@/lib/camSettings'
+import { loadCamSettings, programExtension, saveCamSettings, threadsFor, type CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
 import { ByHand } from './ByHand'
 import { CamProgram } from './CamProgram'
@@ -125,7 +125,7 @@ export default function CamJob() {
                     <p className="text-sm"><b>{d.side === 'R' ? '4th axis' : `Side ${d.side}`}</b> · {d.holes} hole(s) drilled · about {d.minutes} min · {d.tools.join(', ')}</p>
                   <PocketMap outlines={d.outlines} paths={d.paths} />
                     <CamProgram key={d.code} code={d.code} notes={d.notes} steps={saveSteps} controller={dialect}
-                      fileName={`${model.drawingNo}-${d.side === 'R' ? '4th-axis' : `side-${d.side}`}.${dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${model.drawingNo}-D${d.side}`} />
+                      fileName={`${model.drawingNo}-${d.side === 'R' ? '4th-axis' : `side-${d.side}`}.${programExtension(dialect)}`} programNo={`${model.drawingNo}-D${d.side}`} />
                   </div>
                 ))}
               </TabsContent>
