@@ -1,7 +1,7 @@
 // Turned profile → Fanuc lathe programs, one per clamping (end A, then end B), with the control's own cycles:
 // G72 facing, G71 roughing, G70 finishing, plunge grooving and G76 threading. Setup coordinates: Z0 = finished
 // face, Z negative into the part.
-import { type PartFeatures, type Piece, rAt, round3 } from './features'
+import { type Hole, type PartFeatures, type Piece, rAt, round3 } from './features'
 
 export interface LatheSettings {
   /** null = largest diameter + 2 × stock */
@@ -29,6 +29,62 @@ export interface LatheSettings {
   /** Which diameters are threads: the model does not say. `dia` is the diameter as modelled, `major` the thread size. */
   threads: { dia: number; major: number; pitch: number; internal: boolean }[]
   threadSpeed: number
+  /** Parting off (block PART_OFF). Off unless the person switches it on. */
+  partOff?: PartOffSettings
+  /** Live tooling on the turned part (blocks LIVE_AXIAL, LIVE_RADIAL). Off unless switched on; the M-codes are the machine's, set by the person. */
+  live?: LiveSettings
+}
+
+/** The parting tool's offset is on its PART SIDE corner (the corner nearer the finished face) */
+export interface PartOffSettings {
+  on: boolean
+  /** The clamping that parts the part off: the last one (B) unless chosen */
+  end: 'A' | 'B'
+  tool: string
+  /** Width of the parting blade */
+  width: number
+  /** How deep (radius) the blade can cut from the outside */
+  reach: number
+  /** Extra length left on the part for facing it later, mm (0 = cut at the finished length) */
+  allowance: number
+  feed: number
+  /** Feed within `slowRadius` of the centre (the last part of the cut) */
+  slowFeed: number
+  slowRadius: number
+  /** Depth of one peck (radius); 0 = no pecking. Used when the cut is deeper than 3 × the blade width. */
+  peck: number
+  /** How far (radius) the blade backs out after each peck */
+  retract: number
+  /** 45° chamfer on the part's back corner, size in mm; 0 = none */
+  chamfer: number
+  /** Part catcher M-code words ('' = none): out before the cut, back after it */
+  catcherOut: string
+  catcherIn: string
+}
+
+/** Every M-code here is the machine builder's: nothing is guessed, a block is refused while a needed one is empty */
+export interface LiveSettings {
+  on: boolean
+  tool: string
+  /** Diameter of the live drill; null = the most common hole diameter. Other holes are listed, not made. */
+  drillDia: number | null
+  /** Engage the live tool drive / C axis */
+  driveOn: string
+  driveOff: string
+  /** Live tool spindle forward / stop */
+  spindleOn: string
+  spindleOff: string
+  /** C axis clamp / release ('' = the machine has none) */
+  cClamp: string
+  cUnclamp: string
+  rpm: number
+  /** mm per revolution of the live tool */
+  feedRev: number
+  /** Chip break step, mm; 0 = drill straight in. Used when the hole is deeper than 3 × its diameter. */
+  peck: number
+  /** C zero and direction, as the rotary's A in the 4th axis settings */
+  cOffset: number
+  cReverse: boolean
 }
 
 interface Span { near: number; far: number; at: (z: number) => number; arc?: { zc: number; rc: number; R: number } }
@@ -40,7 +96,7 @@ interface Groove { from: number; to: number; level: number; floor: number }
 type Sign = 1 | -1
 
 /** One tool step of a lathe program: it can be left out, moved, given another tool or speed (programming by hand) */
-export interface LatheStep { key: string; title: string; kind: 'TURN' | 'THREAD'; tool: string; minutes: number }
+export interface LatheStep { key: string; title: string; kind: 'TURN' | 'THREAD' | 'LIVE'; tool: string; minutes: number }
 export interface LathePlan { A?: { key: string; tool?: string; speed?: number }[]; B?: { key: string; tool?: string; speed?: number }[] }
 
 export interface Setup {
@@ -306,6 +362,36 @@ function deviationOf(blocks: string[], spans: Span[], limit: number, sign: Sign)
   return round3(worst)
 }
 
+/** The C angle for a hole whose direction round the part is `angle` (degrees, seen from the end it is made at) */
+export const cAngle = (angle: number, live: Pick<LiveSettings, 'cOffset' | 'cReverse'>) => {
+  const a = ((live.cReverse ? -angle : angle) + live.cOffset) % 360
+  return round3(a < 0 ? a + 360 : a)
+}
+
+const MCODE = /^M\d{1,3}$/
+
+/**
+ * Live tool holes of one end: axial holes off the axis, at C angles (positions from the end's face), and, at end A, radial
+ * holes. Moves are plain rapid and feed blocks, so no canned-cycle unit has to be guessed; the M-codes are the person's.
+ */
+function liveHoles(part: PartFeatures, live: LiveSettings, end: 'A' | 'B', notes: string[]) {
+  const usable = part.holes.filter(h => !h.note && (h.side !== 'R' || h.angle !== null))
+  const counts = new Map<number, number>()
+  for (const h of usable) counts.set(h.dia, (counts.get(h.dia) ?? 0) + 1)
+  const dia = live.drillDia ?? [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0]
+  const mine = (h: Hole) => h.side === end || (h.side === 'R' && end === 'A')
+  const fits = (h: Hole) => dia !== undefined && Math.abs(h.dia - dia) < 0.01
+  const here = usable.filter(mine)
+  for (const h of here.filter(x => !fits(x))) notes.push(`Live tool: the Ø${h.dia} ${h.side === 'R' ? 'radial' : 'axial'} hole is NOT made (the live drill is Ø${dia === undefined ? '?' : round3(dia)}). Drill it with another tool.`)
+  const axial = here.filter(h => h.side !== 'R' && fits(h))
+  for (const h of axial.filter(x => Math.hypot(x.x, x.y) < 0.05)) notes.push(`Live tool: the Ø${h.dia} hole on the axis is NOT made (no C angle): drill it with a fixed tool.`)
+  return {
+    dia,
+    axial: axial.filter(h => Math.hypot(h.x, h.y) >= 0.05).map(h => ({ h, c: cAngle(Math.atan2(h.y, h.x) * 180 / Math.PI, live), r: Math.hypot(h.x, h.y) })).sort((a, b) => a.c - b.c),
+    radial: here.filter(h => h.side === 'R' && fits(h)).map(h => ({ h, c: cAngle(h.angle!, live) })).sort((a, b) => a.c - b.c || a.h.x - b.h.x),
+  }
+}
+
 export function lathePrograms(part: PartFeatures, settings: LatheSettings, targets: Targets, name: string, plan?: LathePlan): Setup[] {
   const s = settings
   const stockR = (s.stockDia ?? part.maxDia + 2 * s.stockPerSide) / 2
@@ -409,7 +495,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     const spent: Record<string, number> = {}
     let cur = ''
     const spend = (v: number) => { minutes += v; spent[cur] = (spent[cur] ?? 0) + v }
-    const blocks: { key: string; title: string; kind: 'TURN' | 'THREAD'; internal: boolean; lines: string[] }[] = []
+    const blocks: { key: string; title: string; kind: 'TURN' | 'THREAD' | 'LIVE'; internal: boolean; lines: string[] }[] = []
     const rpm = (dia: number) => Math.min(s.maxRpm, 1000 * s.cuttingSpeed / (Math.PI * Math.max(Math.abs(dia), 1)))
     const cutTime = (length: number, dia: number, feed: number) => { spend(length / (feed * rpm(dia))) }
     const pass = (z1: number, r1: number, z2: number, r2: number) => {
@@ -609,6 +695,120 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       blocks.push({ key: t.key, title: t.title, kind: 'THREAD', internal: t.internal, lines: [`(${t.title.replace(/[()]/g, ' ')})`, 'G21 G40 G99', home, t.toolWord, `G97 S${t.rpm} M03`, ...t.body, 'M09', 'M05', home, 'M01'] })
       spend(0.2)
     }
+    // ── Live tooling: holes off the axis and radial holes, made with a driven tool and the C axis ──
+    const live = s.live
+    if (live?.on) {
+      const { dia, axial, radial } = liveHoles(part, live, end, notes)
+      if (axial.length || radial.length) {
+        const need: [string, string][] = [['engage the live tool / C axis', live.driveOn], ['release the live tool / C axis', live.driveOff], ['turn the live tool on', live.spindleOn], ['stop the live tool', live.spindleOff]]
+        for (const [what, word] of need) if (!MCODE.test(word)) throw new Error(`End ${end}: live tooling needs the M-code to ${what}. It is different on every machine: look it up in the machine's manual and enter it in the lathe settings.`)
+        for (const word of [live.cClamp, live.cUnclamp]) if (word !== '' && !MCODE.test(word)) throw new Error(`End ${end}: the C axis clamp words must be an M-code such as M10, or empty.`)
+      }
+      const f = Math.max(1, Math.round(live.rpm * live.feedRev))
+      const clearZ = 5
+      const drill = (kind: 'LIVE_AXIAL' | 'LIVE_RADIAL', title: string, body: string[]) => {
+        cur = kind
+        blocks.push({
+          key: kind, title, kind: 'LIVE', internal: false,
+          lines: [`(${title})`, 'G21 G40 G99', home, live.tool, 'M05', live.driveOn, 'G98', `G97 S${Math.round(live.rpm)} ${live.spindleOn}`, 'M08', ...body, 'M09', live.spindleOff, ...(live.cUnclamp ? [live.cUnclamp] : []), live.driveOff, 'G99', home, 'M01'],
+        })
+        spend(0.2)
+      }
+      // The point of a drill is about 0.3 × its diameter long: its tip goes that far past the end of the full diameter
+      const tip = (h: Hole) => h.through ? h.bottom - 0.3 * h.dia - 1 : h.flat ? h.bottom : h.bottom - 0.3 * h.dia
+      const peckTo = (out: string[], axis: 'Z' | 'X', from: number, to: number, dir: 1 | -1, d: number) => {
+        // `from` and `to` are positions along the axis; `dir` is the way into the part (Z: -1, radius: -1). X words are diameters.
+        const w = (v: number) => num(axis === 'X' ? 2 * v : v)
+        if (live.peck > 0 && Math.abs(to - from) > 3 * d) for (let p = from + dir * live.peck; dir * (to - p) > 0.001; p += dir * live.peck) out.push(`G01 ${axis}${w(p)} F${f}`, `G00 ${axis}${w(p - dir)}`)
+        out.push(`G01 ${axis}${w(to)} F${f}`)
+        spend(Math.abs(to - from) / f + 0.02)
+      }
+      if (axial.length && dia !== undefined) {
+        cur = 'LIVE_AXIAL'
+        const out = [`(C AXIS ${axial.length} HOLES D${num(dia).replace(/\.$/, '')} FROM THE FACE OF END ${end})`]
+        for (const { h, c, r } of axial) {
+          const z = tip(h)
+          out.push(`G00 Z${num(clearZ)}`, ...(live.cUnclamp ? [live.cUnclamp] : []), `G00 C${num(c)}`, `G00 X${num(2 * r)}`, ...(live.cClamp ? [live.cClamp] : []), `G00 Z${num(h.top + 2)}`)
+          peckTo(out, 'Z', h.top + 2, z, -1, dia)
+          out.push(`G00 Z${num(h.top + 2)}`)
+        }
+        out.push(`G00 Z${num(clearZ)}`)
+        drill('LIVE_AXIAL', 'LIVE TOOL AXIAL HOLES', out)
+        notes.push(`Live tool axial holes: ${axial.length} made at C angles from the face of end ${end}, in G98 (mm/min). The M-codes are the ones you set: check them in the machine's manual. Tool ${live.tool} offset: tip of the drill.`)
+      }
+      if (radial.length && dia !== undefined) {
+        const clearX = stockR + 5
+        cur = 'LIVE_RADIAL'
+        const out = [`(C AXIS ${radial.length} RADIAL HOLES D${num(dia).replace(/\.$/, '')})`]
+        let made = 0
+        for (const { h, c } of radial) {
+          const r = h.y + tip(h)
+          if (r < 0.5) { notes.push(`Live tool: the radial Ø${h.dia} hole at Z${num(h.x).replace(/\.$/, '')} would pass the axis, so it is NOT made.`); continue }
+          made++
+          if (out.at(-1) !== `G00 X${num(2 * clearX)}`) out.push(`G00 X${num(2 * clearX)}`)
+          out.push(...(live.cUnclamp ? [live.cUnclamp] : []), `G00 C${num(c)}`, `G00 Z${num(h.x)}`, ...(live.cClamp ? [live.cClamp] : []), `G00 X${num(2 * (Math.max(h.y, stockR) + 2))}`)
+          peckTo(out, 'X', Math.max(h.y, stockR) + 2, r, -1, dia)
+          out.push(`G00 X${num(2 * clearX)}`)
+        }
+        if (made) {
+          drill('LIVE_RADIAL', 'LIVE TOOL RADIAL HOLES', out)
+          notes.push(`Live tool radial holes: ${made} made from the outside at C angles, Z from the face of end A; each is fed in from the stock diameter. Check the C direction on the first part.`)
+        }
+      }
+    }
+
+    // ── Parting off: the last step, after everything that needs the part held ──
+    const po = s.partOff
+    if (po?.on && po.end === end) {
+      const stop = Math.max(0, faceEndX / 2)
+      const deep = stockR - stop
+      if (deep > po.reach + 0.001) throw new Error(`End ${end}: the parting tool reaches ${num(po.reach).replace(/\.$/, '')} mm but this cut is ${round3(deep)} mm deep (stock Ø${round3(stockD)}). Use a deeper parting blade and enter its reach, or use smaller stock.`)
+      if (po.slowFeed > po.feed) throw new Error(`End ${end}: the feed near the centre (${po.slowFeed}) must not be higher than the parting feed (${po.feed}).`)
+      for (const word of [po.catcherOut, po.catcherIn]) if (word !== '' && !MCODE.test(word)) throw new Error(`End ${end}: the part catcher words must be an M-code such as M64, or empty.`)
+      const zCut = -(part.length + po.allowance)
+      const c = po.chamfer
+      let back = 0
+      if (c > 0) {
+        if (po.allowance > 0) throw new Error(`End ${end}: a chamfer on the parted corner needs the allowance to be 0: with an allowance the corner is cut in stock that is not turned.`)
+        const lastSpan = outer.at(-1)
+        // The outside at the part's back end must be turned to size in this setup, or in the one before it
+        const finished = !!lastSpan && (end === 'B' || (!!od && odLimit <= -part.length + EPS))
+        if (!lastSpan || !finished) throw new Error(`End ${end}: the chamfer needs the outside diameter at the back end of the part to be turned already. Part off at end B, or leave the chamfer out.`)
+        back = lastSpan.at(lastSpan.far)
+        const at = outer.find(x => x.near >= zCut + c - EPS && x.far <= zCut + c + EPS)
+        if (!at || Math.abs(at.at(zCut + c) - back) > 0.02) throw new Error(`End ${end}: the outside is not level over the ${num(c).replace(/\.$/, '')} mm of the chamfer, so it is not made. Leave the chamfer out or make it smaller.`)
+        if (c > 0.5 * (back - stop)) throw new Error(`End ${end}: a ${num(c).replace(/\.$/, '')} mm chamfer is too big for a wall of ${round3(back - stop)} mm.`)
+      }
+      const startR = c > 0 ? back - c : stockR
+      const peckOn = po.peck > 0 && startR - stop > 3 * po.width
+      const stops: { r: number; peck: boolean }[] = []
+      if (peckOn) for (let r = startR - po.peck; r > stop + 0.01; r -= po.peck) stops.push({ r, peck: true })
+      if (po.slowRadius > stop + 0.01 && po.slowRadius < startR - 0.01 && !stops.some(x => Math.abs(x.r - po.slowRadius) < 0.01)) stops.push({ r: po.slowRadius, peck: false })
+      stops.sort((a, b) => b.r - a.r)
+      stops.push({ r: stop, peck: false })
+      const body = [
+        ...(po.catcherOut ? [po.catcherOut] : []),
+        `G00 X${num(stockD + 4)} Z10.`,
+        `G00 Z${num(zCut + c)} M08`,
+        `G00 X${num(c > 0 ? 2 * back + 2 : stockD + 2)}`,
+      ]
+      cur = 'PART_OFF'
+      if (c > 0) {
+        body.push(`G01 X${num(2 * back)} F${num(po.feed)}`, `G01 X${num(2 * (back - c))} Z${num(zCut)} F${num(po.feed)}`)
+        cutTime(Math.hypot(c, c), 2 * back, po.feed)
+      }
+      let r = startR
+      for (const st of stops) {
+        const f = r <= po.slowRadius + 0.001 ? po.slowFeed : po.feed
+        body.push(`G01 X${num(2 * st.r)} F${num(f)}`)
+        cutTime(r - st.r, r + st.r, f)
+        if (st.peck) body.push(`G00 X${num(2 * (st.r + po.retract))}`)
+        r = st.r
+      }
+      body.push(`G00 X${num(stockD + 4)}`, 'G00 Z10.', ...(po.catcherIn ? [po.catcherIn] : []))
+      tool('PART_OFF', 'PART OFF', po.tool, body)
+      notes.push(`Parting off at Z${num(zCut)}: the ${num(po.width).replace(/\.$/, '')} mm blade's offset is on its PART SIDE corner. The cut is ${round3(deep)} mm deep${peckOn ? `, in pecks of ${po.peck} mm` : ''}, slower (${po.slowFeed}) inside R${po.slowRadius}.${c > 0 ? ` The back corner is chamfered ${num(c).replace(/\.$/, '')} mm with the blade's corner: it must be sharp.` : ''}${po.catcherOut ? ` Part catcher: ${po.catcherOut} before the cut, ${po.catcherIn || 'nothing'} after.` : ' No part catcher words set: the part drops. Catch it by hand or set the catcher M-codes.'}`)
+    }
     // A thread no setup could reach is said, not silently left out
     if (index === 1) for (const t of threads) if (!t.done) notes.push(`${t.what} is NOT cut: neither clamping turns that diameter.`)
     // The steps in the order asked for (or the automatic order). A step may be left out, but not put where it would crash.
@@ -628,12 +828,16 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       if (b.key === 'GROOVE_OD' || (b.kind === 'THREAD' && !b.internal)) mustFollow(b, 'FINISH_OD', 'must come after finish outside: it is cut into the finished diameter.')
       if (b.key === 'GROOVE_BORE' || (b.kind === 'THREAD' && b.internal)) mustFollow(b, 'FINISH_BORE', 'must come after finish bore: it is cut into the finished bore.')
     }
+    // Live tool holes go into the finished outside, and nothing may come after the part is parted off
+    for (const b of blocks) if (b.kind === 'LIVE') mustFollow(b, 'FINISH_OD', 'must come after finish outside: the holes are made in the finished face and diameter.')
+    const off = position.get('PART_OFF')
+    if (off !== undefined) for (const [key, at] of position) if (at > off) throw new Error(`End ${end}: parting off must be the last step: ${blocks.find(b => b.key === key)!.title.toLowerCase()} would come after the part has fallen.`)
     let used = 0
     for (const o of order) {
       const b = blocks.find(x => x.key === o.key)!
       const lines = [...b.lines]
       if (o.tool) lines[3] = o.tool
-      if (o.speed) for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(b.kind === 'TURN' ? /^G96 S\d+ M03$/ : /^G97 S\d+ M03$/, b.kind === 'TURN' ? `G96 S${Math.round(o.speed)} M03` : `G97 S${Math.round(o.speed)} M03`)
+      if (o.speed) for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(b.kind === 'TURN' ? /^G96 S\d+ M03$/ : b.kind === 'THREAD' ? /^G97 S\d+ M03$/ : /^G97 S\d+ (?=M)/, b.kind === 'TURN' ? `G96 S${Math.round(o.speed)} M03` : b.kind === 'THREAD' ? `G97 S${Math.round(o.speed)} M03` : `G97 S${Math.round(o.speed)} `)
       code.push(...lines)
       used += spent[b.key] ?? 0
     }

@@ -33,9 +33,31 @@ outside, rough and finish bore, grooves, threads), their order, and each one's t
 order that would crash (`lathe.ts`: finishing needs its roughing first; grooves and threads need their side finished).
 What is left compared with NX: `docs/nx-parity.md`.
 
+### Parting off and live tooling (lathe, by hand)
+Two optional blocks, both **off** until switched on in the options above the step list (kept in this browser). With them
+off the programs are byte for byte what they were.
+
+- **PART_OFF**: a parting tool of the width you set, its offset on the PART SIDE corner. It cuts at Z = finished length
+  (+ the length you leave on), in at the feed you set, slower inside a radius near the centre, in pecks (backing out a
+  set distance) when the cut is deeper than 3 × the blade width, then out to clear and Z10. Optional 45° chamfer of
+  the back corner (only when the outside there is turned already and level over the chamfer) and optional part catcher
+  M-codes (out before the cut, back after it). It is the last step: the code refuses any step placed after it, and
+  refuses a cut deeper than the blade's reach (set it from the real blade). It is made at end B unless you choose A.
+- **LIVE_AXIAL / LIVE_RADIAL**: holes of the model made with a driven tool and the C axis: axial holes off the axis at their
+  C angle and radius (from the face of their end), radial holes at end A (C angle, Z from the face, fed in from the stock
+  diameter). Plain G00 / G01 blocks in G98, chip-break pecks in deep holes: no canned-cycle unit (G83 / G87, G12.1
+  polar interpolation) is guessed. The live drill is one diameter (yours, or the most common hole); the other holes are
+  listed, not made. Holes on the axis, angled holes and radial holes that would pass the axis are listed, not made.
+  **Every M-code is the machine builder's** (engage live tool / C axis, live tool on, stop, release; clamp optional):
+  none has a default and the code is refused while a needed one is empty. They must come after the finished outside and
+  before parting off.
+
+Not proven on a machine, and not checked by the simulator (it ignores C and the live tool). Check the C direction, the
+live tool's offsets and the clearance of the jaws on the control's graphics first.
+
 ## Not done
 Grooves with angled or rounded walls and undercuts (reported, not cut), grooves narrower or deeper than the tool,
-steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 4th / 5th axis, countersinks, angled holes
+steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 5-axis, G12.1 polar milling and canned live-tool cycles, countersinks, angled holes
 (listed only), collision check with chuck, jaws, clamps or fixtures. Which holes are tapped and which diameters are
 threads is chosen by the person: the model does not carry it.
 

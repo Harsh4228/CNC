@@ -17,6 +17,10 @@ const between = (min: number, max: number) => z.number().min(min).max(max)
 // These two go into the program text, so only the characters a tool word or a thread name needs
 const toolWord = z.string().regex(/^T\d{1,4}$/, 'A tool word such as T0101')
 const threadName = z.string().trim().min(1).max(30).regex(/^[A-Za-z0-9 ./-]+$/, 'Letters, digits, space . / - only')
+// M-codes belong to the machine builder: only the shape of the word is checked here, never its meaning
+const mCode = z.union([z.literal(''), z.string().regex(/^M\d{1,3}$/, 'An M-code such as M10')])
+const partOffDefault = { on: false, end: 'B' as const, tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' }
+const liveDefault = { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false }
 const programNo = z.number().int().min(1).max(9990)
 
 export const generateSchema = z.object({
@@ -43,6 +47,15 @@ export const generateSchema = z.object({
     groove: z.object({ cut: z.boolean(), width: between(1, 20), feed: between(0.02, 0.5), peck: between(0.3, 10), reach: between(1, 60) }),
     threads: z.array(z.object({ dia: between(3, 5000), major: between(3, 5000), pitch: between(0.35, 8), internal: z.boolean() })).max(10),
     threadSpeed: between(10, 300),
+    partOff: z.object({
+      on: z.boolean(), end: z.enum(['A', 'B']), tool: toolWord, width: between(0.8, 10), reach: between(2, 200), allowance: between(0, 5),
+      feed: between(0.01, 0.5), slowFeed: between(0.005, 0.5), slowRadius: between(0, 20), peck: between(0, 20), retract: between(0.1, 5), chamfer: between(0, 5),
+      catcherOut: mCode, catcherIn: mCode,
+    }).default(partOffDefault),
+    live: z.object({
+      on: z.boolean(), tool: toolWord, drillDia: between(0.5, 50).nullable(), driveOn: mCode, driveOff: mCode, spindleOn: mCode, spindleOff: mCode, cClamp: mCode, cUnclamp: mCode,
+      rpm: between(100, 8000), feedRev: between(0.005, 0.5), peck: between(0, 20), cOffset: between(-360, 360), cReverse: z.boolean(),
+    }).default(liveDefault),
   }),
   mill: z.object({
     dialect: z.enum(['FANUC', 'SIEMENS']),

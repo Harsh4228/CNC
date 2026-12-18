@@ -43,8 +43,8 @@ N 5-axis positioning · N simultaneous 5-axis · N blade / impeller · N probing
 
 ## Turning
 Y facing · Y OD roughing and finishing · Y bore roughing and finishing · Y straight grooves · Y threads (G76) ·
-Y nose compensation option · N parting off · N face grooves · N undercuts and angled grooves · N centre drill and drill
-on lathe as a chosen operation · N live tooling (C axis) · N bar feed · N sub-spindle
+Y nose compensation option · Y parting off (width, reach check, slow near centre, pecking, chamfer, part catcher words; last step enforced) · N face grooves · N undercuts and angled grooves · N centre drill and drill
+on lathe as a chosen operation · P live tooling (axial off-centre and radial holes at C angles, plain moves, your M-codes; N G12.1 polar milling, N flats / slots, N tapping) · N bar feed · N sub-spindle
 
 ## Verify
 Y tool path on the model · Y play and step through code · Y edit code and see it again · P check for cuts into the part ·
@@ -61,6 +61,9 @@ times from the program
 ## Order of work
 1. By hand on the lathe, and choosing the work zero.
 2. Material removal view and collision: first version done (see Verify); next real fixture shapes from the tool room and a lathe holder.
+
+1. Choosing the work zero. (By hand on the lathe, parting off and basic live tooling are done; none proven on a machine.)
+2. Material removal view, then chuck, jaw and holder collision.
 3. Your shop's program style, then one real job proven on the machine.
 4. Contour, chamfer, ream and bore operations; tool library with holders (done, see docs/cam.md; picking it in By-hand is the next step).
 

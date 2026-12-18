@@ -560,3 +560,129 @@ describe('lathe by hand', () => {
     expect(() => make({ A: [{ key: 'NOPE' }] })).toThrow('not a step')
   })
 })
+
+describe('parting off and live tooling', () => {
+  const part = findFeatures(readStepSolid(flange()))
+  const po = { on: true, end: 'B' as const, tool: 'T1010', width: 3, reach: 60, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' }
+  const live = { on: true, tool: 'T1414', drillDia: null, driveOn: 'M154', driveOff: 'M155', spindleOn: 'M13', spindleOff: 'M15', cClamp: 'M10', cUnclamp: 'M11', rpm: 2000, feedRev: 0.05, peck: 4, cOffset: 0, cReverse: false }
+  const run = (over: Partial<LatheSettings>, p = part, plan?: Parameters<typeof lathePrograms>[4]) => lathePrograms(p, { ...lathe, ...over }, none, 'Flange', plan)
+  const auto = run({})
+
+  test('switched off (or not given), the programs are byte for byte the same', () => {
+    expect(run({ partOff: { ...po, on: false }, live: { ...live, on: false } }).map(s => s.code)).toEqual(auto.map(s => s.code))
+    expect(auto.every(s => !s.code.includes('PART OFF') && !s.code.includes('LIVE TOOL'))).toBe(true)
+  })
+
+  test('parting off is the last step of end B, cut at the finished length, and takes its time', () => {
+    const [a, b] = run({ partOff: po })
+    expect(a.code).toBe(auto[0].code)
+    expect(b.steps.at(-1)!.key).toBe('PART_OFF')
+    expect(b.steps.at(-1)!.minutes).toBeGreaterThan(0)
+    const lines = b.code.split('\n')
+    const at = lines.findIndex(l => l === '(PART OFF)')
+    expect(lines.slice(at, at + 4)).toEqual(['(PART OFF)', 'G21 G40 G99', 'G30 U0. W0.', 'T1010'])
+    // Stock Ø104, finished length 60: the part side corner goes to Z-60
+    expect(b.code).toContain('G00 Z-60. M08')
+    // The flange is bored Ø24: the cut stops 2 mm (diameter) inside the bore at X22, so there is no slow zone near the centre
+    expect(b.code).toContain('G00 X106.\nG01 X22. F0.08\nG00 X108.\nG00 Z10.')
+    expect(b.code.indexOf('(PART OFF)')).toBeGreaterThan(b.code.lastIndexOf('(GROOVE OUTSIDE)'))
+    expect(b.code.trimEnd().endsWith('M30\n%')).toBe(true)
+    expect(b.notes.join(' ')).toContain('PART SIDE corner')
+  })
+
+  test('pecking in a deep cut, an allowance, and the part catcher words', () => {
+    const [, b] = run({ partOff: { ...po, peck: 10, retract: 1, allowance: 0.5, catcherOut: 'M64', catcherIn: 'M65' } })
+    expect(b.code).toContain('G00 Z-60.5 M08')
+    expect(b.code).toMatch(/G01 X84\. F0\.08\nG00 X86\./)
+    expect(b.code.indexOf('M64')).toBeLessThan(b.code.indexOf('G00 Z-60.5 M08'))
+    expect(b.code.indexOf('M65')).toBeGreaterThan(b.code.lastIndexOf('G01 X-1.6'))
+    // Without catcher words it says the part drops
+    expect(run({ partOff: po })[1].notes.join(' ')).toContain('the part drops')
+  })
+
+  test('it can be asked for at end A, and chamfers the back corner when the outside there is turned', () => {
+    const [a] = run({ partOff: { ...po, end: 'A' } })
+    expect(a.steps.at(-1)!.key).toBe('PART_OFF')
+    // A grooved Ø50 shaft, 33 long: its back end is not turned at end A, so a chamfer there is refused; at end B it is made
+    const shaft = findFeatures(readStepSolid(groovedShaft()))
+    expect(() => run({ partOff: { ...po, end: 'A', chamfer: 1 } }, shaft)).toThrow('turned already')
+    const [, b] = run({ partOff: { ...po, chamfer: 1, reach: 90 } }, shaft)
+    expect(b.code).toContain('G00 Z-32. M08\nG00 X52.\nG01 X50. F0.08\nG01 X48. Z-33. F0.08')
+    // A step in the outside within the chamfer: refused
+    expect(() => run({ partOff: { ...po, chamfer: 1 } })).toThrow('not level over the 1 mm')
+    // A solid part is cut through the centre, slower inside R4
+    expect(b.code).toContain('G01 X8. F0.08\nG01 X0. F0.04')
+  })
+
+  test('refused: a cut deeper than the blade reaches, a bad catcher word, a chamfer with an allowance', () => {
+    expect(() => run({ partOff: { ...po, reach: 30 } })).toThrow('reaches 30 mm but this cut is')
+    expect(() => run({ partOff: { ...po, catcherOut: 'G04' } })).toThrow('part catcher')
+    expect(() => run({ partOff: { ...po, chamfer: 1, allowance: 1 } })).toThrow('allowance to be 0')
+    expect(() => run({ partOff: { ...po, slowFeed: 0.2 } })).toThrow('near the centre')
+  })
+
+  test('parting off must be the last step, and may be left out', () => {
+    const keys = auto[1].steps.map(x => x.key)
+    expect(() => run({ partOff: po }, part, { B: ['PART_OFF', ...keys].map(key => ({ key })) })).toThrow('parting off must be the last step')
+    const without = run({ partOff: po }, part, { B: keys.map(key => ({ key })) })[1]
+    expect(without.code).not.toContain('PART OFF')
+  })
+
+  test('live tool axial holes: C angles from the face, only the live drill diameter', () => {
+    const [a] = run({ live })
+    // Most common diameter is Ø8: four through holes at 40 mm
+    expect(a.steps.map(x => x.key)).toContain('LIVE_AXIAL')
+    const code = a.code
+    expect(code).toContain('(LIVE TOOL AXIAL HOLES)')
+    expect(code).toContain('T1414\nM05\nM154\nG98\nG97 S2000 M13')
+    for (const c of [0, 90, 180, 270]) expect(code).toContain(`G00 C${c}.\nG00 X80.`)
+    expect(code).toContain('M11\nG00 C0.')
+    // Through hole mouth at Z-25, drill tip 0.3 × 8 + 1 past the bottom at Z-40
+    expect(code).toContain('G00 Z-23.\nG01 Z-43.4 F100\nG00 Z-23.')
+    expect(a.notes.join(' ')).toContain('Ø6.5 axial hole is NOT made')
+    expect(code.indexOf('(LIVE TOOL AXIAL HOLES)')).toBeGreaterThan(code.indexOf('(FINISH FACE AND OUTSIDE)'))
+    // The same program with another drill diameter makes the other hole
+    expect(run({ live: { ...live, drillDia: 6.5 } })[0].code).toContain('G00 C45.\nG00 X79.999')
+    expect(Math.abs(a.steps.reduce((n, x) => n + x.minutes, 0) - a.minutes)).toBeLessThan(0.02)
+  })
+
+  test('live tool radial holes at end A: C angle, Z from the face, pecked from the stock diameter', () => {
+    const radial = (angle: number, y = 50, bottom = -30): Hole => ({ dia: 6, x: -20, y, top: 0, bottom, through: true, flat: false, side: 'R', angle, note: null })
+    const turned = { ...part, holes: [radial(0), radial(180), { ...radial(90), note: 'Angled hole' }] }
+    const [a, b] = run({ live: { ...live, peck: 5, cOffset: 10 } }, turned)
+    expect(a.code).toContain('(LIVE TOOL RADIAL HOLES)')
+    expect(a.code).toContain('G00 C10.\nG00 Z-20.\nM10\nG00 X108.')
+    expect(b.code).not.toContain('LIVE TOOL')
+    expect(a.code).toContain('G00 C190.')
+    expect(a.code).not.toContain('G00 C100.')
+    expect(a.code).toContain('G00 Z-20.')
+    // Tip: 50 − 30 − 0.3 × 6 − 1 = 17.2 → Ø34.4; fed in from the stock radius 52 + 2, 5 mm pecks backing out 1 mm
+    expect(a.code).toContain('G00 X108.\nG01 X98. F100\nG00 X100.\nG01 X88. F100')
+    expect(a.code).toContain('G01 X34.4 F100\nG00 X114.')
+    // A hole deeper than 3 × its diameter on the face is pecked the same way
+    const deep: Hole = { dia: 3, x: 20, y: 0, top: 0, bottom: -30, through: false, flat: true, side: 'A', angle: null, note: null }
+    const [d] = run({ live: { ...live, peck: 4 } }, { ...part, holes: [deep] })
+    expect(d.code).toContain('G00 Z2.\nG01 Z-2. F100\nG00 Z-1.\nG01 Z-6. F100')
+    expect(d.code).toContain('G01 Z-30. F100')
+  })
+
+  test('live tooling is refused without the machine\'s M-codes, and holes past the axis are not made', () => {
+    const turned = { ...part, holes: [{ dia: 6, x: -20, y: 5, top: 0, bottom: -4, through: true, flat: false, side: 'R' as const, angle: 0, note: null }] }
+    expect(() => run({ live: { ...live, driveOn: '' } }, turned)).toThrow('M-code to engage the live tool')
+    expect(() => run({ live: { ...live, spindleOn: 'M3 X' } }, turned)).toThrow('M-code to turn the live tool on')
+    // 5 − 4 − 1.8 − 1 < 0.5: the tip would pass the axis
+    const [a] = run({ live }, turned)
+    expect(a.code).not.toContain('LIVE TOOL')
+    expect(a.notes.join(' ')).toContain('would pass the axis')
+    // No holes to make: no words needed
+    expect(() => run({ live: { ...live, driveOn: '' } }, { ...part, holes: [] })).not.toThrow()
+  })
+
+  test('live tool steps must follow the finished outside and come before parting off', () => {
+    const keys = auto[0].steps.map(x => x.key)
+    const a = run({ live, partOff: { ...po, end: 'A' } })[0].steps.map(x => x.key)
+    expect(a.slice(-2)).toEqual(['LIVE_AXIAL', 'PART_OFF'])
+    expect(() => run({ live }, part, { A: ['LIVE_AXIAL', ...keys].map(key => ({ key })) })).toThrow('must come after finish outside')
+    expect(() => run({ live, partOff: { ...po, end: 'A' } }, part, { A: [...a.filter(k => k !== 'LIVE_AXIAL'), 'LIVE_AXIAL'].map(key => ({ key })) })).toThrow('parting off must be the last step')
+  })
+})

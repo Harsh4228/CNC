@@ -17,7 +17,7 @@ export interface CamHole {
   dia: number; x: number; y: number; top: number; bottom: number; through: boolean; flat: boolean
   side: 'A' | 'B' | 'R'; angle: number | null; note: string | null
 }
-export interface CamStep { key: string; title: string; kind: 'TURN' | 'THREAD'; tool: string; minutes: number }
+export interface CamStep { key: string; title: string; kind: 'TURN' | 'THREAD' | 'LIVE'; tool: string; minutes: number }
 /** Lathe by hand: per end the steps to make, in order */
 export type CamStepPlan = Partial<Record<'A' | 'B', { key: string; tool?: string; speed?: number }[]>>
 export interface CamSetup {
