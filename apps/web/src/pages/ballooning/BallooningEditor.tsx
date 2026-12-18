@@ -189,7 +189,7 @@ export default function BallooningEditor() {
         backHref="/ballooning"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {dirty && <span className="text-xs font-medium text-sky-700">Not saved yet</span>}
+            {dirty && <Badge variant="warning">Not saved yet</Badge>}
             {editable && hasAi && (
               <Button variant="outline" disabled={busy || dirty} title={dirty ? 'Save or discard your changes first' : undefined}
                 onClick={() => (!rows.length || window.confirm('Read the drawing again with AI? Balloons the AI made are replaced; the ones you added are kept.')) && read.mutate()}>

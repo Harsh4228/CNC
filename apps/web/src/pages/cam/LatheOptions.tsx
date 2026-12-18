@@ -169,7 +169,7 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
         <p className="text-sm font-semibold">Work zero (Z0) per end</p>
         <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
           {(['A', 'B'] as const).map(end => (
-            <div key={end} className="grid grid-cols-3 gap-3">
+            <div key={end} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <FormField label={`End ${end}: Z0 on`}>
                 <select className={sel} value={zero[end].from} onChange={e => zeroSet(end, { from: e.target.value as CamZeroEnd['from'] })}>
                   <option value="FACE">Finished face</option><option value="STOCK">Stock face</option><option value="SHOULDER">A plane inside the part</option>

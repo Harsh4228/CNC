@@ -85,22 +85,22 @@ export const SOURCE_LABEL: Record<string, string> = { UPLOAD: 'CAM file', AI: 'A
 // ─── Step progress bar ────────────────────────────────────────────────────────
 
 const STEPS = [
-  { id: 1, label: 'Setup Plan', icon: ClipboardList },
+  { id: 1, label: 'Setup plan', icon: ClipboardList },
   { id: 2, label: 'Code', icon: Code2 },
   { id: 3, label: 'Simulation', icon: MonitorPlay },
-  { id: 4, label: 'Prove-out & Release', icon: Flag },
+  { id: 4, label: 'Prove-out & release', icon: Flag },
 ]
 
 export function ProgressBar({ activeStep }: { activeStep: number }) {
   return (
-    <div className="mb-6 flex items-center gap-0">
+    <div className="mb-4 flex items-center gap-0 overflow-x-auto pb-1" role="list" aria-label="Where this version stands">
       {STEPS.map((step, i) => {
         const done = step.id < activeStep
         const active = step.id === activeStep
         const Icon = step.icon
         return (
-          <div key={step.id} className="flex flex-1 items-center">
-            <div className="flex flex-col items-center gap-1 min-w-[60px]">
+          <div key={step.id} role="listitem" className="flex flex-1 items-center">
+            <div className="flex min-w-[3.5rem] max-w-[7rem] flex-col items-center gap-1">
               <div className={cn(
                 'flex h-8 w-8 items-center justify-center rounded-full border-2 text-sm font-semibold transition-colors',
                 done && 'border-green-500 bg-green-500 text-white',
@@ -110,7 +110,7 @@ export function ProgressBar({ activeStep }: { activeStep: number }) {
                 {done ? <Check className="h-4 w-4" /> : <Icon className="h-3.5 w-3.5" />}
               </div>
               <span className={cn(
-                'text-xs text-center leading-tight',
+                'text-2xs text-center leading-tight sm:text-xs',
                 active ? 'font-medium text-foreground' : 'text-muted-foreground',
               )}>{step.label}</span>
             </div>
