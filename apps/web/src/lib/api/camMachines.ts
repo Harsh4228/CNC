@@ -1,0 +1,37 @@
+// API calls: the CAM machine library, the review of a program against a machine, and the shop's probing lines. Import from '@/lib/api'.
+import api from './client'
+
+export type CamMachineRotary = 'NONE' | 'A' | 'B' | 'AB'
+/** A saved machine: numbers arrive as strings from the database */
+export interface CamMachine {
+  id: string; name: string; control: string
+  travelX: string; travelY: string; travelZ: string; coordSign: 'NEGATIVE' | 'POSITIVE'
+  maxRpm: number; maxFeed: number; rapidRate: number; toolChangeSec: string; toolPockets: number
+  rotary: CamMachineRotary; machineType: string | null; notes: string | null; isActive: boolean
+}
+export interface CamMachineBody {
+  name: string; control: string; travelX: number; travelY: number; travelZ: number; coordSign: 'NEGATIVE' | 'POSITIVE'
+  maxRpm: number; maxFeed: number; rapidRate: number; toolChangeSec: number; toolPockets: number
+  rotary: CamMachineRotary; machineType: string | null; notes?: string | null; isActive?: boolean
+}
+export interface CamCheckFinding { level: 'refuse' | 'warn' | 'note'; text: string; line?: number }
+export interface CamProgramReview {
+  label: string
+  check: { ok: boolean; travelChecked: boolean; findings: CamCheckFinding[]; reach: { x: [number, number] | null; y: [number, number] | null; z: [number, number] | null }; tools: number[]; unread: number }
+  time: { cutMin: number; rapidMin: number; changeMin: number; dwellMin: number; totalMin: number; changes: number }
+  cost: { ratePerHour: number | null; cost: number | null; rateText: string }
+  timeUnread: number
+}
+export interface CamMachineReview { machine: { id: string; name: string; control: string }; programs: CamProgramReview[]; totalMin: number; totalCost: number | null; ok: boolean }
+export type CamProbeKind = 'CORNER' | 'BORE' | 'BOSS'
+export interface CamProbeTemplate { kind: CamProbeKind; lines: string[]; x?: number; y?: number; z?: number; d?: number }
+
+export const camMachineApi = {
+  list: (includeInactive = false): Promise<CamMachine[]> => api.get('/cam/machines', { params: { includeInactive } }).then((r) => r.data),
+  create: (body: CamMachineBody) => api.post('/cam/machines', body).then((r) => r.data),
+  update: (id: string, body: Partial<CamMachineBody>) => api.put(`/cam/machines/${id}`, body).then((r) => r.data),
+  review: (id: string, body: { programs: { label: string; code: string; safeZ?: number }[]; zero?: { x: number; y: number; z: number } }): Promise<CamMachineReview> =>
+    api.post(`/cam/machines/${id}/review`, body).then((r) => r.data),
+  probing: (body: { code: string; control: string; templates: CamProbeTemplate[] }): Promise<{ code: string; inserted: number; warning: string }> =>
+    api.post('/cam/machines/probing', body).then((r) => r.data),
+}

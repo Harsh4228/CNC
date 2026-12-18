@@ -16,10 +16,14 @@ import { findFeatures, rAt, round3, type PartFeatures } from './features'
 import { diaKey, lathePrograms, levelDiameters, type LathePlan, type Targets } from './lathe'
 import { drillPrograms } from './mill'
 import { manualPrograms, modelFeatures } from './manual'
+import { annotatePrograms, checkDialect } from './handReport'
 import { meshFaceWhy } from './mesh'
 import { readStepSolid } from './step'
 import { readParasolidSolid } from './parasolid'
-import type { GenerateInput, ManualInput, RouteInput } from './cam.validation'
+import type { GenerateInput, ManualInput, ProposeInput, RouteInput } from './cam.validation'
+import { listTools } from './camTools.service'
+import { proposeOperations, type LibraryEntry } from './proposeOps'
+import type { CuttingRow } from './toolLibrary'
 
 type TableQuery = ReturnType<typeof tableQueryFor>
 
@@ -174,7 +178,35 @@ export async function generateByHand(revId: string, input: ManualInput) {
   const part = explain(() => findFeatures(solid))
   // Haas, Mitsubishi and Heidenhain code is made from the Fanuc text (post.ts / dialects.ts); a refusal is said in plain words
   const mill = { ...input.mill, dialect: generationDialect(input.mill.dialect) }
-  return { programs: explain(() => styledPrograms(manualPrograms(part, input.operations, mill, model.drawingNo, input.zero), input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect })) }
+  return explain(() => {
+    // Switched-off operations stay in the saved list but are not cut
+    const active = input.operations.filter(o => !o.suppressed)
+    if (!active.length) throw new Error('Every operation in the list is switched off. Switch at least one on to make code.')
+    checkDialect(active, input.mill.dialect)
+    const made = annotatePrograms(manualPrograms(part, active, mill, model.drawingNo, input.zero), mill, input.toolLife)
+    return { programs: styledPrograms(made.programs, input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect }), toolUse: made.toolUse }
+  })
+}
+
+/** An operation list proposed from the model's holes and pockets and the tool library; changes nothing */
+export async function proposeByLibrary(revId: string, input: ProposeInput) {
+  const { solid, explain } = await readModel(revId)
+  const part = explain(() => findFeatures(solid))
+  const num = (v: string | null) => (v === null ? null : Number(v))
+  const rows = await listTools({ kinds: ['DRILL', 'END_MILL', 'TAP', 'CHAMFER_MILL'] })
+  const library: LibraryEntry[] = rows.map(r => ({
+    id: r.id, code: r.code, name: r.name, toolNumber: r.toolNumber, lifeMinutes: r.lifeMinutes, notes: r.notes,
+    tool: {
+      kind: r.kind, diameterMm: num(r.diameterMm), flutes: r.flutes, cornerRadiusMm: num(r.cornerRadiusMm), tipDiameterMm: num(r.tipDiameterMm),
+      stickOutMm: num(r.stickOutMm), holder: r.holderName ? { name: r.holderName, gaugeLengthMm: null, diameterMm: null, maxRpm: r.holderMaxRpm } : null,
+      cuttingData: (r.cuttingData as CuttingRow[]) ?? [],
+    },
+  }))
+  const proposal = explain(() => proposeOperations({
+    part, library, featureIds: input.features, callouts: input.callouts, materialGroup: input.materialGroup,
+    reservedToolNos: input.reservedToolNos, edgeBreakMm: input.edgeBreakMm, machineMaxRpm: input.machineMaxRpm,
+  }))
+  return { ...proposal, libraryTools: library.length }
 }
 
 export async function generate(revId: string, input: GenerateInput, plan?: LathePlan) {

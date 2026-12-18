@@ -42,7 +42,10 @@ describe('AI metering: price list', () => {
     expect(at('claude-opus-5-5')).toEqual([4, 20])
     expect(at('claude-sonnet-5-5')).toEqual([2, 10])
     expect(at('claude-haiku-5-5')).toEqual([0.1, 0.5])
-    expect(DEFAULT_AI_PRICES.every(p => p.adjustPct === 0)).toBe(true)
+    expect(DEFAULT_AI_PRICES.filter(p => p.provider === 'claude').every(p => p.adjustPct === 0)).toBe(true)
+    // Other providers are priced too, with the owner's margin, so their calls never show as 0
+    expect(priceOfModel(DEFAULT_AI_PRICES, 'gpt-4o-mini-2024-07-18')?.model).toBe('gpt-4o-mini')
+    expect(priceOfModel(DEFAULT_AI_PRICES, 'gemini-2.5-pro')?.adjustPct).toBe(25)
   })
   test('a dated variant uses the longest listed id it starts with; an unknown model is not priced', () => {
     expect(priceOfModel(DEFAULT_AI_PRICES, 'claude-opus-5-5-20261101')?.model).toBe('claude-opus-5-5')

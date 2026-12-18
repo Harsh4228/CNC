@@ -2,6 +2,7 @@
 // what is missing before it can be added, how a saved lathe plan is put back on the steps, and how notes are ordered.
 import type { CamManualKind, CamManualOperation, CamStepPlan } from './api'
 import { EXTRA_LABELS, extraSummary } from './camExtra'
+import { PLANAR_LABELS, planarSummary } from './camPlanar'
 
 /** model -> setup -> operations -> code -> check, as a programmer works */
 export const CAM_STEPS = [
@@ -57,9 +58,12 @@ export function fieldsFor(kind: CamManualKind): FieldGroups {
 export interface OperationForm {
   kind: CamManualKind; toolNo: string; toolDia: string; rpm: string; feed: string; thread: string; side: 'A' | 'B'; stock: string
   peck: string; dwell: string; shift: string; csDia: string; left: boolean; chamfer: string; walls: boolean
+  /** Milling options (advanced): helical entry, lead-in / lead-out, cutter compensation, trochoidal slots */
+  entry: 'RAMP' | 'HELIX'; helixDia: string; lead: 'NONE' | 'ARC' | 'LINE'; leadSize: string; comp: boolean; compNo: string; trochoidal: boolean
 }
 export const EMPTY_OPERATION: OperationForm = {
   kind: 'DRILL', toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A', stock: '1', peck: '', dwell: '', shift: '0.5', csDia: '', left: false, chamfer: '1', walls: false,
+  entry: 'RAMP', helixDia: '', lead: 'NONE', leadSize: '', comp: false, compNo: '', trochoidal: false,
 }
 
 /** What stops the operation being added, in plain words; null when it can be added */
@@ -73,6 +77,18 @@ export function missingFor(f: OperationForm, chosen: number, hasThread: boolean)
 
 const optional = (v: string) => (v.trim() === '' ? undefined : Number(v))
 
+/** The milling options that are on; nothing at all when they are all off (the program stays exactly as before) */
+export function millOptionsOf(f: OperationForm): Partial<CamManualOperation> {
+  // Compensation starts on a straight move, so a lead of arcs becomes a line when it is on
+  const lead = f.comp && f.lead === 'ARC' ? 'LINE' : f.lead
+  return {
+    ...(f.entry === 'HELIX' ? { entry: 'HELIX' as const, helixDia: optional(f.helixDia) } : {}),
+    ...(lead !== 'NONE' && !f.comp ? { lead, leadSize: optional(f.leadSize) } : {}),
+    ...(f.comp ? { comp: true, compNo: optional(f.compNo), lead: 'LINE' as const, leadSize: optional(f.leadSize) } : {}),
+    ...(f.trochoidal ? { trochoidal: true } : {}),
+  }
+}
+
 /** The operation the server takes, from the form. Only the values this kind uses are sent. */
 export function buildOperation(f: OperationForm, chosen: string[], nextTool: number, thread?: { name: string; pitch: number }): CamManualOperation {
   const needsDia = f.kind === 'MILL' || f.kind === 'FACE' || f.kind === 'CHAMFER'
@@ -83,6 +99,7 @@ export function buildOperation(f: OperationForm, chosen: string[], nextTool: num
     ...(f.kind === 'FACE' ? { side: f.side, stock: Number(f.stock) || 0 } : {}),
     ...(f.kind === 'CHAMFER' ? { chamfer: Number(f.chamfer) || 1 } : {}),
     ...(f.kind === 'MILL' && f.walls ? { walls: true } : {}),
+    ...(f.kind === 'MILL' ? millOptionsOf(f) : {}),
     ...(f.kind === 'DRILL' ? { peck: optional(f.peck) } : {}),
     ...(f.kind === 'BORE' ? { shift: optional(f.shift), dwell: optional(f.dwell) } : {}),
     ...(f.kind === 'CSINK' ? { csDia: Number(f.csDia), dwell: optional(f.dwell) } : {}),
@@ -92,7 +109,7 @@ export function buildOperation(f: OperationForm, chosen: string[], nextTool: num
 }
 
 export const kindName = (k: CamManualOperation['kind']): string =>
-  k in KIND_LABELS ? KIND_LABELS[k as CamManualKind] : EXTRA_LABELS[k as keyof typeof EXTRA_LABELS]
+  k in KIND_LABELS ? KIND_LABELS[k as CamManualKind] : k in PLANAR_LABELS ? PLANAR_LABELS[k as keyof typeof PLANAR_LABELS] : EXTRA_LABELS[k as keyof typeof EXTRA_LABELS]
 
 /** One short line for an operation card: the values that were set */
 export function operationSummary(o: CamManualOperation): string {
@@ -100,7 +117,8 @@ export function operationSummary(o: CamManualOperation): string {
     o.toolDia ? `Ø${o.toolDia}` : '', o.walls ? 'contour only' : '', o.chamfer ? `chamfer ${o.chamfer}` : '',
     o.thread ? `${o.thread.name}${o.leftHand ? ' (left hand)' : ''}` : '', o.csDia ? `Ø${o.csDia} countersink` : '',
     o.peck ? `peck ${o.peck}` : '', o.shift ? `shift ${o.shift}` : '', o.dwell ? `dwell ${o.dwell}s` : '',
-    o.rpm ? `${o.rpm} rpm` : '', o.feed ? `F${o.feed}` : '', extraSummary(o),
+    o.entry === 'HELIX' ? 'helical entry' : '', o.lead && o.lead !== 'NONE' ? `${o.lead === 'ARC' ? 'arc' : 'line'} lead` : '', o.comp ? 'G41/G42' : '', o.trochoidal ? 'trochoidal' : '',
+    o.rpm ? `${o.rpm} rpm` : '', o.feed ? `F${o.feed}` : '', extraSummary(o), planarSummary(o),
   ]
   return bits.filter(Boolean).join(' · ')
 }

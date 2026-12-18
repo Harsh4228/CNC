@@ -102,6 +102,7 @@ exports[`routes of every module stay the same 1`] = `
     "POST /models/:revId/generate  handlers=3",
     "POST /models/:revId/lathe  handlers=3",
     "POST /models/:revId/manual  handlers=3",
+    "POST /models/:revId/propose  handlers=3",
     "POST /models/:revId/tilted  handlers=3",
     "POST /models/:revId/roughing  handlers=3",
     "POST /models/:revId/finishing  handlers=3",
@@ -125,6 +126,13 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /:id  handlers=3",
     "DELETE /:id  handlers=3",
     "POST /:id/copy  handlers=3",
+  ],
+  "cam/camMachines.routes.ts": [
+    "GET /  handlers=3",
+    "POST /  handlers=3",
+    "POST /probing  handlers=3",
+    "PUT /:id  handlers=3",
+    "POST /:id/review  handlers=3",
   ],
   "cam/camTools.routes.ts": [
     "GET /  handlers=3",

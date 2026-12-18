@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Mode } from '@/lib/ncSim'
 import NcToolLibraryFill from './NcToolLibraryFill'
+import { LATHE_HOLDERS, holderById } from '@/lib/latheHolders'
 import { cm3, type Comparison, type FixtureSettings } from '@/lib/ncSimStock'
 
 export type StockView = 'off' | 'stock' | 'compare'
-export interface ToolSettings { cutDia: number; cutLen: number; shankDia: number; shankLen: number; holderDia: number; holderLen: number; noseDia: number }
+export interface ToolSettings { cutDia: number; cutLen: number; shankDia: number; shankLen: number; holderDia: number; holderLen: number; noseDia: number; latheHolder?: string }
 export const DEFAULT_TOOL: ToolSettings = { cutDia: 10, cutLen: 25, shankDia: 0, shankLen: 40, holderDia: 50, holderLen: 50, noseDia: 1.6 }
 export const RESOLUTIONS: [number, string][] = [[60_000, 'Coarse (fast)'], [150_000, 'Normal'], [400_000, 'Fine (slow)']]
 
@@ -75,7 +76,19 @@ export default function NcStockPanel(p: Props) {
         </div>
         <div className="space-y-1">
           <p className="text-xs font-medium">{lathe ? 'Insert' : 'Tool (when its name has no diameter)'}</p>
-          {lathe ? <Num label="Nose diameter" value={p.tool.noseDia} onChange={v => setT({ noseDia: v })} min={0.1} /> : (
+          {lathe ? (
+            <>
+              <Num label="Nose diameter" value={p.tool.noseDia} onChange={v => setT({ noseDia: v })} min={0.1} />
+              <label className="block text-xs">
+                <span>Tool holder (typical sizes)</span>
+                <select aria-label="Lathe tool holder" className="mt-1 h-8 w-full rounded-md border bg-background px-2 text-xs" value={p.tool.latheHolder ?? ''} onChange={e => setT({ latheHolder: e.target.value })}>
+                  <option value="">None: the nose only</option>
+                  {LATHE_HOLDERS.map(h => <option key={h.id} value={h.id}>{h.label}</option>)}
+                </select>
+              </label>
+              {holderById(p.tool.latheHolder) && <p className="text-xs text-muted-foreground">Typical catalogue-style sizes, not your holder: confirm them. Only the holder&apos;s outline in the half section is checked, not the turret or the other tools.</p>}
+            </>
+          ) : (
             <>
               <NcToolLibraryFill tool={p.tool} onTool={p.onTool} />
               <Num label="Cutter diameter" value={p.tool.cutDia} onChange={v => setT({ cutDia: v })} min={0.3} />

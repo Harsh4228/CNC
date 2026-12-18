@@ -1,0 +1,1 @@
+ALTER TABLE "cam_tool_specs" ADD COLUMN "life_minutes" integer;

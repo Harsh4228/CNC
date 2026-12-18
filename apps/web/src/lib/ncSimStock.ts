@@ -5,6 +5,7 @@
 // is local z (x = y = 0). The numbers are assumptions the user can change; none of this knows the real machine.
 import type { Mode, Seg, V3 } from './ncSim'
 import type { Frame, RotaryAxis } from './ncSimWorld'
+import { holderPoints } from './latheHolders'
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -36,8 +37,9 @@ export interface ToolDims {
   cutDia: number; cutLen: number
   shankDia: number; shankLen: number
   holderDia: number; holderLen: number
-  /** A lathe insert: only the nose is modelled */
+  /** A lathe insert: only the nose is modelled, plus the holder's outline when one is chosen (latheHolders.ts) */
   nose?: boolean
+  lathe?: { outline: [number, number][]; backZ: 1 | -1 }
 }
 export type BodyPart = 'cut' | 'shank' | 'holder'
 export interface BodyPoint { p: V3; r: number; part: BodyPart; h: number }
@@ -53,7 +55,13 @@ export function diameterFromLabel(label: string): number | null {
 export function bodyPoints(tip: V3, axis: V3, t: ToolDims, eps = 0.05): BodyPoint[] {
   const out: BodyPoint[] = []
   const at = (h: number): V3 => [tip[0] + axis[0] * h, tip[1] + axis[1] * h, tip[2] + axis[2] * h]
-  if (t.nose) return [{ p: tip, r: t.cutDia / 2, part: 'cut', h: 0 }]
+  if (t.nose) {
+    const nose: BodyPoint = { p: tip, r: t.cutDia / 2, part: 'cut', h: 0 }
+    if (!t.lathe) return [nose]
+    // The holder: points of its half-section outline behind the nose (`h` is the distance from the nose, > 0 so the part check looks at them)
+    const pts = holderPoints(tip, t.lathe, Math.max(3, eps * 3))
+    return [nose, ...pts.map((p): BodyPoint => ({ p, r: 0.3, part: 'holder', h: Math.max(Math.hypot(p[0] - tip[0], p[2] - tip[2]), 0.1) }))]
+  }
   const parts: [BodyPart, number, number, number][] = [
     ['cut', 0, Math.max(t.cutLen, 0), t.cutDia / 2],
     ['shank', t.cutLen, t.cutLen + Math.max(t.shankLen, 0), t.shankDia / 2],
@@ -381,7 +389,7 @@ export class StockRun {
     const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
     const step = s.rapid ? Math.max(g.vox * 1.5, dist / 400) : Math.max(g.vox * 0.8, 0.2)
     const n = Math.max(1, Math.ceil(dist / step))
-    const reach = (tool.nose ? tool.cutDia : tool.cutLen + tool.shankLen + tool.holderLen) + Math.max(tool.holderDia, tool.shankDia, tool.cutDia) / 2
+    const reach = (tool.nose ? tool.cutDia + (tool.lathe ? Math.max(...tool.lathe.outline.map(p => Math.hypot(p[0], p[1]))) : 0) : tool.cutLen + tool.shankLen + tool.holderLen) + Math.max(tool.holderDia, tool.shankDia, tool.cutDia) / 2
     const tolerance = g.vox * 0.6
     const cutR = tool.nose ? Math.max(tool.cutDia / 2, g.vox * 0.75) : tool.cutDia / 2
     for (let i = 0; i <= n; i++) {

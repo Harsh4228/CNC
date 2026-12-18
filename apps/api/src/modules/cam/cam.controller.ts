@@ -5,7 +5,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { drawings } from '@/db/schema'
 import { tableQueryFor } from '@/utils/tableQuery'
-import { addToRoute, generate, generateByHand, listColumns, listModels, modelShape, openModel } from './cam.service'
+import { addToRoute, generate, generateByHand, proposeByLibrary, listColumns, listModels, modelShape, openModel } from './cam.service'
 
 export const camController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
@@ -32,6 +32,10 @@ export const camController = {
 
   manual: async (req: Request, res: Response, next: NextFunction) => {
     try { success(res, await generateByHand(req.params.revId, req.body)) } catch (err) { next(err) }
+  },
+
+  propose: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await proposeByLibrary(req.params.revId, req.body)) } catch (err) { next(err) }
   },
 
   addToRoute: async (req: Request, res: Response, next: NextFunction) => {

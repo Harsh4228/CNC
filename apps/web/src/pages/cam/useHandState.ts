@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from '@/components/ui/use-toast'
 import { camApi, type CamManualOperation, type CamManualProgram, type CamZero, type Point3 } from '@/lib/api'
+import { buildMore, EMPTY_MORE, type MoreForm } from '@/lib/camHandMore'
 import { isLevelFace, zeroFromClick } from '@/lib/camZero'
 import type { CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
@@ -25,19 +26,29 @@ export function useHandState(revId: string, settings: CamSettings, onMade: (r: {
   const [ops, setOps] = useState<CamManualOperation[]>(() => load(revId))
   const [offset, setOffset] = useState(54)
   const [conventional, setConventional] = useState(false)
+  const [more, setMore] = useState<MoreForm>(EMPTY_MORE)
+  // Life in minutes of the library tool in each tool pocket, when one was picked from the library
+  const [lives, setLives] = useState<Record<string, { lifeMin: number | null }>>({})
   const [zero, setZero] = useState<CamZero>({})
   const [zeroPick, setZeroPick] = useState<ZeroPick>(null)
   const [pickedPoint, setPickedPoint] = useState<Point3 | null>(null)
   useEffect(() => { try { localStorage.setItem(storeKey(revId), JSON.stringify(ops)) } catch { /* not kept */ } }, [revId, ops])
 
   const make = useMutation({
-    mutationFn: () => camApi.manual(revId, { style: settings.style, mill: { ...settings.mill, workOffset: offset, ...(conventional ? { conventional: true } : {}) }, operations: ops, zero }),
+    mutationFn: () => {
+      const built = buildMore(more)
+      if ('error' in built) return Promise.reject(new Error(built.error))
+      const used = Object.fromEntries(ops.filter(o => lives[o.toolNo]).map(o => [String(o.toolNo), lives[o.toolNo]]))
+      return camApi.manual(revId, { style: settings.style, mill: { ...settings.mill, workOffset: offset, ...(conventional ? { conventional: true } : {}), ...built.more }, operations: ops, zero, ...(Object.keys(used).length ? { toolLife: used } : {}) })
+    },
     onSuccess: onMade,
     onError: (e) => toast({ title: 'Could not make the code', description: apiMessage(e), variant: 'destructive' }),
   })
   // Any change makes the code on screen out of date
   const change = (next: CamManualOperation[]) => { setOps(next); make.reset() }
   const changeZero = (z: CamZero) => { setZero(z); make.reset() }
+  const changeMore = (f: MoreForm) => { setMore(f); make.reset() }
+  const setLife = (toolNo: number, lifeMin: number | null) => setLives(l => ({ ...l, [toolNo]: { lifeMin } }))
   const changeOffset = (n: number) => { setOffset(n); make.reset() }
   const changeConventional = (v: boolean) => { setConventional(v); make.reset() }
   const toggle = (id: string) => setChosen(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]))
@@ -72,7 +83,7 @@ export function useHandState(revId: string, settings: CamSettings, onMade: (r: {
   }
 
   return {
-    shape, features, chosen, setChosen, toggle, ops, change, move, offset, changeOffset, conventional, changeConventional,
+    shape, features, chosen, setChosen, toggle, ops, change, move, offset, changeOffset, more, changeMore, setLife, conventional, changeConventional,
     zero, changeZero, zeroPick, setZeroPick, pickedPoint, usePoint, make, select,
     picked: features.filter(f => chosen.includes(f.id)),
   }

@@ -13,7 +13,7 @@ const like = (v: string) => `%${v.replace(/[\\%_]/g, '\\$&')}%`
 const specColumns = {
   id: camToolSpecs.id, toolId: camToolSpecs.toolId, kind: camToolSpecs.kind, diameterMm: camToolSpecs.diameterMm,
   flutes: camToolSpecs.flutes, cornerRadiusMm: camToolSpecs.cornerRadiusMm, tipDiameterMm: camToolSpecs.tipDiameterMm,
-  stickOutMm: camToolSpecs.stickOutMm, holderId: camToolSpecs.holderId, toolNumber: camToolSpecs.toolNumber,
+  stickOutMm: camToolSpecs.stickOutMm, holderId: camToolSpecs.holderId, toolNumber: camToolSpecs.toolNumber, lifeMinutes: camToolSpecs.lifeMinutes,
   offsetNumber: camToolSpecs.offsetNumber, cuttingData: camToolSpecs.cuttingData, notes: camToolSpecs.notes,
   isActive: camToolSpecs.isActive, code: tools.code, name: tools.name, holderName: camHolders.name,
   holderMaxRpm: camHolders.maxRpm,
@@ -52,7 +52,7 @@ type SpecInput = Record<string, unknown> & { cuttingData?: CuttingRow[] }
 const specValues = (b: SpecInput) => {
   const out: Record<string, unknown> = {}
   for (const k of ['diameterMm', 'cornerRadiusMm', 'tipDiameterMm', 'stickOutMm'] as const) if (k in b) out[k] = s(b[k] as number | null)
-  for (const k of ['kind', 'flutes', 'holderId', 'toolNumber', 'offsetNumber', 'cuttingData', 'notes', 'isActive'] as const) if (k in b) out[k] = b[k]
+  for (const k of ['kind', 'flutes', 'lifeMinutes', 'holderId', 'toolNumber', 'offsetNumber', 'cuttingData', 'notes', 'isActive'] as const) if (k in b) out[k] = b[k]
   return out
 }
 

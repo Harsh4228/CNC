@@ -58,7 +58,7 @@ export function OperationLists({ revId, kind, current, onLoad }: Props) {
     onError: fail('Could not delete the list'),
   })
 
-  const mine = lists.data ?? []
+  const mine = (lists.data ?? []).filter(l => l.kind === kind)
   return (
     <div className="text-sm">
       <div className="space-y-4">
@@ -78,7 +78,7 @@ export function OperationLists({ revId, kind, current, onLoad }: Props) {
             : lists.error ? <Alert variant="destructive"><AlertDescription>{apiMessage(lists.error)} <Button size="sm" variant="outline" onClick={() => { void lists.refetch() }}>Try again</Button></AlertDescription></Alert>
               : mine.length === 0 ? <p className="text-muted-foreground">No saved list for this model yet. Fill in the operations, then name them above and press Save list.</p> : (
                 <ul className="divide-y">
-                  {mine.filter(l => l.kind === kind).map(l => (
+                  {mine.map(l => (
                     <li key={l.id} className="flex flex-wrap items-center gap-2 py-2">
                       <span className="min-w-40 flex-1"><span className="font-medium">{l.name}</span>{l.isTemplate && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">Template: {l.family}</span>}</span>
                       <Button size="sm" variant="outline" disabled={load.isPending} onClick={() => load.mutate(l.id)}>Load</Button>

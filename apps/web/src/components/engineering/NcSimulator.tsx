@@ -24,6 +24,7 @@ import {
   StockGrid, StockRun, autoStock, buildFixtures, compareStock, defaultFixtureSettings, diameterFromLabel, exposedStock, fillModel, flaggedCells,
   fromLocal, partBounds, stockFromCode, toLocal, toolAxisLocal, voxelSize, type Comparison, type Fixture, type FixtureSettings, type SimIssue, type ToolDims,
 } from '@/lib/ncSimStock'
+import { latheToolDims } from '@/lib/latheHolders'
 
 /** What the scene draws of the stock: cube centres in the part's local frame, and the cube size */
 interface VoxelPayload { size: number; stock: Float32Array | null; left: Float32Array | null; over: Float32Array | null }
@@ -105,11 +106,11 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
   const fixtures: Fixture[] = useMemo(() => (stockSpec && bounds && fixtureSet ? buildFixtures(mode, stockSpec, bounds, fixtureSet) : []), [stockSpec, bounds, fixtureSet, mode])
   const lathe = mode === 'LATHE_A' || mode === 'LATHE_B'
   const toolFor = useMemo(() => (n: number): ToolDims => {
-    if (lathe) return { cutDia: toolSet.noseDia, cutLen: 0, shankDia: 0, shankLen: 0, holderDia: 0, holderLen: 0, nose: true }
+    if (lathe) return latheToolDims(toolSet.noseDia, toolSet.latheHolder, mode === 'LATHE_B' ? 'B' : 'A')
     const label = parsed.tools.find(t => t.n === n)?.label ?? ''
     const d = diameterFromLabel(label) ?? toolSet.cutDia
     return { cutDia: d, cutLen: toolSet.cutLen, shankDia: toolSet.shankDia || d, shankLen: toolSet.shankLen, holderDia: toolSet.holderDia, holderLen: toolSet.holderLen }
-  }, [lathe, parsed, toolSet])
+  }, [lathe, parsed, toolSet, mode])
   // 'Show tool and holder': the tool drawn at the current line, red where the clearance check found a problem on that line
   const [showTool, setShowTool] = useState(false)
   const toolView = useRef({ on: false, dimsFor: toolFor, mode, rot, bad: new Set<number>() })

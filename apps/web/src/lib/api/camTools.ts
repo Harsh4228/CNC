@@ -16,7 +16,7 @@ export interface CamLibraryTool {
   id: string; toolId: string; code: string; name: string; kind: CamToolKind
   diameterMm: string | null; flutes: number | null; cornerRadiusMm: string | null; tipDiameterMm: string | null
   stickOutMm: string | null; holderId: string | null; holderName: string | null; holderMaxRpm: number | null
-  toolNumber: number | null; offsetNumber: number | null; cuttingData: CamCuttingRow[]; notes: string | null; isActive: boolean
+  toolNumber: number | null; offsetNumber: number | null; lifeMinutes: number | null; cuttingData: CamCuttingRow[]; notes: string | null; isActive: boolean
 }
 export interface CamHolder {
   id: string; name: string; holderType: string | null; gaugeLengthMm: string | null; diameterMm: string | null
@@ -33,7 +33,7 @@ export interface CamToolSuggestInput {
   partDiameterMm?: number; machineMaxRpm?: number
 }
 /** Blank number fields are sent as null */
-export type CamToolBody = Partial<Record<'diameterMm' | 'flutes' | 'cornerRadiusMm' | 'tipDiameterMm' | 'stickOutMm' | 'toolNumber' | 'offsetNumber', number | null>> & {
+export type CamToolBody = Partial<Record<'diameterMm' | 'flutes' | 'cornerRadiusMm' | 'tipDiameterMm' | 'stickOutMm' | 'toolNumber' | 'offsetNumber' | 'lifeMinutes', number | null>> & {
   kind?: CamToolKind; holderId?: string | null; cuttingData?: CamCuttingRow[]; notes?: string; isActive?: boolean
 }
 export type CamHolderBody = Partial<Record<'gaugeLengthMm' | 'diameterMm' | 'maxRpm', number | null>> & {

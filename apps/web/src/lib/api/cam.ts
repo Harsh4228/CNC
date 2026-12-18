@@ -1,5 +1,6 @@
 // API calls: CAM (machining code from STEP models). Import from '@/lib/api', not from this file.
 import api, { NO_RETRY } from './client'
+import type { CamMaterialGroup } from './camTools'
 import type { CamSettings } from '../camSettings'
 
 export interface CamModelRow {
@@ -58,25 +59,59 @@ export interface CamDimension {
 export interface CamFrame { turned: boolean; o: [number, number, number]; d: [number, number, number]; u: [number, number, number]; v: [number, number, number]; zMin: number; zMax: number }
 export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[] }
 /** A hole or pocket that can be picked on the model, with the faces that belong to it */
-export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
+export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
 export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK' | 'CHAMFER'
 /** Thread milling, deep-hole drilling, rest milling of corners, engraving (cam/extra.ts on the server) */
-export type CamExtraKind = 'THREAD_MILL' | 'DEEP_DRILL' | 'REST' | 'ENGRAVE'
+export type CamExtraKind = 'THREAD_MILL' | 'DEEP_DRILL' | 'REST' | 'ENGRAVE' | 'BACK_BORE' | 'GUN_DRILL'
+/** Planar contour along a free edge, face milling inside a boundary, flat-floor cleanup (cam/planar.ts on the server) */
+export type CamPlanarKind = 'PLAN_CONTOUR' | 'PLAN_FACE' | 'FLOOR_CLEAN'
+export interface CamPlanarParams {
+  edgeSide?: 'INSIDE' | 'OUTSIDE'; wallStock?: number; floorStock?: number; finishPass?: boolean; cutDepth?: number; margin?: number; cornerRound?: number
+  lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number; pattern?: 'ZIG' | 'ZIGZAG' | 'OFFSET'; boundary?: [number, number][]; overrun?: number
+  engage?: number; retract?: number; clearance?: number
+}
+/** Copies of the chosen features (pattern, mirror about the X or Y of the work zero) and the order they are cut in */
+export interface CamTransform {
+  pattern?: { kind: 'LINEAR'; count: number; dx: number; dy: number } | { kind: 'CIRCULAR'; count: number; step: number; cx?: number; cy?: number }
+  mirror?: 'X' | 'Y' | 'XY'
+}
+/** Safe height and milling direction per side, the machine's limits, the gun drill limits */
+export interface CamHandMore {
+  gunDrill?: { minDia: number; maxDia: number; maxRatio: number }
+  safeBy?: { A?: number; B?: number }
+  directionBy?: { A?: 'CLIMB' | 'CONVENTIONAL'; B?: 'CLIMB' | 'CONVENTIONAL' }
+  machine?: { maxFeed: number; rapidRate: number; toolChangeSec: number }
+}
+export interface CamToolUse { toolNo: number; cutMin: number; lifeMin: number | null; usedMin: number; level: 'ok' | 'near' | 'over' | 'unknown'; text: string }
+export interface CamHandTime { cutMin: number; rapidMin: number; changeMin: number; dwellMin: number; totalMin: number; changes: number; unread: number; estimateMin: number }
 export interface CamManualOperation {
-  kind: CamManualKind | CamExtraKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
+  kind: CamManualKind | CamExtraKind | CamPlanarKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
   thread?: { name: string; pitch: number }; side?: 'A' | 'B'; stock?: number
   peck?: number; dwell?: number; shift?: number; csDia?: number; leftHand?: boolean; chamfer?: number; walls?: boolean
   majorDia?: number; threadDepth?: number; external?: boolean; at?: [number, number][]; conventionalThread?: boolean; cutLength?: number
   chipBreak?: boolean; retract?: number; coolantThrough?: boolean; bigDia?: number
   text?: string; height?: number; depth?: number; x?: number; y?: number; angle?: number
+  /** Milling options (all off when left out): helical entry, lead-in / lead-out, cutter compensation G41 / G42, trochoidal slots */
+  entry?: 'RAMP' | 'HELIX'; helixDia?: number; helixAngle?: number
+  lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number
+  comp?: boolean; compNo?: number; trochoidal?: boolean
+  planar?: CamPlanarParams
+  stepDown?: number
+  preDia?: number; transform?: CamTransform; order?: 'PICKED' | 'NEAREST'
+  /** Switched off: kept in the list but left out of the program */
+  suppressed?: boolean
 }
+/** An operation proposed from the model's holes and pockets and the tool library, with the reason and the library tool chosen */
+export interface CamProposedOperation { op: CamManualOperation; why: string; tool: { id: string; code: string; name: string }; warnings: string[] }
+export interface CamProposal { operations: CamProposedOperation[]; notes: { feature?: string; level: 'refused' | 'info'; text: string }[]; libraryTools: number }
 /** Where X0 Y0 Z0 is on one side; left out it is the part axis and the outer face. z is the height of Z0 from the outer face (0 or negative) */
 export interface CamZeroChoice {
   xy?: { from: 'AXIS' } | { from: 'CORNER'; corner: 'XMIN_YMIN' | 'XMAX_YMIN' | 'XMIN_YMAX' | 'XMAX_YMAX' } | { from: 'HOLE'; hole: string } | { from: 'POINT'; x: number; y: number }
   z?: number
 }
 export type CamZero = { A?: CamZeroChoice; B?: CamZeroChoice }
-export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B' }
+export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B'; time?: CamHandTime }
+export interface CamManualResult { programs: CamManualProgram[]; toolUse?: CamToolUse[] }
 export interface CamRouteChange {
   steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]
 }
@@ -109,8 +144,11 @@ export const camApi = {
   latheByHand: (revId: string, settings: CamSettings, plan: CamStepPlan): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/lathe`, { ...settings, plan }).then((r) => r.data),
   /** The programs for operations chosen by hand on the model; changes nothing */
-  manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number; conventional?: boolean; deepDrill?: { maxRatio: number; maxRatioCoolant: number } }; operations: CamManualOperation[]; zero?: CamZero }): Promise<{ programs: CamManualProgram[] }> =>
+  manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number; conventional?: boolean; deepDrill?: { maxRatio: number; maxRatioCoolant: number } } & CamHandMore; operations: CamManualOperation[]; zero?: CamZero; toolLife?: Record<string, { lifeMin: number | null; usedMin?: number }> }): Promise<CamManualResult> =>
     api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),
+  /** Suggests an operation list from the holes and pockets and the tool library; changes nothing */
+  propose: (revId: string, body: { materialGroup: CamMaterialGroup; features?: string[]; callouts?: Record<string, string>; reservedToolNos?: number[]; edgeBreakMm?: number }): Promise<CamProposal> =>
+    api.post(`/cam/models/${revId}/propose`, body).then((r) => r.data),
   addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
     api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),
 }
