@@ -13,7 +13,7 @@ import { toast } from '@/components/ui/use-toast'
 import { FormField } from '@/components/shared/FormField'
 import { camSurfaceApi, type CamKinematics, type CamRoughingBody } from '@/lib/api/camSurface'
 import type { CamRouteStep } from '@/lib/api'
-import type { CamSettings } from '@/lib/camSettings'
+import { programExtension, type CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
 import { CamProgram } from './CamProgram'
 
@@ -170,7 +170,7 @@ export function Surface3D({ revId, fileName, settings, steps }: Props) {
               ))}
             </div>
             <CamProgram key={result.code} code={result.code} notes={result.notes} steps={steps} controller={settings.mill.dialect}
-              fileName={`${fileName}-rough.${settings.mill.dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${fileName}-R`} />
+              fileName={`${fileName}-rough.${programExtension(settings.mill.dialect)}`} programNo={`${fileName}-R`} />
           </div>
         )}
       </section>

@@ -1,6 +1,7 @@
 /**
- * More by-hand operations: thread milling, deep-hole drilling, rest milling of corners, engraving, and the choice of
- * climb or conventional milling for pocket and contour loops. Mounted under "New operation" in ByHand.tsx.
+ * More by-hand operations: thread milling, deep-hole drilling, rest milling of corners and engraving. The kind is chosen
+ * in the operation editor (ByHand.tsx, group "More operations"); this shows the fields of that kind. Climb or conventional
+ * milling is a setting of the Setup step.
  */
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -11,14 +12,19 @@ import type { CamExtraKind, CamManualOperation } from '@/lib/api'
 import { buildExtraOp, EMPTY_EXTRA, EXTRA_LABELS, type ExtraForm } from '@/lib/camExtra'
 
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm'
+const EXTRA_HELP: Record<CamExtraKind, string> = {
+  THREAD_MILL: 'Cuts a thread with a thread mill that spirals in the hole or round a boss. Click the holes on the model.',
+  DEEP_DRILL: 'Drills deep holes in pecks so the chips clear. Click the holes on the model.',
+  REST: 'Cleans the corners a bigger cutter left in a pocket. The pocket must be milled earlier in the list.',
+  ENGRAVE: 'Writes text in one stroke on a pocket floor or the outer face.',
+}
 const Check = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />{label}</label>
 )
 
-export function ByHandExtra({ chosen, nextTool, onAdd, conventional, onConventional }: {
-  chosen: string[]; nextTool: number; onAdd: (op: CamManualOperation) => void; conventional: boolean; onConventional: (v: boolean) => void
+export function ByHandExtra({ kind, chosen, nextTool, onAdd }: {
+  kind: CamExtraKind; chosen: string[]; nextTool: number; onAdd: (op: CamManualOperation) => void
 }) {
-  const [kind, setKind] = useState<CamExtraKind>('THREAD_MILL')
   const [form, setForm] = useState<ExtraForm>(EMPTY_EXTRA)
   const set = (patch: Partial<ExtraForm>) => setForm(f => ({ ...f, ...patch }))
   const built = buildExtraOp(kind, form, chosen, nextTool)
@@ -26,16 +32,9 @@ export function ByHandExtra({ chosen, nextTool, onAdd, conventional, onConventio
     <FormField label={label}><Input type={props.type ?? 'number'} step={props.step} placeholder={props.placeholder} value={String(form[key])} onChange={e => set({ [key]: e.target.value } as Partial<ExtraForm>)} /></FormField>
   )
   return (
-    <div className="rounded-md border p-3" data-testid="by-hand-extra">
-      <p className="mb-1 text-sm font-semibold">More operations</p>
-      <p className="mb-2 text-xs text-muted-foreground">Thread milling, deep-hole drilling, rest milling and engraving use the holes and pockets chosen on the model above. Rest milling needs the pocket milled by a bigger cutter earlier in the list.</p>
-      <div className="mb-3"><Check label="Conventional milling of pocket walls, steps and chamfers (default is climb milling, counter clockwise round a pocket)" checked={conventional} onChange={onConventional} /></div>
-      <div className="grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <FormField label="Operation">
-          <select aria-label="More operation" className={SELECT} value={kind} onChange={e => setKind(e.target.value as CamExtraKind)}>
-            {Object.entries(EXTRA_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-        </FormField>
+    <div className="space-y-3" data-testid="by-hand-extra">
+      <p className="text-xs text-muted-foreground">{EXTRA_HELP[kind]}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
         {text('toolNo', 'Tool number', { placeholder: String(nextTool) })}
         {text('toolDia', kind === 'THREAD_MILL' ? 'Thread mill Ø (mm)' : kind === 'REST' ? 'Smaller cutter Ø (mm)' : kind === 'ENGRAVE' ? 'Tool tip Ø (mm)' : 'Drill Ø (from the hole)', { step: '0.1' })}
         {kind === 'THREAD_MILL' && (
@@ -84,7 +83,7 @@ export function ByHandExtra({ chosen, nextTool, onAdd, conventional, onConventio
         Every program must be proven on the control&apos;s graphics first.
       </p>
       <div className="mt-3 flex items-center gap-2">
-        <Button size="sm" variant="outline" disabled={'error' in built} onClick={() => { if ('op' in built) { onAdd(built.op); setForm(f => ({ ...f, toolNo: '' })) } }}><Plus className="mr-1 h-3.5 w-3.5" />Add operation</Button>
+        <Button variant="outline" disabled={'error' in built} onClick={() => { if ('op' in built) { onAdd(built.op); setForm(f => ({ ...f, toolNo: '' })) } }}><Plus className="mr-1 h-4 w-4" />Add operation</Button>
         {'error' in built && <span className="text-xs text-muted-foreground">{built.error}</span>}
       </div>
     </div>
