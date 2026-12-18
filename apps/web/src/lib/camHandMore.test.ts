@@ -18,6 +18,14 @@ describe('pattern, mirror and order', () => {
     expect(buildTransform({ ...EMPTY_TRANSFORM, pattern: 'CIRCULAR', count: '3' })).toEqual({ error: 'Give the angle between copies' })
     expect(buildTransform({ ...EMPTY_TRANSFORM, pattern: 'CIRCULAR', count: '9', step: '60' })).toEqual({ error: 'Those copies go more than once round the circle' })
   })
+  test('rotate and scale are added, and refused when out of range', () => {
+    expect(buildTransform({ ...EMPTY_TRANSFORM, rotAngle: '90', rotCx: '5', scaleFactor: '0.5' }))
+      .toEqual({ fields: { transform: { rotate: { angle: 90, cx: 5, cy: 0 }, scale: { factor: 0.5, cx: 0, cy: 0 } } } })
+    expect(buildTransform({ ...EMPTY_TRANSFORM, rotAngle: '400' })).toEqual({ error: 'Rotate needs an angle from -360 to 360 degrees, not 0' })
+    expect('error' in buildTransform({ ...EMPTY_TRANSFORM, scaleFactor: '5' })).toBe(true)
+    expect('error' in buildTransform({ ...EMPTY_TRANSFORM, scaleFactor: '1' })).toBe(true)
+    expect(transformSummary({ kind: 'DRILL', features: [], toolNo: 1, transform: { rotate: { angle: 90 }, scale: { factor: 2 } } })).toBe('turned 90° · scaled by 2')
+  })
   test('words for the list, and moving a feature in the order', () => {
     expect(transformSummary({ kind: 'DRILL', features: [], toolNo: 1, order: 'NEAREST', transform: { pattern: { kind: 'LINEAR', count: 3, dx: 10, dy: 0 }, mirror: 'XY' } }))
       .toBe('3 in a line (10, 0) Â· mirrored about X and Y Â· nearest first')

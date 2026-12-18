@@ -56,6 +56,11 @@ export function TransformFields({ form, onChange }: { form: TransformForm; onCha
           {form.pattern === 'LINEAR' ? <>{field('dx', 'Step in X (mm)')}{field('dy', 'Step in Y (mm)')}</> : <>{field('step', 'Angle between copies (Â°)')}{field('cx', 'Centre X (mm)')}{field('cy', 'Centre Y (mm)')}</>}
         </div>
       )}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {field('rotAngle', 'Rotate: add a copy turned by (°)')}{field('rotCx', 'Rotate about X (mm)')}{field('rotCy', 'Rotate about Y (mm)')}
+        {field('scaleFactor', 'Scale: add a copy resized by (0.25 to 4)')}{field('scaleCx', 'Scale about X (mm)')}{field('scaleCy', 'Scale about Y (mm)')}
+      </div>
+      <p className="text-xs text-muted-foreground">Rotate and scale add places; a copied hole keeps its diameter, a copied pocket is resized in plan only. Refused when the copy leaves the block, lands on another feature, or the cutter is too big for it. Edges of free walls (planar contours) are not copied.</p>
       <p className="text-xs text-muted-foreground">Copies are cut where the model has no feature: check them against the drawing. A copy outside the block or on another hole is refused.</p>
     </div>
   )

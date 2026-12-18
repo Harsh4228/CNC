@@ -134,6 +134,12 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /:id  handlers=3",
     "POST /:id/review  handlers=3",
   ],
+  "cam/camSetups.routes.ts": [
+    "GET /  handlers=3",
+    "POST /  handlers=3",
+    "POST /program  handlers=3",
+    "PUT /:id  handlers=3",
+  ],
   "cam/camTools.routes.ts": [
     "GET /  handlers=3",
     "GET /master-tools  handlers=3",

@@ -11,6 +11,7 @@ import camRoutes from './cam/cam.routes'
 import camToolRoutes from './cam/camTools.routes'
 import camFixtureRoutes from './cam/camFixtures.routes'
 import camMachineRoutes from './cam/camMachines.routes'
+import camSetupRoutes from './cam/camSetups.routes'
 import camListRoutes from './cam/camLists.routes'
 import salesRoutes from './sales/sales.routes'
 import procurementRoutes from './procurement/procurement.routes'
@@ -74,6 +75,7 @@ router.use('/ballooning', ...staff, ballooningRoutes)
 router.use('/cam/tool-library', ...staff, camToolRoutes)
 router.use('/cam/fixtures', ...staff, camFixtureRoutes)
 router.use('/cam/machines', ...staff, camMachineRoutes)
+router.use('/cam/setups', ...staff, camSetupRoutes)
 router.use('/cam/operation-lists', ...staff, camListRoutes)
 router.use('/cam', ...staff, camRoutes)
 router.use('/sales', ...staff, salesRoutes)

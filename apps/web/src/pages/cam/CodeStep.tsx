@@ -8,6 +8,7 @@ import { isMillTab } from '@/lib/camMachine'
 import { CamProgram } from './CamProgram'
 import { MachinePanel, ProbingPanel } from './CodeMachine'
 import { Hint } from './CamUi'
+import { SetupsPanel } from './CodeSetups'
 
 export interface ProgramTab {
   id: string
@@ -50,6 +51,9 @@ export function CodeStep({ programs, value, onValue, stale, steps }: { programs:
           </TabsContent>
         ))}
       </Tabs>
+      {isMillTab(current) && (
+        <SetupsPanel programs={programs.filter(p => isMillTab(p.id)).map(p => ({ id: p.id, label: p.label, code: shown(p) }))} dialect={programs.find(p => p.id === current)!.controller} fileName={programs.find(p => p.id === current)!.fileName} />
+      )}
     </div>
   )
 }

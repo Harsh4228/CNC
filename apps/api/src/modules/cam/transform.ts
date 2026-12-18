@@ -19,10 +19,17 @@ export type Pattern =
   | { kind: 'LINEAR'; count: number; dx: number; dy: number }
   | { kind: 'CIRCULAR'; count: number; step: number; cx?: number; cy?: number }
 export type MirrorAbout = 'X' | 'Y' | 'XY'
-export interface TransformSpec { pattern?: Pattern; mirror?: MirrorAbout }
+/** Turn the copies about (cx, cy), counter-clockwise from above, and / or grow or shrink them about the same kind of point */
+export interface Rotate { angle: number; cx?: number; cy?: number }
+export interface Scale { factor: number; cx?: number; cy?: number }
+export interface TransformSpec { pattern?: Pattern; mirror?: MirrorAbout; rotate?: Rotate; scale?: Scale }
+
+/** Scale may only change the size by a factor in this range, and only closed pockets get a new size (a hole keeps its diameter) */
+export const SCALE_MIN = 0.25
+export const SCALE_MAX = 4
 
 /** A way of moving a point, and whether it turns the part over (a mirror) */
-interface Move { map: (p: P2) => P2; mirrored: boolean }
+interface Move { map: (p: P2) => P2; mirrored: boolean; /** size factor of the move (1 = same size) */ scale?: number }
 const IDENTITY: Move = { map: p => p, mirrored: false }
 const clean = (v: number) => round3(v) + 0 // -0 -> 0
 
@@ -43,9 +50,27 @@ export function patternMoves(pattern: Pattern | undefined): Move[] {
   })
 }
 
+/**
+ * Rotate and scale: for each pattern move one more place, the same place turned and / or resized about the point given.
+ * The original and the pattern stay as they are, so a rotate or a scale always ADDS places (it never moves the model's own feature).
+ */
+function withRotateScale(base: Move[], spec: TransformSpec): Move[] {
+  const { rotate, scale } = spec
+  if (!rotate && !scale) return base
+  if (rotate && (!Number.isFinite(rotate.angle) || !rotate.angle || Math.abs(rotate.angle) > 360)) throw new Error('Rotate needs an angle between -360 and 360 degrees, not 0.')
+  if (scale && (!(scale.factor >= SCALE_MIN) || scale.factor > SCALE_MAX || scale.factor === 1)) throw new Error(`Scale needs a factor from ${SCALE_MIN} to ${SCALE_MAX}, not 1. A bigger change is not made: the cutter, the walls and the block would no longer match.`)
+  const f = scale?.factor ?? 1
+  const a = ((rotate?.angle ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a)
+  const [rx, ry] = [rotate?.cx ?? 0, rotate?.cy ?? 0], [sx, sy] = [scale?.cx ?? 0, scale?.cy ?? 0]
+  const turn = (p: P2): P2 => rotate ? [clean(rx + (p[0] - rx) * c - (p[1] - ry) * s), clean(ry + (p[0] - rx) * s + (p[1] - ry) * c)] : p
+  const size = (p: P2): P2 => scale ? [clean(sx + (p[0] - sx) * f), clean(sy + (p[1] - sy) * f)] : p
+  return [...base, ...base.map((m): Move => ({ map: p => size(turn(m.map(p))), mirrored: m.mirrored, scale: (m.scale ?? 1) * f }))]
+}
+
 /** Every move: each pattern move, then (if asked) the same mirrored about X, about Y, or both */
 export function allMoves(spec: TransformSpec): Move[] {
-  const base = patternMoves(spec.pattern)
+  const pat = patternMoves(spec.pattern)
+  const base = withRotateScale(pat, spec)
   if (!spec.mirror) return base
   const flips: Move[] = [{ map: p => [p[0], clean(-p[1])], mirrored: true }]
   if (spec.mirror === 'Y') flips[0] = { map: p => [clean(-p[0]), p[1]], mirrored: true }
@@ -54,7 +79,7 @@ export function allMoves(spec: TransformSpec): Move[] {
 }
 
 const moveSeg = (s: Seg2, m: Move): Seg2 => ({
-  from: m.map(s.from), to: m.map(s.to), ...(s.arc && { arc: { ...s.arc, c: m.map(s.arc.c) } }),
+  from: m.map(s.from), to: m.map(s.to), ...(s.arc && { arc: { ...s.arc, c: m.map(s.arc.c), ...(m.scale && m.scale !== 1 && { r: round3(s.arc.r * m.scale) }) } }),
 })
 /** A loop moved; a mirror reverses the walk (so an outline stays counter-clockwise) and each piece's ends, which keeps every arc's direction */
 const moveLoop = (loop: Seg2[], m: Move): Seg2[] => {
@@ -75,9 +100,9 @@ const same = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.005
  * The part with copies of the chosen holes and pockets added at the end of its lists, so the ids of what is already
  * there do not change. `ids` are the picked features (H0, P1 ...), already seen from the work zero.
  */
-export function transformFeatures(part: ShiftedPart, ids: string[], spec: TransformSpec): TransformResult {
+export function transformFeatures(part: ShiftedPart, ids: string[], spec: TransformSpec, toolDia?: number): TransformResult {
   if (part.turned) throw new Error('Patterns and mirrors are for milled parts, not turned parts.')
-  if (!spec.pattern && !spec.mirror) return { part, ids, notes: [] }
+  if (!spec.pattern && !spec.mirror && !spec.rotate && !spec.scale) return { part, ids, notes: [] }
   const moves = allMoves(spec)
   const holes: Hole[] = [...part.holes], pockets: Pocket[] = [...part.pockets]
   const out: string[] = []
@@ -110,6 +135,11 @@ export function transformFeatures(part: ShiftedPart, ids: string[], spec: Transf
         if (k === 0) { out.push(id); continue }
         const loops = pocket.loops.map(l => moveLoop(l, m))
         const key = polygonOf(loops[0])
+        if (m.scale && m.scale !== 1 && toolDia) {
+          const xs = key.map(q => q[0]), ys = key.map(q => q[1])
+          const narrow = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
+          if (narrow < toolDia + 0.01) throw new Error(`A copy of ${id} scaled by ${m.scale} is only ${round3(narrow)} wide, and the cutter is Ø${toolDia}. The tool is too big for it. Use a bigger factor or a smaller cutter.`)
+        }
         const found = pockets.findIndex(p => p.side === pocket.side && !p.open && Math.abs(p.floor - pocket.floor) < 0.01 && Math.abs(p.top - pocket.top) < 0.01
           && polygonOf(p.loops[0]).length === key.length && key.every(pt => polygonOf(p.loops[0]).some(q => same(q, pt))))
         if (found >= 0) { if (!out.includes(`P${found}`)) out.push(`P${found}`); existing++; continue }
@@ -127,7 +157,8 @@ export function transformFeatures(part: ShiftedPart, ids: string[], spec: Transf
     }
   }
   if (existing) notes.push(`${existing} copy place${existing === 1 ? ' is' : 's are'} already a feature of the model, so the model's own feature is cut and no second one is added.`)
-  notes.push(`Pattern / mirror: ${made} new place${made === 1 ? '' : 's'} added to the ${ids.length} chosen (these places are not in the 3D model). Check them against the drawing.`)
+  notes.push(`Pattern / mirror / rotate / scale: ${made} new place${made === 1 ? '' : 's'} added to the ${ids.length} chosen (these places are not in the 3D model). Check them against the drawing.`)
+  if (spec.scale) notes.push('Scale: a copied hole keeps its diameter (only its place is scaled); a copied pocket is scaled in plan, its depth stays. Rotate and scale add places and leave the model\'s own feature where it is.')
   return { part: { ...part, holes, pockets }, ids: out, notes }
 }
 
@@ -179,7 +210,7 @@ export function orderFeatures(part: ShiftedPart, ids: string[], how: 'PICKED' | 
   return out
 }
 
-interface Prepared { kind: string; features: string[]; side?: Side; external?: boolean; transform?: TransformSpec; order?: 'PICKED' | 'NEAREST' }
+interface Prepared { kind: string; features: string[]; side?: Side; external?: boolean; transform?: TransformSpec; order?: 'PICKED' | 'NEAREST'; toolDia?: number }
 
 /** The sides an operation list works on, from the features it picks and the side it names */
 export function sidesUsed(part: ShiftedPart, operations: Prepared[]): Set<Side> {
@@ -207,10 +238,10 @@ export function prepareOperations<O extends Prepared>(part: ShiftedPart, operati
     try {
       let ids = o.features
       const mine: string[] = []
-      if (o.transform && (o.transform.pattern || o.transform.mirror)) {
+      if (o.transform && (o.transform.pattern || o.transform.mirror || o.transform.rotate || o.transform.scale)) {
         if (o.kind === 'FACE' || o.kind === 'ENGRAVE' || o.external) throw new Error('a pattern or mirror needs holes or pockets chosen on the model. Face milling, engraving and thread milling of bosses cannot be copied.')
         if (!ids.length) throw new Error('nothing is chosen to copy.')
-        const t = transformFeatures(cur, ids, o.transform)
+        const t = transformFeatures(cur, ids, o.transform, o.kind === 'MILL' ? o.toolDia : undefined)
         cur = t.part; ids = t.ids; mine.push(...t.notes)
       }
       if (ids.length > 1 || o.order === 'NEAREST') ids = orderFeatures(cur, ids, o.order ?? 'PICKED')
