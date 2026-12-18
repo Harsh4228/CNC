@@ -12,10 +12,10 @@ const w = (control: ProbeControl, word: string, meaning: string, rule: string, s
   ({ control, word, meaning, rule, source, confidence, note })
 
 export const PROBE_WORDS: ProbeWord[] = [
-  w('HAAS', 'G31', 'Skip move: moves to the end point and stops when the probe signal comes', 'Needs a feed word; no G41/G42 (cutter compensation) active; feed below F2500 mm/min', 'haas-mill-gcodes', 'high', 'Not re-read in this build (page answered 403); taken from the earlier research of the maker manual'),
-  w('HAAS', '#5061 to #5066', 'Skip position per axis (X, Y, Z, A, B, C) where the probe signal came', 'Read right after the G31 block', 'haas-macros', 'high'),
-  w('HAAS', 'M79', 'Alarm if the G31 move got no probe signal (M78 is the opposite: alarm if it did)', 'Put in the block after G31', 'haas-macros', 'high'),
-  w('HAAS', '#3000=n (message)', 'Programmed alarm: stops motion and shows the message', 'Use for no touch, already triggered, out of tolerance', 'haas-macros', 'high'),
+  w('HAAS', 'G31', 'Skip move: moves to the end point and stops when the probe signal comes', 'Needs a feed word; no G41/G42 (cutter compensation) active; feed below F2500 mm/min', 'haas-mill-gcodes', 'medium', 'Not re-read in this build (page answered 403); taken from the earlier research of the maker manual'),
+  w('HAAS', '#5061 to #5066', 'Skip position per axis (X, Y, Z, A, B, C) where the probe signal came', 'Read right after the G31 block', 'haas-macros', 'medium'),
+  w('HAAS', 'M79', 'Alarm if the G31 move got no probe signal (M78 is the opposite: alarm if it did)', 'Put in the block after G31', 'haas-macros', 'medium'),
+  w('HAAS', '#3000=n (message)', 'Programmed alarm: stops motion and shows the message', 'Use for no touch, already triggered, out of tolerance', 'haas-macros', 'medium'),
   w('HAAS', 'No signal', 'With no probe signal the recorded position is the END of the programmed move', 'Compare the skip position with the commanded end point; do not trust a value that equals it', 'haas-macros', 'medium', 'Stated in the earlier research; not re-read'),
   w('FANUC', 'G31', 'Skip move: moves to the end point and stops when the skip signal comes', 'Needs a feed word; no cutter compensation; check your manual for the feed limit', 'fanuc-secondary', 'medium', 'Secondary sources only'),
   w('FANUC', '#5061 to #5066', 'Skip position per axis where the signal came', 'Read right after the G31 block', 'fanuc-secondary', 'medium', 'Secondary sources only'),

@@ -160,7 +160,6 @@ export function parseNc(codeIn: string, modeIn?: Mode): Parsed {
       }
       return
     }
-    segs.push({ a, b, rapid, tool, line, angle: lathe ? cAng : angle, ...(cycle && { cycle }) })
     segs.push({ a, b, rapid, tool, line, angle: lathe ? cAng : angle, ...((cycle ?? formBlock) && { cycle: cycle ?? formBlock }) })
   }
   // Where the tool starts is not in the program: the first move only sets the position
