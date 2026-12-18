@@ -71,7 +71,7 @@ export function AppLayout() {
           sidebarOpen ? 'md:ml-64' : 'md:ml-16',
         )}
       >
-        <div className="min-w-0 max-w-full p-4 md:p-6">
+        <div className="mx-auto min-w-0 max-w-[1600px] p-4 md:p-6 lg:px-8">
           <PlanBanner className="mb-4" />
           {/* "Add new …" popups of every picker (type /new in a picker, or its "+") */}
           <QuickCreateProvider>

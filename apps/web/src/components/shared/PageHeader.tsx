@@ -31,7 +31,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
   // One compact band: breadcrumb on its own small line, then the title with its short description beside it
   // (one line, the full text on hover) and the page's buttons on the right
   return (
-    <div className={cn('mb-4', className)}>
+    <div className={cn('mb-5', className)}>
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav className="mb-1 flex flex-wrap items-center gap-1 break-words text-xs text-muted-foreground">
           <Link to="/dashboard" className="hover:text-foreground" aria-label="Home">
@@ -51,7 +51,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
           {hasBack && (
             <button
               onClick={handleBack}
@@ -61,10 +61,10 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0">
-            <h1 className="break-words text-lg font-semibold tracking-tight">{title}</h1>
+          <div className="min-w-0">
+            <h1 className="break-words text-xl font-semibold leading-tight tracking-tight">{title}</h1>
             {description && (
-              <p className="min-w-0 max-w-full truncate text-sm text-muted-foreground" title={typeof description === 'string' ? description : undefined}>{description}</p>
+              <p className="mt-0.5 line-clamp-2 max-w-3xl text-sm text-muted-foreground" title={typeof description === 'string' ? description : undefined}>{description}</p>
             )}
           </div>
         </div>

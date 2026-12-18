@@ -144,7 +144,7 @@ export default function ManagementDashboard() {
 
       {/* ── 1. Key numbers ── */}
       {data && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">
           <Stat to="/production/work-orders" label="Active batches" value={data.activeWorkOrders} icon={Factory}
             sub={data.atRiskWorkOrders ? `${data.atRiskWorkOrders} due within 2 days` : 'released / in progress'} />
           <Stat to="/production/work-orders" label="Overdue orders" value={data.overdueWorkOrders} icon={CalendarClock}
@@ -167,8 +167,8 @@ export default function ManagementDashboard() {
       )}
 
       {/* ── 2. Needs attention  |  Delivery risk ── */}
-      <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-2">
+      <div className="grid gap-5 xl:grid-cols-5">
+        <Card className="xl:col-span-2">
           <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4 text-amber-600" />Needs attention</CardTitle></CardHeader>
           <CardContent className="space-y-1.5">
             {!data?.attention.length ? (
@@ -186,7 +186,7 @@ export default function ManagementDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-3">
+        <Card className="xl:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold"><Clock className="h-4 w-4 text-red-500" />Delivery risk <span className="font-normal text-muted-foreground">· due within 5 days</span></CardTitle>
             <Link to="/production/work-orders" className="flex items-center text-xs text-primary hover:underline">All orders <ChevronRight className="h-3.5 w-3.5" /></Link>
