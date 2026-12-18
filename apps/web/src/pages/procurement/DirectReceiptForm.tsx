@@ -202,7 +202,7 @@ export default function DirectReceiptForm() {
   return (
     <FormPage
       title="Receive Goods"
-      description="Pick the vendor, then the PO the goods came on — or no PO for goods on the vendor's challan only. Stock is available as soon as you save."
+      description="Pick the vendor, then the PO. Stock is available once you save."
       breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt', href: '/procurement/grn' }, { label: 'Receive' }]}
       backTo="/procurement/grn"
       onSubmit={handleSubmit(submit)}
@@ -268,7 +268,7 @@ export default function DirectReceiptForm() {
                     <p className="text-sm font-medium">{what ? <><span className="font-mono">{what.code}</span> · {what.name}</> : l.description}</p>
                     {/* The numbers that matter at the gate, big: what was ordered, what came before, what is still to come,
                         what comes now and what is left after this receipt */}
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
                       <QtyTile label="Ordered" value={num(l.qty)} unit={unit} />
                       <QtyTile label="Received before" value={num(l.qtyReceived)} unit={unit} />
                       <QtyTile label="Pending" value={pending} unit={unit} tone="info" />
@@ -278,7 +278,7 @@ export default function DirectReceiptForm() {
                         : <QtyTile label={short > 1e-9 ? (e.closeRest ? 'Rest — closed' : 'Still to come after this') : 'Still to come after this'}
                             value={Math.max(short, 0)} unit={unit} tone={short > 1e-9 ? (e.closeRest ? 'muted' : 'warn') : 'ok'} note={short <= 1e-9 ? 'Line complete' : undefined} />}
                     </div>
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                       <FormField label={unit ? `Received now (${unit})` : 'Received now'}>
                         <Input type="number" min={0} step={step} value={e.received} onChange={(ev) => setE(l.id, { received: ev.target.value })} />
                       </FormField>

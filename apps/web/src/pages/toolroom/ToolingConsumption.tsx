@@ -153,7 +153,7 @@ export default function ToolingConsumption() {
   return (
     <div className="space-y-4">
       <PageHeader title="Tooling consumption"
-        description="What was used up and what it cost: inserts used at the machines, tools rejected. Pick the dates, then see it by tool / insert, item, operator or machine."
+        description="What was used up and what it cost"
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tooling consumption' }]} />
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">

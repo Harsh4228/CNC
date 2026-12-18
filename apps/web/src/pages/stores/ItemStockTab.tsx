@@ -3,7 +3,8 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { ColumnDef } from '@tanstack/react-table'
-import { Factory, Layers, PackageCheck, Pause, Play, Send, Undo2 } from 'lucide-react'
+import { Factory, Layers, PackageCheck, Pause, Play, Send, Undo2, MoreHorizontal } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Link, useNavigate } from 'react-router-dom'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
@@ -208,33 +209,43 @@ export function ItemLotsTable({ itemId }: { itemId?: string }) {
       accessorFn: (record) => (record?.certificateFile ? 'Yes' : 'No'),
     },
     {
-      id: 'actions', header: '', size: 200, enableResizing: false,
-      cell: ({ row: { original: r } }) => (
-        <div className="flex flex-col items-stretch gap-1">
-          <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE'} onClick={() => { reset({ woId: '', qty: '' }); setIssuing(r) }}>
-            <Send className="mr-1 h-3 w-3" />Issue
-          </Button>
-          {canPlan ? (
-            <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE' || Number(r.qtyAvailable) <= 0} onClick={() => setMaking(r)}>
-              <Factory className="mr-1 h-3 w-3" />Make batch
+      id: 'actions', header: '', size: 150, enableResizing: false,
+      cell: ({ row: { original: r } }) => {
+        const canReturn = ['AVAILABLE', 'QUARANTINE'].includes(r.status) && Number(r.qtyAvailable) > 0
+        const canHold = r.status === 'AVAILABLE' && Number(r.qtyAvailable) > 0
+        const hasMore = canPlan || canCorrect
+        return (
+          // One lead button; the rest sit under "More" so a row never turns into a wall of buttons
+          <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+            <Button variant="outline" size="sm" disabled={r.status !== 'AVAILABLE'} onClick={() => { reset({ woId: '', qty: '' }); setIssuing(r) }}>
+              <Send className="mr-1 h-3 w-3" />Issue
             </Button>
-          ) : null}
-          {canCorrect && r.status === 'AVAILABLE' && Number(r.qtyAvailable) > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => { setHoldReason(''); setHolding(r) }}><Pause className="mr-1 h-3 w-3" />Hold</Button>
-          )}
-          {canCorrect && r.status === 'QUARANTINE' && (
-            <Button variant="outline" size="sm" disabled={release.isPending} onClick={() => release.mutate(r)}><Play className="mr-1 h-3 w-3" />Release</Button>
-          )}
-          {/* Customer's lot → back to the customer; our bought lot → back to the supplier (purchase return) */}
-          {canCorrect && (
-            <Button variant="outline" size="sm" disabled={!['AVAILABLE', 'QUARANTINE'].includes(r.status) || Number(r.qtyAvailable) <= 0}
-              onClick={() => { setReturnQty(''); setReturnHead(emptyReturnHeader()); setReturning(r) }}>
-              <Undo2 className="mr-1 h-3 w-3" />{r.ownerType === 'CUSTOMER' ? 'Return to customer' : 'Return to supplier'}
-            </Button>
-          )}
-          {canCorrect && <Button variant="ghost" size="sm" onClick={() => { setDelta(''); setReason(''); setCorrecting(r) }}>Correct</Button>}
-        </div>
-      ),
+            {hasMore && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`More actions for lot ${r.lotNo}`}><MoreHorizontal className="h-4 w-4" /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {canPlan && (
+                    <DropdownMenuItem disabled={r.status !== 'AVAILABLE' || Number(r.qtyAvailable) <= 0} onSelect={() => setMaking(r)}>
+                      <Factory className="mr-2 h-4 w-4" />Make batch
+                    </DropdownMenuItem>
+                  )}
+                  {canCorrect && canHold && <DropdownMenuItem onSelect={() => { setHoldReason(''); setHolding(r) }}><Pause className="mr-2 h-4 w-4" />Put on hold</DropdownMenuItem>}
+                  {canCorrect && r.status === 'QUARANTINE' && <DropdownMenuItem disabled={release.isPending} onSelect={() => release.mutate(r)}><Play className="mr-2 h-4 w-4" />Release from hold</DropdownMenuItem>}
+                  {/* Customer's lot goes back to the customer; our bought lot goes back to the supplier (purchase return) */}
+                  {canCorrect && (
+                    <DropdownMenuItem disabled={!canReturn} onSelect={() => { setReturnQty(''); setReturnHead(emptyReturnHeader()); setReturning(r) }}>
+                      <Undo2 className="mr-2 h-4 w-4" />{r.ownerType === 'CUSTOMER' ? 'Return to customer' : 'Return to supplier'}
+                    </DropdownMenuItem>
+                  )}
+                  {canCorrect && <DropdownMenuItem onSelect={() => { setDelta(''); setReason(''); setCorrecting(r) }}>Correct quantity</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+        )
+      },
     },
   ]
 

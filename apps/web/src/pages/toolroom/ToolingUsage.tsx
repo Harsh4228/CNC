@@ -123,10 +123,10 @@ export default function ToolingUsage() {
   const err = (e: unknown) => (e ? 'Could not load — try again' : undefined)
   return (
     <div className="space-y-4">
-      <PageHeader title="Usage at machines" description="What the operators changed at the machines (corner, insert, tool), what is fitted on each machine now, and every stock movement"
+      <PageHeader title="Usage at machines" description="What operators changed at the machines"
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Usage at machines' }]} />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <KPICard title="Corner changes" value={sum.corners} icon={RotateCw} />
         <KPICard title="Insert changes" value={sum.insertChanges} icon={RefreshCcw} />
         <KPICard title="Inserts from stock" value={sum.inserts} icon={Boxes} />

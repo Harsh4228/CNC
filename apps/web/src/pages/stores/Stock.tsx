@@ -30,7 +30,7 @@ export default function Stock() {
     <div className="space-y-4">
       <PageHeader
         title="Stock"
-        description="What is on the shelf: items, every item lot, materials, material lots — and what was rejected on arrival"
+        description="What is on the shelf, by item, lot and material"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Stock' }]}
       />
       <Tabs value={tab} onValueChange={choose}>

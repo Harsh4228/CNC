@@ -72,7 +72,7 @@ export default function InsertIssues() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Inserts issued" description="Who holds inserts from the crib, and what they handed back. Only a record — the stock comes off when the operator changes the insert at the machine."
+      <PageHeader title="Inserts issued" description="Who holds inserts, and what came back"
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Inserts issued' }]}
         actions={canEdit ? <Button onClick={() => setIssuing(true)}><PackageMinus className="mr-2 h-4 w-4" />Issue inserts</Button> : undefined} />
 

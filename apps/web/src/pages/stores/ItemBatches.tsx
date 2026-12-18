@@ -184,7 +184,7 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Tile label="Batch qty" value={n(b.qty)} tone="plain" note={issued ? `${issued} ${unit} issued` : undefined} />
         <Tile label="Made OK" value={n(p.ok)} tone="green" />
         <Tile label="In process" value={n(p.open)} tone="blue" note={p.atVendor ? `${p.atVendor} at vendor` : undefined} />

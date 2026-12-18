@@ -154,7 +154,7 @@ export default function CutBars() {
     <div className="space-y-6">
       <PageHeader
         title="Cut bars"
-        description="Turn whole bars into pieces for a batch. Stock goes down by the bars used, leftovers are kept for reuse or scrapped."
+        description="Cut bars into pieces for a batch"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Cut bars' }]}
       />
 

@@ -48,7 +48,7 @@ export default function ItemStockDetail() {
         actions={<Button asChild variant="outline"><Link to={`/stores/stock/item/${itemId}/batches`}><Layers className="mr-2 h-4 w-4" />All batches</Link></Button>}
       />
       {isLoading ? <MachineLoader label="Loading…" size="sm" /> : it && (
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
           <Tile label="Received" value={it.received} unit={it.unit} tone="plain" note={`${it.lots} lot${it.lots === 1 ? '' : 's'}`} />
           <Tile label="In store" value={it.inStore} unit={it.unit} tone="blue" note={`${it.openLots} lot${it.openLots === 1 ? '' : 's'} with stock`} />
           <Tile label="In production" value={it.inProduction} unit={it.unit} tone="amber" note={`${it.workOrders} open batch${it.workOrders === 1 ? '' : 's'}`} />

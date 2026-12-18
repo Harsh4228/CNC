@@ -71,7 +71,7 @@ export default function DebitNotes() {
     <div className="space-y-6">
       <PageHeader
         title="Debit Notes"
-        description="Claim money back from a vendor: material rejected and returned, short supply, or a rate above the PO"
+        description="Money to claim back from vendors"
         breadcrumbs={[{ label: 'Purchase' }, { label: 'Debit Notes' }]}
         actions={editable && <Button onClick={() => navigate('/procurement/debit-notes/new')}><Plus className="mr-2 h-4 w-4" />New debit note</Button>}
       />

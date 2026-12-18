@@ -184,7 +184,7 @@ export default function ToolingStock() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Tool & insert stock" description="What is on the shelf. Receive what you buy, count the shelf, write off bad spares. What the operators used is under Usage at machines."
+      <PageHeader title="Tool & insert stock" description="What is on the shelf: receive, count, write off"
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tool & insert stock' }]} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <KPICard title="Tools and inserts" value={rows.length} icon={Boxes} color="blue" />
