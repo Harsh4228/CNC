@@ -65,6 +65,18 @@ export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' 
 export type CamExtraKind = 'THREAD_MILL' | 'DEEP_DRILL' | 'REST' | 'ENGRAVE' | 'BACK_BORE' | 'GUN_DRILL'
 /** Planar contour along a free edge, face milling inside a boundary, flat-floor cleanup (cam/planar.ts on the server) */
 export type CamPlanarKind = 'PLAN_CONTOUR' | 'PLAN_FACE' | 'FLOOR_CLEAN'
+/** T-slot and dovetail slots typed by hand, and 4th-axis wrapping round a cylinder (cam/undercut.ts, cam/wrap.ts on the server) */
+export type CamUndercutKind = 'T_SLOT' | 'DOVETAIL'
+export type CamWrapKind = 'WRAP_TEXT' | 'WRAP_PATH'
+export interface CamUndercutParams {
+  axis: 'X' | 'Y'; across: number; from: number; to: number; entry: 'OPEN_END' | 'RELIEF'
+  throatWidth: number; depth: number; headWidth?: number; throatDepth?: number; angle?: number
+  neckDia: number; headThick: number; neckLength: number; flankAngle?: number
+}
+export interface CamWrapParams {
+  axis: 'A' | 'B'; diameter: number; depth: number; startAngle: number; startAlong: number
+  text?: string; height?: number; textAngle?: number; path?: [number, number][]; closed?: boolean
+}
 export interface CamPlanarParams {
   edgeSide?: 'INSIDE' | 'OUTSIDE'; wallStock?: number; floorStock?: number; finishPass?: boolean; cutDepth?: number; margin?: number; cornerRound?: number
   lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number; pattern?: 'ZIG' | 'ZIGZAG' | 'OFFSET'; boundary?: [number, number][]; overrun?: number
@@ -81,11 +93,13 @@ export interface CamHandMore {
   safeBy?: { A?: number; B?: number }
   directionBy?: { A?: 'CLIMB' | 'CONVENTIONAL'; B?: 'CLIMB' | 'CONVENTIONAL' }
   machine?: { maxFeed: number; rapidRate: number; toolChangeSec: number }
+  /** Rotary axes of the machine chosen from the library: wrapping is refused without it */
+  machineRotary?: 'NONE' | 'A' | 'B' | 'AB'
 }
 export interface CamToolUse { toolNo: number; cutMin: number; lifeMin: number | null; usedMin: number; level: 'ok' | 'near' | 'over' | 'unknown'; text: string }
 export interface CamHandTime { cutMin: number; rapidMin: number; changeMin: number; dwellMin: number; totalMin: number; changes: number; unread: number; estimateMin: number }
 export interface CamManualOperation {
-  kind: CamManualKind | CamExtraKind | CamPlanarKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
+  kind: CamManualKind | CamExtraKind | CamPlanarKind | CamUndercutKind | CamWrapKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
   thread?: { name: string; pitch: number }; side?: 'A' | 'B'; stock?: number
   peck?: number; dwell?: number; shift?: number; csDia?: number; leftHand?: boolean; chamfer?: number; walls?: boolean
   majorDia?: number; threadDepth?: number; external?: boolean; at?: [number, number][]; conventionalThread?: boolean; cutLength?: number
@@ -96,6 +110,8 @@ export interface CamManualOperation {
   lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number
   comp?: boolean; compNo?: number; trochoidal?: boolean
   planar?: CamPlanarParams
+  undercut?: CamUndercutParams
+  wrap?: CamWrapParams
   stepDown?: number
   preDia?: number; transform?: CamTransform; order?: 'PICKED' | 'NEAREST'
   /** Switched off: kept in the list but left out of the program */
@@ -110,7 +126,8 @@ export interface CamZeroChoice {
   z?: number
 }
 export type CamZero = { A?: CamZeroChoice; B?: CamZeroChoice }
-export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B'; time?: CamHandTime }
+/** Side R: a 4th-axis (wrapped) program */
+export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B' | 'R'; time?: CamHandTime }
 export interface CamManualResult { programs: CamManualProgram[]; toolUse?: CamToolUse[] }
 export interface CamRouteChange {
   steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]

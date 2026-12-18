@@ -14,6 +14,8 @@ export interface HandSettings {
   directionBy?: Partial<Record<Side, Direction>>
   /** Gun drill limits (shop settings, not published limits): smallest and biggest diameter, deepest hole in diameters */
   gunDrill?: { minDia: number; maxDia: number; maxRatio: number }
+  /** The chosen machine's rotary axes (machine library), for 4th-axis wrapping */
+  machineRotary?: 'NONE' | 'A' | 'B' | 'AB'
 }
 export type SideMill = MillSettings & HandSettings
 

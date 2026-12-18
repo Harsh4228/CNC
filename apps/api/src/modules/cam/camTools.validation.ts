@@ -16,7 +16,7 @@ export const toolListQuery = z.object({
   kind: z.enum(TOOL_KINDS).optional(),
   /** Several kinds, comma separated, for the By-hand picker */
   kinds: z.string().max(200).optional().transform(v => (v ? v.split(',').map(s => s.trim()).filter(Boolean) : undefined))
-    .pipe(z.array(z.enum(TOOL_KINDS)).max(9).optional()),
+    .pipe(z.array(z.enum(TOOL_KINDS)).max(11).optional()),
   includeInactive: bool.optional(),
 })
 
@@ -29,6 +29,11 @@ const specFields = {
   cornerRadiusMm: num(0, 100),
   tipDiameterMm: num(0, 2000),
   stickOutMm: num(0.1, 2000),
+  /** T-slot and dovetail cutters (undercut.ts): neck diameter, cutting head height, neck length above the head, dovetail flank angle */
+  neckDiameterMm: num(0.1, 500),
+  headThicknessMm: num(0.1, 200),
+  neckLengthMm: num(0.1, 500),
+  flankAngleDeg: num(1, 80),
   holderId: z.preprocess(v => (blank(v) ? null : v), uuid.nullable()),
   lifeMinutes: whole(1, 100000),
   toolNumber: whole(1, 9999),

@@ -152,6 +152,39 @@ const planarSchema = z.object({
   clearance: between(2, 1000).optional(),
 })
 
+/** T-slot and dovetail (undercut.ts): the typed slot and the cutter's neck, head and length */
+const undercutSchema = z.object({
+  axis: z.enum(['X', 'Y']),
+  across: between(-5000, 5000),
+  from: between(-5000, 5000),
+  to: between(-5000, 5000),
+  entry: z.enum(['OPEN_END', 'RELIEF']),
+  throatWidth: between(0.5, 200),
+  depth: between(1, 500),
+  headWidth: between(1, 400).optional(),
+  throatDepth: between(0.5, 500).optional(),
+  angle: between(5, 75).optional(),
+  neckDia: between(0.3, 300),
+  headThick: between(0.3, 200),
+  neckLength: between(0.5, 500),
+  flankAngle: between(1, 80).optional(),
+})
+
+/** 4th-axis wrapping (wrap.ts): text or a path drawn flat and wrapped round a cylinder */
+const wrapSchema = z.object({
+  axis: z.enum(['A', 'B']),
+  diameter: between(6, 1000),
+  depth: between(0.02, 50),
+  startAngle: between(-360, 360),
+  startAlong: between(-5000, 5000),
+  // Only characters of the stroke font
+  text: z.string().trim().max(40).regex(/^[A-Za-z0-9 ./:-]*$/, 'Letters, digits, space and - . / : only').optional(),
+  height: between(1, 200).optional(),
+  textAngle: between(-360, 360).optional(),
+  path: z.array(z.tuple([between(-20000, 20000), between(-5000, 5000)])).min(2).max(200).optional(),
+  closed: z.boolean().optional(),
+})
+
 /** Programming by hand: the operations in the order they are to be cut. */
 export const manualSchema = z.object({
   style: z.enum(STYLE_NAMES).optional(),
@@ -167,15 +200,18 @@ export const manualSchema = z.object({
     directionBy: z.object({ A: z.enum(['CLIMB', 'CONVENTIONAL']).optional(), B: z.enum(['CLIMB', 'CONVENTIONAL']).optional() }).optional(),
     /** The machine's limits, for the cycle time: highest cutting feed and rapid rate (mm/min), one tool change (seconds) */
     machine: z.object({ maxFeed: between(10, 100_000), rapidRate: between(100, 200_000), toolChangeSec: between(0, 600) }).optional(),
+    /** The chosen machine's rotary axes (machine library): wrapping is refused when its axis is not there, or when no machine was chosen */
+    machineRotary: z.enum(['NONE', 'A', 'B', 'AB']).optional(),
   }),
   /** Life of the library tool in each tool pocket, in cutting minutes, and minutes it has already cut (from the tool library) */
   toolLife: z.record(z.string().regex(/^\d{1,2}$/), z.object({ lifeMin: between(1, 100_000).nullable(), usedMin: between(0, 100_000).optional() })).optional(),
   zero: z.object({ A: zeroChoice.optional(), B: zeroChoice.optional() }).optional(),
   operations: z.array(z.object({
-    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER', 'THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL', 'PLAN_CONTOUR', 'PLAN_FACE', 'FLOOR_CLEAN']),
+    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER', 'THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL', 'PLAN_CONTOUR', 'PLAN_FACE', 'FLOOR_CLEAN', 'T_SLOT', 'DOVETAIL', 'WRAP_TEXT', 'WRAP_PATH']),
     features: z.array(z.string().regex(/^[HPE]\d{1,4}$/)).max(300),
     toolNo: z.number().int().min(1).max(99),
-    toolDia: between(1, 400).optional(),
+    // 0.1 mm: the tip of an engraving tool
+    toolDia: between(0.1, 400).optional(),
     rpm: z.number().int().min(10).max(20_000).optional(),
     feed: between(1, 20_000).optional(),
     stepDown: between(0.1, 20).optional(),
@@ -217,6 +253,8 @@ export const manualSchema = z.object({
     trochoidal: z.boolean().optional(),
     preDia: between(1, 400).optional(),
     planar: planarSchema.optional(),
+    undercut: undercutSchema.optional(),
+    wrap: wrapSchema.optional(),
     transform: z.object({
       pattern: z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('LINEAR'), count: z.number().int().min(2).max(50), dx: between(-5000, 5000), dy: between(-5000, 5000) }),
@@ -240,6 +278,13 @@ export const manualSchema = z.object({
     .refine(o => o.kind !== 'FLOOR_CLEAN' || (o.planar?.floorStock && o.planar.floorStock > 0), 'Give the floor stock the roughing left')
     .refine(o => !['PLAN_CONTOUR', 'PLAN_FACE', 'FLOOR_CLEAN'].includes(o.kind) || (!o.transform && o.order !== 'NEAREST'), 'Pattern, mirror and nearest-first order are not made for planar operations')
     .refine(o => ['PLAN_CONTOUR', 'PLAN_FACE'].includes(o.kind) || !o.features.some(id => id.startsWith('E')), 'Edges are chosen for planar contours and boundary faces only')
+    .refine(o => !['T_SLOT', 'DOVETAIL'].includes(o.kind) || (o.undercut && o.toolDia && o.side && !o.features.length), 'Give the side, the slot, the cutter head diameter and its neck sizes. No hole or pocket is picked for a slot')
+    .refine(o => o.kind !== 'T_SLOT' || (o.undercut?.headWidth && o.undercut.throatDepth), 'A T-slot needs the head width and the throat depth')
+    .refine(o => o.kind !== 'DOVETAIL' || (o.undercut?.angle && o.undercut.flankAngle), 'A dovetail needs the wall angle and the cutter flank angle')
+    .refine(o => !['WRAP_TEXT', 'WRAP_PATH'].includes(o.kind) || (o.wrap && o.toolDia && !o.features.length), 'Give the cylinder diameter, the depth, the tool diameter and the text or path. No hole or pocket is picked for a wrap')
+    .refine(o => o.kind !== 'WRAP_TEXT' || (o.wrap?.text && o.wrap.height), 'Give the text and the letter height')
+    .refine(o => o.kind !== 'WRAP_PATH' || (o.wrap?.path && o.wrap.path.length >= 2), 'Give at least two points of the path')
+    .refine(o => !['T_SLOT', 'DOVETAIL', 'WRAP_TEXT', 'WRAP_PATH'].includes(o.kind) || (!o.transform && o.order !== 'NEAREST'), 'Pattern, mirror and nearest-first order are not made for slots and wrapping')
     .refine(o => o.kind === 'MILL' || !hasMillOptions(o), 'Helical entry, lead-in / lead-out, compensation and trochoidal paths belong to milling only')
     .refine(o => !o.comp || o.lead !== 'ARC', 'Cutter compensation must start on a straight move: choose a line lead-in or turn compensation off')).min(1).max(60),
 })

@@ -2,11 +2,12 @@
  * By-hand extras, kept compact: pattern / mirror / order for the next operation, the order of the chosen features, and the
  * per-side setup (safe height, milling direction), machine limits for the time, and the tool life report.
  */
+import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import type { CamFeature, CamToolUse } from '@/lib/api'
+import { camMachineApi, type CamFeature, type CamToolUse } from '@/lib/api'
 import { moveFeature, type MoreForm, type TransformForm } from '@/lib/camHandMore'
 import { SELECT } from './CamUi'
 
@@ -63,6 +64,12 @@ export function TransformFields({ form, onChange }: { form: TransformForm; onCha
 
 export function MoreSetup({ form, onChange }: { form: MoreForm; onChange: (f: MoreForm) => void }) {
   const set = (p: Partial<MoreForm>) => onChange({ ...form, ...p })
+  const machines = useQuery({ queryKey: ['cam-machines'], queryFn: () => camMachineApi.list() })
+  // A machine of the library fills the three limits and the rotary axes in one go
+  const take = (id: string) => {
+    const m = machines.data?.find(x => x.id === id)
+    if (m) set({ maxFeed: String(m.maxFeed), rapidRate: String(m.rapidRate), toolChangeSec: String(Number(m.toolChangeSec)), rotary: m.rotary })
+  }
   const num = (key: keyof MoreForm, label: string, placeholder?: string) => (
     <FormField label={label}><Input type="number" inputMode="decimal" placeholder={placeholder} value={form[key]} onChange={e => set({ [key]: e.target.value })} /></FormField>
   )
@@ -82,7 +89,22 @@ export function MoreSetup({ form, onChange }: { form: MoreForm; onChange: (f: Mo
       </div>
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Machine limits for the time (all three, or none)</p>
       <div className="grid gap-3 sm:grid-cols-3">
+        <FormField label="Take them from the machine library" hint="Also fills the rotary axes below">
+          <select aria-label="Machine of the library" className={SELECT} value="" onChange={e => take(e.target.value)} disabled={machines.isLoading || !machines.data?.length}>
+            <option value="">{machines.isLoading ? 'Loading...' : machines.error ? 'Could not load the machines' : machines.data?.length ? 'Pick a machine' : 'No machine in the library'}</option>
+            {machines.data?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </FormField>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
         {num('maxFeed', 'Highest cutting feed (mm/min)')}{num('rapidRate', 'Rapid rate (mm/min)')}{num('toolChangeSec', 'One tool change (s)')}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <FormField label="Rotary axes of the machine" hint="Wrapping is refused when its axis is not here, or when this is left empty">
+          <select aria-label="Rotary axes" className={SELECT} value={form.rotary} onChange={e => set({ rotary: e.target.value as MoreForm['rotary'] })}>
+            <option value="">Not set</option><option value="NONE">None</option><option value="A">A</option><option value="B">B</option><option value="AB">A and B</option>
+          </select>
+        </FormField>
       </div>
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Gun drill limits (all three, or none)</p>
       <div className="grid gap-3 sm:grid-cols-3">

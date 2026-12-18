@@ -18,7 +18,7 @@ import type { CamShape } from '@/lib/api'
 import { meshShape } from '@/lib/camMesh'
 import { loadCamSettings } from '@/lib/camSettings'
 import { errorMessage } from '@/lib/platformApi'
-import { detectMode, parseNc, type Mode, type V3 } from '@/lib/ncSim'
+import { detectMode, parseNc, startAngle, type Mode, type V3 } from '@/lib/ncSim'
 import { MeshIndex, checkAgainstModel, checkCode, toWorld, zeroedFrame, type Checked, type Frame, type Issue } from '@/lib/ncSimWorld'
 import {
   StockGrid, StockRun, autoStock, buildFixtures, compareStock, defaultFixtureSettings, diameterFromLabel, exposedStock, fillModel, flaggedCells,
@@ -53,7 +53,7 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
   const codeIssues = useMemo(() => checkCode(draft, parsed), [draft, parsed])
   // A lathe program whose Z0 is the stock face (or a plane in the part) is mapped with the finished face where the header puts it
   const mapFrame = useMemo(() => (shape ? zeroedFrame(shape.frame, parsed) : null), [shape, parsed])
-  const world = useMemo(() => (shape && mapFrame ? parsed.segs.map(s => ({ a: toWorld(mode, s.a, s.angle, mapFrame, rot), b: toWorld(mode, s.b, s.angle, mapFrame, rot) })) : []), [parsed, shape, mapFrame, mode, rot])
+  const world = useMemo(() => (shape && mapFrame ? parsed.segs.map(s => ({ a: toWorld(mode, s.a, startAngle(s), mapFrame, rot), b: toWorld(mode, s.b, s.angle, mapFrame, rot) })) : []), [parsed, shape, mapFrame, mode, rot])
 
   // The model's triangles, once; the checks run on demand (they take a few seconds on a big part)
   const meshes = useMemo(() => (shape ? meshShape(shape.faces) : []), [shape])

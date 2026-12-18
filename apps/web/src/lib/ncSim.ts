@@ -14,6 +14,8 @@ export interface Seg {
   line: number
   /** The A axis angle (degrees) while this move is made; 0 without a rotary */
   angle: number
+  /** The A angle at the start of the move, when A turns while the tool cuts (a wrapped cut): the move is a short piece of the helix from `angle0` to `angle`. Left out: the whole move is at `angle`. */
+  angle0?: number
   /** What expanded it: a drilling / turning cycle, or a profile pass */
   cycle?: string
 }
@@ -31,7 +33,12 @@ export interface Parsed {
   live: boolean
   /** Heidenhain ISO text: only G200 / G201 drilling is followed */
   heidenhain: boolean
+  /** A wrapped (4th axis) program: the cylinder diameter and depth from its header, to check the diameter against the model */
+  wrap?: { dia: number; depth: number } | null
 }
+
+/** The A angle at the start of a move (see `Seg.angle0`) */
+export const startAngle = (s: Seg) => s.angle0 ?? s.angle
 
 /** Heidenhain ISO text: "%NAME G71 *" at the start, or a G200 cycle definition with Q parameters */
 export const isHeidenhain = (code: string) => /^\s*%\S+\s+G7[01]\s*\*/.test(code) || /\bG20[01]\s+[A-Z]+\s*\n\s*Q\d+\s*=/i.test(code)
@@ -72,7 +79,19 @@ const wordsOf = (text: string): Word[] => {
 /** Text without comments and the block number */
 const clean = (raw: string) => raw.replace(/\([^)]*\)/g, ' ').replace(/;.*$/, '').replace(/^\s*N\d+\s+/i, '').replace(/^\s*N\d+(?=[A-Z])/i, '').trim().toUpperCase()
 
-export function parseNc(code: string, modeIn?: Mode): Parsed {
+/**
+ * A wrapped program on the B axis (header "4TH AXIS WRAP B") has the part along Y and turns it with B. The reader knows one
+ * rotary layout (part along X, A turning it), so the words are swapped before reading: Y becomes X, X becomes Y, B becomes A.
+ * Comments are left alone, and so are line numbers; the drawing is the same as for an A wrap.
+ */
+export function swapBWrap(code: string): string {
+  if (!/4TH AXIS WRAP B\b/i.test(code.split('\n').slice(0, 4).join(' '))) return code
+  const swap = (c: string) => c.replace(/(?<![A-Z])([XYB])(?=[-+.\d])/g, (_, l: string) => (l === 'X' ? 'Y' : l === 'Y' ? 'X' : 'A'))
+  return code.split('\n').map(l => l.split(/(\([^)]*\))/).map((part, i) => (i % 2 ? part : swap(part))).join('')).join('\n')
+}
+
+export function parseNc(codeIn: string, modeIn?: Mode): Parsed {
+  const code = swapBWrap(codeIn)
   const mode = modeIn ?? detectMode(code)
   const lathe = mode === 'LATHE_A' || mode === 'LATHE_B'
   const raw = code.replace(/\r/g, '').split('\n')
@@ -85,7 +104,10 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
   let p: V3 = [0, 0, 0]
   let absolute = true, inch = false
   let group = 0                          // modal motion: 0 rapid, 1 line, 2 / 3 arcs
-  let tool = 0, angle = 0, feedSet = false, spindle = false
+  let tool = 0, angle = 0, angFrom = 0, feedSet = false, spindle = false
+  // What CAM writes for a T-slot / dovetail block and for a wrapped program is not in the finished model (the undercut, the engraving): its moves carry this tag
+  const wrapHead = /\(WRAP DIA ([\d.]+) DEPTH ([\d.]+)\)/i.exec(code)
+  let formBlock = wrapHead ? 'wrap' : ''
   let lastComment = ''
   let ended = false
   // Fanuc canned cycle (modal until G80) and Siemens MCALL
@@ -105,8 +127,19 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
   const unit = (v: number) => (inch ? v * 25.4 : v)
   const point = (x: number, y: number, z: number): V3 => [x, y, z]
   const add = (a: V3, b: V3, rapid: boolean, line: number, cycle?: string) => {
+    // A turns while the tool cuts (wrapped engraving, slot or contour): drawn as pieces of 5 degrees at most, each from its own start angle
+    const turn = Math.abs(angle - angFrom)
+    if (!lathe && !rapid && turn > 1e-9) {
+      const n = Math.max(1, Math.ceil(turn / 5))
+      for (let k = 0; k < n; k++) {
+        const f0 = k / n, f1 = (k + 1) / n
+        const lerp = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+        segs.push({ a: lerp(f0), b: lerp(f1), rapid, tool, line, angle: angFrom + (angle - angFrom) * f1, angle0: angFrom + (angle - angFrom) * f0, ...((cycle ?? formBlock) && { cycle: cycle ?? formBlock }) })
+      }
+      return
+    }
     if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9) return
-    segs.push({ a, b, rapid, tool, line, angle: lathe ? cAng : angle, ...(cycle && { cycle }) })
+    segs.push({ a, b, rapid, tool, line, angle: lathe ? cAng : angle, ...((cycle ?? formBlock) && { cycle: cycle ?? formBlock }) })
   }
   // Where the tool starts is not in the program: the first move only sets the position
   let known = false
@@ -277,6 +310,7 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
     const original = raw[i]
     const comment = /^\s*(?:N\d+\s*)?[(;]\s*(.*?)\)?\s*$/.exec(original)
     if (comment && comment[1]) lastComment = comment[1].replace(/\)$/, '')
+    if (comment && /^(T-SLOT|DOVETAIL) [XY]\b/i.test(comment[1])) formBlock = 'undercut'
     const text = clean(original)
     if (!text || text === '%' || /^O\d+/.test(text)) continue
 
@@ -345,9 +379,11 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
     // Tool: "T0101", "T1 M06", "T02 M06"
     const tw = w.find(x => x.letter === 'T')
     if (tw && (lathe || m.includes(6) || /^T\d+$/.test(text) || true)) {
+      if (formBlock === 'undercut') formBlock = ''
       tool = tw.value
       labelOfTool(tool, line)
     }
+    angFrom = angle
     if (has('A') && !lathe && !g.some(x => x === 71 || x === 72)) angle = get('A')!
 
     // Lathe cycles
@@ -506,9 +542,11 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
     }
   }
   if (!ended) note(raw.length, 'The program has no end (M30 / M02)')
+  if (code !== codeIn) note(1, 'B axis wrap: the part lies along Y. It is shown the way an A wrap is, with the part axis drawn as X.')
+  if (segs.some(s => s.cycle === 'undercut')) note(1, 'T-slot / dovetail: the undercut is not in the finished model, so the moves of the slot cutter are drawn but not checked against it. The throat and the way in are checked by the program maker.')
   if (live) note(1, 'Live tool (C axis) moves: shown at their C angle round the axis, with C zero and direction as in the live tool settings (zero, not reversed). The live tool itself is drawn as a point, and the machine builder\'s M-codes are not read.')
   if (heid) note(1, 'Heidenhain ISO: only G200 / G201 drilling called with M99 is drawn. Anything else is not simulated.')
-  return { segs, tools, notes, mode, lines: raw.length, zero: zeroFromCode(code), stockLength: /\(STOCK DIA\s+[\d.]+\s*-\s*LENGTH\s+([\d.]+)\)/i.exec(code)?.[1] ? Number(/\(STOCK DIA\s+[\d.]+\s*-\s*LENGTH\s+([\d.]+)\)/i.exec(code)![1]) : null, live, heidenhain: heid }
+  return { segs, tools, notes, mode, lines: raw.length, zero: zeroFromCode(code), stockLength: /\(STOCK DIA\s+[\d.]+\s*-\s*LENGTH\s+([\d.]+)\)/i.exec(code)?.[1] ? Number(/\(STOCK DIA\s+[\d.]+\s*-\s*LENGTH\s+([\d.]+)\)/i.exec(code)![1]) : null, live, heidenhain: heid, wrap: wrapHead ? { dia: Number(wrapHead[1]), depth: Number(wrapHead[2]) } : null }
 }
 
 /** The extent of a path along each machine axis */

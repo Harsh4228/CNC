@@ -14,11 +14,13 @@ import { forSide } from './sideSetup'
 import { backBore, gunDrill } from './holeExtra'
 import { type PlanarParams, PLANAR_KINDS, PLANAR_NAMES } from './planarKinds'
 import { floorClean, planarContour, planarFace } from './planar'
+import { type UndercutParams, UNDERCUT_KINDS, UNDERCUT_NAMES } from './undercutKinds'
+import { undercut } from './undercut'
 
-export const EXTRA_KINDS = ['THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL', ...PLANAR_KINDS] as const
+export const EXTRA_KINDS = ['THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL', ...PLANAR_KINDS, ...UNDERCUT_KINDS] as const
 export type ExtraKind = (typeof EXTRA_KINDS)[number]
 export const isExtraKind = (k: string): k is ExtraKind => (EXTRA_KINDS as readonly string[]).includes(k)
-export const EXTRA_NAMES: Record<ExtraKind, string> = { THREAD_MILL: 'thread milling', DEEP_DRILL: 'deep-hole drilling', REST: 'rest milling', ENGRAVE: 'engraving', BACK_BORE: 'back boring', GUN_DRILL: 'gun drilling', ...PLANAR_NAMES }
+export const EXTRA_NAMES: Record<ExtraKind, string> = { THREAD_MILL: 'thread milling', DEEP_DRILL: 'deep-hole drilling', REST: 'rest milling', ENGRAVE: 'engraving', BACK_BORE: 'back boring', GUN_DRILL: 'gun drilling', ...PLANAR_NAMES, ...UNDERCUT_NAMES }
 
 /** The values of the new operations, as the person gives them */
 export interface ExtraParams {
@@ -53,6 +55,8 @@ export interface ExtraParams {
   angle?: number
   /** Planar contour, boundary face milling and flat-floor cleanup (planar.ts) */
   planar?: PlanarParams
+  /** T-slot and dovetail: the typed slot and the cutter (undercut.ts) */
+  undercut?: UndercutParams
   stock?: number
 }
 
@@ -626,5 +630,7 @@ export function extraOperation(c: ExtraCtx): ExtraSide[] {
     case 'PLAN_CONTOUR': return planarContour(c)
     case 'PLAN_FACE': return planarFace(c)
     case 'FLOOR_CLEAN': return floorClean(c)
+    case 'T_SLOT':
+    case 'DOVETAIL': return undercut(c)
   }
 }

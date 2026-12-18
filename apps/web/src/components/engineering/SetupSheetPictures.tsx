@@ -14,7 +14,7 @@ import { parseZero, rupees } from '@/lib/camMachine'
 import type { CamShape } from '@/lib/api'
 import { meshShape } from '@/lib/camMesh'
 import { loadCamSettings } from '@/lib/camSettings'
-import { detectMode, parseNc } from '@/lib/ncSim'
+import { detectMode, parseNc, startAngle } from '@/lib/ncSim'
 import { checkCode, toWorld } from '@/lib/ncSimWorld'
 import { autoStock, partBounds, stockFromCode } from '@/lib/ncSimStock'
 import { estimateCycleTime } from '@/lib/gcodeTime'
@@ -88,7 +88,7 @@ function SheetBody({ programId, versionId, code, onClose }: { programId: string;
       mode, parsed, times, issues,
       world: {
         meshes, stock, fromProgram, zero: toWorld(mode, [0, 0, 0], 0, shape.frame, rot),
-        path: parsed.segs.map(s => ({ a: toWorld(mode, s.a, s.angle, shape.frame, rot), b: toWorld(mode, s.b, s.angle, shape.frame, rot), rapid: s.rapid, tool: s.tool })),
+        path: parsed.segs.map(s => ({ a: toWorld(mode, s.a, startAngle(s), shape.frame, rot), b: toWorld(mode, s.b, s.angle, shape.frame, rot), rapid: s.rapid, tool: s.tool })),
       },
     }
   }, [code, shapeQ.data])

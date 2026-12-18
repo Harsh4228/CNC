@@ -8,7 +8,7 @@ import { Play, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import { CAM_MATERIAL_GROUPS, type CamExtraKind, type CamPlanarKind, type CamManualKind, type CamMaterialGroup, type CamVmcPayload, type CamRouteStep, type CamToolKind } from '@/lib/api'
+import { CAM_MATERIAL_GROUPS, type CamExtraKind, type CamPlanarKind, type CamUndercutKind, type CamWrapKind, type CamManualKind, type CamMaterialGroup, type CamVmcPayload, type CamRouteStep, type CamToolKind } from '@/lib/api'
 import { EXTRA_LABELS } from '@/lib/camExtra'
 import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import { buildOperation, COMMON_KINDS, EMPTY_OPERATION, fieldsFor, KIND_HELP, KIND_LABELS, missingFor, type FieldKey, type OperationForm } from '@/lib/camWorkspace'
@@ -16,6 +16,8 @@ import { buildTransform, EMPTY_TRANSFORM, type TransformForm } from '@/lib/camHa
 import { isOff } from '@/lib/camNavigator'
 import { ByHandExtra } from './ByHandExtra'
 import { ByHandPlanar } from './ByHandPlanar'
+import { ByHandUndercut } from './ByHandUndercut'
+import { UNDERCUT_LABELS, WRAP_LABELS } from '@/lib/camUndercut'
 import { PLANAR_LABELS } from '@/lib/camPlanar'
 import { FeatureOrder, MoreSetup, ToolUseList, TransformFields } from './ByHandMore'
 import { ByHandMillOptions } from './ByHandMillOptions'
@@ -30,10 +32,11 @@ import type { HandState } from './useHandState'
 const LIBRARY_KIND: Record<CamManualKind, CamToolKind> = { FACE: 'FACE_MILL', MILL: 'END_MILL', SPOT: 'DRILL', DRILL: 'DRILL', TAP: 'TAP', REAM: 'REAMER', BORE: 'REAMER', CSINK: 'CHAMFER_MILL', CHAMFER: 'CHAMFER_MILL' }
 const isExtra = (k: string): k is CamExtraKind => k in EXTRA_LABELS
 const isPlanar = (k: string): k is CamPlanarKind => k in PLANAR_LABELS
+const isUndercut = (k: string): k is CamUndercutKind | CamWrapKind => k in UNDERCUT_LABELS || k in WRAP_LABELS
 
 export function ByHand({ revId, fileName, settings, steps, hand }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null; hand: HandState }) {
   const { features, chosen, setChosen, toggle, picked, ops, change, make } = hand
-  const [kind, setKind] = useState<CamManualKind | CamExtraKind | CamPlanarKind>('DRILL')
+  const [kind, setKind] = useState<CamManualKind | CamExtraKind | CamPlanarKind | CamUndercutKind | CamWrapKind>('DRILL')
   const [form, setForm] = useState<OperationForm>(EMPTY_OPERATION)
   const [material, setMaterial] = useState<CamMaterialGroup>('P')
   const [tf, setTf] = useState<TransformForm>(EMPTY_TRANSFORM)
@@ -43,7 +46,7 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
   const nextTool = Math.max(0, ...ops.map(o => o.toolNo)) + 1
   const nameOf = (id: string) => features.find(f => f.id === id)?.label ?? id
 
-  const common = isExtra(kind) || isPlanar(kind) ? null : kind
+  const common = isExtra(kind) || isPlanar(kind) || isUndercut(kind) ? null : kind
   const f = { ...form, kind: common ?? form.kind }
   const threads = threadsFor(picked.find(x => x.dia !== null)?.dia ?? 0)
   const thread = threads.find(t => t.name === form.thread)
@@ -113,6 +116,8 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
               <select aria-label="Operation" className={SELECT} value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
                 <optgroup label="Common">{COMMON_KINDS.map(k => <option key={k} value={k}>{KIND_LABELS[k]}</option>)}</optgroup>
                 <optgroup label="More operations">{(Object.keys(EXTRA_LABELS) as CamExtraKind[]).map(k => <option key={k} value={k}>{EXTRA_LABELS[k]}</option>)}</optgroup>
+                <optgroup label="T-slot and dovetail">{(Object.keys(UNDERCUT_LABELS) as CamUndercutKind[]).map(k => <option key={k} value={k}>{UNDERCUT_LABELS[k]}</option>)}</optgroup>
+                <optgroup label="4th axis wrapping">{(Object.keys(WRAP_LABELS) as CamWrapKind[]).map(k => <option key={k} value={k}>{WRAP_LABELS[k]}</option>)}</optgroup>
                 <optgroup label="Planar milling">{(Object.keys(PLANAR_LABELS) as CamPlanarKind[]).map(k => <option key={k} value={k}>{PLANAR_LABELS[k]}</option>)}</optgroup>
               </select>
             </FormField>
@@ -185,7 +190,8 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
               </>
             )}
             {isPlanar(kind) && <ByHandPlanar kind={kind} chosen={chosen} features={features} nextTool={nextTool} onAdd={(op) => { change([...ops, op]); setChosen([]) }} />}
-            {!common && !isPlanar(kind) && <ByHandExtra kind={kind as CamExtraKind} chosen={chosen} nextTool={nextTool} onAdd={(op) => { if ('error' in built) return; change([...ops, { ...op, ...built.fields }]); setChosen([]) }} />}
+            {isUndercut(kind) && <ByHandUndercut kind={kind} chosen={chosen} nextTool={nextTool} onAdd={(op) => { change([...ops, op]); setChosen([]) }} />}
+            {!common && !isPlanar(kind) && !isUndercut(kind) && <ByHandExtra kind={kind as CamExtraKind} chosen={chosen} nextTool={nextTool} onAdd={(op) => { if ('error' in built) return; change([...ops, { ...op, ...built.fields }]); setChosen([]) }} />}
           </div>
         </Panel>
 
