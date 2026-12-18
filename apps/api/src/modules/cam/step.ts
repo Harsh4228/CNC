@@ -13,108 +13,8 @@ export const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] 
 export const len = (a: V) => Math.sqrt(dot(a, a))
 export const unit = (a: V): V => { const l = len(a); return l ? mul(a, 1 / l) : [0, 0, 1] }
 
-class Ref { constructor(readonly id: number) {} }
-type Val = number | string | boolean | null | Ref | Val[]
-/** `parts` is set for a complex instance, like a rational B-spline: each of its parts with its own arguments */
-interface Entity { type: string; args: Val[]; parts?: Record<string, Val[]> }
-
-function parseEntities(text: string): Map<number, Entity> {
-  const out = new Map<number, Entity>()
-  let i = text.indexOf('DATA;')
-  if (i < 0) return out
-  i += 5
-  const n = text.length
-  const wordRe = /[A-Za-z0-9_]*/y
-  const numRe = /[-+]?\d+(\.\d*)?([Ee][-+]?\d+)?/y
-  const space = () => {
-    for (;;) {
-      while (i < n && text.charCodeAt(i) <= 32) i++
-      if (!text.startsWith('/*', i)) return
-      const e = text.indexOf('*/', i + 2)
-      i = e < 0 ? n : e + 2
-    }
-  }
-  const word = () => { wordRe.lastIndex = i; const w = wordRe.exec(text)![0]; i += w.length; return w }
-  const quoted = () => {
-    let s = ''
-    i++
-    while (i < n) {
-      if (text[i] === "'") {
-        if (text[i + 1] === "'") { s += "'"; i += 2; continue }
-        i++
-        break
-      }
-      s += text[i++]
-    }
-    return s
-  }
-  const list = (depth: number): Val[] => {
-    i++
-    const items: Val[] = []
-    while (i < n) {
-      space()
-      if (text[i] === ')') { i++; break }
-      if (text[i] === ',') { i++; continue }
-      items.push(value(depth + 1))
-    }
-    return items
-  }
-  const value = (depth: number): Val => {
-    if (depth > 30) throw new Error('STEP file is nested too deeply')
-    const c = text[i]
-    if (c === "'") return quoted()
-    if (c === '(') return list(depth)
-    if (c === '#') { i++; return new Ref(Number(word())) }
-    if (c === '$' || c === '*') { i++; return null }
-    if (c === '.' || c === '"') {
-      const e = text.indexOf(c, i + 1)
-      const w = text.slice(i + 1, e < 0 ? n : e)
-      i = e < 0 ? n : e + 1
-      return w === 'T' ? true : w === 'F' ? false : w
-    }
-    numRe.lastIndex = i
-    const m = numRe.exec(text)
-    if (m) { i += m[0].length; return Number(m[0]) }
-    const w = word()
-    space()
-    if (text[i] === '(') { const inner = list(depth); return inner.length === 1 ? inner[0] : inner }
-    if (!w) i++
-    return w
-  }
-  while (i < n) {
-    space()
-    if (text.startsWith('ENDSEC', i)) break
-    if (text[i] !== '#') { i++; continue }
-    i++
-    const id = Number(word())
-    space()
-    if (text[i] !== '=') continue
-    i++
-    space()
-    if (text[i] === '(') {
-      // A complex instance: units and contexts (not part of the shape), and rational B-splines (kept, part by part)
-      i++
-      const parts: Record<string, Val[]> = {}
-      while (i < n) {
-        space()
-        if (text[i] === ')') { i++; break }
-        const w = word()
-        if (!w) { i++; continue }
-        space()
-        if (text[i] === '(') parts[w] = list(0)
-      }
-      if (parts.B_SPLINE_SURFACE || parts.B_SPLINE_CURVE) out.set(id, { type: 'COMPLEX', args: [], parts })
-    }
-    else {
-      const type = word()
-      space()
-      if (text[i] === '(') out.set(id, { type, args: list(0) })
-    }
-    space()
-    if (text[i] === ';') i++
-  }
-  return out
-}
+import { Ref, type Val, type Entity, parseEntities } from './stepParse'
+import { type Xf, applyDir, applyXf, flatten, isIdentity, readStructure } from './stepAssembly'
 
 export interface Circle { c: V; n: V; r: number; sweep: number }
 /** One edge as a loop walks it: from → to, with points along its curve. `id` is shared by the two faces that meet there. */
@@ -141,9 +41,46 @@ export interface Face {
   nurbs?: NurbsSurface
 }
 
-export interface Solid { faces: Face[]; solids: number; freeform: number; unitNote: string; /** Free-form faces that were read (they are in `faces`) */ nurbs?: number }
+/** One body of a file (a part of an assembly, or a solid of a file with several), as it sits in the file's own frame */
+export interface Occurrence {
+  id: string; name: string; /** Product names from the top assembly down */ path: string[]
+  kind: 'SOLID' | 'SURFACE'; faces: number
+  /** Size and corners of its box in the assembly frame, mm */
+  size: V; min: V; max: V
+  /** Placement in the assembly frame: 3 x 3 rotation (row by row), then the translation, mm */
+  xf: number[]
+}
+export interface Assembly {
+  occurrences: Occurrence[]
+  /** Assemblies and parts as a tree: each with the placement of that occurrence in its parent */
+  tree: { id: string; name: string; parent: string | null; xf: number[] | null }[]
+  /** The occurrence that was cut / read as the part, and the ones used as fixture bodies */
+  chosen: string; fixtures: string[]
+}
+/** Which body is the part, and which are fixtures, vice, clamps (obstacles); left out: the largest is the part */
+export interface ReadOptions { occurrence?: string; fixtures?: string[] }
 
-export function readStepSolid(text: string): Solid {
+export interface Solid {
+  faces: Face[]; solids: number; freeform: number; unitNote: string; /** Free-form faces that were read (they are in `faces`) */ nurbs?: number
+  /** Set when the file holds more than one body */
+  assembly?: Assembly
+  /** The faces of the bodies marked as fixtures, in the same frame as `faces` */
+  fixtureFaces?: Face[]
+}
+
+/** A face moved by a rigid placement (the same face when the placement is none) */
+export function transformFace(f: Face, x: Xf): Face {
+  if (isIdentity(x)) return f
+  const p = (v: V) => applyXf(x, v)
+  const circle = (c: Circle): Circle => ({ ...c, c: p(c.c), n: applyDir(x, c.n) })
+  return {
+    ...f, o: p(f.o), d: applyDir(x, f.d), pts: f.pts.map(p), circles: f.circles.map(circle),
+    bounds: f.bounds.map(loop => loop.map(u => ({ ...u, pts: u.pts.map(p), ...(u.circle && { circle: circle(u.circle) }) }))),
+    ...(f.nurbs && { nurbs: { ...f.nurbs, poles: f.nurbs.poles.map(p) } }),
+  }
+}
+
+export function readStepSolid(text: string, opts: ReadOptions = {}): Solid {
   if (!/ISO-10303-21/.test(text.slice(0, 2000))) throw new Error('This is not a STEP file')
   const { factor, note } = stepUnitToMm(text)
   const degrees = /CONVERSION_BASED_UNIT\s*\(\s*'DEGREE'/i.test(text)
@@ -264,16 +201,17 @@ export function readStepSolid(text: string): Solid {
     TOROIDAL_SURFACE: 'TORUS', DEGENERATE_TOROIDAL_SURFACE: 'TORUS', SPHERICAL_SURFACE: 'SPHERE',
   }
 
-  const faces: Face[] = []
-  let freeform = 0, solids = 0, nurbsFaces = 0
-  for (const e of ents.values()) {
+  const built = new Map<number, Face>()
+  const freeIds = new Set<number>()
+  let solids = 0, nurbsFaces = 0
+  for (const [entId, e] of ents) {
     if (e.type === 'MANIFOLD_SOLID_BREP' || e.type === 'BREP_WITH_VOIDS') solids++
     if (e.type !== 'ADVANCED_FACE' && e.type !== 'FACE_SURFACE') continue
     const surf = get(e.args[2])
     let kind = surf && kinds[surf.type]
     const nurbs = surf && !kind ? surfaceOfEntity(surf) : null
     if (nurbs) { kind = 'NURBS'; nurbsFaces++ }
-    if (!surf || !kind) { freeform++; continue }
+    if (!surf || !kind) { freeIds.add(entId); continue }
     const { o, d } = nurbs ? { o: [0, 0, 0] as V, d: [0, 0, 1] as V } : placement(surf.args[1])
     const face: Face = {
       kind, o, d, same: e.args[3] !== false, pts: [], circles: [], loops: 0, bounds: [],
@@ -303,7 +241,66 @@ export function readStepSolid(text: string): Solid {
       if (bound!.args[2] === false) { uses.reverse(); for (const u of uses) u.pts = [...u.pts].reverse() }
       if (uses.length) face.bounds.push(uses)
     }
-    faces.push(face)
+    built.set(entId, face)
   }
-  return { faces, solids, freeform, unitNote: note, nurbs: nurbsFaces }
+
+  // ---- Which faces belong to which body, and where each body sits
+  const order = new Map([...built.keys(), ...freeIds].map((id, i) => [id, i]))
+  const structure = readStructure(ents, factor)
+  interface Occ { id: string; name: string; path: string[]; kind: 'SOLID' | 'SURFACE'; ids: number[]; xf: Xf; node: string }
+  const occs: Occ[] = structure.bodies.filter(b => b.faceIds.length).map(b => ({
+    id: b.id, name: b.name, path: b.path, kind: b.kind, xf: b.xf, node: b.node,
+    ids: [...new Set(b.faceIds)].sort((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0)),
+  }))
+  const inBody = new Set(occs.flatMap(o => o.ids))
+  const rest = [...order.keys()].filter(id => !inBody.has(id))
+  if (rest.length && occs.length) occs.push({ id: '@loose', name: 'Loose faces', path: ['Loose faces'], kind: 'SURFACE', ids: rest, xf: { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] }, node: '' })
+
+  const facesOf = (o: Occ) => o.ids.flatMap(id => (built.has(id) ? [built.get(id)!] : []))
+  const placed = (o: Occ) => facesOf(o).map(f => transformFace(f, o.xf))
+  const countFree = (o: Occ) => o.ids.filter(id => freeIds.has(id)).length
+  const countSolids = (o: Occ) => (o.kind === 'SOLID' ? 1 : 0)
+
+  // A file with one body (or none: loose faces only) is read whole, as before
+  if (occs.length <= 1) {
+    const one = occs[0]
+    const all = [...built.values()]
+    return { faces: one ? all.map(f => transformFace(f, one.xf)) : all, solids, freeform: freeIds.size, unitNote: note, nurbs: nurbsFaces }
+  }
+
+  const boxOf = (o: Occ) => {
+    const min: V = [Infinity, Infinity, Infinity], max: V = [-Infinity, -Infinity, -Infinity]
+    const see = (q: V) => { const p = applyXf(o.xf, q); for (let k = 0; k < 3; k++) { if (p[k] < min[k]) min[k] = p[k]; if (p[k] > max[k]) max[k] = p[k] } }
+    for (const f of facesOf(o)) {
+      f.pts.forEach(see)
+      for (const loop of f.bounds) for (const u of loop) u.pts.forEach(see)
+      f.nurbs?.poles.forEach(see)
+    }
+    if (min[0] === Infinity) return { min: [0, 0, 0] as V, max: [0, 0, 0] as V }
+    return { min, max }
+  }
+  const r3 = (v: number) => Math.round(v * 1000) / 1000
+  const list = occs.map((o): Occurrence => {
+    const { min, max } = boxOf(o)
+    return {
+      id: o.id, name: o.name, path: o.path, kind: o.kind, faces: o.ids.length, min: min.map(r3) as V, max: max.map(r3) as V,
+      size: [r3(max[0] - min[0]), r3(max[1] - min[1]), r3(max[2] - min[2])], xf: flatten(o.xf),
+    }
+  })
+  const diag = (o: Occurrence) => Math.hypot(...o.size)
+  // The part is the largest body unless one is chosen; solids come before loose surfaces
+  const largest = [...list].sort((a, b) => Number(b.kind === 'SOLID') - Number(a.kind === 'SOLID') || diag(b) - diag(a) || b.faces - a.faces)[0]
+  const chosen = opts.occurrence ?? largest.id
+  const part = occs.find(o => o.id === chosen)
+  if (!part) throw new Error('The part chosen from this assembly is not in the file any more. Choose the part again.')
+  const fixtures = (opts.fixtures ?? []).filter(id => id !== chosen)
+  for (const id of fixtures) if (!occs.some(o => o.id === id)) throw new Error('A fixture body chosen for this assembly is not in the file any more. Choose again.')
+  const tree = structure.nodes.map(n => ({ id: n.id, name: n.name, parent: n.parent, xf: n.xf ? flatten(n.xf) : null }))
+  const extra = ` · assembly of ${occs.length} bodies: "${part.name}" is the part${opts.occurrence ? '' : ' (the largest)'}${fixtures.length ? `, ${fixtures.length} fixture body(ies)` : ''}`
+  return {
+    faces: placed(part), solids: countSolids(part), freeform: countFree(part), unitNote: note + extra,
+    nurbs: facesOf(part).filter(f => f.kind === 'NURBS').length,
+    assembly: { occurrences: list, tree, chosen, fixtures },
+    ...(fixtures.length && { fixtureFaces: occs.filter(o => fixtures.includes(o.id)).flatMap(placed) }),
+  }
 }
