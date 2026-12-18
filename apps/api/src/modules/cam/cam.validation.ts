@@ -88,10 +88,22 @@ const latheStepList = z.array(z.object({ key: z.string().regex(/^[A-Z_]+( \d{1,2
 export const latheHandSchema = generateSchema.extend({ plan: z.object({ A: latheStepList.optional(), B: latheStepList.optional() }) })
 export type LatheHandInput = z.infer<typeof latheHandSchema>
 
+/** Where X0 Y0 Z0 is on one side: the part axis, a corner of the block, the centre of a hole, or a point; Z0 as a height from the outer face (0 or negative) */
+const zeroChoice = z.object({
+  xy: z.discriminatedUnion('from', [
+    z.object({ from: z.literal('AXIS') }),
+    z.object({ from: z.literal('CORNER'), corner: z.enum(['XMIN_YMIN', 'XMAX_YMIN', 'XMIN_YMAX', 'XMAX_YMAX']) }),
+    z.object({ from: z.literal('HOLE'), hole: z.string().regex(/^H\d{1,4}$/) }),
+    z.object({ from: z.literal('POINT'), x: between(-5000, 5000), y: between(-5000, 5000) }),
+  ]).optional(),
+  z: between(-2000, 0).optional(),
+})
+
 /** Programming by hand: the operations in the order they are to be cut. */
 export const manualSchema = z.object({
   style: z.enum(STYLE_NAMES).optional(),
   mill: generateSchema.shape.mill,
+  zero: z.object({ A: zeroChoice.optional(), B: zeroChoice.optional() }).optional(),
   operations: z.array(z.object({
     kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER']),
     features: z.array(z.string().regex(/^[HP]\d{1,4}$/)).max(300),

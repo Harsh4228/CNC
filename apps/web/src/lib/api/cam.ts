@@ -62,6 +62,12 @@ export interface CamManualOperation {
   thread?: { name: string; pitch: number }; side?: 'A' | 'B'; stock?: number
   peck?: number; dwell?: number; shift?: number; csDia?: number; leftHand?: boolean; chamfer?: number; walls?: boolean
 }
+/** Where X0 Y0 Z0 is on one side; left out it is the part axis and the outer face. z is the height of Z0 from the outer face (0 or negative) */
+export interface CamZeroChoice {
+  xy?: { from: 'AXIS' } | { from: 'CORNER'; corner: 'XMIN_YMIN' | 'XMAX_YMIN' | 'XMIN_YMAX' | 'XMAX_YMAX' } | { from: 'HOLE'; hole: string } | { from: 'POINT'; x: number; y: number }
+  z?: number
+}
+export type CamZero = { A?: CamZeroChoice; B?: CamZeroChoice }
 export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B' }
 export interface CamRouteChange {
   steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]
@@ -85,7 +91,7 @@ export const camApi = {
   latheByHand: (revId: string, settings: CamSettings, plan: CamStepPlan): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/lathe`, { ...settings, plan }).then((r) => r.data),
   /** The programs for operations chosen by hand on the model; changes nothing */
-  manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number }; operations: CamManualOperation[] }): Promise<{ programs: CamManualProgram[] }> =>
+  manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number }; operations: CamManualOperation[]; zero?: CamZero }): Promise<{ programs: CamManualProgram[] }> =>
     api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),
   addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
     api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),

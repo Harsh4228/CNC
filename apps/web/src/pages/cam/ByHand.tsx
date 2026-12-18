@@ -11,12 +11,14 @@ import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { FormField } from '@/components/shared/FormField'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
-import { camApi, type CamManualKind, type CamManualOperation, type CamRouteStep } from '@/lib/api'
+import { camApi, type CamManualKind, type CamManualOperation, type CamRouteStep, type CamZero } from '@/lib/api'
+import { isLevelFace, zeroFromClick } from '@/lib/camZero'
 import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
 import { CamProgram } from './CamProgram'
 import { PocketMap } from './CamViews'
 import { LatheByHand } from './LatheByHand'
+import { ZeroPanel, type ZeroPick } from './ZeroPanel'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
 
@@ -35,14 +37,17 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   const [ops, setOps] = useState<CamManualOperation[]>(() => load(revId))
   const [form, setForm] = useState({ kind: 'DRILL' as CamManualKind, toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A' as 'A' | 'B', stock: '1', peck: '', dwell: '', shift: '0.5', csDia: '', left: false, chamfer: '1', walls: false })
   const [offset, setOffset] = useState(54)
+  const [zero, setZero] = useState<CamZero>({})
+  const [zeroPick, setZeroPick] = useState<ZeroPick>(null)
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
   useEffect(() => { try { localStorage.setItem(storeKey(revId), JSON.stringify(ops)) } catch { /* not kept */ } }, [revId, ops])
 
   const make = useMutation({
-    mutationFn: () => camApi.manual(revId, { style: settings.style, mill: { ...settings.mill, workOffset: offset }, operations: ops }),
+    mutationFn: () => camApi.manual(revId, { style: settings.style, mill: { ...settings.mill, workOffset: offset }, operations: ops, zero }),
     onError: (e) => toast({ title: 'Could not make the code', description: apiMessage(e), variant: 'destructive' }),
   })
   const change = (next: CamManualOperation[]) => { setOps(next); make.reset() }
+  const changeZero = (z: CamZero) => { setZero(z); make.reset() }
 
   const toggle = (id: string) => setChosen(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]))
   const picked = features.filter(f => chosen.includes(f.id))
@@ -84,7 +89,15 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
       {shape?.frame.turned && <LatheByHand revId={revId} fileName={fileName} settings={settings} steps={steps} />}
       <p className="text-sm text-muted-foreground">{shape?.frame.turned ? 'Milling and drilling on the same part. ' : ''}1. Click holes or pockets on the model. 2. Add an operation. 3. Put them in order and make the code..</p>
       <Suspense fallback={<LoadingSpinner />}>
-        <ModelViewer revId={revId} select={{ faces: picked.flatMap(f => f.faces), onFace: face => { const hit = features.find(f => f.faces.includes(face)); if (hit) toggle(hit.id); else toast({ title: 'No hole or pocket on that face' }) } }} />
+        <ModelViewer revId={revId} select={{ faces: zeroPick ? [] : picked.flatMap(f => f.faces), onFace: (face, at) => {
+          if (zeroPick && shape) {
+            const level = isLevelFace(shape.faces[face].kind, shape.faces[face].d, shape.frame)
+            changeZero({ ...zero, [zeroPick]: zeroFromClick(shape.frame, at, zeroPick, level) })
+            toast({ title: `Work zero set on side ${zeroPick}`, description: level ? 'X0 Y0 at the click, Z0 at that flat face.' : 'X0 Y0 at the click. That face is not flat across the axis, so Z0 stays as it was.' })
+            setZeroPick(null)
+            return
+          }
+          const hit = features.find(f => f.faces.includes(face)); if (hit) toggle(hit.id); else toast({ title: 'No hole or pocket on that face' }) } }} />
       </Suspense>
 
       <div className="rounded-md border p-3">
@@ -98,12 +111,14 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
         )}
       </div>
 
+      <ZeroPanel zero={zero} onChange={changeZero} features={features} block={!shape?.frame.turned} picking={zeroPick} onPick={setZeroPick} />
+
       <div className="flex items-center gap-2 text-sm">
         <label htmlFor="work-offset">Work offset</label>
         <select id="work-offset" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={offset} onChange={e => { setOffset(Number(e.target.value)); make.reset() }}>
           {[54, 55, 56, 57, 58, 59].map(n => <option key={n} value={n}>G{n}</option>)}
         </select>
-        <span className="text-xs text-muted-foreground">X0 Y0 is the part axis, Z0 the outer face. Set the offset on the machine to that point.</span>
+        <span className="text-xs text-muted-foreground">Set the offset on the machine to the work zero above (normally the part axis and the outer face).</span>
       </div>
 
       <div className="rounded-md border p-3">

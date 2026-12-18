@@ -6,6 +6,7 @@ import { round3 } from './features'
 import { type ByHandOp, type DrillProgram, type MillSettings, drillPrograms } from './mill'
 import { type P2, type Pocket, circleLoop, inside, polygonOf } from './pockets'
 import { type Solid, type V, dot, sub } from './step'
+import { type ZeroChoice, type Side, checkZero, describeZero, isAxisZero, resolveZero, shiftPart, unshift } from './zero'
 
 export interface ManualOperation {
   kind: ByHandOp['kind']
@@ -83,7 +84,13 @@ export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { 
 
 const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping', CHAMFER: 'chamfering', REAM: 'reaming', BORE: 'fine boring', CSINK: 'countersinking' }
 
-export function manualPrograms(part: PartFeatures, operations: ManualOperation[], base: MillSettings, name: string): ManualProgram[] {
+/** `zero`: where X0 Y0 Z0 is, per side; left out it is the part axis and the outermost face (zero.ts) */
+export function manualPrograms(model: PartFeatures, operations: ManualOperation[], base: MillSettings, name: string, zero: Partial<Record<Side, ZeroChoice>> = {}): ManualProgram[] {
+  const zeros = { A: resolveZero(model, 'A', zero.A), B: resolveZero(model, 'B', zero.B) }
+  const zeroNotes = { A: [] as string[], B: [] as string[] }
+  for (const side of ['A', 'B'] as const) zeroNotes[side] = checkZero(model, side, zeros[side], base, operations.some(o => o.kind === 'FACE' && o.side === side)).notes
+  // The whole part is moved to the chosen zero before any code is made
+  const part = shiftPart(model, zeros)
   const tools = new Map<number, string>()
   const done: Record<'A' | 'B', { header: string[]; body: string[]; program: ManualProgram; cut: Pocket[]; drilled: Set<string>; ops: number }> = {} as never
 
@@ -123,6 +130,8 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
       const mine = holes.filter(h => h.hole.side === side)
       const settings: MillSettings = {
         ...base,
+        topZ: -zeros[side].z,
+        ...(!isAxisZero(zeros[side]) && { zeroNote: describeZero(side, zeros[side]) }),
         spot: op.kind === 'SPOT',
         taps: op.kind === 'TAP' ? [...new Set(mine.map(h => h.hole.dia))].map(dia => ({ holeDia: dia, drillDia: dia, ...op.thread! })) : [],
         endMills: op.kind === 'MILL' ? [op.toolDia!] : base.endMills,
@@ -131,7 +140,7 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
       }
       const state = done[side]
       const made = drillPrograms(
-        mine.map(h => h.hole), settings, name, pockets.filter(p => p.side === side), part.turned ? undefined : part.extent, 0,
+        mine.map(h => h.hole), settings, name, pockets.filter(p => p.side === side), part.turned ? undefined : part.extentBy[side], 0,
         { kind: op.kind, toolNo: op.toolNo, rpm: op.rpm, feed: op.feed, peck: op.peck, dwell: op.dwell, shift: op.shift, csDia: op.csDia, leftHand: op.leftHand, chamfer: op.chamfer, tip: op.toolDia, walls: op.walls, cut: state?.cut ?? [], above, faceSide: op.side },
       ).find(p => p.side === side)
       if (!made) continue
@@ -139,7 +148,7 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
       const lines = made.code.split('\n')
       const first = lines.findIndex(l => /^(\(|; )T\d+ = /.test(l))
       const end = lines.lastIndexOf('M30')
-      const next = state ?? (done[side] = { header: lines.slice(0, first < 0 ? end : first), body: [], cut: [], drilled: new Set(), ops: 0, program: { side, code: '', minutes: 0, tools: [], notes: [], outlines: [], paths: [] } })
+      const next = state ?? (done[side] = { header: lines.slice(0, first < 0 ? end : first), body: [], cut: [], drilled: new Set(), ops: 0, program: { side, code: '', minutes: 0, tools: [], notes: [...zeroNotes[side]], outlines: [], paths: [] } })
       if (first >= 0) { next.body.push(...lines.slice(first, end)); next.ops++ }
       else next.program.notes.push(`${at} cuts nothing on side ${side}. See the notes.`)
       if (op.kind === 'TAP' && mine.some(h => !next.drilled.has(h.id))) next.program.notes.push(`${at}: some holes are tapped with no drilling operation before it. Make sure they are already drilled.`)
@@ -148,8 +157,9 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
       next.program.minutes = round3(next.program.minutes + made.minutes)
       next.program.tools.push(...made.tools)
       next.program.notes.push(...made.notes.filter(x => !next.program.notes.includes(x)))
-      next.program.outlines.push(...made.outlines)
-      next.program.paths.push(...made.paths)
+      // Drawn on the model, so back in part-axis coordinates
+      next.program.outlines.push(...made.outlines.map(o => o.map(p => unshift(p, zeros[side]))))
+      next.program.paths.push(...made.paths.map(o => o.map(p => unshift(p, zeros[side]))))
     }
   }
 
