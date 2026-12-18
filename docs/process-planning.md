@@ -49,3 +49,22 @@ The message names the ops that are missing. Manual and outside steps are not che
 "Programs & work instructions" step of *Make this part ready* counts towards release.
 Code: `apps/api/src/modules/engineering/controlDocuments.ts`, used in
 `apps/api/src/modules/production/controllers/workOrder/lifecycle.ts`.
+
+## Item page: the Manufacturing tab
+
+The item is the home of manufacturing preparation. Its **Manufacturing** tab shows the order a part is really
+prepared in, as a strip of eight steps: 3D model, drawing and dimensions, process plan (routing), setups and tools,
+NC programs, simulation, prove-out, release. Each step is *done*, *in progress*, *missing* or *blocked* (waiting for
+an earlier step), worked out from the real data, and the step still to do has the one highlighted button that opens
+the screen where that work is done (CAM page, routing, NC program page on its Simulate / Setup plan / Sheets tab).
+
+Below the strip: the machining steps (machine, setups, program state and version, setup / cycle time, links to
+CAM, simulate and the setup sheet) and a card with the 3D model (or the upload box), material, weights and warnings.
+
+- API: `GET /master/items/:id/manufacturing` (read only, staff logins; under the Items feature).
+- Rules: `apps/api/src/modules/master/itemManufacturingStatus.ts` (pure, tests in
+  `apps/api/tests/itemManufacturing.test.ts`); data: `itemManufacturing.ts`.
+- Web: `apps/web/src/pages/master/itemDetail/ItemManufacturing.tsx`.
+- A step's status: setups are *done* when the version's setup plan is approved; programs when any version exists;
+  simulation when the version's simulation sign-off is PASS; prove-out when a version is PROVEN or RELEASED. A
+  released work instruction covers a step that runs without a program. Outside and hand-work steps are not counted.
