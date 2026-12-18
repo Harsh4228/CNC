@@ -205,6 +205,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'ballooning/:revId', element: <ProtectedRoute module="ballooning">{lp(() => import('@/pages/ballooning/BallooningEditor'))}</ProtectedRoute> },
 
     // ── CAM: code from 3D models (its own module) ──
+    { path: 'cam/tool-library', element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamToolLibrary'))}</ProtectedRoute> },
     { path: 'cam',        element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamModels'))}</ProtectedRoute> },
     { path: 'cam/:revId', element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamJob'))}</ProtectedRoute> },
 

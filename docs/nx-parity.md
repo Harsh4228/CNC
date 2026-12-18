@@ -17,8 +17,9 @@ N choose work zero on the model · N choose machining direction · N safety plan
 N tombstone / pallet
 
 ## Tools
-P tool numbers and sizes per operation (by hand) · Y shop end mill sizes · Y tool master in the ERP · N tool library used
-by CAM · N holders · N tool shapes in the view · N cutting data by material · N tool life in CAM
+P tool numbers and sizes per operation (by hand) · Y shop end mill sizes · Y tool master in the ERP · Y tool library for CAM (type, size, flutes, corner radius, stick-out, tool and offset number) ·
+Y holders (gauge length, diameter, highest rpm) · Y cutting data by material group with speed and feed suggestion and checks ·
+P library tool picker (component ready, not yet in By-hand) · N tool shapes in the view · N tool life in CAM
 
 ## Operations: how you work
 Y automatic programs · Y by hand: pick on the model, add operation, order them (VMC) · Y own speed and feed (VMC) ·
@@ -59,5 +60,5 @@ times from the program
 1. By hand on the lathe, and choosing the work zero.
 2. Material removal view, then chuck, jaw and holder collision.
 3. Your shop's program style, then one real job proven on the machine.
-4. Contour, chamfer, ream and bore operations; tool library with holders.
+4. Contour, chamfer, ream and bore operations; tool library with holders (done, see docs/cam.md; picking it in By-hand is the next step).
 5. 3D surfaces and 5-axis only if your parts need them.
