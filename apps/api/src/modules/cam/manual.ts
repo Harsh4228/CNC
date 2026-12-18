@@ -4,12 +4,13 @@
 import type { PartFeatures } from './features'
 import { round3 } from './features'
 import { type ByHandOp, type DrillProgram, type MillSettings, drillPrograms } from './mill'
+import { type ExtraKind, type ExtraParams, EXTRA_NAMES, extraOperation, isExtraKind, sideHeader } from './extra'
 import { type P2, type Pocket, circleLoop, inside, polygonOf } from './pockets'
 import { type Solid, type V, dot, sub } from './step'
 import { type ZeroChoice, type Side, checkZero, describeZero, isAxisZero, resolveZero, shiftPart, unshift } from './zero'
 
-export interface ManualOperation {
-  kind: ByHandOp['kind']
+export interface ManualOperation extends ExtraParams {
+  kind: ByHandOp['kind'] | ExtraKind
   /** H0, H1 … holes and P0, P1 … pockets, as modelFeatures names them */
   features: string[]
   toolNo: number
@@ -98,8 +99,35 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
   const above: Pocket[] = [...part.pockets, ...part.holes.flatMap(h => h.side !== 'R' && h.note?.startsWith('Counterbore')
     ? [{ side: h.side, top: h.top, floor: h.bottom, through: false, loops: [circleLoop([h.x, h.y], h.dia / 2)] }] : [])]
 
-  for (const [n, op] of operations.entries()) {
+  /** The cutter that milled each pocket (last one wins): rest milling needs to know what was left */
+  const cutBy = new Map<Pocket, number>()
+  const drawn = (side: Side) => done[side]
+
+  for (const [n, raw] of operations.entries()) {
+    if (isExtraKind(raw.kind)) {
+      const at = `Operation ${n + 1} (${EXTRA_NAMES[raw.kind]})`
+      const key = raw.kind === 'REST' ? `MILL ${raw.toolDia ?? ''}  ` : raw.kind === 'DEEP_DRILL' ? `DRILL ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : `${raw.kind} ${raw.toolDia ?? ''} ${raw.thread?.name ?? ''}`
+      if (tools.has(raw.toolNo) && tools.get(raw.toolNo) !== key) throw new Error(`${at}: T${raw.toolNo} is already a different tool. Give this one another tool number.`)
+      tools.set(raw.toolNo, key)
+      if (raw.kind === 'ENGRAVE' ? false : !raw.features.length && !(raw.kind === 'THREAD_MILL' && raw.external)) throw new Error(`${at}: nothing is chosen.`)
+      const made = extraOperation({
+        at, op: { ...raw, kind: raw.kind }, part, base, tops: { A: -zeros.A.z, B: -zeros.B.z },
+        cut: side => drawn(side)?.cut ?? [], cutBy,
+      })
+      for (const m of made) {
+        const next = done[m.side] ?? (done[m.side] = { header: sideHeader({ ...base, topZ: -zeros[m.side].z }, name, m.side, isAxisZero(zeros[m.side]) ? undefined : describeZero(m.side, zeros[m.side])), body: [], cut: [], drilled: new Set(), ops: 0, program: { side: m.side, code: '', minutes: 0, tools: [], notes: [...zeroNotes[m.side]], outlines: [], paths: [] } })
+        if (m.lines.length) { next.body.push(...m.lines); next.ops++ }
+        next.program.minutes = round3(next.program.minutes + m.minutes)
+        next.program.tools.push(...m.tools)
+        next.program.notes.push(...m.notes.filter(x => !next.program.notes.includes(x)))
+        next.program.outlines.push(...m.outlines.map(o => o.map(p => unshift(p, zeros[m.side]))))
+        next.program.paths.push(...m.paths.map(o => o.map(p => unshift(p, zeros[m.side]))))
+      }
+      continue
+    }
+    const op = raw as ManualOperation & { kind: ByHandOp['kind'] }
     const at = `Operation ${n + 1} (${NAMES[op.kind]})`
+
     const tool = `${op.kind} ${op.toolDia ?? ''} ${op.thread?.name ?? ''} ${op.csDia ?? ''}`
     if (base.dialect === 'SIEMENS' && op.kind === 'BORE') throw new Error(`${at}: fine boring with a shift is made for Fanuc only. Choose reaming, or the Fanuc dialect.`)
     if (base.dialect === 'SIEMENS' && op.kind === 'TAP' && op.leftHand) throw new Error(`${at}: left-hand tapping is made for Fanuc only.`)
@@ -154,6 +182,7 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
       if (op.kind === 'TAP' && mine.some(h => !next.drilled.has(h.id))) next.program.notes.push(`${at}: some holes are tapped with no drilling operation before it. Make sure they are already drilled.`)
       if (op.kind === 'DRILL') for (const h of mine) next.drilled.add(h.id)
       next.cut.push(...made.milled)
+      if (op.kind === 'MILL') for (const p of made.milled) cutBy.set(p, op.toolDia!)
       next.program.minutes = round3(next.program.minutes + made.minutes)
       next.program.tools.push(...made.tools)
       next.program.notes.push(...made.notes.filter(x => !next.program.notes.includes(x)))

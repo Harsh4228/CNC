@@ -29,13 +29,13 @@ P templates per part family (free-text family and item category) · N pattern / 
 ## Holes
 Y spot drill · Y drill · Y peck drill with own peck depth · Y tap right and left hand (left: Fanuc) · Y bore round with end mill ·
 Y counterbore milling · Y ream (G85 / CYCLE85) · Y fine bore with shift (G76, Fanuc) · Y countersink 90° with dwell ·
-P radial holes with 4th axis (automatic only) · N back bore · N deep-hole (gun) drill · N thread milling · P angled holes (3+2 positioning, below)
+Y deep-hole peck drill by hand (G83 full retract, G73 chip breaking on Fanuc; written-out pecks on Siemens; refused beyond the depth/diameter you set; N gun drill) · Y thread milling by hand (internal in picked holes, external on a boss at given centres; right/left hand, climb/conventional, single point or multi-tooth; G02/G03 helix, not proven on a machine) · P radial holes with 4th axis (automatic only) · N back bore · P angled holes (3+2 positioning, below)
 
 ## Milling
 Y face mill · Y closed pockets with islands · Y slots · Y steps and open slots · Y finishing pass · P depth per pass ·
-Y contour (finish walls only) of picked pockets · Y chamfer of picked pockets and holes (90° chamfer mill) · N contour on free edges · N corner rest milling · N engraving / text · N T-slot and
+Y contour (finish walls only) of picked pockets · Y chamfer of picked pockets and holes (90° chamfer mill) · N contour on free edges · P rest milling of a picked closed pocket after a bigger cutter (corners and walls; one bigger cutter; not steps) · P engraving of single-stroke text (built-in A-Z 0-9 - . / : font, outer face or pocket floor) · N T-slot and
 dovetail · N high-speed (trochoidal) paths · N helical entry · N lead in / lead out choice · N cutter compensation G41 /
-G42 · N climb / conventional choice
+G42 · Y climb / conventional choice for pocket, contour and chamfer loops (global option, by hand)
 
 ## 3D surfaces, 4th and 5th axis
 P 4th axis indexing for radial holes · P 3+2 axis (indexed) positioning: angles for table-table or head-table, then holes and

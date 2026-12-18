@@ -104,10 +104,15 @@ const zeroChoice = z.object({
 /** Programming by hand: the operations in the order they are to be cut. */
 export const manualSchema = z.object({
   style: z.enum(STYLE_NAMES).optional(),
-  mill: generateSchema.shape.mill,
+  mill: generateSchema.shape.mill.extend({
+    /** Conventional milling of pocket and contour loops (left out: climb) */
+    conventional: z.boolean().optional(),
+    /** Deepest hole for the deep-hole drill, in diameters: a plain drill, and one with coolant through it */
+    deepDrill: z.object({ maxRatio: between(1, 100), maxRatioCoolant: between(1, 100) }).optional(),
+  }),
   zero: z.object({ A: zeroChoice.optional(), B: zeroChoice.optional() }).optional(),
   operations: z.array(z.object({
-    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER']),
+    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER', 'THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE']),
     features: z.array(z.string().regex(/^[HP]\d{1,4}$/)).max(300),
     toolNo: z.number().int().min(1).max(99),
     toolDia: between(1, 400).optional(),
@@ -124,8 +129,28 @@ export const manualSchema = z.object({
     thread: z.object({ name: threadName, pitch: between(0.2, 8) }).optional(),
     side: z.enum(['A', 'B']).optional(),
     stock: between(0, 20).optional(),
+    majorDia: between(1, 200).optional(),
+    threadDepth: between(0.2, 500).optional(),
+    external: z.boolean().optional(),
+    at: z.array(z.tuple([between(-5000, 5000), between(-5000, 5000)])).max(50).optional(),
+    conventionalThread: z.boolean().optional(),
+    cutLength: between(1, 500).optional(),
+    chipBreak: z.boolean().optional(),
+    retract: between(0.1, 20).optional(),
+    coolantThrough: z.boolean().optional(),
+    bigDia: between(1, 400).optional(),
+    // Goes into the program text as a comment only, and only characters of the stroke font
+    text: z.string().trim().max(40).regex(/^[A-Za-z0-9 ./:-]*$/, 'Letters, digits, space and - . / : only').optional(),
+    height: between(1, 200).optional(),
+    depth: between(0.02, 3).optional(),
+    x: between(-5000, 5000).optional(),
+    y: between(-5000, 5000).optional(),
+    angle: between(-360, 360).optional(),
   }).refine(o => (o.kind !== 'MILL' && o.kind !== 'FACE') || o.toolDia, 'Give the cutter diameter')
     .refine(o => o.kind !== 'TAP' || o.thread, 'Choose the thread')
+    .refine(o => o.kind !== 'THREAD_MILL' || (o.thread && o.majorDia && o.toolDia), 'Give the thread, its diameter and the thread mill diameter')
+    .refine(o => o.kind !== 'REST' || o.toolDia, 'Give the diameter of the smaller cutter')
+    .refine(o => o.kind !== 'ENGRAVE' || (o.text && o.height && o.depth && o.toolDia), 'Give the text, letter height, depth and tool tip diameter')
     .refine(o => o.kind !== 'FACE' || o.side, 'Choose the side to face')).min(1).max(60),
 })
 export type ManualInput = z.infer<typeof manualSchema>

@@ -19,6 +19,8 @@ import { CamProgram } from './CamProgram'
 import { PocketMap } from './CamViews'
 import { OperationLists } from './OperationLists'
 import { LatheByHand } from './LatheByHand'
+import { ByHandExtra } from './ByHandExtra'
+import { extraSummary, EXTRA_LABELS } from '@/lib/camExtra'
 import { Surface3D } from './Surface3D'
 import { ToolPicker } from './ToolPicker'
 import { CAM_MATERIAL_GROUPS, type CamMaterialGroup, type CamToolKind } from '@/lib/api'
@@ -33,6 +35,7 @@ const load = (revId: string): CamManualOperation[] => {
   try { return JSON.parse(localStorage.getItem(storeKey(revId)) ?? '[]') as CamManualOperation[] } catch { return [] }
 }
 const LIBRARY_KIND: Record<CamManualKind, CamToolKind> = { FACE: 'FACE_MILL', MILL: 'END_MILL', SPOT: 'DRILL', DRILL: 'DRILL', TAP: 'TAP', REAM: 'REAMER', BORE: 'REAMER', CSINK: 'CHAMFER_MILL', CHAMFER: 'CHAMFER_MILL' }
+const kindName = (k: CamManualOperation['kind']) => (k in KINDS ? KINDS[k as CamManualKind] : EXTRA_LABELS[k as keyof typeof EXTRA_LABELS])
 const optional = (v: string) => (v.trim() === '' ? undefined : Number(v))
 
 export function ByHand({ revId, fileName, settings, steps }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null }) {
@@ -42,6 +45,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   const [ops, setOps] = useState<CamManualOperation[]>(() => load(revId))
   const [form, setForm] = useState({ kind: 'DRILL' as CamManualKind, toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A' as 'A' | 'B', stock: '1', peck: '', dwell: '', shift: '0.5', csDia: '', left: false, chamfer: '1', walls: false })
   const [offset, setOffset] = useState(54)
+  const [conventional, setConventional] = useState(false)
   const [material, setMaterial] = useState<CamMaterialGroup>('P')
   const [zero, setZero] = useState<CamZero>({})
   const [zeroPick, setZeroPick] = useState<ZeroPick>(null)
@@ -50,7 +54,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   useEffect(() => { try { localStorage.setItem(storeKey(revId), JSON.stringify(ops)) } catch { /* not kept */ } }, [revId, ops])
 
   const make = useMutation({
-    mutationFn: () => camApi.manual(revId, { style: settings.style, mill: { ...settings.mill, workOffset: offset }, operations: ops, zero }),
+    mutationFn: () => camApi.manual(revId, { style: settings.style, mill: { ...settings.mill, workOffset: offset, ...(conventional ? { conventional: true } : {}) }, operations: ops, zero }),
     onError: (e) => toast({ title: 'Could not make the code', description: apiMessage(e), variant: 'destructive' }),
   })
   const change = (next: CamManualOperation[]) => { setOps(next); make.reset() }
@@ -193,6 +197,9 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
         </div>
       </div>
 
+      <ByHandExtra chosen={chosen} nextTool={nextTool} conventional={conventional} onConventional={(v) => { setConventional(v); make.reset() }}
+        onAdd={(op) => { change([...ops, op]); setChosen([]) }} />
+
       {ops.length > 0 && (
         <div className="rounded-md border p-3">
           <p className="mb-2 text-sm font-semibold">Operations, in cutting order</p>
@@ -201,8 +208,8 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
               <li key={i} className="flex items-start gap-2 py-2 text-sm">
                 <span className="w-6 text-muted-foreground">{i + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{KINDS[o.kind]} · T{o.toolNo}{o.toolDia ? ` · Ø${o.toolDia}` : ''}{o.walls ? ' · contour only' : ''}{o.chamfer ? ` · chamfer ${o.chamfer}` : ''}{o.thread ? ` · ${o.thread.name}${o.leftHand ? ' (left hand)' : ''}` : ''}{o.csDia ? ` · Ø${o.csDia} countersink` : ''}{o.peck ? ` · peck ${o.peck}` : ''}{o.shift ? ` · shift ${o.shift}` : ''}{o.dwell ? ` · dwell ${o.dwell}s` : ''}{o.rpm ? ` · ${o.rpm} rpm` : ''}{o.feed ? ` · F${o.feed}` : ''}</p>
-                  <p className="text-xs text-muted-foreground">{o.kind === 'FACE' ? `Side ${o.side}, ${o.stock} mm stock` : o.features.map(nameOf).join('; ')}</p>
+                  <p className="font-medium">{kindName(o.kind)} · T{o.toolNo}{o.toolDia ? ` · Ø${o.toolDia}` : ''}{o.walls ? ' · contour only' : ''}{o.chamfer ? ` · chamfer ${o.chamfer}` : ''}{o.thread ? ` · ${o.thread.name}${o.leftHand ? ' (left hand)' : ''}` : ''}{o.csDia ? ` · Ø${o.csDia} countersink` : ''}{o.peck ? ` · peck ${o.peck}` : ''}{o.shift ? ` · shift ${o.shift}` : ''}{o.dwell ? ` · dwell ${o.dwell}s` : ''}{o.rpm ? ` · ${o.rpm} rpm` : ''}{o.feed ? ` · F${o.feed}` : ''}{extraSummary(o) ? ` · ${extraSummary(o)}` : ''}</p>
+                  <p className="text-xs text-muted-foreground">{o.kind === 'FACE' ? `Side ${o.side}, ${o.stock} mm stock` : (o.features.map(nameOf).join('; ') || (o.kind === 'ENGRAVE' ? `outer face of side ${o.side}` : ''))}</p>
                 </div>
                 <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-4 w-4" /></Button>
                 <Button size="icon" variant="ghost" aria-label="Move down" disabled={i === ops.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-4 w-4" /></Button>
