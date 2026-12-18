@@ -206,6 +206,7 @@ export const appRoutes: RouteObject[] = [
 
     // ── CAM: code from 3D models (its own module) ──
     { path: 'cam/tool-library', element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamToolLibrary'))}</ProtectedRoute> },
+    { path: 'cam/fixtures', element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamFixtures'))}</ProtectedRoute> },
     { path: 'cam',        element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamModels'))}</ProtectedRoute> },
     { path: 'cam/:revId', element: <ProtectedRoute module="cam">{lp(() => import('@/pages/cam/CamJob'))}</ProtectedRoute> },
 

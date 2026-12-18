@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   Axis3d, CircleDot, LayoutDashboard, Users, Truck, UserCheck, Settings2, Package,
-  Boxes, Wrench, Gauge, Clock, ShoppingCart, FileText, DraftingCompass, Calculator,
+  Boxes, Wrench, Grip, Gauge, Clock, ShoppingCart, FileText, DraftingCompass, Calculator,
   Code2, ClipboardCheck, ShoppingBag, ReceiptText, Warehouse, Factory,
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send, LineChart,
   Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
@@ -60,6 +60,7 @@ const navGroups: NavGroup[] = [
       { label: 'Ballooning', href: '/ballooning', icon: CircleDot, module: 'ballooning' },
       { label: 'CAM', href: '/cam', icon: Axis3d, module: 'cam' },
       { label: 'CAM tool library', href: '/cam/tool-library', icon: Wrench, module: 'cam' },
+      { label: 'CAM fixtures', href: '/cam/fixtures', icon: Grip, module: 'cam' },
     ],
   },
   {

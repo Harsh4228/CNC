@@ -290,6 +290,47 @@ holder and insert body (only the nose point); cutter and nose compensation; tool
 the stock left by an earlier setup (each program starts from plain stock); tilted 5-axis tools. A clear result does not prove the
 program: prove it out on the machine.
 
+## CAM fixtures and the reference collection
+
+Screen: **CAM fixtures** (menu, under CAM; address `/cam/fixtures`). Seeing it needs `cam.view`, changing it needs `cam.use`;
+the super admin can switch it off as the feature `cam.fixtures`. Table `cam_fixtures` (migration 0125).
+
+- A fixture is a lathe chuck, soft jaws, a machine vice, a tool holder or a turret holder with its sizes in mm (outside diameter
+  or jaw width, length or thickness, through-hole, jaw height, vice opening, body height, gauge length, flange diameter, highest
+  rpm). **Add fixture** offers the reference list first ("Start from the reference list"), or you type your own measured sizes.
+  A fixture made from the list keeps the reference id, its source and how far to trust it; if you then change a size the row says
+  "Edited by you". Fixtures are switched off, never deleted. Every change is audited.
+- API under `/api/v1/cam/fixtures`: `GET /` (`kind`, `search`, `includeInactive`), `GET /reference` (the whole reference collection),
+  `POST /` (either `{ fromReference, name? }` or typed sizes), `PUT /:id`.
+- `apps/web/src/lib/fixturePresets.ts` turns a fixture into the simulator's assumptions (`FixtureSettings` and `ToolDims` of
+  `ncSimStock.ts`): `fixtureToSettings` (chuck, jaws, vice) and `holderToToolDims` (holder diameter and length). A size the fixture
+  does not have keeps the simulator's own assumption, and the returned notes say which. Nothing is wired into the simulator panel
+  yet because another change is editing the simulator; the functions are tested on their own.
+- **Control presets** (`pages/cam/ControlPresets.tsx`, shown inside Live tooling of the lathe options): pick a lathe maker and press
+  **Use these codes** to fill the live tool, C axis and part catcher M-code boxes. They are builder defaults: confirm on your machine.
+  Only codes the published list gave are filled.
+
+### The reference collection (`apps/api/src/modules/cam/reference/`)
+
+Public, published facts, never copied text or drawings: lathe chucks, soft-jaw serration, vices, steep-taper / HSK / ER holders,
+VDI and square-shank turret holders (`fixtures.ts`), standard M-codes per control and builder examples (`controls.ts`), and starting
+cutting ranges by ISO group P M K N S H (`cutting.ts`). **Every row has a `source` id** (resolved in `sources.ts`, printed in
+`reference/README.md`) and a confidence: high (read on the maker's or standard body's page), medium, low (garbled extract or a typical value).
+
+What the research found and did not find (2026-12):
+
+- Found with real figures: Kitagawa B-208 / B-210 / B-212 / B-215 (size, bore, rpm), Samchully MH-206 to MH-224 (size, bore; some rpm
+  columns were scrambled and are marked low), Kurt D688 / D675 / D810 vices, DIN 69871 SK40 and SK50 taper and flange sizes (Haimer,
+  cross-checked with Big Daishowa), the HSK-A100 row, ER16 to ER40 collet sizes (Iscar), VDI 30 and 40 collars (Hoffmann), Haas live tool
+  M133 / M134 / M135 and parts catcher M35 / M36 / M37 (Haas manual), Okuma M-tool spindle, parts catcher, chuck, tailstock and door
+  codes (Okuma list), Mazak INTEGREX III parts catcher M48 / M49 (the same numbers mean something else on Okuma: that is why presets are only examples).
+- Not found: chuck thickness for any make; Roehm, SMW, Pratt Burnerd and Bison size tables; Glacern, Roehm, Schunk, Lang and Indian
+  vices; soft-jaw heights; VDI 50 collar and BMT55 / BMT65 bolt patterns; Doosan, DMG, Tsugami, Citizen, Star, BFW, Jyoti, Ace and LMW
+  M-code lists; the Fanuc, Siemens, Heidenhain and Mitsubishi manuals themselves (not freely linkable: their standard sets are marked
+  medium); Haas C-axis engage code. Cutting ranges are conservative typical ranges, with one row read from an Iscar page: the tool
+  maker's own catalogue for your grade and cutter is the real source.
+- Gauge lengths, nose diameters and rpm of the ER / shrink-fit / end-mill holders are typical catalogue values (low): use the holder's engraving.
+
 ## Your shop's program style (post-processor)
 
 CAM settings -> **Program style**: Default (what the module always wrote) or **Shop style (PI-1729)**. The style changes only how
