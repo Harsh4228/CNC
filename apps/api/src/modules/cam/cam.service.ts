@@ -16,6 +16,7 @@ import { findFeatures, rAt, round3, type PartFeatures } from './features'
 import { diaKey, lathePrograms, levelDiameters, type LathePlan, type Targets } from './lathe'
 import { drillPrograms } from './mill'
 import { manualPrograms, modelFeatures } from './manual'
+import { annotatePrograms, checkDialect } from './handReport'
 import { meshFaceWhy } from './mesh'
 import { readStepSolid } from './step'
 import { readParasolidSolid } from './parasolid'
@@ -174,7 +175,11 @@ export async function generateByHand(revId: string, input: ManualInput) {
   const part = explain(() => findFeatures(solid))
   // Haas, Mitsubishi and Heidenhain code is made from the Fanuc text (post.ts / dialects.ts); a refusal is said in plain words
   const mill = { ...input.mill, dialect: generationDialect(input.mill.dialect) }
-  return { programs: explain(() => styledPrograms(manualPrograms(part, input.operations, mill, model.drawingNo, input.zero), input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect })) }
+  return explain(() => {
+    checkDialect(input.operations, input.mill.dialect)
+    const made = annotatePrograms(manualPrograms(part, input.operations, mill, model.drawingNo, input.zero), mill, input.toolLife)
+    return { programs: styledPrograms(made.programs, input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect }), toolUse: made.toolUse }
+  })
 }
 
 export async function generate(revId: string, input: GenerateInput, plan?: LathePlan) {

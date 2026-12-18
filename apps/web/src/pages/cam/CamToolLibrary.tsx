@@ -81,7 +81,7 @@ function ToolDialog({ tool, holders, onClose }: { tool: CamLibraryTool | null; h
   const [f, setF] = useState({
     kind: (tool?.kind ?? 'END_MILL') as CamToolKind, dia: txt(tool?.diameterMm), flutes: txt(tool?.flutes), cr: txt(tool?.cornerRadiusMm),
     tip: txt(tool?.tipDiameterMm), stick: txt(tool?.stickOutMm), holderId: tool?.holderId ?? '', tno: txt(tool?.toolNumber),
-    ono: txt(tool?.offsetNumber), notes: tool?.notes ?? '', isActive: tool?.isActive ?? true,
+    ono: txt(tool?.offsetNumber), life: txt(tool?.lifeMinutes), notes: tool?.notes ?? '', isActive: tool?.isActive ?? true,
   })
   const [data, setData] = useState(() => CAM_MATERIAL_GROUPS.map(([g]) => {
     const r = tool?.cuttingData.find(c => c.group === g)
@@ -97,7 +97,7 @@ function ToolDialog({ tool, holders, onClose }: { tool: CamLibraryTool | null; h
       }))
       const body = {
         kind: f.kind, diameterMm: num(f.dia), flutes: num(f.flutes), cornerRadiusMm: num(f.cr), tipDiameterMm: num(f.tip),
-        stickOutMm: num(f.stick), holderId: f.holderId || null, toolNumber: num(f.tno), offsetNumber: num(f.ono),
+        stickOutMm: num(f.stick), holderId: f.holderId || null, toolNumber: num(f.tno), offsetNumber: num(f.ono), lifeMinutes: num(f.life),
         cuttingData, notes: f.notes, isActive: f.isActive,
       }
       return tool ? camToolApi.update(tool.id, body) : camToolApi.create({ ...body, toolId })
@@ -138,6 +138,7 @@ function ToolDialog({ tool, holders, onClose }: { tool: CamLibraryTool | null; h
           <FormField label="Holder"><select className={SELECT} value={f.holderId} onChange={e => set({ holderId: e.target.value })}><option value="">No holder saved</option>{holders.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}</select></FormField>
           <FormField label="Tool number (T)"><Input inputMode="numeric" value={f.tno} onChange={e => set({ tno: e.target.value })} /></FormField>
           <FormField label="Offset number"><Input inputMode="numeric" value={f.ono} onChange={e => set({ ono: e.target.value })} /></FormField>
+          <FormField label="Tool life (cutting minutes)" hint="CAM warns when a program cuts longer than this"><Input inputMode="numeric" value={f.life} onChange={e => set({ life: e.target.value })} /></FormField>
         </div>
         <div>
           <p className="mb-1 text-sm font-medium">Speed and feed for each material</p>

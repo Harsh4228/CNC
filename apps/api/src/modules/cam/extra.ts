@@ -10,14 +10,20 @@ import { ENGRAVE_FONT, engraveText } from './font'
 import { type MillSettings, R_PLANE, num } from './mill'
 import { type P2, type Pocket, along, clearance, dist, inside, offsetLoop, polygonOf } from './pockets'
 import type { ShiftedPart, Side } from './zero'
+import { forSide } from './sideSetup'
+import { backBore, gunDrill } from './holeExtra'
 
-export const EXTRA_KINDS = ['THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE'] as const
+export const EXTRA_KINDS = ['THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL'] as const
 export type ExtraKind = (typeof EXTRA_KINDS)[number]
 export const isExtraKind = (k: string): k is ExtraKind => (EXTRA_KINDS as readonly string[]).includes(k)
-export const EXTRA_NAMES: Record<ExtraKind, string> = { THREAD_MILL: 'thread milling', DEEP_DRILL: 'deep-hole drilling', REST: 'rest milling', ENGRAVE: 'engraving' }
+export const EXTRA_NAMES: Record<ExtraKind, string> = { THREAD_MILL: 'thread milling', DEEP_DRILL: 'deep-hole drilling', REST: 'rest milling', ENGRAVE: 'engraving', BACK_BORE: 'back boring', GUN_DRILL: 'gun drilling' }
 
 /** The values of the new operations, as the person gives them */
 export interface ExtraParams {
+  /** Back boring: diameter of the hole already there, which the bar passes through (the bar is toolDia; the shift is `shift`) */
+  preDia?: number
+  shift?: number
+  dwell?: number
   /** Thread mill: nominal (major) diameter of the thread; the pitch is thread.pitch; leftHand makes a left-hand thread */
   majorDia?: number
   /** Thread mill: length of the thread from the face (default: the hole's depth, less two pitches in a blind hole) */
@@ -96,7 +102,7 @@ export function sideHeader(s: MillSettings, name: string, side: Side, zeroNote?:
 }
 
 /** One tool's block of code, with the moves of the cutting kept track of */
-class Block {
+export class Block {
   lines: string[] = []
   minutes = 0
   tools: string[] = []
@@ -148,11 +154,11 @@ class Block {
   }
 }
 
-const sidesOf = (ids: { side: Side | 'R' }[]) => (['A', 'B'] as const).filter(s => ids.some(i => i.side === s))
-const fail = (at: string, text: string): never => { throw new Error(`${at}: ${text}`) }
+export const sidesOf = (ids: { side: Side | 'R' }[]) => (['A', 'B'] as const).filter(s => ids.some(i => i.side === s))
+export const fail = (at: string, text: string): never => { throw new Error(`${at}: ${text}`) }
 
 /** Holes picked by id; each must be a hole of side A or B, and one this operation can use */
-function pickedHoles(c: ExtraCtx): { id: string; hole: Hole }[] {
+export function pickedHoles(c: ExtraCtx): { id: string; hole: Hole }[] {
   const holes = c.op.features.filter(id => id.startsWith('H')).map((id) => {
     const hole = c.part.holes[Number(id.slice(1))]
     if (!hole || hole.side === 'R') return fail(c.at, 'a chosen hole is not on this model any more. Choose it again.')
@@ -164,11 +170,11 @@ function pickedHoles(c: ExtraCtx): { id: string; hole: Hole }[] {
 }
 
 /** Is the hole's own face certainly open (the outer face, or the floor of a pocket milled earlier)? */
-const mouthOpen = (c: ExtraCtx, h: Hole, side: Side) =>
+export const mouthOpen = (c: ExtraCtx, h: Hole, side: Side) =>
   h.top > c.tops[side] - 0.01
   || c.cut(side).some(p => !p.open && Math.abs(p.floor - h.top) < 0.01 && inside([h.x, h.y], p.loops.map(polygonOf)))
 
-const rpmFor = (c: ExtraCtx, dia: number, speed: number, max: number) => c.op.rpm ?? Math.round(Math.min(max, 1000 * speed / (Math.PI * dia)))
+export const rpmFor = (c: ExtraCtx, dia: number, speed: number, max: number) => c.op.rpm ?? Math.round(Math.min(max, 1000 * speed / (Math.PI * dia)))
 
 /* ───────────────────────── Thread milling ───────────────────────── */
 
@@ -266,7 +272,7 @@ function threadMill(c: ExtraCtx): ExtraSide[] {
   if (internal) {
     const holes = pickedHoles(c)
     for (const side of sidesOf(holes.map(h => h.hole))) {
-      const b = new Block(s, c.tops[side])
+      const b = new Block(forSide(s, side), c.tops[side])
       const mine = holes.filter(h => h.hole.side === side)
       for (const { id, hole: h } of mine) {
         const where = `${id} (Ø${h.dia} at X${h.x} Y${h.y})`
@@ -300,7 +306,7 @@ function threadMill(c: ExtraCtx): ExtraSide[] {
   if (!op.threadDepth) fail(at, 'give the length of the external thread, measured from the outer face.')
   if (op.threadDepth! < P) fail(at, `the thread would be shorter than one pitch (${P} mm).`)
   if (multi && op.cutLength! < op.threadDepth! - 1e-9) fail(at, `the cutting length of the thread mill (${op.cutLength} mm) is shorter than the thread (${op.threadDepth} mm).`)
-  const b = new Block(s, c.tops[side!])
+  const b = new Block(forSide(s, side!), c.tops[side!])
   const minorExt = D - MINOR_EXTERNAL * P
   for (const centre of op.at!) {
     const p = plan(op.threadDepth!, c.tops[side!])
@@ -344,7 +350,7 @@ function deepDrill(c: ExtraCtx): ExtraSide[] {
   const feed = op.feed ?? Math.round(rpm * Math.min(0.2, Math.max(0.05, 0.02 * dia)))
   const out: ExtraSide[] = []
   for (const side of sidesOf(holes.map(h => h.hole))) {
-    const b = new Block(s, c.tops[side])
+    const b = new Block(forSide(s, side), c.tops[side])
     const T = c.tops[side]
     const mine = holes.filter(h => h.hole.side === side)
     const limit = op.coolantThrough ? limits.maxRatioCoolant : limits.maxRatio
@@ -486,7 +492,7 @@ function restMill(c: ExtraCtx): ExtraSide[] {
   const plunge = Math.max(1, Math.round(feed / 3))
   const out: ExtraSide[] = []
   for (const side of sidesOf(pockets.map(p => p.pocket ?? { side: 'A' as Side }))) {
-    const b = new Block(s, c.tops[side])
+    const b = new Block(forSide(s, side), c.tops[side])
     const T = c.tops[side]
     const jobs: { id: string; pocket: Pocket; result: RestResult }[] = []
     for (const { id, pocket } of pockets.filter(p => p.pocket?.side === side)) {
@@ -580,7 +586,7 @@ function engrave(c: ExtraCtx): ExtraSide[] {
       for (const st of strokes) for (const p of st) if (dist(p, [h.x, h.y]) < h.dia / 2 + tr + 0.2) fail(at, `the text runs over the hole Ø${h.dia} at X${h.x} Y${h.y}.`)
     }
   }
-  const b = new Block(s, c.tops[side])
+  const b = new Block(forSide(s, side), c.tops[side])
   const rpm = op.rpm ?? Math.round(Math.min(10_000, 1000 * s.millSpeed / (Math.PI * Math.max(tool!, 3))))
   const feed = op.feed ?? Math.max(1, Math.round(rpm * 0.01 * Math.max(1, s.flutes / 2)))
   const plunge = Math.max(1, Math.round(feed / 3))
@@ -610,5 +616,7 @@ export function extraOperation(c: ExtraCtx): ExtraSide[] {
     case 'DEEP_DRILL': return deepDrill(c)
     case 'REST': return restMill(c)
     case 'ENGRAVE': return engrave(c)
+    case 'BACK_BORE': return backBore(c)
+    case 'GUN_DRILL': return gunDrill(c)
   }
 }

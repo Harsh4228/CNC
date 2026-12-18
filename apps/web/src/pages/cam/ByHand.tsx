@@ -12,7 +12,9 @@ import { CAM_MATERIAL_GROUPS, type CamExtraKind, type CamManualKind, type CamMan
 import { EXTRA_LABELS } from '@/lib/camExtra'
 import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import { buildOperation, COMMON_KINDS, EMPTY_OPERATION, fieldsFor, KIND_HELP, KIND_LABELS, kindName, missingFor, operationSummary, operationTarget, type FieldKey, type OperationForm } from '@/lib/camWorkspace'
+import { buildTransform, EMPTY_TRANSFORM, transformSummary, type TransformForm } from '@/lib/camHandMore'
 import { ByHandExtra } from './ByHandExtra'
+import { FeatureOrder, MoreSetup, ToolUseList, TransformFields } from './ByHandMore'
 import { ByHandMillOptions } from './ByHandMillOptions'
 import { Fold, Help, Hint, Panel, SELECT } from './CamUi'
 import { OperationLists } from './OperationLists'
@@ -23,7 +25,7 @@ import type { HandState } from './useHandState'
 const LIBRARY_KIND: Record<CamManualKind, CamToolKind> = { FACE: 'FACE_MILL', MILL: 'END_MILL', SPOT: 'DRILL', DRILL: 'DRILL', TAP: 'TAP', REAM: 'REAMER', BORE: 'REAMER', CSINK: 'CHAMFER_MILL', CHAMFER: 'CHAMFER_MILL' }
 const ICONS: Record<string, typeof Drill> = {
   FACE: Layers, MILL: Square, SPOT: CircleDot, DRILL: Drill, TAP: Hash, REAM: Circle, BORE: Scan, CSINK: Cylinder, CHAMFER: Ruler,
-  THREAD_MILL: Hash, DEEP_DRILL: Drill, REST: Square, ENGRAVE: Type,
+  THREAD_MILL: Hash, DEEP_DRILL: Drill, REST: Square, ENGRAVE: Type, BACK_BORE: Scan, GUN_DRILL: Drill,
 }
 const isExtra = (k: string): k is CamExtraKind => k in EXTRA_LABELS
 
@@ -32,6 +34,9 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
   const [kind, setKind] = useState<CamManualKind | CamExtraKind>('DRILL')
   const [form, setForm] = useState<OperationForm>(EMPTY_OPERATION)
   const [material, setMaterial] = useState<CamMaterialGroup>('P')
+  const [tf, setTf] = useState<TransformForm>(EMPTY_TRANSFORM)
+  const [pickedLife, setPickedLife] = useState<number | null>(null)
+  const built = buildTransform(tf)
   const set = (patch: Partial<OperationForm>) => setForm(f => ({ ...f, ...patch }))
   const nextTool = Math.max(0, ...ops.map(o => o.toolNo)) + 1
   const nameOf = (id: string) => features.find(f => f.id === id)?.label ?? id
@@ -40,10 +45,13 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
   const f = { ...form, kind: common ?? form.kind }
   const threads = threadsFor(picked.find(x => x.dia !== null)?.dia ?? 0)
   const thread = threads.find(t => t.name === form.thread)
-  const missing = common ? missingFor(f, chosen.length, !!thread) : null
+  const missing = common ? missingFor(f, chosen.length, !!thread) ?? ('error' in built ? built.error : null) : null
   const add = () => {
     if (!common) return
-    change([...ops, buildOperation(f, chosen, nextTool, thread)])
+    if ('error' in built) return
+    const op = { ...buildOperation(f, chosen, nextTool, thread), ...built.fields }
+    if (pickedLife) hand.setLife(op.toolNo, pickedLife)
+    change([...ops, op])
     setChosen([])
     set({ toolNo: '' })
   }
@@ -96,6 +104,7 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
                       <p className="truncate font-medium">{i + 1}. {kindName(o.kind)}</p>
                       <p className="text-xs text-muted-foreground">T{o.toolNo}{operationSummary(o) ? ` · ${operationSummary(o)}` : ''}</p>
                       <p className="line-clamp-2 text-xs text-muted-foreground">{operationTarget(o, nameOf)}</p>
+                      {transformSummary(o) && <p className="text-xs text-muted-foreground">{transformSummary(o)}</p>}
                     </div>
                   </div>
                   <div className="mt-1 flex justify-end">
@@ -112,6 +121,7 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
           <div className="mt-3 space-y-1">
             <Button className="w-full" disabled={make.isPending} onClick={() => make.mutate()}><Play className="mr-2 h-4 w-4" />{make.isPending ? 'Making the code…' : 'Make code from these operations'}</Button>
             <p className="text-xs text-muted-foreground">The list is kept on this computer only. Save it under Saved lists to keep it in the system.</p>
+            <ToolUseList use={make.data?.toolUse} />
           </div>
         )}
       </Panel>
@@ -136,6 +146,9 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
                   <Button size="sm" variant="ghost" onClick={() => setChosen([])}>Clear</Button>
                 </div>
               ) : <p className="text-sm text-muted-foreground">{features.length ? 'None chosen. Click one on the model.' : 'No holes or pockets were found on this model.'}</p>}
+              {picked.length > 1 && <Fold title="Order, pattern and mirror" summary="optional" className="mt-2"><div className="space-y-3"><FeatureOrder chosen={chosen} features={features} setChosen={setChosen} /><TransformFields form={tf} onChange={setTf} /></div></Fold>}
+              {picked.length === 1 && <Fold title="Pattern and mirror" summary="optional" className="mt-2"><TransformFields form={tf} onChange={setTf} /></Fold>}
+              {'error' in built && <p role="alert" className="text-xs text-red-700">{built.error}. Fix it, or set the pattern to None, before adding.</p>}
               {features.length > 0 && (
                 <details className="mt-1 text-sm">
                   <summary className="cursor-pointer text-xs text-muted-foreground">Choose from a list ({features.length})</summary>
@@ -161,6 +174,7 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
                       <ToolPicker kinds={[LIBRARY_KIND[f.kind]]} materialGroup={material}
                         featureKind={picked.some(x => x.kind === 'POCKET') ? 'POCKET' : 'HOLE'} featureMm={picked.find(x => x.dia !== null)?.dia ?? undefined}
                         onPick={(tool, hint) => {
+                          setPickedLife(tool?.lifeMinutes ?? null)
                           if (!tool) return
                           const dia = f.kind === 'CHAMFER' ? tool.tipDiameterMm : tool.diameterMm
                           set({
@@ -189,10 +203,13 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
                 </div>
               </>
             )}
-            {!common && <ByHandExtra kind={kind as CamExtraKind} chosen={chosen} nextTool={nextTool} onAdd={(op) => { change([...ops, op]); setChosen([]) }} />}
+            {!common && <ByHandExtra kind={kind as CamExtraKind} chosen={chosen} nextTool={nextTool} onAdd={(op) => { if ('error' in built) return; change([...ops, { ...op, ...built.fields }]); setChosen([]) }} />}
           </div>
         </Panel>
 
+        <Fold title="Safe height, milling direction and machine limits" summary="per side, time and tool life">
+          <MoreSetup form={hand.more} onChange={hand.changeMore} />
+        </Fold>
         <Fold title="Saved lists" summary="keep, copy to another model, templates">
           <OperationLists revId={revId} kind="VMC" current={ops.length ? { style: settings.style, mill: { ...settings.mill, workOffset: hand.offset }, operations: ops, zero: hand.zero } : null}
             onLoad={(p) => { const v = p as CamVmcPayload; change(v.operations); hand.changeZero(v.zero ?? {}); if (v.mill.workOffset) hand.changeOffset(v.mill.workOffset) }} />

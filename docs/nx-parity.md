@@ -13,23 +13,25 @@ N IGES · N edit or draw the model · P draw stock or blank (from the program he
 
 ## Setup
 P automatic setups (lathe ends, VMC sides) · Y work zero by hand on VMC sides (part axis, block corner, hole centre, typed or clicked point; Z0 on the outer face or a lower flat face) · P work zero on the lathe (finished face, stock face or a plane inside the part, with G54-G59; N G50 shift: G50 is both the coordinate system and the speed limit word, no primary manual was read, so refused) · P stock size (lathe) ·
-N choose machining direction · N safety planes per setup · Y choose the work offset G54–G59 ·
+P choose machining direction (climb or conventional per side for pockets and contours; which face is up is fixed by the model, so no other choice is offered) · P safety plane per setup (a safe height for each VMC side, checked against a raised Z0; not a drawn plane, nothing for the lathe) · Y choose the work offset G54–G59 ·
 N tombstone / pallet
 
 ## Tools
-P tool numbers and sizes per operation (by hand) · Y shop end mill sizes · Y tool master in the ERP · Y tool library for CAM (type, size, flutes, corner radius, stick-out, tool and offset number) ·
+P tool numbers and sizes per operation (by hand) · Y shop end mill sizes · Y tool master in the ERP · Y tool library for CAM (tool life in cutting minutes, type, size, flutes, corner radius, stick-out, tool and offset number) ·
 Y holders (gauge length, diameter, highest rpm) · Y cutting data by material group with speed and feed suggestion and checks ·
-Y library tool picker on the By hand screen (takes size, tool number, speed and feed) · P tool shapes in the view (cutter, shank and holder drawn at the current program line in the NC simulator, from typed sizes or a library tool and its holder; red on a line where the clearance check finds a problem; milling only, a lathe insert shows its nose; holder is a cone and cylinder, not the real holder's outline; not tried in a browser) · N tool life in CAM
+Y library tool picker on the By hand screen (takes size, tool number, speed and feed) · P tool shapes in the view (cutter, shank and holder drawn at the current program line in the NC simulator, from typed sizes or a library tool and its holder; red on a line where the clearance check finds a problem; milling only, a lathe insert shows its nose; holder is a cone and cylinder, not the real holder's outline; not tried in a browser) · P tool life in CAM (cutting minutes of each tool counted from the generated VMC by-hand program, warned when over the library's life; Fanuc text and Siemens plain moves only, Siemens cycles not counted; the minutes a tool has already cut are not kept anywhere yet; lathe not done)
 
 ## Operations: how you work
 Y automatic programs · Y by hand: pick on the model, add operation, order them (VMC) · Y own speed and feed (VMC) ·
 Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · Y save operation lists on the server (VMC and lathe, each in the Saved lists panel of its Operations step; the lathe list keeps plan and options together) · P copy an operation list to a similar part (VMC: holes by diameter and place, pockets by size; the lathe list is copied as it is) ·
 P templates per part family (free-text family and item category) · N pattern / mirror / transform of tool paths · N re-order inside one operation
+Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · P save operation lists on the server (VMC lists on screen; the lathe list is stored by the API but has no screen yet) · P copy an operation list to a similar part (VMC: holes by diameter and place, pockets by size; the lathe list is copied as it is) ·
+P templates per part family (free-text family and item category) · P pattern / mirror of an operation's features (VMC by hand: linear and circular pattern, mirror about X or Y of the work zero, copies made in the part data and refused when outside the block or on another feature; N rotate or scale a free path, N pattern of automatic programs) · P re-order inside one operation (VMC by hand: move up or down, or nearest first; a short route, not the shortest)
 
 ## Holes
 Y spot drill · Y drill · Y peck drill with own peck depth · Y tap right and left hand (left: Fanuc) · Y bore round with end mill ·
 Y counterbore milling · Y ream (G85 / CYCLE85) · Y fine bore with shift (G76, Fanuc) · Y countersink 90° with dwell ·
-Y deep-hole peck drill by hand (G83 full retract, G73 chip breaking on Fanuc; written-out pecks on Siemens; refused beyond the depth/diameter you set; N gun drill) · Y thread milling by hand (internal in picked holes, external on a boss at given centres; right/left hand, climb/conventional, single point or multi-tooth; G02/G03 helix, not proven on a machine) · P radial holes with 4th axis (automatic only) · N back bore · P angled holes (3+2 positioning, below)
+Y deep-hole peck drill by hand (G83 full retract, G73 chip breaking on Fanuc; written-out pecks on Siemens; refused beyond the depth/diameter you set; P gun drill by hand: long-peck G83 with its own size and depth limits, flat bottoms refused, not proven) · Y thread milling by hand (internal in picked holes, external on a boss at given centres; right/left hand, climb/conventional, single point or multi-tooth; G02/G03 helix, not proven on a machine) · P radial holes with 4th axis (automatic only) · P back bore by hand (Fanuc G87 only, through holes, bar and shift checked; refused for Siemens, Haas, Mitsubishi and Heidenhain; not proven) · P angled holes (3+2 positioning, below)
 
 ## Milling
 Y face mill · Y closed pockets with islands · Y slots · Y steps and open slots · Y finishing pass · P depth per pass ·
@@ -73,7 +75,7 @@ vice collision (simple shapes with assumed sizes; rapids and feeds, with line nu
 P material removal view (grid of cells, flat cutter or lathe nose, feed moves; no compensation) · P holder, shank, chuck, jaw and
 vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder only as a typical outline you pick, see docs/cam.md) · P fixture library (CAM fixtures screen: your chucks, vices and holders, picked from a sourced public reference list or typed; the mapping to the simulator's sizes is tested but not yet wired into the simulator panel; sizes not found stay your own assumption) ·
 N machine simulation (no machine travels or kinematics) · P compare left-over material and over-cut with the model (to one cell,
-shown in volume and colour) · N cycle time from machine limits
+shown in volume and colour) · P cycle time from machine limits (VMC by hand: maximum feed, rapid rate and tool change time in the settings; read back from the generated code; a model, not a measurement; N lathe, N automatic programs)
 
 ## Output
 Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lathe and Siemens code from the PI-1729 programs; choose Program style in CAM settings; not the cutting strategy, see docs/cam.md) · N other controls (Haas, Mitsubishi, Heidenhain) ·

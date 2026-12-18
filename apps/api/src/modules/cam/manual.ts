@@ -8,6 +8,8 @@ import { type MillOptionInput, millOptionsOf } from './millOptions'
 import { type ExtraKind, type ExtraParams, EXTRA_NAMES, extraOperation, isExtraKind, sideHeader } from './extra'
 import { type P2, type Pocket, circleLoop, inside, polygonOf } from './pockets'
 import { type Solid, type V, dot, sub } from './step'
+import { type TransformSpec, prepareOperations, sidesUsed } from './transform'
+import { checkSides, forSide } from './sideSetup'
 import { type ZeroChoice, type Side, checkZero, describeZero, isAxisZero, resolveZero, shiftPart, unshift } from './zero'
 
 export interface ManualOperation extends ExtraParams, MillOptionInput {
@@ -29,6 +31,9 @@ export interface ManualOperation extends ExtraParams, MillOptionInput {
   thread?: { name: string; pitch: number }
   side?: 'A' | 'B'
   stock?: number
+  /** Pattern and / or mirror of the chosen features (transform.ts), and the order they are cut in */
+  transform?: TransformSpec
+  order?: 'PICKED' | 'NEAREST'
 }
 
 export interface ModelFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
@@ -87,17 +92,21 @@ export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { 
 const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping', CHAMFER: 'chamfering', REAM: 'reaming', BORE: 'fine boring', CSINK: 'countersinking' }
 
 /** `zero`: where X0 Y0 Z0 is, per side; left out it is the part axis and the outermost face (zero.ts) */
-export function manualPrograms(model: PartFeatures, operations: ManualOperation[], base: MillSettings, name: string, zero: Partial<Record<Side, ZeroChoice>> = {}): ManualProgram[] {
+export function manualPrograms(model: PartFeatures, listed: ManualOperation[], base: MillSettings, name: string, zero: Partial<Record<Side, ZeroChoice>> = {}): ManualProgram[] {
   const zeros = { A: resolveZero(model, 'A', zero.A), B: resolveZero(model, 'B', zero.B) }
   const zeroNotes = { A: [] as string[], B: [] as string[] }
-  for (const side of ['A', 'B'] as const) zeroNotes[side] = checkZero(model, side, zeros[side], base, operations.some(o => o.kind === 'FACE' && o.side === side)).notes
+  for (const side of ['A', 'B'] as const) zeroNotes[side] = checkZero(model, side, zeros[side], forSide(base, side), listed.some(o => o.kind === 'FACE' && o.side === side)).notes
   // The whole part is moved to the chosen zero before any code is made
-  const part = shiftPart(model, zeros)
+  const shifted = shiftPart(model, zeros)
+  // Copies for patterns and mirrors, and the order of each operation's features, before any code is made
+  const prepared = prepareOperations(shifted, listed, (o, n) => `Operation ${n + 1} (${isExtraKind(o.kind) ? EXTRA_NAMES[o.kind] : NAMES[o.kind]})`)
+  const part = prepared.part, operations = prepared.operations
+  const sideNotes = checkSides(base, sidesUsed(part, operations))
   const tools = new Map<number, string>()
   const done: Record<'A' | 'B', { header: string[]; body: string[]; program: ManualProgram; cut: Pocket[]; drilled: Set<string>; ops: number }> = {} as never
 
   // Pockets, and counterbores as round pockets: what can cover a lower face
-  const above: Pocket[] = [...part.pockets, ...part.holes.flatMap(h => h.side !== 'R' && h.note?.startsWith('Counterbore')
+  const above: Pocket[] = [...shifted.pockets, ...shifted.holes.flatMap(h => h.side !== 'R' && h.note?.startsWith('Counterbore')
     ? [{ side: h.side, top: h.top, floor: h.bottom, through: false, loops: [circleLoop([h.x, h.y], h.dia / 2)] }] : [])]
 
   /** The cutter that milled each pocket (last one wins): rest milling needs to know what was left */
@@ -107,7 +116,7 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
   for (const [n, raw] of operations.entries()) {
     if (isExtraKind(raw.kind)) {
       const at = `Operation ${n + 1} (${EXTRA_NAMES[raw.kind]})`
-      const key = raw.kind === 'REST' ? `MILL ${raw.toolDia ?? ''}  ` : raw.kind === 'DEEP_DRILL' ? `DRILL ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : `${raw.kind} ${raw.toolDia ?? ''} ${raw.thread?.name ?? ''}`
+      const key = raw.kind === 'BACK_BORE' ? `BACK_BORE ${raw.toolDia ?? ''}` : raw.kind === 'GUN_DRILL' ? `GUN ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : raw.kind === 'REST' ? `MILL ${raw.toolDia ?? ''}  ` : raw.kind === 'DEEP_DRILL' ? `DRILL ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : `${raw.kind} ${raw.toolDia ?? ''} ${raw.thread?.name ?? ''}`
       if (tools.has(raw.toolNo) && tools.get(raw.toolNo) !== key) throw new Error(`${at}: T${raw.toolNo} is already a different tool. Give this one another tool number.`)
       tools.set(raw.toolNo, key)
       if (raw.kind === 'ENGRAVE' ? false : !raw.features.length && !(raw.kind === 'THREAD_MILL' && raw.external)) throw new Error(`${at}: nothing is chosen.`)
@@ -116,11 +125,11 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
         cut: side => drawn(side)?.cut ?? [], cutBy,
       })
       for (const m of made) {
-        const next = done[m.side] ?? (done[m.side] = { header: sideHeader({ ...base, topZ: -zeros[m.side].z }, name, m.side, isAxisZero(zeros[m.side]) ? undefined : describeZero(m.side, zeros[m.side])), body: [], cut: [], drilled: new Set(), ops: 0, program: { side: m.side, code: '', minutes: 0, tools: [], notes: [...zeroNotes[m.side]], outlines: [], paths: [] } })
+        const next = done[m.side] ?? (done[m.side] = { header: sideHeader({ ...forSide(base, m.side), topZ: -zeros[m.side].z }, name, m.side, isAxisZero(zeros[m.side]) ? undefined : describeZero(m.side, zeros[m.side])), body: [], cut: [], drilled: new Set(), ops: 0, program: { side: m.side, code: '', minutes: 0, tools: [], notes: [...zeroNotes[m.side]], outlines: [], paths: [] } })
         if (m.lines.length) { next.body.push(...m.lines); next.ops++ }
         next.program.minutes = round3(next.program.minutes + m.minutes)
         next.program.tools.push(...m.tools)
-        next.program.notes.push(...m.notes.filter(x => !next.program.notes.includes(x)))
+        next.program.notes.push(...m.notes.filter(x => !next.program.notes.includes(x)), ...prepared.notes[n].filter(x => !next.program.notes.includes(x)))
         next.program.outlines.push(...m.outlines.map(o => o.map(p => unshift(p, zeros[m.side]))))
         next.program.paths.push(...m.paths.map(o => o.map(p => unshift(p, zeros[m.side]))))
       }
@@ -159,7 +168,7 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
     for (const side of sides) {
       const mine = holes.filter(h => h.hole.side === side)
       const settings: MillSettings = {
-        ...base,
+        ...forSide(base, side),
         topZ: -zeros[side].z,
         ...(!isAxisZero(zeros[side]) && { zeroNote: describeZero(side, zeros[side]) }),
         spot: op.kind === 'SPOT',
@@ -187,7 +196,7 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
       if (op.kind === 'MILL') for (const p of made.milled) cutBy.set(p, op.toolDia!)
       next.program.minutes = round3(next.program.minutes + made.minutes)
       next.program.tools.push(...made.tools)
-      next.program.notes.push(...made.notes.filter(x => !next.program.notes.includes(x)))
+      next.program.notes.push(...made.notes.filter(x => !next.program.notes.includes(x)), ...prepared.notes[n].filter(x => !next.program.notes.includes(x)))
       // Drawn on the model, so back in part-axis coordinates
       next.program.outlines.push(...made.outlines.map(o => o.map(p => unshift(p, zeros[side]))))
       next.program.paths.push(...made.paths.map(o => o.map(p => unshift(p, zeros[side]))))
@@ -198,6 +207,6 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
     const state = done[side]
     if (!state) return []
     const code = [...state.header, ...state.body, 'M30', ...(base.dialect === 'FANUC' ? ['%'] : [])].join('\n')
-    return [{ ...state.program, code }]
+    return [{ ...state.program, notes: [...state.program.notes, ...sideNotes.filter(x => !state.program.notes.includes(x))], code }]
   })
 }
