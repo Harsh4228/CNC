@@ -12,6 +12,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { camApi, type CamShape, type Point3 } from '@/lib/api'
 import { balloonMatches, checkDrawing, describeFace, measure, meshShape } from '@/lib/camMesh'
 import { apiMessage } from '@/lib/errors'
+import { SNAP_LABEL, between as pointGap, buildEdges, describeEdge, inFrame, snapAt, type Edge, type Snap } from '@/lib/camSnap'
 
 interface Pick { face: number; at: Point3 }
 const COLOURS = ['#2563eb', '#ea580c']
@@ -20,7 +21,7 @@ const VIEWS: [string, Point3][] = [['3D', [1, 0.8, 1]], ['Front', [0, 0, 1]], ['
 
 /** Picking for programming by hand: a click hands the face to the caller instead of measuring it */
 /** `at` is the clicked point in the model's own coordinates */
-export interface FaceSelect { faces: number[]; onFace: (face: number, at: Point3) => void }
+export interface FaceSelect { faces: number[]; onFace: (face: number, at: Point3) => void; /** 'Use this point' on a picked corner, centre, midpoint or edge point (model coordinates) */ onPoint?: (at: Point3) => void }
 
 export default function ModelViewer({ revId, select }: { revId: string; select?: FaceSelect }) {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['cam-shape', revId], queryFn: () => camApi.shape(revId) })
@@ -40,6 +41,8 @@ interface Scene {
   faces: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[]
   look: (from: Point3) => void
   cut: (on: boolean) => void
+  /** Show a snap preview (null = none) and the chosen points */
+  mark: (hover: Snap | null, chosen: Point3[]) => void
 }
 
 function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
@@ -50,6 +53,16 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
   const scene = useRef<Scene | null>(null)
   const [picks, setPicks] = useState<Pick[]>([])
   const [cut, setCut] = useState(false)
+  // 'Points and edges' mode: the mouse snaps to corners, circle centres, edge midpoints and edges
+  const [pointMode, setPointMode] = useState(false)
+  const pointModeRef = useRef(false)
+  pointModeRef.current = pointMode
+  const [hover, setHover] = useState<Snap | null>(null)
+  const [points, setPoints] = useState<Snap[]>([])
+  const edges = useMemo(() => buildEdges(shape.faces.map(f => f.loops)), [shape])
+  const hoverRef = useRef<Snap | null>(null)
+  const edgesRef = useRef<Edge[]>(edges)
+  edgesRef.current = edges
   const [failed, setFailed] = useState(false)
   const meshes = useMemo(() => meshShape(shape.faces), [shape])
   const checks = useMemo(() => checkDrawing(shape.faces, shape.dimensions), [shape])
@@ -126,7 +139,49 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
     const ray = new THREE.Raycaster()
     let down: [number, number] | null = null
     const onDown = (e: PointerEvent) => { down = [e.clientX, e.clientY] }
+    // Points and edges: the nearest corner, circle centre, edge midpoint or edge point, by distance on the screen
+    const overlay = new THREE.Group()
+    part.add(overlay)
+    const markerGeo = new THREE.SphereGeometry(1, 12, 8)
+    const hoverMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, depthTest: false })
+    const chosenMat = new THREE.MeshBasicMaterial({ color: 0x16a34a, depthTest: false })
+    const hoverDot = new THREE.Mesh(markerGeo, hoverMat); hoverDot.renderOrder = 20; hoverDot.visible = false
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, depthTest: false })
+    const hoverLine = new THREE.Line(new THREE.BufferGeometry(), lineMat); hoverLine.renderOrder = 19; hoverLine.visible = false
+    const chosenDots: THREE.Mesh[] = []
+    overlay.add(hoverDot, hoverLine)
+    const toPixels = (p: Point3, w: number, h: number): [number, number] | null => {
+      const v = new THREE.Vector3(...p).applyMatrix4(part.matrixWorld).project(camera)
+      return v.z > 1 || v.z < -1 ? null : [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]
+    }
+    let moveFrame = 0
+    const onMove = (e: PointerEvent) => {
+      if (!pointModeRef.current || e.buttons) return
+      cancelAnimationFrame(moveFrame)
+      moveFrame = requestAnimationFrame(() => {
+        const r = renderer.domElement.getBoundingClientRect()
+        camera.updateMatrixWorld(); part.updateMatrixWorld(true)
+        let snap = snapAt(edgesRef.current, [e.clientX - r.left, e.clientY - r.top], p => toPixels(p, r.width, r.height), 14)
+        if (snap) {
+          // Hidden behind a face of the part: not offered
+          const at = new THREE.Vector3(...snap.point).applyMatrix4(part.matrixWorld)
+          const ndc = at.clone().project(camera)
+          ray.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera)
+          const hit = ray.intersectObjects(faces)[0]
+          if (hit && hit.distance < ray.ray.origin.distanceTo(at) - reach * 0.002 && !faces[0].material.clippingPlanes?.length) snap = null
+        }
+        hoverRef.current = snap
+        setHover(old => (old && snap && old.kind === snap.kind && old.edge === snap.edge && old.point.every((n, i) => Math.abs(n - snap!.point[i]) < 1e-9)) || (!old && !snap) ? old : snap)
+      })
+    }
+    renderer.domElement.addEventListener('pointermove', onMove)
     const onUp = (e: PointerEvent) => {
+      if (pointModeRef.current) {
+        if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || e.button !== 0) return
+        const h = hoverRef.current
+        if (h) setPoints(old => (old.length === 2 ? [h] : [...old, h])); else setPoints([])
+        return
+      }
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || e.button !== 0) return
       const r = renderer.domElement.getBoundingClientRect()
       ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera)
@@ -141,9 +196,13 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
     renderer.domElement.addEventListener('pointerup', onUp)
 
     let frame = 0
+    const dotSize = () => ((camera.top - camera.bottom) / camera.zoom / Math.max(renderer.domElement.clientHeight, 1)) * 5
     const loop = () => {
       frame = requestAnimationFrame(loop)
       controls.update()
+      const k = dotSize()
+      hoverDot.scale.setScalar(k)
+      for (const d of chosenDots) d.scale.setScalar(k * 1.2)
       sun.position.copy(camera.position)
       renderer.render(world, camera)
     }
@@ -155,11 +214,30 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
         // Turn to the side that was cut away
         if (on) look([-across.x + 0.25 * across.z, 0.45, -across.z - 0.25 * across.x])
       },
+      mark: (h, chosen) => {
+        hoverDot.visible = !!h
+        hoverLine.visible = false
+        if (h) {
+          hoverDot.position.set(...h.point)
+          const e = edgesRef.current[h.edge]
+          if (e) {
+            hoverLine.geometry.dispose()
+            hoverLine.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute((e.closed ? [...e.pts, e.pts[0]] : e.pts).flat(), 3))
+            hoverLine.visible = true
+          }
+        }
+        while (chosenDots.length > chosen.length) { const d = chosenDots.pop()!; overlay.remove(d) }
+        while (chosenDots.length < chosen.length) { const d = new THREE.Mesh(markerGeo, chosenMat); d.renderOrder = 21; chosenDots.push(d); overlay.add(d) }
+        chosen.forEach((p, i) => chosenDots[i].position.set(...p))
+      },
     }
 
     return () => {
       scene.current = null
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(moveFrame)
+      renderer.domElement.removeEventListener('pointermove', onMove)
+      markerGeo.dispose(); hoverMat.dispose(); chosenMat.dispose(); lineMat.dispose(); hoverLine.geometry.dispose()
       ro.disconnect()
       controls.dispose()
       for (const f of faces) { f.geometry.dispose(); f.material.dispose() }
@@ -177,7 +255,10 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
     }
   }, [picks, meshes, select?.faces])
   useEffect(() => { scene.current?.cut(cut) }, [cut, meshes])
+  useEffect(() => { scene.current?.mark(pointMode ? hover : null, pointMode ? points.map(p => p.point) : []) }, [hover, points, pointMode, meshes])
+  useEffect(() => { if (!pointMode) { setHover(null); setPoints([]) } }, [pointMode])
 
+  const frameText = (p: Point3) => { const f = inFrame(p, shape.frame); return `X ${f[0]}  Y ${f[1]}  Z ${f[2]} (machining frame, mm)` }
   if (failed) return <p className="py-10 text-center text-sm text-muted-foreground">This browser cannot show 3D.</p>
   const between = picks.length === 2 ? measure(shape.faces[picks[0].face], shape.faces[picks[1].face], [picks[0].at, picks[1].at]) : null
 
@@ -186,8 +267,24 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
       <div className="flex flex-wrap items-center gap-2">
         {VIEWS.map(([label, from]) => <Button key={label} size="sm" variant="outline" onClick={() => scene.current?.look(from)}>{label}</Button>)}
         <label className="ml-1 flex items-center gap-2 text-sm"><input type="checkbox" checked={cut} onChange={e => setCut(e.target.checked)} /> Cut open</label>
+        <Button size="sm" variant={pointMode ? 'default' : 'outline'} onClick={() => setPointMode(v => !v)}>{pointMode ? 'Picking points and edges' : 'Pick points and edges'}</Button>
       </div>
       <div ref={box} className="h-[55vh] w-full touch-none overflow-hidden rounded-md border" />
+      {pointMode && (
+        <div className="space-y-2 rounded-md border p-3 text-sm">
+          <p className="text-xs text-muted-foreground">Move over the model: the mouse snaps to a corner, a circle centre, an edge midpoint or a point on an edge (shown in orange). Click to take it; two clicks measure between them.</p>
+          <p>{hover ? <><b>{SNAP_LABEL[hover.kind]}</b> · {frameText(hover.point)}</> : 'Nothing close to the mouse.'}</p>
+          {points.map((p, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-semibold text-emerald-700">Point {i + 1}: {SNAP_LABEL[p.kind]}</span>
+              <span>{frameText(p.point)}</span>
+              {p.kind !== 'VERTEX' && edges[p.edge] && <span className="text-muted-foreground">{describeEdge(edges[p.edge])}</span>}
+              {select?.onPoint && <Button size="sm" variant="outline" onClick={() => select.onPoint?.(p.point)}>Use this point</Button>}
+            </div>
+          ))}
+          {points.length === 2 && (() => { const g = pointGap(points[0].point, points[1].point, shape.frame); return <p>Between the points: <b className="text-lg">{g.distance} mm</b> (X {g.dx}, Y {g.dy}, Z {g.dz})</p> })()}
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">{select ? 'Click a hole or pocket to choose it, click again to drop it.' : 'Click a face for its size. Click a second face to measure between them.'} Drag to turn, scroll to zoom, right-drag to move.</p>
       {(shape.freeform > 0 || empty > 0) && (
         <Alert><AlertDescription>{shape.freeform + empty} face(s) of this model are free-form or could not be drawn, so they show as gaps.</AlertDescription></Alert>

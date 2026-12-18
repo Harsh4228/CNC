@@ -8,7 +8,7 @@ Marks: **Y** works · **P** partly · **N** not yet. Nothing here is proven on a
 
 ## Model
 Y open STEP · Y open Parasolid text (.x_t) · Y turn / zoom / pan · Y standard views · Y cut open · Y face size ·
-Y measure two faces · Y check against drawing · Y pick holes and pockets · N pick edges and points · N assemblies ·
+Y measure two faces · Y check against drawing · Y pick holes and pockets · P pick edges and points (snap to corners, circle centres, edge midpoints and edge points; coordinates in the machining frame; point to point, edge length, circle radius; "Use this point" for the work zero; chosen by screen distance, curved edges are approximated by their sample points; not tried in a browser) · N assemblies ·
 N IGES · N edit or draw the model · P draw stock or blank (from the program header or the part's box plus a margin; not editable as a shape) · P draw fixtures, jaws, clamps (simple chuck / vice shapes with sizes you set)
 
 ## Setup
@@ -19,7 +19,7 @@ N tombstone / pallet
 ## Tools
 P tool numbers and sizes per operation (by hand) · Y shop end mill sizes · Y tool master in the ERP · Y tool library for CAM (type, size, flutes, corner radius, stick-out, tool and offset number) ·
 Y holders (gauge length, diameter, highest rpm) · Y cutting data by material group with speed and feed suggestion and checks ·
-Y library tool picker on the By hand screen (takes size, tool number, speed and feed) · N tool shapes in the view · N tool life in CAM
+Y library tool picker on the By hand screen (takes size, tool number, speed and feed) · P tool shapes in the view (cutter, shank and holder drawn at the current program line in the NC simulator, from typed sizes or a library tool and its holder; red on a line where the clearance check finds a problem; milling only, a lathe insert shows its nose; holder is a cone and cylinder, not the real holder's outline; not tried in a browser) · N tool life in CAM
 
 ## Operations: how you work
 Y automatic programs · Y by hand: pick on the model, add operation, order them (VMC) · Y own speed and feed (VMC) ·
@@ -80,4 +80,4 @@ times from the program
 2. Real fixture, chuck and holder shapes from your tool room for the collision check; lathe tool holder shapes.
 3. Fanuc milling program style (needs a real Fanuc VMC program of yours); Siemens tapping and drilling in the shop's form.
 4. Z-level finishing, rest roughing, free-form (spline) STEP surfaces and simultaneous 5-axis, only with real parts to prove them on.
-5. Edge and vertex picking, tool shapes in the 3D view, lathe work zero, saving operation lists on the server.
+5. Real holder outlines (from tool-room data) instead of cone and cylinder, lathe work zero, saving operation lists on the server.

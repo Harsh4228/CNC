@@ -257,3 +257,33 @@ What was read: the lathe programs O1729 / O1730 (Fanuc) and the Siemens VMC prog
 Guessed or machine-dependent, check on the first program: M07 vs M7, spindle direction, the Siemens start-up words, the O number rule
 (drawing number digits), and that block numbers every line on Siemens suit the control. The shop's program text files are not
 in the repository; the tests use small programs written for them.
+
+
+## Picking edges and points, and tool shapes in the view
+
+**What it does.** In the exact-model 3D view, "Pick points and edges" makes the mouse snap to the nearest corner, circle centre,
+edge midpoint or point on an edge (shown in orange, with the edge lit). A click takes the point; its X Y Z is shown in the part's
+machining frame (the `frame` of the shape endpoint). Two points give the distance and its X, Y and Z parts. An edge shows its
+length, a circle its radius and diameter. On the By hand screen "Use this point" sends the point to the work zero panel, whose
+"Use the picked point" sets X0 Y0 and Z0 there. Maths is in `apps/web/src/lib/camSnap.ts` (tests in `camSnap.test.ts`).
+In the NC simulator "Show tool and holder" draws the cutter, shank and holder (`lib/toolShape.ts`, `components/engineering/NcToolShape.ts`)
+at the current program line, along the tool axis, red where the clearance check of "Material and clearance" reports a problem on
+that line. The check itself is unchanged (`lib/ncSimStock.ts`); the drawing is never bigger than the sizes it checks.
+"Material and clearance" can take the sizes from a library tool and its holder (the flute length is not in the library: guessed
+as 2.5 diameters).
+
+**How it works, and limits.** The model's face loops become edges: a closed loop that fits a circle (all points within 0.5 % of
+one radius) is one circle; other loops are cut into straight runs at corners over 1 degree; an edge shared by two faces is kept once.
+Curved edges that are not circles are sampled polylines, so their length is approximate. Snapping projects the candidates to
+pixels and compares pixel distances (12 to 14 px), vertices and centres and midpoints before plain edge points, and drops a snap
+hidden behind a face. A circle is only recognised as a whole loop (not an arc piece of a longer loop). Not tried in a browser here.
+
+**Sources read for this.**
+- Autodesk Platform Services viewer snapper (snap kinds vertex, midpoint, circle centre): https://aps.autodesk.com/node/1752
+- Rhino object snaps (midpoint, centre, nearest, snap on proximity): https://docs.mcneel.com/rhino/7/help/en-us/user_interface/object_snaps.htm
+- AutoCAD object snaps (nearest, centre, midpoint, endpoint): https://help.autodesk.com/cloudhelp/ENU/AutoCAD-Web-Help/files/Drafting-and-Creating/AutoCAD_Web_Help_Drafting_and_Creating_Osnap_html.html
+- Fusion CAM gauge length of holder and tool assembly (gauge line, holder segments, tool projection): https://help.autodesk.com/cloudhelp/ENU/Fusion-CAM/files/MFG-TL-MILL-HOLDER-GAUGE-LINE.htm
+- ISO/TS 13399 (simplified 3D tool models; the full text is paid and was not read): https://www.iso.org/standard/60427.html
+
+The sources describe the snap kinds and the gauge-length convention; none gave the screen-distance maths, which is the standard
+point-to-segment distance in pixels, written by us.

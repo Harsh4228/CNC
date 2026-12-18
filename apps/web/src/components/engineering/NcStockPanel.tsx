@@ -3,6 +3,7 @@ import { Loader2, PackageOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Mode } from '@/lib/ncSim'
+import NcToolLibraryFill from './NcToolLibraryFill'
 import { cm3, type Comparison, type FixtureSettings } from '@/lib/ncSimStock'
 
 export type StockView = 'off' | 'stock' | 'compare'
@@ -76,6 +77,7 @@ export default function NcStockPanel(p: Props) {
           <p className="text-xs font-medium">{lathe ? 'Insert' : 'Tool (when its name has no diameter)'}</p>
           {lathe ? <Num label="Nose diameter" value={p.tool.noseDia} onChange={v => setT({ noseDia: v })} min={0.1} /> : (
             <>
+              <NcToolLibraryFill tool={p.tool} onTool={p.onTool} />
               <Num label="Cutter diameter" value={p.tool.cutDia} onChange={v => setT({ cutDia: v })} min={0.3} />
               <Num label="Flute length" value={p.tool.cutLen} onChange={v => setT({ cutLen: v })} min={1} />
               <Num label="Shank diameter (0 = same)" value={p.tool.shankDia} onChange={v => setT({ shankDia: v })} />
