@@ -19,7 +19,7 @@ N tombstone / pallet
 ## Tools
 P tool numbers and sizes per operation (by hand) · Y shop end mill sizes · Y tool master in the ERP · Y tool library for CAM (type, size, flutes, corner radius, stick-out, tool and offset number) ·
 Y holders (gauge length, diameter, highest rpm) · Y cutting data by material group with speed and feed suggestion and checks ·
-P library tool picker (component ready, not yet in By-hand) · N tool shapes in the view · N tool life in CAM
+Y library tool picker on the By hand screen (takes size, tool number, speed and feed) · N tool shapes in the view · N tool life in CAM
 
 ## Operations: how you work
 Y automatic programs · Y by hand: pick on the model, add operation, order them (VMC) · Y own speed and feed (VMC) ·
@@ -74,23 +74,10 @@ Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lat
 P setup sheet and tool list · N setup sheet with pictures · Y NC program versions, approval and release · Y route and
 times from the program
 
-## Order of work
-1. By hand on the lathe, and choosing the work zero.
-2. Material removal view and collision: first version done (see Verify); next real fixture shapes from the tool room and a lathe holder.
-
-1. Choosing the work zero. (By hand on the lathe, parting off and basic live tooling are done; none proven on a machine.)
-2. Material removal view, then chuck, jaw and holder collision.
-3. Your shop's program style, then one real job proven on the machine.
-4. Contour, chamfer, ream and bore operations; tool library with holders (done, see docs/cam.md; picking it in By-hand is the next step).
-
-2. Material removal view, then chuck, jaw and holder collision.
-3. One real job proven on the machine (the shop's layout is in: `post.ts`; what is guessed is in docs/cam.md).
-4. Contour, chamfer, ream and bore operations; tool library with holders.
-5. 3D surfaces and 5-axis only if your parts need them.
-
-1. Material removal view, then chuck, jaw and holder collision.
-2. Your shop's program style, then one real job proven on the machine.
-3. Contour, chamfer, ream and bore operations; tool library with holders.
-4. 3D surfaces and 5-axis only if your parts need them.
-
-5. Z-level finishing and rest roughing, then simultaneous 5-axis, only with real parts to prove them on. 3+2 and roughing exist but are unproven on a machine.
+## Order of work (what is left)
+1. Prove one real job on the machine: the 3D model, our code and your shop's own program side by side (PI-1729). Nothing
+   above is proven on a machine yet.
+2. Real fixture, chuck and holder shapes from your tool room for the collision check; lathe tool holder shapes.
+3. Fanuc milling program style (needs a real Fanuc VMC program of yours); Siemens tapping and drilling in the shop's form.
+4. Z-level finishing, rest roughing, free-form (spline) STEP surfaces and simultaneous 5-axis, only with real parts to prove them on.
+5. Edge and vertex picking, tool shapes in the 3D view, lathe work zero, saving operation lists on the server.

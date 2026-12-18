@@ -18,6 +18,9 @@ import { apiMessage } from '@/lib/errors'
 import { CamProgram } from './CamProgram'
 import { PocketMap } from './CamViews'
 import { LatheByHand } from './LatheByHand'
+import { Surface3D } from './Surface3D'
+import { ToolPicker } from './ToolPicker'
+import { CAM_MATERIAL_GROUPS, type CamMaterialGroup, type CamToolKind } from '@/lib/api'
 import { ZeroPanel, type ZeroPick } from './ZeroPanel'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
@@ -28,6 +31,7 @@ const storeKey = (revId: string) => `cam-by-hand-${revId}`
 const load = (revId: string): CamManualOperation[] => {
   try { return JSON.parse(localStorage.getItem(storeKey(revId)) ?? '[]') as CamManualOperation[] } catch { return [] }
 }
+const LIBRARY_KIND: Record<CamManualKind, CamToolKind> = { FACE: 'FACE_MILL', MILL: 'END_MILL', SPOT: 'DRILL', DRILL: 'DRILL', TAP: 'TAP', REAM: 'REAMER', BORE: 'REAMER', CSINK: 'CHAMFER_MILL', CHAMFER: 'CHAMFER_MILL' }
 const optional = (v: string) => (v.trim() === '' ? undefined : Number(v))
 
 export function ByHand({ revId, fileName, settings, steps }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null }) {
@@ -37,6 +41,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   const [ops, setOps] = useState<CamManualOperation[]>(() => load(revId))
   const [form, setForm] = useState({ kind: 'DRILL' as CamManualKind, toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A' as 'A' | 'B', stock: '1', peck: '', dwell: '', shift: '0.5', csDia: '', left: false, chamfer: '1', walls: false })
   const [offset, setOffset] = useState(54)
+  const [material, setMaterial] = useState<CamMaterialGroup>('P')
   const [zero, setZero] = useState<CamZero>({})
   const [zeroPick, setZeroPick] = useState<ZeroPick>(null)
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
@@ -155,6 +160,28 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
           <FormField label="Speed (rpm)"><Input type="number" placeholder="auto" value={form.rpm} onChange={e => set({ rpm: e.target.value })} /></FormField>
           {form.kind !== 'TAP' && <FormField label="Feed (mm/min)"><Input type="number" placeholder="auto" value={form.feed} onChange={e => set({ feed: e.target.value })} /></FormField>}
         </div>
+        <details className="mt-3 rounded-md border p-2 text-sm">
+          <summary className="cursor-pointer font-medium">Take the tool from the CAM tool library (optional)</summary>
+          <div className="mt-2 space-y-2">
+            <FormField label="Work material">
+              <select aria-label="Work material" className={SELECT} value={material} onChange={e => setMaterial(e.target.value as CamMaterialGroup)}>
+                {CAM_MATERIAL_GROUPS.map(([g, label]) => <option key={g} value={g}>{g} · {label}</option>)}
+              </select>
+            </FormField>
+            <ToolPicker kinds={[LIBRARY_KIND[form.kind]]} materialGroup={material}
+              featureKind={picked.some(f => f.kind === 'POCKET') ? 'POCKET' : 'HOLE'} featureMm={picked.find(f => f.dia !== null)?.dia ?? undefined}
+              onPick={(tool, hint) => {
+                if (!tool) return
+                const dia = form.kind === 'CHAMFER' ? tool.tipDiameterMm : tool.diameterMm
+                set({
+                  ...(tool.toolNumber ? { toolNo: String(tool.toolNumber) } : {}),
+                  ...(needsDia && dia ? { toolDia: String(Number(dia)) } : {}),
+                  ...(hint?.rpm ? { rpm: String(Math.round(hint.rpm)) } : {}),
+                  ...(hint?.feedMmPerMin && form.kind !== 'TAP' ? { feed: String(Math.round(hint.feedMmPerMin)) } : {}),
+                })
+              }} />
+          </div>
+        </details>
         <div className="mt-3 flex items-center gap-2">
           <Button size="sm" variant="outline" disabled={!!missing} onClick={add}><Plus className="mr-1 h-3.5 w-3.5" />Add operation</Button>
           {missing && <span className="text-xs text-muted-foreground">{missing}</span>}
@@ -196,6 +223,11 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
           ))}
         </>
       )}
+
+      <details className="rounded-md border p-3">
+        <summary className="cursor-pointer text-sm font-semibold">3D roughing (Z-level) and tilted work planes (3+2)</summary>
+        <div className="mt-3"><Surface3D revId={revId} fileName={fileName} settings={settings} steps={steps} /></div>
+      </details>
     </div>
   )
 }
