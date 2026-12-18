@@ -1,29 +1,30 @@
 /**
- * "Make it" tab of the item: where the part stands on the way from 3D model to release, in the order a part is
- * really prepared. A process strip (one step each, one clear button on the step to do next), the machining steps
- * with their program state, and a small card with the 3D model, material and warnings. All from one read-only call
- * (GET /master/items/:id/manufacturing); every button opens the screen where that work is done.
+ * "Manufacturing" tab of the item: the NX-like workspace of the part. A step navigator along the top (3D model →
+ * Release, one small status icon each) and the chosen step's WORK right below it, on the same page. The open step is
+ * kept in the URL (?tab=make&step=model) and, for the machining steps, the chosen operation (&op=): linkable, survives
+ * a refresh. Every panel reuses the screen that already does that work (see ItemMakePanels); "Open full page" is only
+ * a small secondary link. Status of the steps comes from one read-only call (GET /master/items/:id/manufacturing).
  */
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Lock, CircleDashed, ArrowRight, Box, TriangleAlert } from 'lucide-react'
+import { Check, Lock, CircleDashed, Circle } from 'lucide-react'
 import api from '@/lib/api'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { NeedsModelBox } from '@/components/engineering/NeedsModelBox'
+import { MachineLoader } from '@/components/shared/MachineLoader'
 import { usePermissions } from '@/hooks/usePermissions'
+import { MAKE_STEPS, SHORT_LABEL, PANEL_OF, needsOperation, pickOp, pickStep, withOp, withStep, type MakeStep } from '@/lib/itemWorkspace'
 import { cn } from '@/lib/utils'
+import { DrawingPanel, FullPageLink, ModelPanel, NcStagePanel, ProgramsPanel, ReleasePanel, RoutingPanel, type MakeOp } from './ItemMakePanels'
 
 type Status = 'done' | 'active' | 'missing' | 'blocked'
-type Key = 'model' | 'drawing' | 'routing' | 'setups' | 'programs' | 'simulation' | 'proveout' | 'release'
-interface Op {
-  id: string; sequence: number; name: string; machine: string | null; setupTimeMin: number | null; cycleTimeMin: number | null
-  programId: string | null; versionId: string | null; version: number | null; state: 'NONE' | 'DRAFT' | 'PROVEN' | 'RELEASED'
+interface Op extends MakeOp {
+  machine: string | null; setupTimeMin: number | null; cycleTimeMin: number | null
+  version: number | null; state: 'NONE' | 'DRAFT' | 'PROVEN' | 'RELEASED'
   setupCount: number; setupApproved: boolean; simulation: 'PASS' | 'FAIL' | null; instructionReleased: boolean
 }
 interface Manufacturing {
-  steps: { key: Key; label: string; status: Status; detail: string }[]
+  steps: { key: MakeStep; label: string; status: Status; detail: string }[]
   warnings: string[]
   ops: Op[]
   model: { revisionId: string | null; hasModel: boolean; hasDrawing: boolean }
@@ -31,22 +32,29 @@ interface Manufacturing {
 }
 
 const STATE_LABEL: Record<Op['state'], string> = { NONE: 'No program', DRAFT: 'Draft', PROVEN: 'Proven', RELEASED: 'Released' }
-const minutes = (v: number | null) => (v == null || !v ? '—' : `${Math.round(v * 10) / 10} min`)
 
-const versionUrl = (o: Op, tab: string) => `/engineering/nc-programs/${o.programId}/versions/${o.versionId}?tab=${tab}`
-const newProgramUrl = (itemId: string, o: Op) => `/engineering/nc-programs/new?itemId=${itemId}&step=${o.id}`
-
-export function ItemManufacturing({ itemId, onOpenTab }: { itemId: string; onOpenTab: (tab: string) => void }) {
+export function ItemManufacturing({ itemId, itemCode, onOpenTab }: { itemId: string; itemCode: string; onOpenTab: (tab: string) => void }) {
   const qc = useQueryClient()
   const perms = usePermissions()
   const canCam = perms.can('cam.view')
   const canEng = perms.can('engineering.view')
+  const [params, setParams] = useSearchParams()
+  const [drawingView, setDrawingView] = useState<'files' | 'dims'>('files')
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['item-manufacturing', itemId],
     queryFn: () => api.get<Manufacturing>(`/master/items/${itemId}/manufacturing`).then(r => r.data),
   })
 
-  if (isLoading) return <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
+  const step = useMemo(() => pickStep(params.get('step'), data?.steps ?? []), [params, data])
+  const op = useMemo(() => pickOp(params.get('op'), data?.ops ?? []), [params, data])
+
+  // Write the first step into the URL, so the link is exact from the start (and the item page knows which editor is inline)
+  const hasStepInUrl = !!params.get('step')
+  useEffect(() => {
+    if (data && !hasStepInUrl) setParams(p => withStep(p, step, op?.id), { replace: true })
+  }, [data, hasStepInUrl]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (isLoading) return <MachineLoader label="Loading the workspace…" className="min-h-[12rem]" />
   if (error || !data) {
     return (
       <div className="py-10 text-center text-sm text-muted-foreground">
@@ -56,157 +64,77 @@ export function ItemManufacturing({ itemId, onOpenTab }: { itemId: string; onOpe
   }
 
   const { steps, ops, model, warnings, material } = data
-  const camUrl = canCam && model.hasModel && model.revisionId ? `/cam/${model.revisionId}` : null
-  const firstOp = (pick: (o: Op) => boolean) => ops.find(pick)
-  const covered = (o: Op) => o.instructionReleased
-
-  // What the button of each step does: where the work is done. null = nothing to press (the card below handles it)
-  const actionOf = (key: Key, status: Status): { label: string; to?: string; tab?: string } | null => {
-    if (status === 'blocked') return null
-    const opNeeding = (has: (o: Op) => boolean) => firstOp(o => !has(o) && !covered(o))
-    switch (key) {
-      case 'model': return status === 'done' && camUrl ? { label: 'Open in CAM', to: camUrl } : null
-      case 'drawing': return { label: status === 'done' ? 'View drawing' : 'Check drawing', tab: status === 'done' ? 'drawings' : 'dimensions' }
-      case 'routing': return { label: status === 'done' ? 'View plan' : status === 'missing' ? 'Plan operations' : 'Review plan', tab: 'routing' }
-      case 'setups': {
-        const o = opNeeding(x => x.setupCount > 0 && x.setupApproved)
-        if (!o) return { label: 'View setups', tab: 'routing' }
-        return o.programId && canEng ? { label: 'Plan setups', to: versionUrl(o, 'plan') } : { label: 'Plan setups', tab: 'routing' }
-      }
-      case 'programs': {
-        const o = opNeeding(x => x.state !== 'NONE')
-        if (!o) return { label: 'View programs', tab: 'nc-programs' }
-        return camUrl ? { label: 'Program in CAM', to: camUrl } : canEng ? { label: 'Add program', to: newProgramUrl(itemId, o) } : null
-      }
-      case 'simulation': {
-        const o = opNeeding(x => x.simulation === 'PASS')
-        const target = o ?? ops.find(x => x.programId)
-        return target?.programId && canEng ? { label: o ? 'Simulate' : 'View simulation', to: versionUrl(target, 'simulate') } : null
-      }
-      case 'proveout': {
-        const o = opNeeding(x => x.state === 'PROVEN' || x.state === 'RELEASED')
-        const target = o ?? ops.find(x => x.programId)
-        return target?.programId && canEng ? { label: o ? 'Prove-out' : 'View', to: versionUrl(target, 'sheets') } : null
-      }
-      case 'release': return { label: status === 'done' ? 'View' : 'Release item', tab: 'details' }
-    }
-  }
-
-  // The one highlighted button: the first step that is still to do
+  const go = (s: MakeStep) => setParams(p => withStep(p, s, op?.id), { replace: true })
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['item-manufacturing', itemId] }) }
   const current = steps.find(s => s.status === 'active' || s.status === 'missing')?.key
+  const open = steps.find(s => s.key === step)
+  const panel = PANEL_OF[step]
+  const versionUrl = op?.programId && op.versionId ? `/engineering/nc-programs/${op.programId}/versions/${op.versionId}` : null
+  const camUrl = canCam && model.hasModel && model.revisionId ? `/cam/${model.revisionId}` : null
+  const fullPage: Record<string, string | null> = { model: camUrl, programs: camUrl, setups: versionUrl && canEng ? `${versionUrl}?tab=plan` : null,
+    simulation: versionUrl && canEng ? `${versionUrl}?tab=simulate` : null, proveout: versionUrl && canEng ? `${versionUrl}?tab=sheets` : null }
+  const fullHref = fullPage[step] ?? null
 
   return (
-    <div className="space-y-6">
-      {/* ── Process strip ── */}
-      <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
-        {steps.map((s, i) => {
-          const action = actionOf(s.key, s.status)
-          const isCurrent = s.key === current
-          return (
-            <li key={s.key} className={cn('flex flex-col gap-2 rounded-lg border bg-card p-3', isCurrent && 'border-primary/50 ring-1 ring-primary/20')}>
-              <div className="flex items-center gap-2">
-                <span className={cn(
-                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                  s.status === 'done' ? 'bg-emerald-600 text-white' : isCurrent ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
-                )}>
-                  {s.status === 'done' ? <Check className="h-3.5 w-3.5" /> : s.status === 'blocked' ? <Lock className="h-3 w-3" /> : s.status === 'missing' ? <CircleDashed className="h-3.5 w-3.5" /> : i + 1}
+    <div className="space-y-4">
+      {/* ── Step navigator: one row, equal cells, short labels that always fit, one small status icon each ── */}
+      <nav aria-label="Manufacturing steps">
+        <ol className="grid grid-cols-4 gap-1 rounded-lg border bg-card p-1 lg:grid-cols-8">
+          {MAKE_STEPS.map((key, i) => {
+            const s = steps.find(x => x.key === key)
+            if (!s) return null
+            const isOpen = key === step
+            const Icon = s.status === 'done' ? Check : s.status === 'blocked' ? Lock : s.status === 'missing' ? CircleDashed : Circle
+            return (
+              <li key={key} className="min-w-0">
+                <button type="button" onClick={() => go(key)} aria-current={isOpen ? 'step' : undefined} title={`${s.label} · ${s.detail}`}
+                  className={cn('flex h-10 w-full min-w-0 items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors',
+                    isOpen ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>
+                  <Icon aria-label={s.status} className={cn('h-4 w-4 shrink-0',
+                    isOpen ? 'text-primary-foreground' : s.status === 'done' ? 'text-emerald-600' : key === current ? 'text-primary' : 'text-muted-foreground')} />
+                  <span className="truncate font-medium"><span className={cn('mr-1 text-xs', isOpen ? 'opacity-80' : 'text-muted-foreground')}>{i + 1}</span>{SHORT_LABEL[key]}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </nav>
+
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="min-w-0 text-sm text-muted-foreground"><span className="font-medium text-foreground">{open?.label}</span>{open?.detail ? ` · ${open.detail}` : ''}</p>
+        {fullHref && <FullPageLink to={fullHref} />}
+        {!fullHref && (step === 'drawing' || step === 'routing') && (
+          <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => onOpenTab(step === 'routing' ? 'routing' : drawingView === 'dims' ? 'dimensions' : 'drawings')}>Open full page</button>
+        )}
+      </div>
+
+      {/* ── The work of the open step; machining steps get the operation list as their navigator ── */}
+      <div className={cn(needsOperation(step) && ops.length > 0 && 'grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]')}>
+        {needsOperation(step) && ops.length > 0 && (
+          <aside aria-label="Operations" className="space-y-1 rounded-lg border bg-card p-1.5">
+            {ops.map(o => (
+              <button key={o.id} type="button" aria-current={o.id === op?.id ? 'true' : undefined}
+                onClick={() => setParams(p => withOp(p, o.id), { replace: true })}
+                className={cn('flex w-full min-w-0 flex-col gap-1 rounded-md px-2.5 py-2 text-left text-sm', o.id === op?.id ? 'bg-muted' : 'hover:bg-muted/60')}>
+                <span className="truncate" title={o.name}><span className="font-mono text-xs text-muted-foreground">{o.sequence}</span> <span className="font-medium">{o.name}</span></span>
+                <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                  <Badge variant={o.state === 'RELEASED' ? 'success' : o.state === 'NONE' ? 'secondary' : 'outline'} className="shrink-0">
+                    {o.instructionReleased && o.state === 'NONE' ? 'Work instruction' : `${STATE_LABEL[o.state]}${o.version ? ` v${o.version}` : ''}`}
+                  </Badge>
+                  <span className="truncate">{o.machine ?? 'Any machine'}</span>
                 </span>
-                <span className="text-sm font-medium leading-tight">{s.label}</span>
-              </div>
-              <p className="min-h-[2.5rem] text-xs text-muted-foreground">{s.detail}</p>
-              {action && (action.to
-                ? <Button asChild size="sm" variant={isCurrent ? 'default' : 'outline'} className="mt-auto h-8 justify-between">
-                  <Link to={action.to}>{action.label}<ArrowRight className="h-3.5 w-3.5" /></Link>
-                </Button>
-                : <Button size="sm" variant={isCurrent ? 'default' : 'outline'} className="mt-auto h-8 justify-between" onClick={() => onOpenTab(action.tab!)}>
-                  {action.label}<ArrowRight className="h-3.5 w-3.5" />
-                </Button>)}
-            </li>
-          )
-        })}
-      </ol>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* ── Machining steps ── */}
-        <Card className="lg:col-span-2">
-          <CardHeader><CardTitle className="text-base">Machining steps</CardTitle></CardHeader>
-          <CardContent>
-            {ops.length === 0 ? (
-              <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-muted-foreground">
-                <p>No machining steps yet. Plan the operations first, then each CNC step gets its setups and program here.</p>
-                <Button size="sm" onClick={() => onOpenTab('routing')}>Plan operations</Button>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="py-2 pr-3 font-medium">Step</th><th className="pr-3 font-medium">Machine</th>
-                      <th className="pr-3 text-right font-medium">Setups</th><th className="pr-3 font-medium">Program</th>
-                      <th className="pr-3 text-right font-medium">Setup / cycle</th><th className="font-medium" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ops.map(o => (
-                      <tr key={o.id} className="border-b last:border-0">
-                        <td className="py-2.5 pr-3"><span className="font-mono text-xs text-muted-foreground">{o.sequence}</span> <span className="font-medium">{o.name}</span></td>
-                        <td className="pr-3 text-muted-foreground">{o.machine ?? 'Any machine'}</td>
-                        <td className="pr-3 text-right tabular-nums">{o.setupCount || '—'}</td>
-                        <td className="pr-3">
-                          {o.instructionReleased && o.state === 'NONE'
-                            ? <Badge variant="outline">Work instruction</Badge>
-                            : <Badge variant={o.state === 'NONE' ? 'secondary' : o.state === 'RELEASED' ? 'success' : 'outline'}>
-                              {STATE_LABEL[o.state]}{o.version ? ` v${o.version}` : ''}{o.simulation === 'FAIL' ? ' · sim failed' : ''}
-                            </Badge>}
-                        </td>
-                        <td className="whitespace-nowrap pr-3 text-right tabular-nums text-muted-foreground">{minutes(o.setupTimeMin)} / {minutes(o.cycleTimeMin)}</td>
-                        <td className="whitespace-nowrap text-right text-xs">
-                          <span className="inline-flex gap-3">
-                            {camUrl && <Link className="text-primary hover:underline" to={camUrl}>Open in CAM</Link>}
-                            {o.programId && canEng && <Link className="text-primary hover:underline" to={versionUrl(o, 'simulate')}>Simulate</Link>}
-                            {o.programId && canEng && <Link className="text-primary hover:underline" to={versionUrl(o, 'sheets')}>Setup sheet</Link>}
-                            {!o.programId && canEng && <Link className="text-primary hover:underline" to={newProgramUrl(itemId, o)}>Add program</Link>}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ── 3D model, material, warnings ── */}
-        <Card>
-          <CardHeader><CardTitle className="text-base">Part</CardTitle></CardHeader>
-          <CardContent className="space-y-4 text-sm">
-            {model.hasModel ? (
-              <div className="flex items-center gap-3 rounded-md border bg-muted/30 p-3">
-                <Box className="h-8 w-8 text-muted-foreground" />
-                <div className="flex-1">
-                  <p className="font-medium">3D model attached</p>
-                  <p className="text-xs text-muted-foreground">Setups and programs are worked out from it</p>
-                </div>
-                {camUrl && <Button asChild size="sm" variant="outline"><Link to={camUrl}>Open</Link></Button>}
-              </div>
-            ) : (
-              <NeedsModelBox itemId={itemId} onUploaded={() => { void qc.invalidateQueries({ queryKey: ['item-manufacturing', itemId] }) }} />
-            )}
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-              <dt className="text-muted-foreground">Material</dt><dd className="text-right font-medium">{material.spec || '—'}</dd>
-              <dt className="text-muted-foreground">Input weight</dt><dd className="text-right tabular-nums">{material.stockWeightKg ? `${material.stockWeightKg} kg` : '—'}</dd>
-              <dt className="text-muted-foreground">Finish weight</dt><dd className="text-right tabular-nums">{material.finishWeightKg ? `${material.finishWeightKg} kg` : '—'}</dd>
-            </dl>
-            {warnings.length > 0 && (
-              <ul className="space-y-1.5 border-t pt-3 text-xs text-muted-foreground">
-                {warnings.map(w => (
-                  <li key={w} className="flex gap-2"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />{w}</li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+              </button>
+            ))}
+          </aside>
+        )}
+        <div className="min-w-0">
+          {panel === 'model' && <ModelPanel itemId={itemId} revisionId={model.revisionId} hasModel={model.hasModel} canCam={canCam} material={material} warnings={warnings} onUploaded={refresh} />}
+          {panel === 'drawing' && <DrawingPanel itemId={itemId} view={drawingView} onView={setDrawingView} onGoToDrawings={() => setDrawingView('files')} />}
+          {panel === 'routing' && <RoutingPanel itemId={itemId} itemCode={itemCode} />}
+          {panel === 'ncStage' && <NcStagePanel step={step} op={op} itemCode={itemCode} canEng={canEng} />}
+          {panel === 'programs' && <ProgramsPanel op={op} itemCode={itemCode} canEng={canEng} canCam={canCam} revisionId={model.revisionId} />}
+          {panel === 'release' && <ReleasePanel itemId={itemId} steps={steps} warnings={warnings} />}
+        </div>
       </div>
     </div>
   )

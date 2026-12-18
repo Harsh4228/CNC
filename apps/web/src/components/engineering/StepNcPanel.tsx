@@ -23,7 +23,7 @@ const STATUS_TONE: Record<string, string> = {
   RELEASED: 'border-emerald-300 text-emerald-800', OBSOLETE: 'border-slate-200 text-slate-400',
 }
 
-export function StepNcPanel({ op, itemCode }: { op: { id: string; sequence: number; ncProgramRef?: string | null }; itemCode: string }) {
+export function StepNcPanel({ op, itemCode, only }: { op: { id: string; sequence: number; ncProgramRef?: string | null }; itemCode: string; /** Show only these workflow tabs (item workspace: one stage per step) */ only?: readonly string[] }) {
   const qc = useQueryClient()
   const canEdit = usePermissions().can('engineering.edit')
   const [programNo, setProgramNo] = useState(op.ncProgramRef || `${itemCode}-OP${op.sequence}`)
@@ -93,7 +93,7 @@ export function StepNcPanel({ op, itemCode }: { op: { id: string; sequence: numb
         </div>
       )}
       {selected && (
-        <NcVersionWorkflow key={selected} programId={program.id} versionId={selected} embedded
+        <NcVersionWorkflow key={`${selected}-${only?.join() ?? ''}`} programId={program.id} versionId={selected} embedded only={only}
           onOpenVersion={(_p, vId) => { qc.invalidateQueries({ queryKey: ['op-nc-program', op.id] }); setSelected(vId) }} />
       )}
     </div>

@@ -52,14 +52,25 @@ Code: `apps/api/src/modules/engineering/controlDocuments.ts`, used in
 
 ## Item page: the Manufacturing tab
 
-The item is the home of manufacturing preparation. Its **Manufacturing** tab shows the order a part is really
-prepared in, as a strip of eight steps: 3D model, drawing and dimensions, process plan (routing), setups and tools,
-NC programs, simulation, prove-out, release. Each step is *done*, *in progress*, *missing* or *blocked* (waiting for
-an earlier step), worked out from the real data, and the step still to do has the one highlighted button that opens
-the screen where that work is done (CAM page, routing, NC program page on its Simulate / Setup plan / Sheets tab).
+The item is the home of manufacturing preparation, and the tab is a **workspace**: a one-row step navigator (3D model,
+Drawing, Process, Setups, Programs, Simulate, Prove-out, Release; one small status icon each: done, to do, missing,
+blocked) and the chosen step's work right below it, on the item. Nothing redirects. The open step is kept in the URL
+(`?tab=make&step=model`) and, for the machining steps, the operation (`&op=`), so a link or a refresh lands in the same place.
 
-Below the strip: the machining steps (machine, setups, program state and version, setup / cycle time, links to
-CAM, simulate and the setup sheet) and a card with the 3D model (or the upload box), material, weights and warnings.
+| Step | Work shown inline (existing component reused) |
+|---|---|
+| 3D model | `ModelViewer` + upload (`NeedsModelBox`) + manufacturability report (`DfmReport`), material, warnings |
+| Drawing | `ItemDrawingFiles` and `ItemDimensionsPanel` (switch inside the panel) |
+| Process | `ItemRoutingPanel` (the routing editor, with approve) |
+| Setups, Simulate, Prove-out | the operation list on the left; `StepNcPanel` -> `NcVersionWorkflow` showing only that stage (Setup plan; 3D simulation + sign-off; Sheets and release/prove-out) |
+| Programs | program versions of the operation (create / save) or the guided CAM workspace (`CamWorkspace`) of the model |
+| Release | what blocks release, the checklist; the one Release button stays in the bar at the top of the item |
+
+Each panel has a small secondary "Open full page" link. Heavy panels load only when their step opens. The CAM page
+(`CamJob`) and the NC version page now share the same components as the workspace (`CamWorkspace`, `NcVersionWorkflow`
+with `only=`). Permissions are as before: CAM parts need `cam.view`, NC parts `engineering.view`. While the workspace
+holds the routing or dimensions editor, the item page leaves out its own hidden copy of that tab (one editor at a time).
+Pure rules (steps, URL state, panel per step): `apps/web/src/lib/itemWorkspace.ts`.
 
 - API: `GET /master/items/:id/manufacturing` (read only, staff logins; under the Items feature).
 - Rules: `apps/api/src/modules/master/itemManufacturingStatus.ts` (pure, tests in

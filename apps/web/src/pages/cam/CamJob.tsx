@@ -31,8 +31,17 @@ import { useHandState } from './useHandState'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
 
+/** The page (/cam/:revId) */
 export default function CamJob() {
   const { revId = '' } = useParams()
+  return <CamWorkspace revId={revId} />
+}
+
+/**
+ * The whole guided workspace of one model. `embedded`: shown inside the item's Manufacturing workspace, so it has no
+ * page header of its own (a small title line with the Make code button instead).
+ */
+export function CamWorkspace({ revId, embedded = false }: { revId: string; embedded?: boolean }) {
   const { can } = usePermissions()
   const [settings, setSettings] = useState<CamSettings>(loadCamSettings)
   const [result, setResult] = useState<{ data: CamResult; settings: CamSettings } | null>(null)
@@ -105,17 +114,27 @@ export default function CamJob() {
     })) ?? []),
   ]
 
+  const makeButton = (
+    <Button disabled={generate.isPending} onClick={() => generate.mutate(settings)} title="Reads the model and writes the programs by itself from the settings. Nothing is saved."><Play className="mr-2 h-4 w-4" />{generate.isPending ? 'Reading the model…' : 'Make code'}</Button>
+  )
   const showViewer = step === 'model' || step === 'setup' || step === 'operations'
   const beside = step === 'setup' || step === 'operations'
   const picking = step === 'setup' || step === 'operations'
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title={`${model.drawingNo} · Rev ${model.revision}`}
-        description={model.itemCode ? `${model.itemCode} ${model.itemName ?? ''}` : 'Not linked to an item. Link it under Engineering → Drawings to update a route.'}
-        actions={<Button disabled={generate.isPending} onClick={() => generate.mutate(settings)} title="Reads the model and writes the programs by itself from the settings. Nothing is saved."><Play className="mr-2 h-4 w-4" />{generate.isPending ? 'Reading the model…' : 'Make code'}</Button>}
-      />
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">{model.drawingNo} · Rev {model.revision}{model.itemCode ? '' : ' · not linked to an item'}</p>
+          {makeButton}
+        </div>
+      ) : (
+        <PageHeader
+          title={`${model.drawingNo} · Rev ${model.revision}`}
+          description={model.itemCode ? `${model.itemCode} ${model.itemName ?? ''}` : 'Not linked to an item. Link it under Engineering → Drawings to update a route.'}
+          actions={makeButton}
+        />
+      )}
       <StepBar step={step} onStep={setStep} badges={{ operations: hand.ops.length || undefined, code: programs.length || undefined }} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
