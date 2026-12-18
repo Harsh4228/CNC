@@ -69,6 +69,10 @@ export interface CamManualOperation {
   majorDia?: number; threadDepth?: number; external?: boolean; at?: [number, number][]; conventionalThread?: boolean; cutLength?: number
   chipBreak?: boolean; retract?: number; coolantThrough?: boolean; bigDia?: number
   text?: string; height?: number; depth?: number; x?: number; y?: number; angle?: number
+  /** Milling options (all off when left out): helical entry, lead-in / lead-out, cutter compensation G41 / G42, trochoidal slots */
+  entry?: 'RAMP' | 'HELIX'; helixDia?: number; helixAngle?: number
+  lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number
+  comp?: boolean; compNo?: number; trochoidal?: boolean
 }
 /** Where X0 Y0 Z0 is on one side; left out it is the part axis and the outer face. z is the height of Z0 from the outer face (0 or negative) */
 export interface CamZeroChoice {

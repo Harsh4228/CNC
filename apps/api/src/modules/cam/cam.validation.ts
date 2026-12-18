@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { TEMPLATE_OK, liveMillDefault, liveTapDefault } from './latheLive'
 import { STYLE_NAMES, MILL_DIALECTS, LATHE_CONTROLLERS } from './post'
+import { hasMillOptions } from './millOptions'
 import { listQueryWith, optText, reqText, uuid, uuidParams } from '@/utils/validation'
 
 export const modelParams = uuidParams('revId')
@@ -176,12 +177,23 @@ export const manualSchema = z.object({
     x: between(-5000, 5000).optional(),
     y: between(-5000, 5000).optional(),
     angle: between(-360, 360).optional(),
+    // Milling options (millOptions.ts): all off when left out
+    entry: z.enum(['RAMP', 'HELIX']).optional(),
+    helixDia: between(0.5, 200).optional(),
+    helixAngle: between(1, 10).optional(),
+    lead: z.enum(['NONE', 'ARC', 'LINE']).optional(),
+    leadSize: between(0.2, 50).optional(),
+    comp: z.boolean().optional(),
+    compNo: z.number().int().min(1).max(200).optional(),
+    trochoidal: z.boolean().optional(),
   }).refine(o => (o.kind !== 'MILL' && o.kind !== 'FACE') || o.toolDia, 'Give the cutter diameter')
     .refine(o => o.kind !== 'TAP' || o.thread, 'Choose the thread')
     .refine(o => o.kind !== 'THREAD_MILL' || (o.thread && o.majorDia && o.toolDia), 'Give the thread, its diameter and the thread mill diameter')
     .refine(o => o.kind !== 'REST' || o.toolDia, 'Give the diameter of the smaller cutter')
     .refine(o => o.kind !== 'ENGRAVE' || (o.text && o.height && o.depth && o.toolDia), 'Give the text, letter height, depth and tool tip diameter')
-    .refine(o => o.kind !== 'FACE' || o.side, 'Choose the side to face')).min(1).max(60),
+    .refine(o => o.kind !== 'FACE' || o.side, 'Choose the side to face')
+    .refine(o => o.kind === 'MILL' || !hasMillOptions(o), 'Helical entry, lead-in / lead-out, compensation and trochoidal paths belong to milling only')
+    .refine(o => !o.comp || o.lead !== 'ARC', 'Cutter compensation must start on a straight move: choose a line lead-in or turn compensation off')).min(1).max(60),
 })
 export type ManualInput = z.infer<typeof manualSchema>
 

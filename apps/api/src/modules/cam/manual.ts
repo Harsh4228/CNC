@@ -4,12 +4,13 @@
 import type { PartFeatures } from './features'
 import { round3 } from './features'
 import { type ByHandOp, type DrillProgram, type MillSettings, drillPrograms } from './mill'
+import { type MillOptionInput, millOptionsOf } from './millOptions'
 import { type ExtraKind, type ExtraParams, EXTRA_NAMES, extraOperation, isExtraKind, sideHeader } from './extra'
 import { type P2, type Pocket, circleLoop, inside, polygonOf } from './pockets'
 import { type Solid, type V, dot, sub } from './step'
 import { type ZeroChoice, type Side, checkZero, describeZero, isAxisZero, resolveZero, shiftPart, unshift } from './zero'
 
-export interface ManualOperation extends ExtraParams {
+export interface ManualOperation extends ExtraParams, MillOptionInput {
   kind: ByHandOp['kind'] | ExtraKind
   /** H0, H1 … holes and P0, P1 … pockets, as modelFeatures names them */
   features: string[]
@@ -151,6 +152,7 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
     if (op.kind === 'CHAMFER' && (!op.chamfer || !op.toolDia)) throw new Error(`${at}: give the chamfer width and the tool tip diameter.`)
     if (op.kind === 'CSINK' && !op.csDia) throw new Error(`${at}: give the countersink diameter.`)
     if (op.kind !== 'FACE' && !op.features.length) throw new Error(`${at}: nothing is chosen.`)
+    const opts = millOptionsOf(op, at)
     if (op.kind !== 'MILL' && op.kind !== 'FACE' && op.kind !== 'CHAMFER' && pockets.length) throw new Error(`${at}: a pocket can only be milled.`)
 
     const sides = op.kind === 'FACE' ? [op.side!] : (['A', 'B'] as const).filter(s => holes.some(h => h.hole.side === s) || pockets.some(p => p.side === s))
@@ -169,7 +171,7 @@ export function manualPrograms(model: PartFeatures, operations: ManualOperation[
       const state = done[side]
       const made = drillPrograms(
         mine.map(h => h.hole), settings, name, pockets.filter(p => p.side === side), part.turned ? undefined : part.extentBy[side], 0,
-        { kind: op.kind, toolNo: op.toolNo, rpm: op.rpm, feed: op.feed, peck: op.peck, dwell: op.dwell, shift: op.shift, csDia: op.csDia, leftHand: op.leftHand, chamfer: op.chamfer, tip: op.toolDia, walls: op.walls, cut: state?.cut ?? [], above, faceSide: op.side },
+        { kind: op.kind, toolNo: op.toolNo, rpm: op.rpm, feed: op.feed, peck: op.peck, dwell: op.dwell, shift: op.shift, csDia: op.csDia, leftHand: op.leftHand, chamfer: op.chamfer, tip: op.toolDia, walls: op.walls, opts, cut: state?.cut ?? [], above, faceSide: op.side },
       ).find(p => p.side === side)
       if (!made) continue
 

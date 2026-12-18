@@ -48,6 +48,18 @@ describe('adding an operation', () => {
     const tap = buildOperation(form({ kind: 'TAP', left: true }), ['H1'], 2, { name: 'M8x1.25', pitch: 1.25 })
     expect(tap).toMatchObject({ thread: { name: 'M8x1.25', pitch: 1.25 }, leftHand: true })
   })
+  test('milling options are sent only when on, and compensation turns an arc lead into a line', () => {
+    const plain = buildOperation(form({ kind: 'MILL', toolDia: '8' }), ['P1'], 3)
+    expect(plain).not.toHaveProperty('entry')
+    expect(plain).not.toHaveProperty('lead')
+    expect(plain).not.toHaveProperty('comp')
+    const all = buildOperation(form({ kind: 'MILL', toolDia: '8', entry: 'HELIX', helixDia: '5', lead: 'ARC', leadSize: '3', trochoidal: true }), ['P1'], 3)
+    expect(all).toMatchObject({ entry: 'HELIX', helixDia: 5, lead: 'ARC', leadSize: 3, trochoidal: true })
+    const comp = buildOperation(form({ kind: 'MILL', toolDia: '8', lead: 'ARC', comp: true, compNo: '12' }), ['P1'], 3)
+    expect(comp).toMatchObject({ comp: true, compNo: 12, lead: 'LINE' })
+    expect(buildOperation(form({ kind: 'DRILL', entry: 'HELIX', comp: true }), ['H1'], 3)).not.toHaveProperty('comp')
+    expect(operationSummary(comp)).toContain('G41/G42')
+  })
   test('the card line lists what was set', () => {
     expect(operationSummary({ kind: 'DRILL', features: [], toolNo: 1, peck: 3, rpm: 900, feed: 120 })).toBe('peck 3 · 900 rpm · F120')
     expect(operationSummary({ kind: 'SPOT', features: [], toolNo: 1 })).toBe('')

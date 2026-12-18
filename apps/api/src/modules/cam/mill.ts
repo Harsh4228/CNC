@@ -4,6 +4,7 @@
 import type { Hole } from './features'
 import { round3 } from './features'
 import { rotaryProgram } from './rotary'
+import { type Move, type MillOptions, finishPlan, linkIsFree, helixMoves, helixSpot, helixStart, trochoidal } from './millOptions'
 import { type P2, type Pocket, type PocketPath, type Seg2, along, circleLoop, dist, inside, offsetLoop, openPath, pocketPath, polygonOf, reverse } from './pockets'
 
 export interface Tap { holeDia: number; name: string; pitch: number; drillDia: number }
@@ -79,6 +80,8 @@ export interface ByHandOp {
   above: Pocket[]
   /** The side a face milling operation works on */
   faceSide?: 'A' | 'B'
+  /** Milling: helical entry, lead-in / lead-out, cutter compensation, trochoidal slots (millOptions.ts) */
+  opts?: MillOptions
 }
 
 /** The part's size across the axis, for face milling */
@@ -181,18 +184,25 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
     }
     const rapid = (p: P2) => code.push(`G00 X${num(p[0])} Y${num(p[1])}`)
     let at: P2 = [0, 0], z = s.safeZ
-    const line = (p: P2, feed: number, to = z) => {
-      code.push(`G01${dist(at, p) > 1e-6 ? ` X${num(p[0])} Y${num(p[1])}` : ''}${Math.abs(to - z) > 1e-6 ? ` Z${num(to)}` : ''} F${feed}`)
+    const line = (p: P2, feed: number, to = z, words = '') => {
+      code.push(`G01${words ? ` ${words}` : ''}${dist(at, p) > 1e-6 ? ` X${num(p[0])} Y${num(p[1])}` : ''}${Math.abs(to - z) > 1e-6 ? ` Z${num(to)}` : ''} F${feed}`)
       minutes += Math.hypot(dist(at, p), to - z) / feed
       at = p; z = to
     }
-    const arc = (seg: Seg2, feed: number) => {
+    const arc = (seg: Seg2, feed: number, to = z) => {
       const { c, r, ccw } = seg.arc!
-      code.push(`${ccw ? 'G03' : 'G02'} X${num(seg.to[0])} Y${num(seg.to[1])} I${num(c[0] - seg.from[0])} J${num(c[1] - seg.from[1])} F${feed}`)
+      code.push(`${ccw ? 'G03' : 'G02'} X${num(seg.to[0])} Y${num(seg.to[1])}${Math.abs(to - z) > 1e-6 ? ` Z${num(to)}` : ''} I${num(c[0] - seg.from[0])} J${num(c[1] - seg.from[1])} F${feed}`)
       let turn = Math.atan2(seg.to[1] - c[1], seg.to[0] - c[0]) - Math.atan2(seg.from[1] - c[1], seg.from[0] - c[0])
       turn = ((ccw ? turn : -turn) + 4 * Math.PI) % (2 * Math.PI)
       minutes += r * turn / feed
-      at = seg.to
+      at = seg.to; z = to
+    }
+    /** Moves from millOptions.ts: lines and arcs, some going down at the plunge rate, some with G41 / G40 words */
+    const play = (moves: Move[], feed: number, plunge: number) => {
+      for (const m of moves) {
+        if (m.seg.arc) arc(m.seg, m.slow ? plunge : feed, m.z ?? z)
+        else line(m.seg.to, m.slow ? plunge : feed, m.z ?? z, m.words)
+      }
     }
     const follow = (path: Seg2[], feed: number) => { for (const seg of path) seg.arc ? arc(seg, feed) : line(seg.to, feed) }
     /** Up out of the part, across, and down to just over `above` */
@@ -273,6 +283,21 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
           const { pocket, path, name: label } = m
           code.push(note(label))
           const bottom = pocket.floor - (pocket.through ? 1 : 0)
+          const o = hand?.opts, closed = !pocket.open
+          // Options (millOptions.ts): each falls back to the plain path, with a note, when it cannot be made safely
+          const said = new Set<string>()
+          const say = (text: string) => { if (!said.has(text)) { said.add(text); notes.push(`${label}: ${text}`) } }
+          const troch = o?.trochoidal && closed && !hand?.walls ? trochoidal(pocket, dia, s.allowance, !!s.conventional, o.helix?.angle ?? 3, s.stepDown) : null
+          const loops = troch && 'why' in troch ? (say(`trochoidal path not used, ${troch.why}.`), null) : troch
+          if (loops) say(`trochoidal clearing: ${loops.count} loops of path �${round3(2 * loops.rho)}, climb or conventional as the pocket, step ${round3(0.15 * dia)} mm along the slot.`)
+          const spots = new Map<string, ReturnType<typeof helixSpot>>()
+          // Helical entry: the row with the most room first, then outward both ways; each row beside one just cut is reached at depth
+          let rowList = path.rows
+          if (o?.helix && closed && !loops) {
+            for (const [from, to] of path.rows) spots.set(`${from}|${to}`, helixSpot(pocket, [from, to], dia, s.allowance, o.helix.dia))
+            const best = path.rows.reduce((b, [from, to], i) => (spots.get(`${from}|${to}`)?.rho ?? -1) > (spots.get(`${path.rows[b][0]}|${path.rows[b][1]}`)?.rho ?? -1) ? i : b, 0)
+            rowList = [...path.rows.slice(0, best + 1).reverse(), ...path.rows.slice(best + 1)]
+          }
           // Where the metal may begin: the pocket's own mouth only when that is certainly open
           const top = openedTo(m, milled.indexOf(m)) ? pocket.top : T
           const depth = top - bottom
@@ -280,7 +305,29 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
           let above = top
           for (let k = 1; k <= levels; k++) {
             const level = k === levels ? bottom : top - depth * k / levels
-            for (const [from, to] of hand?.walls ? [] : path.rows) {
+            if (loops) {
+              moveTo(loops.start, above)
+              play(loops.down(above + 1, level)!, feed, plunge)
+              play(loops.loops, feed, plunge)
+            }
+            let cutHere = !!loops
+            for (const [from, to] of hand?.walls || loops ? [] : rowList) {
+              // Beside a row already cut at this height the cutter moves over at depth: no entry needed
+              if (o?.helix && closed && cutHere) {
+                const [near, far] = dist(at, from) <= dist(at, to) ? [from, to] : [to, from]
+                if (dist(at, near) <= dia && linkIsFree(pocket, at, near, dia, s.allowance)) { line(near, feed); line(far, feed); continue }
+              }
+              cutHere = true
+              const key = `${from}|${to}`
+              const spot = o?.helix && closed ? spots.get(key) : null
+              const spin = spot ? helixMoves(spot, above + 1, level, !s.conventional, o!.helix!.angle) : null
+              if (spot && spin) {
+                moveTo(helixStart(spot), above)
+                play(spin, feed, plunge)
+                line(spot.c, feed); line(from, feed); line(to, feed)
+                continue
+              }
+              if (o?.helix && closed) say('no room for a helical entry here (the ring needs a clear circle of the cutter plus its path), so it is ramped in.')
               moveTo(from, above)
               if (dist(from, to) >= dia) {
                 // Ramp down along the row, then clean the ramp on the way back and forward
@@ -301,9 +348,23 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
           }
           // Walls on size, in steps no deeper than the cutter is wide
           const passes = Math.max(1, Math.ceil(depth / dia))
+          // Lead-in / lead-out and G41 / G42 for the walls of a closed pocket, planned once for every loop
+          const plans = o?.lead && closed ? path.finish.map((loop, li) => {
+            if (!path.rows.length && !hand?.walls) return { why: 'the pocket is too narrow to clear first' }
+            const wall = s.conventional ? reverse(pocket.loops[li]) : pocket.loops[li]
+            return finishPlan({ loop, wall, pocket, tool: dia, allowance: s.allowance, sg: s.conventional ? -1 : 1, lead: o.lead!, comp: o.comp, dialect: s.dialect })
+          }) : []
+          for (const plan of plans) say('why' in plan ? `lead-in / lead-out ${o?.comp ? 'and compensation ' : ''}not used on one wall, ${plan.why}; it is cut without.` : `walls: ${plan.note}.`)
           for (let k = 1; k <= passes; k++) {
             const level = k === passes ? bottom : top - depth * k / passes
-            for (const loop of path.finish) {
+            for (const [li, loop] of path.finish.entries()) {
+              const plan = plans[li]
+              if (plan && !('why' in plan)) {
+                moveTo(plan.plunge, top)
+                line(plan.plunge, plunge, level)
+                play(plan.moves, feed, plunge)
+                continue
+              }
               if (pocket.open) {
                 // Fed down from over the part, then straight along the wall
                 moveTo(loop[0].from, top)
@@ -331,12 +392,13 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
             }
           }
           for (const loop of path.finish) paths.push(loop.flatMap(seg => along(seg, 1)))
-          for (const row of path.rows) paths.push(row)
+          if (loops) paths.push(loops.path)
+          else for (const row of path.rows) paths.push(row)
         }
       })
     }
     if (hand?.walls && milled.length) notes.push('Contour only: the walls are cut at full width of the cutter with nothing roughed by this operation. Rough the pocket first.')
-    if (milled.length) notes.push('Pockets are cut with the cutter centre on the path: no G41 offset. The end mill must be centre cutting.')
+    if (milled.length) notes.push(hand?.opts?.comp ? 'Cutter compensation (G41 / G42) is used on the finished walls of closed pockets only; roughing, and any wall that has no room for a lead-in, keep the cutter centre on the path. The end mill must be centre cutting.' : 'Pockets are cut with the cutter centre on the path: no G41 offset. The end mill must be centre cutting.')
     if (milled.some(m => m.pocket.open)) notes.push('Steps and open slots run off the edge of the part: keep vices and clamps below the floors and out of the cutter\'s way.')
 
     /* ── Drilling and tapping ── */

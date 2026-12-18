@@ -13,6 +13,7 @@ import { EXTRA_LABELS } from '@/lib/camExtra'
 import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import { buildOperation, COMMON_KINDS, EMPTY_OPERATION, fieldsFor, KIND_HELP, KIND_LABELS, kindName, missingFor, operationSummary, operationTarget, type FieldKey, type OperationForm } from '@/lib/camWorkspace'
 import { ByHandExtra } from './ByHandExtra'
+import { ByHandMillOptions } from './ByHandMillOptions'
 import { Fold, Help, Hint, Panel, SELECT } from './CamUi'
 import { OperationLists } from './OperationLists'
 import { Surface3D } from './Surface3D'
@@ -178,6 +179,9 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
                 </div>
                 {groups.advanced.length > 0 && (
                   <Fold title="Advanced"><div className="grid gap-3 sm:grid-cols-2">{groups.advanced.map(render)}</div></Fold>
+                )}
+                {f.kind === 'MILL' && (
+                  <Fold title="Advanced milling" summary="entry, lead-in, G41 / G42, slots"><ByHandMillOptions form={form} set={set} dialect={settings.mill.dialect === 'SIEMENS' ? 'SIEMENS' : 'FANUC'} /></Fold>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="outline" disabled={!!missing} onClick={add}><Plus className="mr-1 h-4 w-4" />Add operation</Button>

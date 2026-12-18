@@ -34,8 +34,8 @@ Y deep-hole peck drill by hand (G83 full retract, G73 chip breaking on Fanuc; wr
 ## Milling
 Y face mill · Y closed pockets with islands · Y slots · Y steps and open slots · Y finishing pass · P depth per pass ·
 Y contour (finish walls only) of picked pockets · Y chamfer of picked pockets and holes (90° chamfer mill) · N contour on free edges · P rest milling of a picked closed pocket after a bigger cutter (corners and walls; one bigger cutter; not steps) · P engraving of single-stroke text (built-in A-Z 0-9 - . / : font, outer face or pocket floor) · N T-slot and
-dovetail · N high-speed (trochoidal) paths · N helical entry · N lead in / lead out choice · N cutter compensation G41 /
-G42 · Y climb / conventional choice for pocket, contour and chamfer loops (global option, by hand)
+dovetail (not done: the pocket data has no undercut faces) · P high-speed (trochoidal) paths for straight slots (one row of loops; by hand, option; not proven on a machine) · P helical entry into closed pockets (by hand, option; falls back to a ramp with a note) · P lead in / lead out choice, arc or line, on the walls of closed pockets (by hand, option) · P cutter compensation G41 /
+G42 with D offset on the finish walls (by hand, option, default off, straight start-up only, Fanuc and Siemens words not checked on a controller) · Y climb / conventional choice for pocket, contour and chamfer loops (global option, by hand)
 
 ## 3D surfaces, 4th and 5th axis
 P 4th axis indexing for radial holes · P 3+2 axis (indexed) positioning: angles for table-table or head-table, then holes and
