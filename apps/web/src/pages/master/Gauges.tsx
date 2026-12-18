@@ -77,7 +77,7 @@ export default function Gauges() {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Row actions"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => navigate(`/master/gauges/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate(`/master/gauges/${row.original.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
@@ -95,7 +95,7 @@ export default function Gauges() {
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Instruments & Gauges' }]}
         actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="gauges" /><Button onClick={() => navigate('/master/gauges/new')}><Plus className="mr-2 h-4 w-4" />New instrument</Button></div>}
       />
-      <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-7">
         <KPICard title="Instruments" value={stock.total.all} icon={Ruler} />
         <KPICard title="In store" value={stock.total.store} icon={Warehouse} color="green" />
         <KPICard title="Issued" value={stock.total.issued} icon={PackageMinus} color="blue" />

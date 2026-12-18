@@ -86,7 +86,7 @@ export default function Vendors() {
       cell: ({ row }) => (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}>
+            <Button variant="ghost" size="icon" aria-label="Row actions" onClick={(e) => e.stopPropagation()}>
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -127,7 +127,8 @@ export default function Vendors() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search by name or code..."
+        searchPlaceholder="Search by name, code or city…"
+        emptyMessage="None found. Clear the search or filters, or press New Vendor at the top to add one."
         onRowClick={(row) => navigate(`/master/vendors/${row.id}`)}
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}

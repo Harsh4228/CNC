@@ -126,7 +126,7 @@ function VendorDetailPage() {
     { accessorKey: 'deliveryDate', header: 'Delivery',     cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     { accessorKey: 'status',       header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     { id: 'go', header: '', cell: ({ row }) => (
-      <Button variant="ghost" size="icon" onClick={() => navigate(`/sales/orders/${row.original.id}`)}>
+      <Button variant="ghost" size="icon" aria-label="Open" onClick={() => navigate(`/sales/orders/${row.original.id}`)}>
         <ChevronRight className="h-4 w-4" />
       </Button>
     )},
@@ -139,7 +139,7 @@ function VendorDetailPage() {
     { accessorKey: 'totalAmount', header: 'Amount',       cell: ({ getValue }) => formatCurrency(parseFloat(getValue() as string) || 0) , meta: { filterType: 'number' }},
     { accessorKey: 'status',      header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     { id: 'go', header: '', cell: ({ row }) => (
-      <Button variant="ghost" size="icon" onClick={() => navigate(`/sales/quotations/${row.original.id}`)}>
+      <Button variant="ghost" size="icon" aria-label="Open" onClick={() => navigate(`/sales/quotations/${row.original.id}`)}>
         <ChevronRight className="h-4 w-4" />
       </Button>
     )},
@@ -153,7 +153,7 @@ function VendorDetailPage() {
     { accessorKey: 'unit',       header: 'Unit' },
     { accessorKey: 'isActive',   header: 'Status',       cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
     { id: 'go', header: '', cell: ({ row }) => (
-      <Button variant="ghost" size="icon" onClick={() => navigate(`/master/items/${row.original.id}`)}>
+      <Button variant="ghost" size="icon" aria-label="Open" onClick={() => navigate(`/master/items/${row.original.id}`)}>
         <ExternalLink className="h-3.5 w-3.5" />
       </Button>
     )},
@@ -187,7 +187,7 @@ function VendorDetailPage() {
       return <span className={overdue ? 'text-red-600 font-medium' : ''}>{formatDate(d)}</span>
     }, meta: { filterType: 'date' }},
     { id: 'go', header: '', cell: ({ row }) => (
-      <Button variant="ghost" size="icon" onClick={() => navigate(`/production/work-orders/${row.original.id}`)}>
+      <Button variant="ghost" size="icon" aria-label="Open" onClick={() => navigate(`/production/work-orders/${row.original.id}`)}>
         <ChevronRight className="h-4 w-4" />
       </Button>
     )},
@@ -275,8 +275,8 @@ function VendorDetailPage() {
             { value: 'invoices', label: <>Invoices {invoices.length > 0 && <Badge variant="secondary" className="ml-1">{invoices.length}</Badge>}</> },
             { value: 'pending', label: <>Pending POs {purchases.pendingPos.length > 0 && <Badge variant="secondary" className="ml-1 bg-amber-100 text-amber-700">{purchases.pendingPos.length}</Badge>}</> },
             { value: 'po-history', label: <>Purchase Orders {purchases.pos.length > 0 && <Badge variant="secondary" className="ml-1">{purchases.pos.length}</Badge>}</> },
-            { value: 'grn-history', label: 'Goods Receipts' },
-            { value: 'supplier', label: 'Supplier Performance' },
+            { value: 'grn-history', label: 'Goods received' },
+            { value: 'supplier', label: 'Supplier rating' },
           ]}
         />
 
@@ -309,7 +309,7 @@ function VendorDetailPage() {
           )}
 
           {/* KPI strip */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {[
               { label: 'Total Orders',     value: orders.length,               icon: FileText,       color: 'text-blue-500' },
               { label: 'Total Revenue',    value: hasFinance ? formatCurrency(totalRevenue) : '—', icon: TrendingUp,     color: 'text-emerald-500' },

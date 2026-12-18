@@ -54,8 +54,8 @@ export default function Items() {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Row actions" onClick={(e) => e.stopPropagation()}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
             <DropdownMenuItem onClick={() => navigate(`/master/items/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate(`/master/items/${row.original.id}?mode=edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
           </DropdownMenuContent>
@@ -68,7 +68,7 @@ export default function Items() {
     <div>
       <PageHeader
         title="Items"
-        description="Manage parts and items master data"
+        description="Every part you make or machine for a customer. Open one to see its drawing, routing and cost."
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Items' }]}
         actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="items" /><Button onClick={() => navigate('/master/items/new')}><Plus className="mr-2 h-4 w-4" />New Item</Button></div>}
       />
@@ -80,7 +80,8 @@ export default function Items() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search items..."
+        searchPlaceholder="Search by part code, name or drawing number…"
+        emptyMessage="None found. Clear the search or filters, or press New Item at the top to add one."
         onRowClick={(row) => navigate(`/master/items/${row.id}`)}
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}

@@ -85,7 +85,7 @@ export function MachineStateTab({ machineId, machineCode }: { machineId: string;
             {h && h.reportedMin > 0 && (
               <div>
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Last 24 hours</p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
                   {[
                     ['Running', h.runningMin], ['Spindle on', h.spindleMin], ['Stopped', h.idleMin], ['Alarm', h.alarmMin], ['Switched off', h.offMin],
                   ].map(([label, min]) => (

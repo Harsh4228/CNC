@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
+import { FormSection } from './ui/FormSection'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
@@ -115,8 +116,10 @@ export default function GaugeForm() {
       backTo="/master/gauges"
       onSubmit={handleSubmit((d) => mutation.mutate(d))}
       saving={mutation.isPending}
+      card={false}
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="space-y-4">
+      <FormSection title="Instrument" hint="What it is and what it cost.">
         <FormField label="Instrument ID" required error={errors.code?.message}><Input {...register('code')} className="font-mono" placeholder="e.g. GO/VC-01" /></FormField>
         <FormField label="Name" hint="Blank = the description"><Input {...register('name')} /></FormField>
         <FormField label="Type" hint="Instrument, Gauge, or add your own">
@@ -153,11 +156,15 @@ export default function GaugeForm() {
           )}
         </FormField>
         <FormField label="Price (₹)" required error={errors.price?.message}><Input {...register('price')} type="number" min="0" step="0.01" /></FormField>
+      </FormSection>
+      <FormSection title="Make and range" hint="As printed on the instrument.">
         <FormField label="Serial no."><Input {...register('serialNo')} className="font-mono" /></FormField>
         <FormField label="Make"><Input {...register('make')} placeholder="e.g. Mitutoyo, Insize" /></FormField>
         <FormField label="Range" hint="As written, e.g. 0-300 or 1600 X 1000"><Input {...register('rangeText')} /></FormField>
         <FormField label="Least count (mm)" error={errors.leastCount?.message}><Input {...register('leastCount')} type="number" min="0" step="any" placeholder="e.g. 0.01" /></FormField>
         <FormField label="Location"><Input {...register('storageLocation')} placeholder="e.g. QC room, Cabinet A" /></FormField>
+      </FormSection>
+      <FormSection title="Calibration" hint="The due date is worked out for you from the calibration date.">
         <FormField label="Calibration every (days)" error={errors.calibrationFrequencyDays?.message}>
           <div className="flex flex-wrap items-center gap-1.5">
             <Input {...register('calibrationFrequencyDays')} type="number" min="1" className="w-24" />
@@ -174,6 +181,7 @@ export default function GaugeForm() {
           <Input {...register('nextCalibrationDue')} type="date" />
         </FormField>
         <FormField label="Certificate no."><Input {...register('certificateNo')} /></FormField>
+      </FormSection>
       </div>
     </FormPage>
   )

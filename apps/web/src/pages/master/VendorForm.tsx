@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
+import { FormSection } from './ui/FormSection'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -68,8 +69,10 @@ export default function VendorForm() {
       backTo="/master/vendors"
       onSubmit={handleSubmit((d) => mutation.mutate(d))}
       saving={mutation.isPending}
+      card={false}
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="space-y-4">
+      <FormSection title="Who they are" hint="Name, short code and what you do with them.">
         <FormField label="Code" error={errors.code?.message} hint="Leave empty: the next code (V0001…) is given when you save. You can change it later.">
           <Input {...register('code')} placeholder="Given automatically" />
         </FormField>
@@ -86,6 +89,8 @@ export default function VendorForm() {
             </SelectContent>
           </Select>
         </FormField>
+      </FormSection>
+      <FormSection title="Contact" hint="Who to call or write to.">
         <FormField label="Contact Person" error={errors.contactPerson?.message}>
           <Input {...register('contactPerson')} />
         </FormField>
@@ -95,12 +100,16 @@ export default function VendorForm() {
         <FormField label="Email" error={errors.email?.message}>
           <Input {...register('email')} type="email" />
         </FormField>
+      </FormSection>
+      <FormSection title="Tax and lot numbers" hint="Used on invoices, challans and lot numbers.">
         <FormField label="GST Number" error={errors.gstNumber?.message}>
           <Input {...register('gstNumber')} placeholder="22AAAAA0000A1Z5" />
         </FormField>
         <FormField label="Prefix" required error={errors.prefix?.message} hint="Short code of the firm — starts its lot numbers (L<prefix><challan>…)">
           <Input {...register('prefix')} maxLength={10} placeholder="e.g. GLB" className="uppercase" />
         </FormField>
+      </FormSection>
+      <FormSection title="Address" hint="Printed on challans and e-way bills.">
         <FormField label="City" error={errors.city?.message}>
           <Input {...register('city')} placeholder="Ahmedabad" />
         </FormField>
@@ -110,6 +119,8 @@ export default function VendorForm() {
         <FormField label="PIN code" error={errors.pincode?.message} hint="Needed on e-invoices and e-way bills">
           <Input {...register('pincode')} inputMode="numeric" maxLength={6} placeholder="382445" />
         </FormField>
+      </FormSection>
+      <FormSection title="Payment" hint="How long each side has to pay.">
         <FormField label="Credit Terms (days)" error={errors.creditTermsDays?.message} hint="Days they have to pay your invoices">
           <Input {...register('creditTermsDays')} type="number" min={0} placeholder="30" />
         </FormField>
@@ -122,6 +133,7 @@ export default function VendorForm() {
         <FormField label="Notes" error={errors.notes?.message} className="md:col-span-2">
           <Textarea {...register('notes')} rows={2} />
         </FormField>
+      </FormSection>
       </div>
     </FormPage>
   )

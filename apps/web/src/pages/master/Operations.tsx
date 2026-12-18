@@ -55,7 +55,7 @@ export default function Operations() {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Row actions"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => navigate(`/master/operations/${row.original.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
             <DropdownMenuItem className="text-destructive" onClick={() => { setDeleting(row.original.id); setDeleteOpen(true) }}><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
@@ -69,7 +69,7 @@ export default function Operations() {
     <div>
       <PageHeader
         title="Operations"
-        description="Manage manufacturing operations"
+        description="The kinds of work a part goes through (turning, milling, inspection…). Routings are built from these."
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Operations' }]}
         actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="operations" /><Button onClick={() => navigate('/master/operations/new')}><Plus className="mr-2 h-4 w-4" />New Operation</Button></div>}
       />
@@ -80,6 +80,8 @@ export default function Operations() {
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
         searchable
+        searchPlaceholder="Search by code or name…"
+        emptyMessage="None found. Clear the search or filters, or press New Operation at the top to add one."
 
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}
