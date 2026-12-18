@@ -78,6 +78,13 @@ export interface CamRouteChange {
   steps: { stepId?: string; operationId?: string; machineType?: string | null; cycleTimeMin: number; notes?: string }[]
 }
 
+export type DfmSeverity = 'info' | 'warn' | 'risk'
+export interface DfmFinding { severity: DfmSeverity; rule: string; where: string; message: string; suggestion: string; why: string; source: string; balloon?: string | null }
+export interface DfmReportData {
+  findings: DfmFinding[]; drawing: string | null; turned: boolean
+  summary: { setups: number; directions: string[]; difficulty: 1 | 2 | 3 | 4 | 5; specialTools: string[]; counts: Record<DfmSeverity, number> }
+}
+
 export const camApi = {
   list: (params?: object) =>
     api.get('/cam/models', { params }).then((r) => r.data),
@@ -86,6 +93,9 @@ export const camApi = {
     api.post('/cam/models', data, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data),
   open: (revId: string): Promise<CamModel> =>
     api.get(`/cam/models/${revId}`).then((r) => r.data),
+  /** Manufacturability review: findings by severity, set-ups, difficulty, special tools */
+  dfm: (revId: string): Promise<DfmReportData> =>
+    api.get(`/cam/models/${revId}/dfm`).then((r) => r.data),
   /** The faces of the model, for the 3D view */
   shape: (revId: string): Promise<CamShape> =>
     api.get(`/cam/models/${revId}/shape`).then((r) => r.data),

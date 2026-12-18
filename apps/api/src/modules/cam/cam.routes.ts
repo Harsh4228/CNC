@@ -8,6 +8,7 @@ import { drawingController as drawing } from '../engineering/controllers/drawing
 import { emptyQuery } from '../engineering/engineering.validation'
 import { camController as cam } from './cam.controller'
 import { surfaceController as surface } from './surface.controller'
+import { dfmController as dfm } from './dfm.controller'
 import { roughingSchema, stlSchema, tiltedSchema } from './surface.validation'
 import { generateSchema, latheHandSchema, listQuery, manualSchema, modelParams, routeSchema, uploadSchema } from './cam.validation'
 
@@ -19,6 +20,7 @@ router.get('/models', view, validate({ query: listQuery }), cam.list)
 router.post('/models', use, ...uploadFile, cam.onlyStepFiles, validate({ body: uploadSchema }), drawing.upload)
 router.get('/models/:revId', view, validate({ params: modelParams, query: emptyQuery }), cam.get)
 router.get('/models/:revId/shape', view, validate({ params: modelParams, query: emptyQuery }), cam.shape)
+router.get('/models/:revId/dfm', view, validate({ params: modelParams, query: emptyQuery }), dfm.get)
 router.post('/models/:revId/generate', view, validate({ params: modelParams, body: generateSchema }), cam.generate)
 router.post('/models/:revId/lathe', view, validate({ params: modelParams, body: latheHandSchema }), cam.lathe)
 router.post('/models/:revId/manual', view, validate({ params: modelParams, body: manualSchema }), cam.manual)
