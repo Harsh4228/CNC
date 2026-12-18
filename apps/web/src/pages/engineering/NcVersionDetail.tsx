@@ -57,10 +57,12 @@ export default function NcVersionDetail() {
  */
 const NcSimulator = lazy(() => import('@/components/engineering/NcSimulator')) // three.js is its own download
 
-export function NcVersionWorkflow({ programId, versionId, embedded = false, onOpenVersion }: {
+export function NcVersionWorkflow({ programId, versionId, embedded = false, onOpenVersion, only }: {
   programId: string
   versionId: string
   embedded?: boolean
+  /** Show only these tabs (the item workspace shows one stage of the workflow per step); the first one opens */
+  only?: readonly string[]
   onOpenVersion?: (programId: string, versionId: string) => void
 }) {
   const navigate = useNavigate()
@@ -70,7 +72,9 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
   const [setupElapsed, setSetupElapsed] = useState(0)
   // ?tab= opens a tab straight away (links from the item's Manufacturing tab)
   const [searchParams] = useSearchParams()
-  const [tab, setTab] = useState(['plan', 'gcode', 'simulate', 'simulation', 'sheets'].includes(searchParams.get('tab') ?? '') ? searchParams.get('tab')! : 'plan')
+  const urlTab = embedded ? '' : searchParams.get('tab') ?? ''
+  const [tab, setTab] = useState(only?.length ? only[0] : ['plan', 'gcode', 'simulate', 'simulation', 'sheets'].includes(urlTab) ? urlTab : 'plan')
+  const shows = (t: string) => !only || only.includes(t)
   const { user } = useAuth()
 
   // Program + version detail
@@ -294,12 +298,12 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
       <ProgressBar activeStep={activeStep} />
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="mb-4">
-          <TabsTrigger value="plan"><ClipboardList className="mr-1 h-3.5 w-3.5" />Setup Plan</TabsTrigger>
-          <TabsTrigger value="gcode"><Code2 className="mr-1 h-3.5 w-3.5" />G-code</TabsTrigger>
-          <TabsTrigger value="simulate"><Box className="mr-1 h-3.5 w-3.5" />Simulate on 3D model</TabsTrigger>
-          <TabsTrigger value="simulation"><MonitorPlay className="mr-1 h-3.5 w-3.5" />Simulation</TabsTrigger>
-          <TabsTrigger value="sheets"><Flag className="mr-1 h-3.5 w-3.5" />Sheets & Release</TabsTrigger>
+        <TabsList className={cn('mb-4', only?.length === 1 && 'hidden')}>
+          {shows('plan') && <TabsTrigger value="plan"><ClipboardList className="mr-1 h-3.5 w-3.5" />Setup Plan</TabsTrigger>}
+          {shows('gcode') && <TabsTrigger value="gcode"><Code2 className="mr-1 h-3.5 w-3.5" />G-code</TabsTrigger>}
+          {shows('simulate') && <TabsTrigger value="simulate"><Box className="mr-1 h-3.5 w-3.5" />Simulate on 3D model</TabsTrigger>}
+          {shows('simulation') && <TabsTrigger value="simulation"><MonitorPlay className="mr-1 h-3.5 w-3.5" />Simulation</TabsTrigger>}
+          {shows('sheets') && <TabsTrigger value="sheets"><Flag className="mr-1 h-3.5 w-3.5" />Sheets & Release</TabsTrigger>}
         </TabsList>
 
         {/* ── Step 1: Setup Plan ── */}

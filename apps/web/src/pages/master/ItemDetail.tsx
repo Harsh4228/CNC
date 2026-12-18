@@ -33,6 +33,7 @@ import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL,
 import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
 import { ItemPhotoPanel } from '@/components/master/ItemPhotos'
 import { ItemManufacturing } from './itemDetail/ItemManufacturing'
+import { showsInline } from '@/lib/itemWorkspace'
 import { ItemNcPrograms, ItemPpapDocuments, ItemProductionHistory } from './itemDetail/ItemRecordTabs'
 
 // ── Item edit schema ──────────────────────────────────────────────────────────
@@ -82,6 +83,11 @@ function ItemDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { editing } = useEditMode()
   const tab = searchParams.get('tab') ?? 'details'
+  // The Manufacturing workspace holds the routing / dimensions editors inline: this page then leaves out its own
+  // hidden copy of the same editor, so one editor is never mounted twice
+  const rawStep = searchParams.get('step')
+  const inlineRouting = showsInline(tab, rawStep, 'routing')
+  const inlineDims = showsInline(tab, rawStep, 'drawing')
   const setTab = (t: string) => {
     const next = new URLSearchParams(searchParams)
     if (t === 'details') next.delete('tab'); else next.set('tab', t)
@@ -389,12 +395,12 @@ function ItemDetailPage() {
 
         {/* Manufacturing: the part's way from 3D model to release */}
         <TabsContent value="make" className="mt-4">
-          {id && <ItemManufacturing itemId={id} onOpenTab={setTab} />}
+          {id && <ItemManufacturing itemId={id} itemCode={(item as any)?.code ?? 'ITEM'} onOpenTab={setTab} />}
         </TabsContent>
 
         {/* ── Routing (kept mounted so unsaved step changes survive switching tabs) ── */}
         <TabsContent value="routing" forceMount className="mt-4 data-[state=inactive]:hidden">
-          {id && <ItemRoutingPanel itemId={id} itemCode={(item as any)?.code ?? 'ITEM'} />}
+          {id && !inlineRouting && <ItemRoutingPanel itemId={id} itemCode={(item as any)?.code ?? 'ITEM'} />}
         </TabsContent>
 
         {/* ── BOM ─────────────────────────────────────────────── */}
@@ -417,7 +423,7 @@ function ItemDetailPage() {
 
         {/* ── Dimensions: the primary drawing on top, all its dimensions below ── */}
         <TabsContent value="dimensions" forceMount className="mt-4 data-[state=inactive]:hidden">
-          {id && <ItemDimensionsPanel itemId={id} onGoToDrawings={() => setTab('drawings')} />}
+          {id && !inlineDims && <ItemDimensionsPanel itemId={id} onGoToDrawings={() => setTab('drawings')} />}
         </TabsContent>
 
         {/* ── NC Programs ─────────────────────────────────────── */}
