@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
+import { ControlPresets } from './ControlPresets'
+import type { PresetPatch } from '@/lib/controlPresets'
 import { DEFAULT_CAM_SETTINGS, type CamDrill, type CamFaceGroove, type CamLive, type CamPartOff, type CamProfileGroove, type CamZeroEnd } from '@/lib/camSettings'
 
 export interface LatheExtra { partOff: CamPartOff; live: CamLive; drill: CamDrill; faceGroove: CamFaceGroove; profileGroove: CamProfileGroove; zero: { A: CamZeroEnd; B: CamZeroEnd } }
@@ -49,6 +51,7 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
   const pn = (key: keyof CamPartOff) => (n: number | null) => { if (n !== null) part({ [key]: n }) }
   const ln = (key: keyof CamLive) => (n: number | null) => { if (n !== null) live({ [key]: n }) }
   const word = (v: string) => v.toUpperCase().replace(/\s/g, '')
+  const applyPreset = (x: PresetPatch) => onChange({ ...extra, live: { ...l, ...x.live }, partOff: { ...p, ...x.partOff } })
   return (
     <div className="space-y-3 rounded-md border p-3">
       <div>
@@ -83,6 +86,7 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
               The M-codes below are different on every machine. Look them up in your lathe&apos;s manual and enter them: none is guessed, and the code is refused while a needed one is empty.
               The holes come from the model; the drill is the diameter you give (empty: the most common hole).
             </p>
+            <div className="mt-2"><ControlPresets onApply={applyPreset} /></div>
             <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
               <FormField label="Live tool"><Input value={l.tool} maxLength={5} onChange={e => live({ tool: e.target.value.toUpperCase() })} /></FormField>
               <FormField label="Drill diameter (mm)"><Num label="Drill diameter" value={l.drillDia} onChange={n => live({ drillDia: n })} /></FormField>

@@ -1,0 +1,26 @@
+CREATE TYPE "public"."cam_fixture_kind" AS ENUM('CHUCK', 'SOFT_JAWS', 'VICE', 'HOLDER', 'TURRET_HOLDER');--> statement-breakpoint
+CREATE TABLE "cam_fixtures" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"name" varchar(150) NOT NULL,
+	"kind" "cam_fixture_kind" NOT NULL,
+	"maker" varchar(80),
+	"reference_id" varchar(60),
+	"source" varchar(80),
+	"confidence" varchar(10),
+	"outer_dia_mm" numeric(8, 2),
+	"length_mm" numeric(8, 2),
+	"bore_mm" numeric(8, 2),
+	"jaw_height_mm" numeric(8, 2),
+	"jaw_width_mm" numeric(8, 2),
+	"opening_mm" numeric(8, 2),
+	"body_height_mm" numeric(8, 2),
+	"gauge_length_mm" numeric(8, 2),
+	"flange_dia_mm" numeric(8, 2),
+	"max_rpm" integer,
+	"taper" varchar(60),
+	"notes" text,
+	"is_active" boolean DEFAULT true NOT NULL,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"updated_at" timestamp DEFAULT now() NOT NULL,
+	CONSTRAINT "cam_fixtures_name_unique" UNIQUE("name")
+);

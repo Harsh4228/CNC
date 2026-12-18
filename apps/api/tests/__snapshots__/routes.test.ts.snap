@@ -107,6 +107,12 @@ exports[`routes of every module stay the same 1`] = `
     "POST /roughing-stl  handlers=7",
     "POST /models/:revId/route  handlers=4",
   ],
+  "cam/camFixtures.routes.ts": [
+    "GET /  handlers=3",
+    "GET /reference  handlers=3",
+    "POST /  handlers=3",
+    "PUT /:id  handlers=3",
+  ],
   "cam/camLists.routes.ts": [
     "GET /  handlers=3",
     "GET /templates  handlers=3",
