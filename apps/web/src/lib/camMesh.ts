@@ -144,8 +144,25 @@ function zip(first: UV[], second: UV[]): [UV, UV, UV][] {
   return out
 }
 
+/**
+ * A free-form face: the server read its B-spline surface, cut it by its outline and sent the triangles (a face that could not be
+ * trimmed safely comes without, and shows as a gap, with the reason in `refused`). Normals are those of each flat triangle,
+ * turned to look the way the face looks.
+ */
+function nurbsMesh(f: CamFace, face: number): FaceMesh {
+  const positions: number[] = [], normals: number[] = []
+  const t = f.tris ?? []
+  for (let i = 0; i + 8 < t.length; i += 9) {
+    const a: V = [t[i], t[i + 1], t[i + 2]], b: V = [t[i + 3], t[i + 4], t[i + 5]], c: V = [t[i + 6], t[i + 7], t[i + 8]]
+    const n = cross(sub(b, a), sub(c, a)), l = size(n) || 1
+    for (const p of [a, b, c]) { positions.push(...p); normals.push(n[0] / l, n[1] / l, n[2] / l) }
+  }
+  return { face, positions, normals }
+}
+
 /** Triangles of one face. A face that cannot be laid out flat gives none. */
 export function meshFace(f: CamFace, face: number): FaceMesh {
+  if (f.kind === 'NURBS') return nurbsMesh(f, face)
   const { params, point, normal } = surfaceOf(f)
   const loops = f.loops.filter(l => l.length >= 2).map(l => unwrap(f, l, params))
   const rings = loops.filter(l => l.winding !== 0)
@@ -203,6 +220,11 @@ const along = (f: CamFace) => pointsOf(f).map(p => dot(sub(p, f.o), f.d))
 const extent = (values: number[]) => values.length ? Math.max(...values) - Math.min(...values) : 0
 
 export function describeFace(f: CamFace): FaceInfo {
+  if (f.kind === 'NURBS') {
+    const pts = f.tris ?? []
+    const spans = [0, 1, 2].map(k => { const xs = pts.filter((_, i) => i % 3 === k); return xs.length ? round3(Math.max(...xs) - Math.min(...xs)) : 0 }).sort((a, b) => b - a)
+    return { title: 'Free-form surface', rows: [['Size', spans.slice(0, 2).join(' × ')], ['Triangles', `${Math.floor(pts.length / 9)}`], ...(f.refused ? [['Not drawn', f.refused] as [string, string]] : [])], sizes: [] }
+  }
   if (f.kind === 'CYL') {
     const dia = round3(2 * f.R), length = round3(extent(along(f)))
     return {

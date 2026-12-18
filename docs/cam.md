@@ -187,10 +187,42 @@ Two extra functions, in `apps/api/src/modules/cam/`: `mesh.ts` (the model's face
 `POST /cam/roughing-stl` (an STL, read and deleted). Web: `pages/cam/Surface3D.tsx`, to be mounted under the By hand tab.
 Both only read and make code; nothing is stored. Tests: `apps/api/tests/surface3d.test.ts`.
 
-**What the mesh covers.** Planes, cylinders, cones, tori and spheres: the faces the STEP and Parasolid readers read. A model with
-free-form faces is refused with a plain message (it would have holes in it, and the clearance checks need the whole model). Give
-the STEP with analytic faces, or an STL of the part (units: mm). Tests: the mesh of four synthetic solids closes (no open edges)
+**What the mesh covers.** Planes, cylinders, cones, tori and spheres, and **B-spline / NURBS surfaces** (plain, rational and Bezier
+`B_SPLINE_SURFACE_WITH_KNOTS`, read in `step.ts`, evaluated in `surface.nurbs.ts` by Cox-de Boor, ISO 10303-42 layout). A model with
+any other free-form face (surface of revolution or extrusion, offset, swept) or any Parasolid free-form face is refused with a plain
+message (it would have holes in it, and the clearance checks need the whole model). Give the STEP with these faces, or an STL of the
+part (units: mm). Tests: the mesh of four synthetic solids closes (no open edges)
 and its volume is within 0.1 to 1.5 % of the exact one (the difference is the flat triangles on round faces).
+
+**Free-form (B-spline) faces.** The surface is cut along adaptive grid lines (a cell is split while its centre, edge midpoints and
+diagonal are further than 1.4 times the tolerance from the flat chord; tolerance 0.02 mm for cutting, 0.1 mm for the 3D view). The face's
+outline is projected onto the surface (nearest point, then Gauss-Newton) and the patch is trimmed in parameter space with the same
+ear-clipper as the other faces, holes included. **Refused with a plain message, never guessed:** an outline point further than
+`max(0.02, 1e-4 x size)` from the surface, a patch that wraps round (first and last pole rows coincide), a pole edge collapsed to a
+point, an outline that crosses itself. Proven on a synthetic closed body with a B-spline top (my own STEP writer): the mesh stays within
+0.02 mm of the true surface (worst measured vertical error 0.013 mm), the volume of the closed bodies agrees within 0.3 % (rational arc
+and dome too), a trimmed patch with a hole keeps the hole, and roughing runs on the free-form dome. **Known limit:** the vertices put on
+a shared edge by the slicing create hairline T-junctions with the neighbouring plane or cylinder (about 150 open edges on the test body);
+the volume and the clearance checks are not affected, but the mesh is not watertight. Not proven: any real CAD file (only my own writer's).
+
+**3D finishing (Z level and scallop).** `surface.finish.ts`, routes `POST /cam/models/:revId/finishing` and `/cam/finishing-stl`.
+Ball-nose or bull-nose cutter (corner radius set; a flat end mill is refused). Parts steeper than the slope threshold you set are cut by Z
+level (the true waterline of the cutter at each depth, found on the triangles), the rest by raster passes whose step-over comes from the
+ridge (scallop) height you choose: `2 (a + sqrt(2 rc h - h^2)) cos(slope)`. A stock to leave can be set. **Gouge protection:** every vertex
+of the path, and the stretches between vertices, are checked against the real triangles with an exact checker (distance of the ball to each
+triangle); a program with a point inside the part (more than 1e-6 mm at a vertex, more than the path tolerance between vertices) is refused.
+The holder (diameter and stick-out) is checked the same way. The exact fitting of the path has a time limit (15 s); past it, the rest of the
+path comes from a conservative height field (it never cuts in but may stand up to about 0.3 mm high), and the notes say so. Proven on a
+half ball (every point on or outside the true sphere to within the mesh's facet error, and most points resting on it), a stepped block (tops
+and walls reached, leave respected), the steep/shallow split, the ridge height on a simulated cusp, the refusals, and the checker against
+closed-form cases. Limits: 3-axis only (stock under overhangs stays); vertical entry only; speeds are not adjusted for the ball's effective
+diameter; finishing is not applied to the roughing's stock, so air cutting is possible.
+
+**Rest roughing.** `surface.rest.ts`, routes `POST /cam/models/:revId/rest-roughing` and `/cam/rest-roughing-stl`. The first (bigger)
+cutter's passes lower a stock height map (0.4 mm cells); the second, smaller cutter keeps only the stretches of its roughing where stock
+remains within its reach, entering from air. Proven on a stepped block, a ball and a cone: the second pass removes what the first left and
+never leaves the model (a reference stock shrunk by 0.3 mm is used, because the edge of reach is only good to about 0.05 mm). Not proven:
+real parts, a machine; the stock map is a height field, so it does not know overhangs.
 
 **3D roughing by Z-level.** Flat or bull-nose end mill (a bull-nose is treated as a flat cutter of the same diameter: its rounded
 corner reaches less far, so only ever further away than needed). From the top of the part (Z0) down by the step-down, with a level
@@ -228,7 +260,7 @@ the model's origin) and makes the drilling and pocket code with the same functio
 - Not known and not checked: the machine's real axes, signs and zero positions (check them on the first part, slowly), its envelope, the table, the
   fixture, the spindle head, the other axes' positions when tilted, whether the part clears the spindle when it turns. The control's graphics and dry run
   with the part and fixture in place are the check.
-- **True simultaneous 5-axis (moving the rotary axes while cutting) is not done.** There is no 4th-axis wrapping, no blade or impeller work, and no finishing of 3D surfaces.
+- **True simultaneous 5-axis (moving the rotary axes while cutting) is NOT done.** It needs the machine's kinematics, RTCP / tool-centre-point commands in the control's own syntax, and a collision model of head, table and fixture; none of that can be proven without the machine. There is no 4th-axis wrapping and no blade or impeller work. Finishing of 3D surfaces is 3-axis (above).
 
 ## 4th axis (radial holes)
 
