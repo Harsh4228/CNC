@@ -115,7 +115,7 @@ export default function ToolCrib() {
     <div>
       <PageHeader
         title="Tools issued"
-        description="Tools out with people, and tools low on life. Issue a tool from Tool & insert stock; a tool returned good goes back on the shelf."
+        description="Tools out with people, and tools low on life"
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tools issued' }]}
       />
       <Tabs defaultValue="issued">

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { procurementApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
+import { statusLabel } from '@/components/procurement/docStatus'
 
 type PoRow = {
   id: string
@@ -69,7 +70,7 @@ export default function PurchaseOrders() {
     {
       accessorKey: 'totalAmount',
       header: 'Amount',
-      cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue() ?? 0))}</span>, meta: { filterType: 'number' }},
+      cell: ({ getValue }) => <span className="block text-right font-medium tabular-nums">{formatCurrency(Number(getValue() ?? 0))}</span>, meta: { filterType: 'number' }},
     {
       accessorKey: 'status',
       header: 'Status',
@@ -89,12 +90,12 @@ export default function PurchaseOrders() {
     <div>
       <PageHeader
         title="Purchase Orders"
-        description="Create and manage procurement purchase orders"
+        description="What we ordered, and what is still to come"
         breadcrumbs={[{ label: 'Purchase' }, { label: 'Purchase Orders' }]}
-        actions={<Button onClick={() => navigate('/procurement/purchase-orders/new')}><Plus className="mr-2 h-4 w-4" />New PO</Button>}
+        actions={<Button onClick={() => navigate('/procurement/purchase-orders/new')}><Plus className="mr-2 h-4 w-4" />New purchase order</Button>}
       />
 
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by status">
         {['', 'DRAFT', 'SENT', 'PARTIAL', 'RECEIVED', 'CLOSED', 'CANCELLED'].map(s => (
           <Button
             key={s}
@@ -102,13 +103,15 @@ export default function PurchaseOrders() {
             size="sm"
             onClick={() => { setStatusFilter(s); tableQuery.resetPage() }}
           >
-            {s || 'All'}
+            {statusLabel(s)}
           </Button>
         ))}
       </div>
 
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<PoRow>(params => procurementApi.getPurchaseOrders({ ...(statusFilter && { status: statusFilter }), ...params }))}
         columns={columns}
+        onRowClick={(r) => navigate(`/procurement/purchase-orders/${r.id}`)}
+        emptyMessage={statusFilter ? `No ${statusLabel(statusFilter).toLowerCase()} purchase orders.` : 'No purchase orders yet. Press New purchase order at the top.'}
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}

@@ -6,7 +6,8 @@ import { useNavigate } from 'react-router-dom'
 import { usePermissions } from '@/hooks/usePermissions'
 import { SupplierReturnDialog, type SupplierReturnSource } from '@/components/stores/SupplierReturnDialog'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, PackageCheck, CheckCircle, XCircle, Plus, Printer, Undo2, X } from 'lucide-react'
+import { Eye, PackageCheck, CheckCircle, XCircle, Plus, Printer, Undo2, X, SlidersHorizontal } from 'lucide-react'
+import { StatTile } from '@/components/procurement/StatTiles'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
@@ -69,6 +70,9 @@ export default function GoodsReceipt() {
   const set = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }))
   const filterParams = Object.fromEntries(Object.entries(f).filter(([, v]) => v))
   const filtered = Object.keys(filterParams).length > 0
+  // The less-used filters stay folded away until asked for (or while one of them is set)
+  const [moreFilters, setMoreFilters] = useState(false)
+  const moreOpen = moreFilters || !!(f.vendorId || f.customerId || f.source || f.part)
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['grns', ...tableQuery.queryKey, filterParams],
@@ -152,7 +156,7 @@ export default function GoodsReceipt() {
     <div>
       <PageHeader
         title="Goods Receipt"
-        description="Everything that comes in: with a PO (we bought it — ours) or without a PO (the client's own items for job work — theirs)"
+        description="Everything that came in, with or without a PO"
         breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt' }]}
         // One form: pick the vendor, then its PO — or none (on the vendor's challan only)
         // One form for everything that comes in: with a PO (we bought it) or without (the client's own items for job work)
@@ -164,16 +168,21 @@ export default function GoodsReceipt() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1"><Label htmlFor="grn-from">From</Label><Input id="grn-from" type="date" className="w-40" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="grn-to">To</Label><Input id="grn-to" type="date" className="w-40" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} /></div>
+          <Button type="button" variant="outline" aria-expanded={moreOpen} onClick={() => setMoreFilters(!moreOpen)}>
+            <SlidersHorizontal className="mr-1.5 h-4 w-4" />{moreOpen ? 'Fewer filters' : 'More filters'}
+          </Button>
+          {filtered && <Button variant="ghost" onClick={() => { setF(NO_FILTERS); setPartText('') }}><X className="mr-1 h-4 w-4" />Clear filters</Button>}
+        </div>
+        {moreOpen && <div className="flex flex-wrap items-end gap-3 border-t pt-3">
           <div className="space-y-1"><Label htmlFor="grn-part">Part code / name / drawing / lot</Label>
-            <Input id="grn-part" className="w-64" value={partText} onChange={(e) => setPartText(e.target.value)} placeholder="e.g. 7012-A, flange, LPI4521" /></div>
+            <Input id="grn-part" className="w-full min-w-[12rem] sm:w-64" value={partText} onChange={(e) => setPartText(e.target.value)} placeholder="e.g. 7012-A, flange, LPI4521" /></div>
           <div className="w-60 space-y-1"><Label>Vendor</Label><VendorCombobox value={f.vendorId} onChange={(id) => set({ vendorId: id })} placeholder="Any vendor" /></div>
           <div className="w-60 space-y-1"><Label>Customer (of the part)</Label><CustomerCombobox value={f.customerId} onChange={(id) => set({ customerId: id })} placeholder="Any customer" /></div>
           <div className="space-y-1"><Label htmlFor="grn-source">Received</Label>
             <select id="grn-source" className="h-10 rounded-md border bg-background px-3 text-sm" value={f.source} onChange={(e) => set({ source: e.target.value as Filters['source'] })}>
               <option value="">With or without PO</option><option value="PO">Against PO</option><option value="DIRECT">Without PO</option>
             </select></div>
-          {filtered && <Button variant="ghost" onClick={() => { setF(NO_FILTERS); setPartText('') }}><X className="mr-1 h-4 w-4" />Clear filters</Button>}
-        </div>
+        </div>}
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-muted-foreground">Quick:</span>
           {RANGES.map((r) => {
@@ -278,18 +287,10 @@ export default function GoodsReceipt() {
                           {acceptPct}% Accepted
                         </Badge>
                       </div>
-                      <div className="mt-2 flex gap-4 text-xs">
-                        <span className="text-muted-foreground">
-                          Received: <span className="font-medium text-foreground">{formatQty(received, item.material?.unit)}</span>
-                        </span>
-                        <span className="text-green-600 flex items-center gap-0.5">
-                          <CheckCircle className="h-3 w-3" />{formatQty(accepted, item.material?.unit)} accepted
-                        </span>
-                        {rejected > 0 && (
-                          <span className="text-destructive flex items-center gap-0.5">
-                            <XCircle className="h-3 w-3" />{formatQty(rejected, item.material?.unit)} rejected
-                          </span>
-                        )}
+                      <div className="mt-2 grid grid-cols-3 gap-2">
+                        <StatTile label="Received" value={formatQty(received, item.material?.unit)} />
+                        <StatTile label="Accepted" tone="green" value={formatQty(accepted, item.material?.unit)} />
+                        <StatTile label="Rejected" tone={rejected > 0 ? 'red' : 'neutral'} value={formatQty(rejected, item.material?.unit)} />
                       </div>
                       {item.rejectionReason && (
                         <p className="mt-1 text-xs text-destructive">Rejection: {item.rejectionReason}</p>

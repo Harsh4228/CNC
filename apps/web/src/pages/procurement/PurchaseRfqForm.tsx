@@ -65,7 +65,7 @@ export default function PurchaseRfqForm() {
         <div className="space-y-2 md:col-span-2">
           <p className="text-sm font-medium">What to buy</p>
           {lines.map((l, i) => (
-            <div key={l.key} className="grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-6">
+            <div key={l.key} className="grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-2 xl:grid-cols-6">
               <Select value={l.kind} onValueChange={(v) => set(l.key, { kind: v as Kind })}>
                 <SelectTrigger aria-label={`Kind of line ${i + 1}`}><SelectValue /></SelectTrigger>
                 <SelectContent>

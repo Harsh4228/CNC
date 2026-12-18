@@ -55,7 +55,7 @@ export default function MaterialRequests() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Material Requests" description="Material the shop floor asked for — issue it (stock is deducted) or reject it with a reason." />
+      <PageHeader title="Material Requests" description="What the shop floor asked for: issue or reject" />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-1.5">

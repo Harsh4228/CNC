@@ -184,7 +184,7 @@ export default function ItemInwardForm() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                   <FormField label={unit ? `Qty on their challan (${unit})` : 'Qty on their challan'} hint="Blank = same as received">
                     <Input type="number" step={step} min={0} placeholder="Same" {...register(`items.${i}.qtyOnChallan`)} />
                   </FormField>

@@ -5,7 +5,10 @@ import { AmendPoDialog, ClosePoDialog, type PoLine } from '@/components/procurem
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
-import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck, Printer, FilePen } from 'lucide-react'
+import { Truck, Send, XCircle, CheckCircle, Plus, Trash2, PackageCheck, Printer, FilePen, MoreHorizontal } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { StatTile, StatTiles, Section, Fact } from '@/components/procurement/StatTiles'
+import { poPrimaryAction } from '@/components/procurement/docStatus'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -114,8 +117,6 @@ export default function PurchaseOrderDetail() {
   })
 
   const isDraft = po?.status === 'DRAFT'
-  const canReceive = po?.status === 'SENT' || po?.status === 'PARTIAL'
-  const canSend = po?.status === 'DRAFT'
   // Nothing received yet: it may be cancelled; once goods came it is closed (the rest will not come) instead
   const canCancel = po?.status === 'DRAFT' || (po?.status === 'SENT' && !Number(po?.summary?.totalReceived ?? 0))
   const canClose = po?.status === 'SENT' || po?.status === 'PARTIAL' || po?.status === 'RECEIVED'
@@ -125,10 +126,12 @@ export default function PurchaseOrderDetail() {
   // Receipt progress, pending qty and line totals are computed by the API
   const money = (v: unknown) => (v === undefined || v === null ? '-' : formatCurrency(Number(v)))
   const totalItems = po?.summary?.itemCount ?? 0
+  const lead = poPrimaryAction(po?.status)
+  const pendingLines = ((po?.items ?? []) as { pendingQty?: unknown }[]).filter(i => Number(i.pendingQty ?? 0) > 0).length
   const receiptPct = po?.summary?.receiptPct ?? 0
 
   if (isLoading) return <MachineLoader label="Loading purchase order..." />
-  if (!po) return <div className="p-8 text-center text-muted-foreground">PO not found</div>
+  if (!po) return <div className="p-8 text-center text-muted-foreground">Purchase order not found. Go back to the list and pick one.</div>
 
   return (
     <div className="space-y-6">
@@ -142,103 +145,77 @@ export default function PurchaseOrderDetail() {
         ]}
         backHref="/procurement/purchase-orders"
         actions={
-          <div className="flex flex-wrap gap-2">
-            {/* Any status, before it is sent too: print, or "Save as PDF" in the print dialog to download */}
-            <Button variant="outline" asChild>
-              <a href={`/procurement/purchase-orders/${po.id}/print`} target="_blank" rel="noreferrer"><Printer className="mr-2 h-4 w-4" />Print / Download PDF</a>
-            </Button>
-            {canSend && (
-              <Button variant="outline" onClick={() => setSendConfirm(true)}>
-                <Send className="mr-2 h-4 w-4" />Send to Vendor
-              </Button>
-            )}
-            {canReceive && (
-              <Button onClick={() => navigate(`/procurement/grn/new?poId=${po.id}`)}>
-                <Truck className="mr-2 h-4 w-4" />Receive
-              </Button>
-            )}
-            {canAmend && (
-              <Button variant="outline" onClick={() => setAmendOpen(true)}>
-                <FilePen className="mr-2 h-4 w-4" />Amend PO
-              </Button>
-            )}
-            {canClose && (
-              <Button variant="outline" onClick={() => setCloseOpen(true)}>
-                <CheckCircle className="mr-2 h-4 w-4" />{po.status === 'RECEIVED' ? 'Close PO' : 'Close — rest will not come'}
-              </Button>
-            )}
-            {canCancel && (
-              <Button variant="outline" className="text-destructive" onClick={() => setCancelConfirm(true)}>
-                <XCircle className="mr-2 h-4 w-4" />Cancel
-              </Button>
-            )}
-          </div>
+          <>
+            {/* One lead button for the status; everything else sits under "More" */}
+            {lead === 'send' && <Button onClick={() => setSendConfirm(true)}><Send className="mr-2 h-4 w-4" />Send to vendor</Button>}
+            {lead === 'receive' && <Button onClick={() => navigate(`/procurement/grn/new?poId=${po.id}`)}><Truck className="mr-2 h-4 w-4" />Receive goods</Button>}
+            {lead === 'close' && <Button onClick={() => setCloseOpen(true)}><CheckCircle className="mr-2 h-4 w-4" />Close PO</Button>}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline"><MoreHorizontal className="mr-2 h-4 w-4" />More</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {/* Any status, before it is sent too: print, or "Save as PDF" in the print dialog to download */}
+                <DropdownMenuItem onSelect={() => window.open(`/procurement/purchase-orders/${po.id}/print`, '_blank', 'noopener')}>
+                  <Printer className="mr-2 h-4 w-4" />Print / download PDF
+                </DropdownMenuItem>
+                {canAmend && <DropdownMenuItem onSelect={() => setAmendOpen(true)}><FilePen className="mr-2 h-4 w-4" />Amend PO</DropdownMenuItem>}
+                {canClose && lead !== 'close' && (
+                  <DropdownMenuItem onSelect={() => setCloseOpen(true)}><CheckCircle className="mr-2 h-4 w-4" />Close, the rest will not come</DropdownMenuItem>
+                )}
+                {canCancel && (
+                  <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setCancelConfirm(true)}>
+                    <XCircle className="mr-2 h-4 w-4" />Cancel PO
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
         }
       />
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Card>
-          <CardContent className="pt-5">
-            <p className="text-xs text-muted-foreground">Status</p>
-            <div className="mt-1"><StatusBadge status={po.status} /></div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-5">
-            <p className="text-xs text-muted-foreground">Order Value</p>
-            <p className="mt-1 text-xl font-bold">{money(po.totalAmount)}</p>
-            <p className="text-xs text-muted-foreground">Tax: {money(po.taxAmount)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-5">
-            <p className="text-xs text-muted-foreground">Receipt Progress</p>
-            <p className="mt-1 text-xl font-bold">{receiptPct}%</p>
-            <Progress value={receiptPct} className="mt-1 h-1.5" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-5">
-            <p className="text-xs text-muted-foreground">Expected Delivery</p>
-            <p className="mt-1 font-medium">{formatDate(po.expectedDelivery) || '—'}</p>
-            <p className="text-xs text-muted-foreground">PO Date: {formatDate(po.poDate)}</p>
-          </CardContent>
-        </Card>
+      {/* Summary: status first, then the quantities that matter */}
+      <div className="flex flex-wrap items-center gap-3">
+        <StatusBadge status={po.status} />
+        <span className="text-sm text-muted-foreground">{po.vendor?.name} · PO date {formatDate(po.poDate)} · {totalItems} line{totalItems === 1 ? '' : 's'}</span>
       </div>
+      <StatTiles>
+        <StatTile label="Order value" tone="blue" value={money(po.totalAmount)} sub={`incl. tax ${money(po.taxAmount)}`} />
+        <StatTile label="Received" tone="green" value={`${receiptPct}%`} sub={<Progress value={receiptPct} className="mt-1 h-1.5" />} />
+        <StatTile label="Pending lines" tone={pendingLines > 0 ? 'amber' : 'neutral'} value={pendingLines} sub={pendingLines > 0 ? 'still to come' : 'nothing pending'} />
+        <StatTile label="Expected delivery" value={formatDate(po.expectedDelivery) || 'Not set'} sub={`PO date ${formatDate(po.poDate)}`} />
+      </StatTiles>
 
       {/* Vendor + Details */}
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle className="text-base">Vendor</CardTitle></CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-muted-foreground">Name</span><span className="font-medium">{po.vendor?.name}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Code</span><span className="font-mono">{po.vendor?.code}</span></div>
-            {po.vendor?.phone && <div className="flex justify-between"><span className="text-muted-foreground">Phone</span><span>{po.vendor.phone}</span></div>}
-            {po.vendor?.email && <div className="flex justify-between"><span className="text-muted-foreground">Email</span><span>{po.vendor.email}</span></div>}
-            {po.vendor?.gstNumber && <div className="flex justify-between"><span className="text-muted-foreground">GST</span><span className="font-mono">{po.vendor.gstNumber}</span></div>}
-            {po.vendor?.paymentTerms && <div className="flex justify-between"><span className="text-muted-foreground">Payment Terms</span><span>{po.vendor.paymentTerms}</span></div>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-base">PO Details</CardTitle></CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-muted-foreground">PO Type</span><Badge variant="outline">{po.poType}</Badge></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">PO Date</span><span>{formatDate(po.poDate)}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Expected Delivery</span><span>{formatDate(po.expectedDelivery) || '—'}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Line Items</span><span>{totalItems}</span></div>
-            {po.notes && <div><p className="text-muted-foreground">Notes</p><p className="mt-0.5">{po.notes}</p></div>}
-          </CardContent>
-        </Card>
+        <Section title="Vendor">
+          <div className="space-y-2">
+            <Fact label="Name">{po.vendor?.name}</Fact>
+            <Fact label="Code"><span className="font-mono">{po.vendor?.code}</span></Fact>
+            {po.vendor?.phone && <Fact label="Phone">{po.vendor.phone}</Fact>}
+            {po.vendor?.email && <Fact label="Email">{po.vendor.email}</Fact>}
+            {po.vendor?.gstNumber && <Fact label="GST"><span className="font-mono">{po.vendor.gstNumber}</span></Fact>}
+            {po.vendor?.paymentTerms && <Fact label="Payment terms">{po.vendor.paymentTerms}</Fact>}
+          </div>
+        </Section>
+        <Section title="Order details">
+          <div className="space-y-2">
+            <Fact label="PO type"><Badge variant="outline">{po.poType}</Badge></Fact>
+            <Fact label="PO date">{formatDate(po.poDate)}</Fact>
+            <Fact label="Expected delivery">{formatDate(po.expectedDelivery) || '—'}</Fact>
+            <Fact label="Line items">{totalItems}</Fact>
+            {po.notes && <div className="text-sm"><p className="text-muted-foreground">Notes</p><p className="mt-0.5 break-words">{po.notes}</p></div>}
+          </div>
+        </Section>
       </div>
 
       {/* Line Items */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>Line Items{po.amendmentNo > 0 && <span className="ml-2 align-middle text-sm font-normal text-muted-foreground">Rev {po.amendmentNo}</span>}</CardTitle>
           {(isDraft || canAmend) && (
             <Button size="sm" onClick={() => setAddItemOpen(true)}>
-              <Plus className="mr-1 h-3.5 w-3.5" />Add Item
+              <Plus className="mr-1 h-3.5 w-3.5" />Add line
             </Button>
           )}
         </CardHeader>
