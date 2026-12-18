@@ -118,8 +118,8 @@ export const colKey = (s: string) => s.toUpperCase().replace(/[⌀∅]/g, 'Ø').
 
 // ── ISO 286 fits ──────────────────────────────────────────────────────────────
 
-const SIZE_BOUNDS = [3, 6, 10, 18, 30, 50, 80, 120, 180, 250, 315, 400, 500]
-const IT: Record<number, number[]> = {                     // µm, ISO 286-1 table 1 (nominal ≤ 500 mm)
+export const SIZE_BOUNDS = [3, 6, 10, 18, 30, 50, 80, 120, 180, 250, 315, 400, 500]
+export const IT: Record<number, number[]> = {                     // µm, ISO 286-1 table 1 (nominal ≤ 500 mm)
   1: [0.8, 1, 1, 1.2, 1.5, 1.5, 2, 2.5, 3.5, 4.5, 6, 7, 8],
   2: [1.2, 1.5, 1.5, 2, 2.5, 2.5, 3, 4, 5, 7, 8, 9, 10],
   3: [2, 2.5, 2.5, 3, 4, 4, 5, 6, 8, 10, 12, 13, 15],
