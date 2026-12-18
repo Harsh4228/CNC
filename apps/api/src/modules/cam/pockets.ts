@@ -67,7 +67,7 @@ export function inside(p: P2, rings: P2[][]) {
   return hit
 }
 
-const reverse = (loop: Seg2[]): Seg2[] => [...loop].reverse().map(s => ({ from: s.to, to: s.from, ...(s.arc && { arc: { ...s.arc, ccw: !s.arc.ccw } }) }))
+export const reverse = (loop: Seg2[]): Seg2[] => [...loop].reverse().map(s => ({ from: s.to, to: s.from, ...(s.arc && { arc: { ...s.arc, ccw: !s.arc.ccw } }) }))
 
 /** A full circle as two halves (an arc cannot start and end on one point in the pieces above) */
 export function circleLoop(c: P2, r: number): Seg2[] {

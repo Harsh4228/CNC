@@ -4,7 +4,7 @@
 import type { Hole } from './features'
 import { round3 } from './features'
 import { rotaryProgram } from './rotary'
-import { type P2, type Pocket, type PocketPath, type Seg2, along, circleLoop, dist, inside, offsetLoop, openPath, pocketPath, polygonOf } from './pockets'
+import { type P2, type Pocket, type PocketPath, type Seg2, along, circleLoop, dist, inside, offsetLoop, openPath, pocketPath, polygonOf, reverse } from './pockets'
 
 export interface Tap { holeDia: number; name: string; pitch: number; drillDia: number }
 export interface MillSettings {
@@ -36,6 +36,10 @@ export interface MillSettings {
   face: { on: boolean; dia: number; stock: number }
   /** The A axis for radial holes: its zero, and whether it turns the other way */
   rotary: { offset: number; reverse: boolean }
+  /** Contour loops of pockets, steps and chamfers run the other way round: conventional milling. Left out: climb milling (what the module always did) */
+  conventional?: boolean
+  /** Deep-hole drilling (by hand): the deepest hole, in diameters, for a plain drill and for a coolant-through drill. Shop settings, not published limits. */
+  deepDrill?: { maxRatio: number; maxRatioCoolant: number }
 }
 
 export interface DrillProgram {
@@ -80,13 +84,13 @@ export interface ByHandOp {
 /** The part's size across the axis, for face milling */
 export interface Extent { x: [number, number]; y: [number, number] }
 
-const num = (n: number) => {
+export const num = (n: number) => {
   const s = (Math.round(n * 1000) / 1000 || 0).toFixed(3).replace(/0+$/, '')
   return s === '-0.' ? '0.' : s
 }
 
 /** How far over its starting height a drill or tap begins to feed */
-const R_PLANE = 2
+export const R_PLANE = 2
 
 interface Op { kind: 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK'; label: string; dia: number; pitch?: number; holes: { h: Hole; z: number }[] }
 interface Milled { pocket: Pocket; path: PocketPath; name: string }
@@ -107,7 +111,8 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
   const fit = (pocket: Pocket) => {
     for (const dia of mills) {
       const path = pocket.open ? openPath(pocket, dia, s.stepOver, s.allowance) : pocketPath(pocket, dia, s.stepOver, s.allowance)
-      if (path) return path
+      // Conventional milling: the same loops, walked the other way round (the cutter turns clockwise, M03)
+      if (path) return s.conventional ? { ...path, semi: path.semi.map(reverse), finish: path.finish.map(reverse) } : path
     }
     return null
   }
@@ -238,7 +243,7 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
         ...round.map(({ hole, pocket }) => ({ pocket, label: `Ø${hole.dia} at X${hole.x} Y${hole.y}` })),
       ]
       for (const { pocket, label } of todo) {
-        const loops = pocket.loops.map(l => offsetLoop(l, tip / 2))
+        const loops = pocket.loops.map(l => offsetLoop(l, tip / 2)).map(l => l && s.conventional ? reverse(l) : l)
         if (!loops.every((l): l is Seg2[] => !!l && l.length > 0)) notes.push(`${label} is NOT chamfered: the tool tip Ø${tip} does not fit inside it.`)
         else if (pocket.top - pocket.floor < c + 0.2) notes.push(`${label} is NOT chamfered: it is not deeper than the chamfer.`)
         else if (!openedTo({ pocket } as Milled, 0)) notes.push(`${label} is NOT chamfered: its face is not open yet. Mill what covers it first.`)
@@ -314,7 +319,8 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
                 ? [-(start[1] - first.arc.c[1]) / first.arc.r * (first.arc.ccw ? 1 : -1), (start[0] - first.arc.c[0]) / first.arc.r * (first.arc.ccw ? 1 : -1)]
                 : [(first.to[0] - first.from[0]) / dist(first.from, first.to), (first.to[1] - first.from[1]) / dist(first.from, first.to)]
               const off = path.semi.length ? s.allowance : 0.2
-              const entry: P2 = [start[0] - d[1] * off, start[1] + d[0] * off]
+              const sg = s.conventional ? -1 : 1
+              const entry: P2 = [start[0] - sg * d[1] * off, start[1] + sg * d[0] * off]
               const lead = inside(entry, pocket.loops.map(polygonOf)) ? entry : start
               // Fed all the way down: a sliver may be left beside this point
               moveTo(lead, top)
