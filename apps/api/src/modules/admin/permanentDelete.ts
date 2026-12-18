@@ -18,7 +18,7 @@ import {
   costHeads, fixtureAssets, fixtureMaintenanceLog, employees, users, machineCosts, machinePmSchedules,
   employeeCertifications, employeePay, trainingRecords, itemDocuments, itemBom, itemRoutings, routingOperations,
   routingSnapshots, drawings, drawingRevisions, ncPrograms, ncProgramVersions, workInstructions, ppapDocuments,
-  ppapRequirements,
+  ppapRequirements, ncProveOutEntries,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -54,6 +54,8 @@ const itemCleanup: Cleanup = async (tx, id) => {
     const ids = programs.map(p => p.id)
     const vers = await tx.select({ f: ncProgramVersions.filePath }).from(ncProgramVersions).where(inArray(ncProgramVersions.ncProgramId, ids))
     files.push(...vers.flatMap(v => (v.f ? [v.f] : [])))
+    const verIds = (await tx.select({ id: ncProgramVersions.id }).from(ncProgramVersions).where(inArray(ncProgramVersions.ncProgramId, ids))).map(v => v.id)
+    if (verIds.length) await tx.delete(ncProveOutEntries).where(inArray(ncProveOutEntries.ncProgramVersionId, verIds))
     await tx.delete(ncProgramVersions).where(inArray(ncProgramVersions.ncProgramId, ids))
     await tx.delete(ncPrograms).where(inArray(ncPrograms.id, ids))
   }

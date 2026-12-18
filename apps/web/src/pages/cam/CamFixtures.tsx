@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Plus } from 'lucide-react'
+import { Plus, Ruler } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
@@ -11,6 +11,7 @@ import { DataTable } from '@/components/shared/DataTable'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { MeasuredSizes } from './MeasuredSizes'
 import { usePermissions } from '@/hooks/usePermissions'
 import {
   CAM_FIXTURE_KINDS, CAM_FIXTURE_SIZE_KEYS, CAM_FIXTURE_SIZE_LABEL, camFixtureApi, type CamFixture, type CamFixtureKind, type CamFixtureSizeKey,
@@ -32,6 +33,7 @@ const SHOWN: Record<CamFixtureKind, CamFixtureSizeKey[]> = {
 export default function CamFixtures() {
   const canEdit = usePermissions().can('cam.use')
   const [dialog, setDialog] = useState<CamFixture | 'new' | null>(null)
+  const [measuring, setMeasuring] = useState(false)
   const fixtures = useQuery({ queryKey: ['cam-fixtures'], queryFn: () => camFixtureApi.list({ includeInactive: true }) })
 
   const cols: ColumnDef<CamFixture>[] = [
@@ -40,16 +42,22 @@ export default function CamFixtures() {
     { id: 'od', header: 'Diameter / width (mm)', accessorFn: r => (r.outerDiaMm ? Number(r.outerDiaMm) : r.jawWidthMm ? Number(r.jawWidthMm) : '') },
     { id: 'len', header: 'Length (mm)', accessorFn: r => (r.lengthMm ? Number(r.lengthMm) : '') },
     { id: 'rpm', header: 'Max rpm', accessorFn: r => r.maxRpm ?? '' },
-    { id: 'src', header: 'Numbers from', accessorFn: r => (r.referenceId ? `Reference list${r.confidence ? ` (${CONFIDENCE[r.confidence] ?? r.confidence})` : ''}` : r.source === 'edited' ? 'Edited by you' : 'Typed by you') },
+    { id: 'src', header: 'Numbers from', accessorFn: r => (r.referenceId ? `Reference list${r.confidence ? ` (${CONFIDENCE[r.confidence] ?? r.confidence})` : ''}` : r.source === 'edited' ? 'Edited by you' : r.source === 'measured' ? 'Measured by you' : 'Typed by you') },
     { id: 'active', header: 'Status', accessorFn: r => (r.isActive ? 'In use' : 'Switched off') },
   ]
   return (
     <div>
       <PageHeader title="CAM fixtures" description="Your chucks, jaws, vices and tool holders. The simulator uses their sizes to check that the tool and the part stay clear of them."
-        actions={canEdit ? <Button onClick={() => setDialog('new')}><Plus className="mr-2 h-4 w-4" />Add fixture</Button> : undefined} />
+        actions={canEdit ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button variant="outline" onClick={() => setMeasuring(true)}><Ruler className="mr-2 h-4 w-4" />Enter measured sizes</Button>
+            <Button onClick={() => setDialog('new')}><Plus className="mr-2 h-4 w-4" />Add fixture</Button>
+          </div>
+        ) : undefined} />
       <DataTable columns={cols} data={fixtures.data ?? []} isLoading={fixtures.isLoading} error={fixtures.error ? apiMessage(fixtures.error) : undefined}
         onRetry={() => { void fixtures.refetch() }} searchable searchPlaceholder="Search by name..." onRowClick={canEdit ? r => setDialog(r) : undefined}
         emptyMessage="No fixtures yet. Press Add fixture and pick your chuck or vice from the reference list." />
+      {measuring && <MeasuredSizes onClose={() => setMeasuring(false)} />}
       {dialog && <FixtureDialog fixture={dialog === 'new' ? null : dialog} onClose={() => setDialog(null)} />}
     </div>
   )

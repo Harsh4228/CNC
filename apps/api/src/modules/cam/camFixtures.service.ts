@@ -42,7 +42,7 @@ export async function createFixture(body: Record<string, unknown>, userId: strin
       ...Object.fromEntries(SIZES.map(k => [k, s(preset[k])])) }
   } else {
     name = String(body.name)
-    values = { kind: body.kind, source: 'typed', ...sizeValues(body) }
+    values = { kind: body.kind, source: body.measured === true ? 'measured' : 'typed', ...sizeValues(body) }
   }
   await assertNameFree(name)
   return db.transaction(async (tx) => {
@@ -60,7 +60,7 @@ export async function updateFixture(id: string, body: Record<string, unknown>, u
   if (typeof body.name === 'string') set.name = body.name
   if (body.kind) set.kind = body.kind
   // Numbers the user changed are no longer the published ones
-  if (SIZES.some(k => k in body) && before.source !== 'typed') { set.source = 'edited'; set.confidence = null }
+  if (SIZES.some(k => k in body) && before.source !== 'typed' && before.source !== 'measured') { set.source = 'edited'; set.confidence = null }
   return db.transaction(async (tx) => {
     const [row] = await tx.update(camFixtures).set(set as never).where(eq(camFixtures.id, id)).returning()
     await writeAudit(tx, { userId, action: body.isActive === false ? 'DEACTIVATE' : 'UPDATE', entityType: 'cam_fixture', entityId: id, oldValues: before as never, newValues: row as never })

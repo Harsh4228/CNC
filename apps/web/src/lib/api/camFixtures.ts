@@ -24,6 +24,8 @@ export interface CamFixture {
 }
 export interface CamFixtureBody extends Partial<Record<CamFixtureSizeKey | 'maxRpm', number | null>> {
   name?: string; kind?: CamFixtureKind; maker?: string; taper?: string; notes?: string; isActive?: boolean
+  /** Typed in from the shop's own measuring (saved with source "measured") */
+  measured?: boolean
 }
 
 export interface CamReferenceSource { id: string; maker: string; title: string; url: string | null; checked: string }
