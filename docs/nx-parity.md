@@ -23,8 +23,6 @@ Y library tool picker on the By hand screen (takes size, tool number, speed and 
 
 ## Operations: how you work
 Y automatic programs · Y by hand: pick on the model, add operation, order them (VMC) · Y own speed and feed (VMC) ·
-Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · Y save operation lists on the server (VMC and lathe, each in the Saved lists panel of its Operations step; the lathe list keeps plan and options together) · P copy an operation list to a similar part (VMC: holes by diameter and place, pockets by size; the lathe list is copied as it is) ·
-P templates per part family (free-text family and item category) · N pattern / mirror / transform of tool paths · N re-order inside one operation
 Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · P save operation lists on the server (VMC lists on screen; the lathe list is stored by the API but has no screen yet) · P copy an operation list to a similar part (VMC: holes by diameter and place, pockets by size; the lathe list is copied as it is) ·
 P templates per part family (free-text family and item category) · P pattern / mirror of an operation's features (VMC by hand: linear and circular pattern, mirror about X or Y of the work zero, copies made in the part data and refused when outside the block or on another feature; N rotate or scale a free path, N pattern of automatic programs) · P re-order inside one operation (VMC by hand: move up or down, or nearest first; a short route, not the shortest)
 
@@ -71,20 +69,15 @@ Y flats and slots with the C axis (you list them; plain moves; at most as wide a
 
 ## Verify
 Y tool path on the model · Y play and step through code · Y edit code and see it again · P check for cuts into the part ·
-P NC simulator reads what our generators write now (tested on generated programs: thread milling helix, G73 / G83 and written-out pecks, engraving, lathe G74 peck, face grooves, parting off, live tool holes drawn at their C angle round the axis, stock-face / plane zero shifts, Haas one-block G71 with D, Heidenhain ISO G200 / G201 drilling; N live tool body, N Heidenhain beyond drilling, N tapping cycles drawn as drilling) · P material removal view (grid of cells, flat cutter or lathe nose, feed moves; no compensation) · P holder, shank, chuck, jaw and
-vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder only as a typical outline you pick, see docs/cam.md) ·
-
+P NC simulator reads what our generators write now (tested on generated programs: thread milling helix, G73 / G83 and written-out pecks, engraving, lathe G74 peck, face grooves, parting off, live tool holes drawn at their C angle round the axis, stock-face / plane zero shifts, Haas one-block G71 with D, Heidenhain ISO G200 / G201 drilling; N live tool body, N Heidenhain beyond drilling, N tapping cycles drawn as drilling) ·
 P material removal view (grid of cells, flat cutter or lathe nose, feed moves; no compensation) · P holder, shank, chuck, jaw and
 vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder only as a typical outline you pick, see docs/cam.md) · P fixture library (CAM fixtures screen: your chucks, vices and holders, picked from a sourced public reference list or typed; the mapping to the simulator's sizes is tested but not yet wired into the simulator panel; sizes not found stay your own assumption) ·
 P machine tool definitions (a company library of machines: name, control, X Y Z travel, spindle, feed, rapid rate, tool pockets, rotary axes; a made VMC program is checked against one for travel from a typed machine position of the work offset, speed, feed, pockets and rotary axes, with end points of arcs only; no kinematics, never tried on a real machine) · P machining cost of a program (cutting + rapid + tool change minutes times the machine type's hour rate from Machine rates, internal screens; no rate set: no cost, said in words; setup, material and tools not included) · N machine simulation (no machine travels or kinematics) · P compare left-over material and over-cut with the model (to one cell,
 shown in volume and colour) · P cycle time from machine limits (VMC by hand: maximum feed, rapid rate and tool change time in the settings; read back from the generated code; a model, not a measurement; N lathe, N automatic programs)
 
 ## Output
-Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lathe and Siemens code from the PI-1729 programs; choose Program style in CAM settings; not the cutting strategy, see docs/cam.md) · N other controls (Haas, Mitsubishi, Heidenhain) ·
-P setup sheet and tool list · P machine, travel check and optional cost line on the setup sheet (chosen on the sheet, not saved with the program; not looked at in a browser) · P setup sheet with pictures (browser-drawn model and path pictures, tool list with holders and times, sign-off boxes, print / save as PDF; see `docs/cam.md`) · Y NC program versions, approval and release · Y route and
-
 Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lathe and Siemens code from the PI-1729 programs; choose Program style in CAM settings; not the cutting strategy, see docs/cam.md) · P other controls (Haas, Mitsubishi: milling and lathe text from the Fanuc code, with tapping / fine boring / dwell refused on Mitsubishi; Heidenhain ISO mode: plain drilling only, no tapping, arcs or milling, no Klartext; from the published manuals, unproven on machines, see docs/cam.md "Other controls") ·
-P setup sheet and tool list · N setup sheet with pictures · Y NC program versions, approval and release · Y route and
+P setup sheet and tool list · P machine, travel check and optional cost line on the setup sheet (chosen on the sheet, not saved with the program; not looked at in a browser) · P setup sheet with pictures (browser-drawn model and path pictures, tool list with holders and times, sign-off boxes, print / save as PDF; see `docs/cam.md`) · Y NC program versions, approval and release · Y route and
 times from the program
 
 ## Order of work (what is left)
@@ -94,5 +87,3 @@ times from the program
 3. Fanuc milling program style (needs a real Fanuc VMC program of yours); Siemens tapping and drilling in the shop's form.
 4. Prove Z-level and scallop finishing, rest roughing and free-form STEP surfaces on real CAD files and a real machine (they are proven on synthetic models only); simultaneous 5-axis needs the machine's kinematics first.
 5. Real holder outlines (from tool-room data) instead of cone and cylinder, lathe work zero, (saving operation lists on the server is done).
-
-5. Edge and vertex picking, tool shapes in the 3D view, saving operation lists on the server.
