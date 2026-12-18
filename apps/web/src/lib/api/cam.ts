@@ -1,5 +1,6 @@
 // API calls: CAM (machining code from STEP models). Import from '@/lib/api', not from this file.
 import api, { NO_RETRY } from './client'
+import type { CamMaterialGroup } from './camTools'
 import type { CamSettings } from '../camSettings'
 
 export interface CamModelRow {
@@ -88,7 +89,12 @@ export interface CamManualOperation {
   lead?: 'NONE' | 'ARC' | 'LINE'; leadSize?: number
   comp?: boolean; compNo?: number; trochoidal?: boolean
   preDia?: number; transform?: CamTransform; order?: 'PICKED' | 'NEAREST'
+  /** Switched off: kept in the list but left out of the program */
+  suppressed?: boolean
 }
+/** An operation proposed from the model's holes and pockets and the tool library, with the reason and the library tool chosen */
+export interface CamProposedOperation { op: CamManualOperation; why: string; tool: { id: string; code: string; name: string }; warnings: string[] }
+export interface CamProposal { operations: CamProposedOperation[]; notes: { feature?: string; level: 'refused' | 'info'; text: string }[]; libraryTools: number }
 /** Where X0 Y0 Z0 is on one side; left out it is the part axis and the outer face. z is the height of Z0 from the outer face (0 or negative) */
 export interface CamZeroChoice {
   xy?: { from: 'AXIS' } | { from: 'CORNER'; corner: 'XMIN_YMIN' | 'XMAX_YMIN' | 'XMIN_YMAX' | 'XMAX_YMAX' } | { from: 'HOLE'; hole: string } | { from: 'POINT'; x: number; y: number }
@@ -131,6 +137,9 @@ export const camApi = {
   /** The programs for operations chosen by hand on the model; changes nothing */
   manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number; conventional?: boolean; deepDrill?: { maxRatio: number; maxRatioCoolant: number } } & CamHandMore; operations: CamManualOperation[]; zero?: CamZero; toolLife?: Record<string, { lifeMin: number | null; usedMin?: number }> }): Promise<CamManualResult> =>
     api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),
+  /** Suggests an operation list from the holes and pockets and the tool library; changes nothing */
+  propose: (revId: string, body: { materialGroup: CamMaterialGroup; features?: string[]; callouts?: Record<string, string>; reservedToolNos?: number[]; edgeBreakMm?: number }): Promise<CamProposal> =>
+    api.post(`/cam/models/${revId}/propose`, body).then((r) => r.data),
   addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
     api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),
 }

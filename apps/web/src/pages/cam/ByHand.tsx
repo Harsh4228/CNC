@@ -4,33 +4,32 @@
  * stays beside this panel. Rare work (more operations, saved lists, 3D roughing and tilted planes) is folded away.
  */
 import { useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Box, CircleDot, Circle, Cylinder, Drill, Hash, Layers, Play, Plus, Ruler, Scan, Square, Trash2, Type, X } from 'lucide-react'
+import { Play, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import { CAM_MATERIAL_GROUPS, type CamExtraKind, type CamManualKind, type CamManualOperation, type CamMaterialGroup, type CamVmcPayload, type CamRouteStep, type CamToolKind } from '@/lib/api'
+import { CAM_MATERIAL_GROUPS, type CamExtraKind, type CamManualKind, type CamMaterialGroup, type CamVmcPayload, type CamRouteStep, type CamToolKind } from '@/lib/api'
 import { EXTRA_LABELS } from '@/lib/camExtra'
 import { threadsFor, type CamSettings } from '@/lib/camSettings'
-import { buildOperation, COMMON_KINDS, EMPTY_OPERATION, fieldsFor, KIND_HELP, KIND_LABELS, kindName, missingFor, operationSummary, operationTarget, type FieldKey, type OperationForm } from '@/lib/camWorkspace'
-import { buildTransform, EMPTY_TRANSFORM, transformSummary, type TransformForm } from '@/lib/camHandMore'
+import { buildOperation, COMMON_KINDS, EMPTY_OPERATION, fieldsFor, KIND_HELP, KIND_LABELS, missingFor, type FieldKey, type OperationForm } from '@/lib/camWorkspace'
+import { buildTransform, EMPTY_TRANSFORM, type TransformForm } from '@/lib/camHandMore'
+import { isOff } from '@/lib/camNavigator'
 import { ByHandExtra } from './ByHandExtra'
 import { FeatureOrder, MoreSetup, ToolUseList, TransformFields } from './ByHandMore'
 import { ByHandMillOptions } from './ByHandMillOptions'
 import { Fold, Help, Hint, Panel, SELECT } from './CamUi'
+import { ByHandPropose } from './ByHandPropose'
 import { OperationLists } from './OperationLists'
+import { OperationNavigator } from './OperationNavigator'
 import { Surface3D } from './Surface3D'
 import { ToolPicker } from './ToolPicker'
 import type { HandState } from './useHandState'
 
 const LIBRARY_KIND: Record<CamManualKind, CamToolKind> = { FACE: 'FACE_MILL', MILL: 'END_MILL', SPOT: 'DRILL', DRILL: 'DRILL', TAP: 'TAP', REAM: 'REAMER', BORE: 'REAMER', CSINK: 'CHAMFER_MILL', CHAMFER: 'CHAMFER_MILL' }
-const ICONS: Record<string, typeof Drill> = {
-  FACE: Layers, MILL: Square, SPOT: CircleDot, DRILL: Drill, TAP: Hash, REAM: Circle, BORE: Scan, CSINK: Cylinder, CHAMFER: Ruler,
-  THREAD_MILL: Hash, DEEP_DRILL: Drill, REST: Square, ENGRAVE: Type, BACK_BORE: Scan, GUN_DRILL: Drill,
-}
 const isExtra = (k: string): k is CamExtraKind => k in EXTRA_LABELS
 
 export function ByHand({ revId, fileName, settings, steps, hand }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null; hand: HandState }) {
-  const { features, chosen, setChosen, toggle, picked, ops, change, move, make } = hand
+  const { features, chosen, setChosen, toggle, picked, ops, change, make } = hand
   const [kind, setKind] = useState<CamManualKind | CamExtraKind>('DRILL')
   const [form, setForm] = useState<OperationForm>(EMPTY_OPERATION)
   const [material, setMaterial] = useState<CamMaterialGroup>('P')
@@ -93,33 +92,11 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
     <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(13rem,16rem)_minmax(0,1fr)]">
       <Panel title={`Operations (${ops.length})`} help="Cut in this order, top to bottom." className="self-start">
         {ops.length === 0 ? <Hint>Nothing yet. Click a hole or pocket on the model, then press <b>Add operation</b>.</Hint> : (
-          <ol className="space-y-2">
-            {ops.map((o: CamManualOperation, i) => {
-              const Icon = ICONS[o.kind] ?? Box
-              return (
-                <li key={i} className="rounded-md border bg-background p-2 text-sm">
-                  <div className="flex items-start gap-2">
-                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted"><Icon className="h-4 w-4" aria-hidden /></span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{i + 1}. {kindName(o.kind)}</p>
-                      <p className="text-xs text-muted-foreground">T{o.toolNo}{operationSummary(o) ? ` · ${operationSummary(o)}` : ''}</p>
-                      <p className="line-clamp-2 text-xs text-muted-foreground">{operationTarget(o, nameOf)}</p>
-                      {transformSummary(o) && <p className="text-xs text-muted-foreground">{transformSummary(o)}</p>}
-                    </div>
-                  </div>
-                  <div className="mt-1 flex justify-end">
-                    <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-4 w-4" /></Button>
-                    <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Move down" disabled={i === ops.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-4 w-4" /></Button>
-                    <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Remove operation" onClick={() => change(ops.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
+          <OperationNavigator ops={ops} nameOf={nameOf} onChange={change} />
         )}
         {ops.length > 0 && (
           <div className="mt-3 space-y-1">
-            <Button className="w-full" disabled={make.isPending} onClick={() => make.mutate()}><Play className="mr-2 h-4 w-4" />{make.isPending ? 'Making the code…' : 'Make code from these operations'}</Button>
+            <Button className="w-full" disabled={make.isPending || ops.every(isOff)} onClick={() => make.mutate()}><Play className="mr-2 h-4 w-4" />{make.isPending ? 'Making the code…' : 'Make code from these operations'}</Button>
             <p className="text-xs text-muted-foreground">The list is kept on this computer only. Save it under Saved lists to keep it in the system.</p>
             <ToolUseList use={make.data?.toolUse} />
           </div>
@@ -207,6 +184,9 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
           </div>
         </Panel>
 
+        <Fold title="Propose operations" summary="from the holes and pockets and the tool library">
+          <ByHandPropose revId={revId} scope={picked.length ? picked : features} all={!picked.length} ops={ops} material={material} onMaterial={setMaterial} onAdd={added => change([...ops, ...added])} />
+        </Fold>
         <Fold title="Safe height, milling direction and machine limits" summary="per side, time and tool life">
           <MoreSetup form={hand.more} onChange={hand.changeMore} />
         </Fold>

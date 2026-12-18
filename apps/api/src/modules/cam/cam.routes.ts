@@ -10,7 +10,7 @@ import { camController as cam } from './cam.controller'
 import { surfaceController as surface } from './surface.controller'
 import { dfmController as dfm } from './dfm.controller'
 import { finishingSchema, restSchema, roughingSchema, stlFinishSchema, stlRestSchema, stlSchema, tiltedSchema } from './surface.validation'
-import { generateSchema, latheHandSchema, listQuery, manualSchema, modelParams, routeSchema, uploadSchema } from './cam.validation'
+import { generateSchema, latheHandSchema, listQuery, manualSchema, modelParams, proposeSchema, routeSchema, uploadSchema } from './cam.validation'
 
 const router = Router()
 const view = requirePermission('cam.view')
@@ -24,6 +24,7 @@ router.get('/models/:revId/dfm', view, validate({ params: modelParams, query: em
 router.post('/models/:revId/generate', view, validate({ params: modelParams, body: generateSchema }), cam.generate)
 router.post('/models/:revId/lathe', view, validate({ params: modelParams, body: latheHandSchema }), cam.lathe)
 router.post('/models/:revId/manual', view, validate({ params: modelParams, body: manualSchema }), cam.manual)
+router.post('/models/:revId/propose', view, validate({ params: modelParams, body: proposeSchema }), cam.propose)
 router.post('/models/:revId/tilted', view, validate({ params: modelParams, body: tiltedSchema }), surface.tilted)
 router.post('/models/:revId/roughing', view, validate({ params: modelParams, body: roughingSchema }), surface.roughing)
 router.post('/models/:revId/finishing', view, validate({ params: modelParams, body: finishingSchema }), surface.finishing)

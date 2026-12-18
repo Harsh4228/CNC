@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { TEMPLATE_OK, liveMillDefault, liveTapDefault } from './latheLive'
 import { STYLE_NAMES, MILL_DIALECTS, LATHE_CONTROLLERS } from './post'
 import { hasMillOptions } from './millOptions'
+import { MATERIAL_GROUPS } from './toolLibrary'
 import { listQueryWith, optText, reqText, uuid, uuidParams } from '@/utils/validation'
 
 export const modelParams = uuidParams('revId')
@@ -204,6 +205,8 @@ export const manualSchema = z.object({
       mirror: z.enum(['X', 'Y', 'XY']).optional(),
     }).optional(),
     order: z.enum(['PICKED', 'NEAREST']).optional(),
+    /** Kept in the list but left out of the program (switched off) */
+    suppressed: z.boolean().optional(),
   }).refine(o => (o.kind !== 'MILL' && o.kind !== 'FACE') || o.toolDia, 'Give the cutter diameter')
     .refine(o => o.kind !== 'TAP' || o.thread, 'Choose the thread')
     .refine(o => o.kind !== 'THREAD_MILL' || (o.thread && o.majorDia && o.toolDia), 'Give the thread, its diameter and the thread mill diameter')
@@ -215,6 +218,19 @@ export const manualSchema = z.object({
     .refine(o => !o.comp || o.lead !== 'ARC', 'Cutter compensation must start on a straight move: choose a line lead-in or turn compensation off')).min(1).max(60),
 })
 export type ManualInput = z.infer<typeof manualSchema>
+
+/** Propose operations from the model's holes and pockets and the tool library (proposeOps.ts); changes nothing */
+export const proposeSchema = z.object({
+  materialGroup: z.enum(MATERIAL_GROUPS),
+  /** H0, P1 ... left out or empty: every hole and pocket */
+  features: z.array(z.string().regex(/^[HP]\d{1,4}$/)).max(300).optional(),
+  /** A drawing note per hole, e.g. "M8x1.25", "H7", "C0.5" */
+  callouts: z.record(z.string().regex(/^H\d{1,4}$/), z.string().trim().max(60)).optional(),
+  reservedToolNos: z.array(z.number().int().min(1).max(99)).max(99).optional(),
+  edgeBreakMm: between(0, 5).optional(),
+  machineMaxRpm: z.number().int().min(100).max(100_000).optional(),
+})
+export type ProposeInput = z.infer<typeof proposeSchema>
 
 export const routeSchema = z.object({
   steps: z.array(z.object({
