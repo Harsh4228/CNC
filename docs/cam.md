@@ -130,3 +130,42 @@ Not covered: the real machine and its travels; the real chuck, jaws, clamps and 
 holder and insert body (only the nose point); cutter and nose compensation; tool deflection; anything smaller than one cell;
 the stock left by an earlier setup (each program starts from plain stock); tilted 5-axis tools. A clear result does not prove the
 program: prove it out on the machine.
+
+## Your shop's program style (post-processor)
+
+CAM settings -> **Program style**: Default (what the module always wrote) or **Shop style (PI-1729)**. The style changes only how
+the text is written, never a move: `post.ts` reads each program word by word and writes it again. A number keeps its digits
+(only "10." / "10.0" / "0.5" / ".5" notation changes); cycle calls such as `CYCLE84(...)`, names and comments are passed through
+whole. Tests: Default is byte-for-byte unchanged; restyling twice equals once; no coordinate, feed or tool word changes
+(random programs and the real generated ones). Asked for per request with `style: 'SHOP'` (generate, lathe by hand, VMC by hand);
+the Routing planner still writes the default style. The hook is `styledPrograms()` in `post.ts`, called in `cam.service.ts`.
+
+What was read: the lathe programs O1729 / O1730 (Fanuc) and the Siemens VMC programs of the NX post for PI-1729.
+
+| Part of the style | Found in the shop's files | Covered by "Shop style" |
+|---|---|---|
+| Lathe words | no spaces: `G21G40G99`, `G30U0.0W0.0`, `T0808`, `G92S800`, `G96S250M4`, `G0X230.0Z10.0` | yes |
+| Lathe numbers | `.0` on every number (`10.0`, `0.0`), leading zero kept | yes |
+| Lathe G words | `G0 G1` mostly | yes (G00 -> G0) |
+| Lathe program line | `O1729(PI-1729 1ST F)`; second setup O1730 | O number from the drawing number (+1 per end), name glued to O; the name text itself is ours |
+| Lathe tool block | `N1(TITLE)` then `G21G40G99`, home, `T`, `G92 S`, `G96 S` | yes, tool titles numbered N1, N2 (never a number a G70-G73 cycle uses) |
+| Lathe cycles | `G71 U R`, `G71 P Q U W F` with `N10 / N20`, G72, G70 not used, G75 grooving, `G76 P020000 Q R` + `G76 X Z P Q F` | same words already; our P / Q block numbers (N100 ...) are kept |
+| Lathe end | last tool `G30U0.0W0.0` + `M30` with no `M01` before it | yes |
+| Coolant | `M7` (some `M07`) on, `M9` off | on-word `M07` (guess: M07 or M7 is a machine matter) |
+| Spindle | `M03` or `M4` depending on the tool | NOT changed by the preset (setup-dependent); option `spindleWord` exists |
+| Nose radius / corner words | `G41 / G42`, corner `R0.15`, angle `A135.0` inside the contour | NOT done (changes the contour words, not layout) |
+| VMC (Siemens) words | `T02 M06`, `G00 G01 G03`, `M03 M08 M05`, `Z60.`, `Y0.0`, `.588` (no zero before the point) | yes |
+| VMC numbering | `N1 N2 ...` on every block after the header | yes |
+| VMC start-up | `G17 G90 G54 G642 G71 M08`, then `SOFT`, `COMPCAD`, `FFWON` | `G642 SOFT COMPCAD FFWON` lines after our safety line, only in programs that mill (guess: machine options) |
+| VMC file header | `;%_N_name_MPF`, `;$ PATH=/_N_MPF_DIR` | yes (name made from the drawing number) |
+| VMC end | `G0 Z200`, `M05 M30`, `;3XISLIN`, `M19`, `M30` | NOT in the preset (option `endLines` exists, empty) |
+| Tapping on Siemens | `MCALL CYCLE84(...)` with 24 values incl. thread table and `"UNC"` | NOT done (our CYCLE84 has the short form) |
+| Drilling | explicit pecks written as G00 / G01 moves, not CYCLE83 | NOT done |
+| Next tool call | `Z1.T3` (next tool picked ahead while cutting) | NOT done |
+| One file per tool, `ATC.MPF` with `EXTCALL` | yes | NOT done (we write one program per side) |
+| Tool comments | `;Tool : MILL-4`, `;Tool Diameter : 4.0`, shop name lines | NOT done |
+| Fanuc VMC (G84 or M29, G98, G43 H ...) | no Fanuc milling program in the folder | nothing known: Fanuc milling is left as it was |
+
+Guessed or machine-dependent, check on the first program: M07 vs M7, spindle direction, the Siemens start-up words, the O number rule
+(drawing number digits), and that block numbers every line on Siemens suit the control. The shop's program text files are not
+in the repository; the tests use small programs written for them.

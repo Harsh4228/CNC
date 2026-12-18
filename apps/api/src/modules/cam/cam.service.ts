@@ -9,6 +9,7 @@ import { writeAudit } from '@/services/auditLog'
 import type { tableQueryFor } from '@/utils/tableQuery'
 import { findPrimaryRevision } from '../engineering/drawingLinks'
 import { ensureItemRouting, markRoutingEdited } from '../master/itemRouting'
+import { styledPrograms } from './post'
 import { assertMachineType } from '../master/machineTypes'
 import { stepFieldsFor, workTypeOf } from '../master/stepWork'
 import { findFeatures, rAt, round3, type PartFeatures } from './features'
@@ -164,7 +165,7 @@ export async function modelShape(revId: string) {
 export async function generateByHand(revId: string, input: ManualInput) {
   const { model, solid, explain } = await readModel(revId)
   const part = explain(() => findFeatures(solid))
-  return { programs: explain(() => manualPrograms(part, input.operations, input.mill, model.drawingNo)) }
+  return { programs: styledPrograms(explain(() => manualPrograms(part, input.operations, input.mill, model.drawingNo)), input.style, { drawingNo: model.drawingNo }) }
 }
 
 export async function generate(revId: string, input: GenerateInput, plan?: LathePlan) {
@@ -181,7 +182,8 @@ export async function generate(revId: string, input: GenerateInput, plan?: Lathe
       // The diameters a thread can be chosen for
       diameters: part.turned ? levelDiameters(part).map(d => ({ dia: d.dia, internal: d.internal, length: round3(d.z2 - d.z1) })) : [],
     },
-    setups, drill,
+    setups: styledPrograms(setups, input.style, { drawingNo: model.drawingNo }),
+    drill: styledPrograms(drill, input.style, { drawingNo: model.drawingNo }),
     tolerance: drawing && { drawing: drawing.drawing, matched: drawing.matched, unmatched: drawing.unmatched },
   }
 }

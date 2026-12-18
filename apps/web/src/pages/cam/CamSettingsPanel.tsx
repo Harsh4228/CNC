@@ -131,6 +131,11 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
             </>
           )}
         </Group>
+        <FormField label="Program style" hint="Shop style writes the code the way the PI-1729 programs are written: same moves, different layout">
+          <select className={selectClass} value={settings.style ?? 'DEFAULT'} onChange={e => onChange({ ...settings, style: e.target.value as 'DEFAULT' | 'SHOP' })}>
+            <option value="DEFAULT">Default</option><option value="SHOP">Shop style (PI-1729)</option>
+          </select>
+        </FormField>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={settings.useDrawingTolerance} onChange={e => onChange({ ...settings, useDrawingTolerance: e.target.checked })} />
           Aim at the middle of the drawing tolerance (from the item's ballooned drawing)

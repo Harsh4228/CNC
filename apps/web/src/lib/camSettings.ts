@@ -21,6 +21,8 @@ export interface CamSettings {
     maxDrill: number; face: { on: boolean; dia: number; stock: number }; rotary: { offset: number; reverse: boolean }
   }
   useDrawingTolerance: boolean
+  /** How the program text is written: the CAM module's own, or the shop's (post.ts on the server) */
+  style?: 'DEFAULT' | 'SHOP'
 }
 
 export const DEFAULT_CAM_SETTINGS: CamSettings = {
@@ -39,6 +41,7 @@ export const DEFAULT_CAM_SETTINGS: CamSettings = {
     maxDrill: 25, face: { on: false, dia: 63, stock: 1 }, rotary: { offset: 0, reverse: false },
   },
   useDrawingTolerance: true,
+  style: 'DEFAULT',
 }
 
 const KEY = 'cam-settings'

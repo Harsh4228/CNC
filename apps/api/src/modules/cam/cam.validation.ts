@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { STYLE_NAMES } from './post'
 import { listQueryWith, optText, reqText, uuid, uuidParams } from '@/utils/validation'
 
 export const modelParams = uuidParams('revId')
@@ -64,6 +65,8 @@ export const generateSchema = z.object({
     rotary: z.object({ offset: between(-360, 360), reverse: z.boolean() }),
   }),
   useDrawingTolerance: z.boolean(),
+  /** How the program text is written: the CAM module's own, or the shop's (post.ts) */
+  style: z.enum(STYLE_NAMES).optional(),
 })
 export type GenerateInput = z.infer<typeof generateSchema>
 
@@ -74,6 +77,7 @@ export type LatheHandInput = z.infer<typeof latheHandSchema>
 
 /** Programming by hand: the operations in the order they are to be cut. */
 export const manualSchema = z.object({
+  style: z.enum(STYLE_NAMES).optional(),
   mill: generateSchema.shape.mill,
   operations: z.array(z.object({
     kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER']),

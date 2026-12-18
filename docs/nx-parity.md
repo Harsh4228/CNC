@@ -54,7 +54,7 @@ N machine simulation (no machine travels or kinematics) · P compare left-over m
 shown in volume and colour) · N cycle time from machine limits
 
 ## Output
-Y Fanuc · P Siemens (milling) · N your shop's own program style · N other controls (Haas, Mitsubishi, Heidenhain) ·
+Y Fanuc · P Siemens (milling) · P your shop's own program style (layout of lathe and Siemens code from the PI-1729 programs; choose Program style in CAM settings; not the cutting strategy, see docs/cam.md) · N other controls (Haas, Mitsubishi, Heidenhain) ·
 P setup sheet and tool list · N setup sheet with pictures · Y NC program versions, approval and release · Y route and
 times from the program
 
@@ -63,4 +63,8 @@ times from the program
 2. Material removal view and collision: first version done (see Verify); next real fixture shapes from the tool room and a lathe holder.
 3. Your shop's program style, then one real job proven on the machine.
 4. Contour, chamfer, ream and bore operations; tool library with holders (done, see docs/cam.md; picking it in By-hand is the next step).
+
+2. Material removal view, then chuck, jaw and holder collision.
+3. One real job proven on the machine (the shop's layout is in: `post.ts`; what is guessed is in docs/cam.md).
+4. Contour, chamfer, ream and bore operations; tool library with holders.
 5. 3D surfaces and 5-axis only if your parts need them.
