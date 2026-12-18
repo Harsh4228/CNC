@@ -12,7 +12,7 @@ Y measure two faces · Y check against drawing · Y pick holes and pockets · P 
 N IGES · N edit or draw the model · P draw stock or blank (from the program header or the part's box plus a margin; not editable as a shape) · P draw fixtures, jaws, clamps (simple chuck / vice shapes with sizes you set)
 
 ## Setup
-P automatic setups (lathe ends, VMC sides) · Y work zero by hand on VMC sides (part axis, block corner, hole centre, typed or clicked point; Z0 on the outer face or a lower flat face) · P work zero on the lathe (fixed) · P stock size (lathe) ·
+P automatic setups (lathe ends, VMC sides) · Y work zero by hand on VMC sides (part axis, block corner, hole centre, typed or clicked point; Z0 on the outer face or a lower flat face) · P work zero on the lathe (finished face, stock face or a plane inside the part, with G54-G59; N G50 shift) · P stock size (lathe) ·
 N choose machining direction · N safety planes per setup · Y choose the work offset G54–G59 ·
 N tombstone / pallet
 
@@ -59,8 +59,7 @@ What the P marks mean (details in `docs/cam.md`, "Beyond 2.5D"):
 
 ## Turning
 Y facing · Y OD roughing and finishing · Y bore roughing and finishing · Y straight grooves · Y threads (G76) ·
-Y nose compensation option · Y parting off (width, reach check, slow near centre, pecking, chamfer, part catcher words; last step enforced) · N face grooves · N undercuts and angled grooves · N centre drill and drill
-on lathe as a chosen operation · P live tooling (axial off-centre and radial holes at C angles, plain moves, your M-codes; N G12.1 polar milling, N flats / slots, N tapping) · N bar feed · N sub-spindle
+Y nose compensation option · Y parting off (width, reach check, slow near centre, pecking, chamfer, part catcher words; last step enforced) · P face grooves (you list them; plain moves; blade width, curve range and reach checked) · P undercuts and angled / rounded grooves (footprint and insert corner radius checked, refused when the tool would leave metal; no clearance angle) · P centre drill and drill on the centre line (G74 two-line or plain pecks; N G83) · P live tooling (axial off-centre and radial holes at C angles, plain moves, your M-codes; N G12.1 polar milling, N flats / slots, N tapping) · N bar feed · N sub-spindle
 
 ## Verify
 Y tool path on the model · Y play and step through code · Y edit code and see it again · P check for cuts into the part ·
@@ -84,3 +83,5 @@ times from the program
 3. Fanuc milling program style (needs a real Fanuc VMC program of yours); Siemens tapping and drilling in the shop's form.
 4. Z-level finishing, rest roughing, free-form (spline) STEP surfaces and simultaneous 5-axis, only with real parts to prove them on.
 5. Real holder outlines (from tool-room data) instead of cone and cylinder, lathe work zero, saving operation lists on the server.
+
+5. Edge and vertex picking, tool shapes in the 3D view, saving operation lists on the server.

@@ -25,6 +25,18 @@ export const CAM_DIALECTS: { value: CamDialect; label: string }[] = [
 /** The extension of a downloaded file: Siemens .mpf, Heidenhain ISO .i (its file type), the rest .nc */
 export const programExtension = (dialect: CamDialect, lathe = false): string => (lathe ? 'nc' : dialect === 'SIEMENS' ? 'mpf' : dialect === 'HEIDENHAIN_ISO' ? 'i' : 'nc')
 
+
+/** Centre drill and drill on the turning centre line. Off until switched on. */
+export interface CamDrill {
+  centre: boolean; drill: boolean; tool: string; centreTool: string; dia: number | null; centreDia: number; centreDepth: number
+  speed: number; feed: number; centreFeed: number; cycle: 'G74' | 'G83' | 'MOVES'; peck: number; retract: number
+}
+export interface CamFaceGroove {
+  on: boolean; tool: string; width: number; minDia: number; maxDia: number; reach: number; feed: number; peck: number
+  grooves: { end: 'A' | 'B'; dia: number; width: number; depth: number }[]
+}
+export interface CamProfileGroove { on: boolean; cornerR: number; tolerance: number }
+export interface CamZeroEnd { from: 'FACE' | 'STOCK' | 'SHOULDER'; depth: number; word: 'NONE' | 'G54' | 'G55' | 'G56' | 'G57' | 'G58' | 'G59' | 'G50' }
 export interface CamSettings {
   lathe: {
     stockDia: number | null; stockPerSide: number; preHoleDia: number | null
@@ -38,6 +50,10 @@ export interface CamSettings {
     threadSpeed: number
     partOff: CamPartOff
     live: CamLive
+    drill: CamDrill
+    faceGroove: CamFaceGroove
+    profileGroove: CamProfileGroove
+    zero: { A: CamZeroEnd; B: CamZeroEnd }
   }
   mill: {
     dialect: CamDialect; programNo: number; spot: boolean; drillSpeed: number; tapSpeed: number; safeZ: number; taps: CamTap[]
@@ -60,6 +76,10 @@ export const DEFAULT_CAM_SETTINGS: CamSettings = {
     threadSpeed: 80,
     partOff: { on: false, end: 'B', tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' },
     live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
+    drill: { centre: false, drill: false, tool: 'T1111', centreTool: 'T1212', dia: null, centreDia: 4, centreDepth: 3, speed: 40, feed: 0.12, centreFeed: 0.05, cycle: 'G74', peck: 5, retract: 0.5 },
+    faceGroove: { on: false, tool: 'T1313', width: 3, minDia: 30, maxDia: 120, reach: 10, feed: 0.05, peck: 2, grooves: [] },
+    profileGroove: { on: false, cornerR: 0.2, tolerance: 0.1 },
+    zero: { A: { from: 'FACE', depth: 0, word: 'NONE' }, B: { from: 'FACE', depth: 0, word: 'NONE' } },
   },
   mill: {
     dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [],
@@ -85,6 +105,10 @@ export function loadCamSettings(): CamSettings {
         groove: { ...DEFAULT_CAM_SETTINGS.lathe.groove, ...saved.lathe?.groove },
         partOff: { ...DEFAULT_CAM_SETTINGS.lathe.partOff, ...saved.lathe?.partOff },
         live: { ...DEFAULT_CAM_SETTINGS.lathe.live, ...saved.lathe?.live },
+        drill: { ...DEFAULT_CAM_SETTINGS.lathe.drill, ...saved.lathe?.drill },
+        faceGroove: { ...DEFAULT_CAM_SETTINGS.lathe.faceGroove, ...saved.lathe?.faceGroove },
+        profileGroove: { ...DEFAULT_CAM_SETTINGS.lathe.profileGroove, ...saved.lathe?.profileGroove },
+        zero: { A: { ...DEFAULT_CAM_SETTINGS.lathe.zero.A, ...saved.lathe?.zero?.A }, B: { ...DEFAULT_CAM_SETTINGS.lathe.zero.B, ...saved.lathe?.zero?.B } },
       },
       mill: { ...DEFAULT_CAM_SETTINGS.mill, ...saved.mill, taps: [] },
     }

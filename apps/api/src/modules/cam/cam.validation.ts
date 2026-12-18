@@ -21,6 +21,12 @@ const threadName = z.string().trim().min(1).max(30).regex(/^[A-Za-z0-9 ./-]+$/, 
 const mCode = z.union([z.literal(''), z.string().regex(/^M\d{1,3}$/, 'An M-code such as M10')])
 const partOffDefault = { on: false, end: 'B' as const, tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' }
 const liveDefault = { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false }
+// Centre drill / drill, face grooves, profile grooves and the work zero of the lathe: all off, and the zero on the finished face, until chosen
+const drillDefault = { centre: false, drill: false, tool: 'T1111', centreTool: 'T1212', dia: null, centreDia: 4, centreDepth: 3, speed: 40, feed: 0.12, centreFeed: 0.05, cycle: 'G74' as const, peck: 5, retract: 0.5 }
+const faceGrooveDefault = { on: false, tool: 'T1313', width: 3, minDia: 30, maxDia: 120, reach: 10, feed: 0.05, peck: 2, grooves: [] }
+const profileGrooveDefault = { on: false, cornerR: 0.2, tolerance: 0.1 }
+const zeroOne = z.object({ from: z.enum(['FACE', 'STOCK', 'SHOULDER']), depth: between(0, 2000), word: z.enum(['NONE', 'G54', 'G55', 'G56', 'G57', 'G58', 'G59', 'G50']) })
+const zeroDefault = { A: { from: 'FACE' as const, depth: 0, word: 'NONE' as const }, B: { from: 'FACE' as const, depth: 0, word: 'NONE' as const } }
 const programNo = z.number().int().min(1).max(9990)
 
 export const generateSchema = z.object({
@@ -58,6 +64,16 @@ export const generateSchema = z.object({
       on: z.boolean(), tool: toolWord, drillDia: between(0.5, 50).nullable(), driveOn: mCode, driveOff: mCode, spindleOn: mCode, spindleOff: mCode, cClamp: mCode, cUnclamp: mCode,
       rpm: between(100, 8000), feedRev: between(0.005, 0.5), peck: between(0, 20), cOffset: between(-360, 360), cReverse: z.boolean(),
     }).default(liveDefault),
+    drill: z.object({
+      centre: z.boolean(), drill: z.boolean(), tool: toolWord, centreTool: toolWord, dia: between(1, 200).nullable(), centreDia: between(0.5, 30), centreDepth: between(0.5, 30),
+      speed: between(10, 200), feed: between(0.02, 1), centreFeed: between(0.01, 0.5), cycle: z.enum(['G74', 'G83', 'MOVES']), peck: between(0, 50), retract: between(0.1, 5),
+    }).default(drillDefault),
+    faceGroove: z.object({
+      on: z.boolean(), tool: toolWord, width: between(1, 20), minDia: between(5, 2000), maxDia: between(5, 2000), reach: between(1, 60), feed: between(0.02, 0.5), peck: between(0.3, 20),
+      grooves: z.array(z.object({ end: z.enum(['A', 'B']), dia: between(5, 2000), width: between(1, 40), depth: between(0.2, 60) })).max(10),
+    }).default(faceGrooveDefault),
+    profileGroove: z.object({ on: z.boolean(), cornerR: between(0, 5), tolerance: between(0.01, 1) }).default(profileGrooveDefault),
+    zero: z.object({ A: zeroOne, B: zeroOne }).default(zeroDefault),
   }),
   mill: z.object({
     dialect: z.enum(MILL_DIALECTS),

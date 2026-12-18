@@ -102,8 +102,45 @@ off the programs are byte for byte what they were.
 Not proven on a machine, and not checked by the simulator (it ignores C and the live tool). Check the C direction, the
 live tool's offsets and the clearance of the jaws on the control's graphics first.
 
+### Face grooves, undercuts, drilling and work zero (lathe, by hand)
+All four are **off** until chosen in the options above the step list; off, the programs are byte for byte what they were (test).
+
+- **FACE_GROOVE**: axial grooves in an end face. The model does not carry them, so you list them (end, outer diameter, width,
+  depth) and the face grooving blade (width, smallest and largest diameter its curve fits, reach, feed, peck). Plain G00 / G01
+  pecks, offset on the blade's OUTER diameter corner. Refused: narrower than the blade, deeper than the reach, a diameter
+  the blade's curve does not fit, through the back of the part, less than 0.5 mm of metal to the outside or the bore. Must come
+  after the finishing of the end.
+- **PROFILE_OD / PROFILE_BORE** (undercuts, angled or rounded walls): the recesses reported as "not cut" before. The tool is the
+  grooving tool of the settings (width, your insert corner radius). For every position of the blade the lowest tip that keeps the
+  model whole is found (it cannot go lower than the highest metal under its width, nor sharper than its corner radius); a rough
+  plunge pass leaves 0.15 mm, then one finishing pass follows that surface. Refused (and said): metal the tool would leave above
+  your allowance, a recess deeper than the reach, a recess running past what that clamping turns, a bore too small. In a half
+  section a wall cannot overhang, so only footprint and corner radius limit the tool. A test reads the finishing pass back
+  from the code and checks it never cuts the model and leaves under the allowance.
+- **CENTRE_DRILL / DRILL**: on the turning centre line, after rough face and before the boring that starts from the hole. Drill
+  diameter is yours, else the pre-hole of the settings; refused if smaller than that pre-hole, too big for the bore, or a centre
+  drill bigger than the hole. Peck cycle: `G74 R<back off>` then `G74 Z.. Q<peck in 0.001 mm> F..` (two-line form with X and P
+  left out, Z only), or plain pecks. **G83 is refused**: on a lathe it is the C axis front drilling cycle and its form was not
+  confirmed. A hole drilled through at end A is not drilled again at B.
+- **Work zero**: per end, Z0 on the finished face (as always), the stock face, or a plane N mm inside the part, plus a work
+  offset word G54 to G59 written at the head. Done by shifting every Z word as it is made (the part data are not edited by text
+  replacement; a test shows every Z of a program with everything on moves by exactly the shift, and times and deviation do not
+  change). **G50 is refused**: it could not be confirmed (secondary sources conflict, and G50 also is the speed limit word here).
+  X0 stays on the axis. Set the offset on the machine to the Z0 the program header says.
+
+Sources read (web): ENCY CAM manual page "Peck grooving / drilling cycle" (docs.encycam.com/ENCY/2/en/10204.html): the grooving
+cycle is Fanuc G74 / G75, and with X(U) and P left out the cycle works along Z only and is used for drilling. A Fanuc 0i-TC
+manual excerpt (B-64114EN, via Scribd): G74 R(e); G74 X(U) Z(W) P(di) Q(dk) R(dd) F(f), P and Q unsigned, in 0.001 mm. Sandvik
+Coromant "Face grooving" (sandvik.coromant.com/en-us/knowledge/parting-and-grooving/face-grooving): the groove's bending
+radius sets the tool's curve (a tool for a larger diameter is straighter and stiffer), tools are chosen for a diameter range
+(first cut diameter), choose the shortest cutting depth, the widest blade that fits; CoroCut QF listing: minimum first cut
+diameter 30 mm, max depth 50 mm. Haas documents list G83 front drilling as live tooling (axial) with C positions: used only to
+decide to refuse G83. Not obtained: the Fanuc 0i-T operator's manual itself (not reachable by search), Iscar and Kennametal
+undercut tool pages, real clearance angles of undercut inserts (the code therefore uses the footprint and the corner radius
+you enter, not a clearance angle), a confirmed Fanuc G50 work shift form.
+
 ## Not done
-Grooves with angled or rounded walls and undercuts (reported, not cut), grooves narrower or deeper than the tool,
+Undercuts the tool cannot reach (reported), grooves narrower or deeper than the tool, lathe G83 / G50, face grooves not listed by hand,
 steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 5-axis, G12.1 polar milling and canned live-tool cycles, countersinks, angled holes
 (listed only), collision check with chuck, jaws, clamps or fixtures. Which holes are tapped and which diameters are
 
