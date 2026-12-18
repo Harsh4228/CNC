@@ -32,7 +32,7 @@ export const aiUsageReport = async (month = currentMonth()) => {
   const [[tot], kinds, people, days, recent, months] = await Promise.all([
     db.select({
       calls: sql<number>`count(*)`, input: sql<string>`coalesce(sum(${aiUsage.inputTokens} + ${aiUsage.cacheReadTokens} + ${aiUsage.cacheWriteTokens}), 0)`,
-      output: sql<string>`coalesce(sum(${aiUsage.outputTokens}), 0)`, inr: sql<string>`coalesce(sum(${aiUsage.billedInr}), 0)`,
+      output: sql<string>`coalesce(sum(${aiUsage.outputTokens}), 0)`, unpriced: sql<string>`count(*) filter (where ${aiUsage.priced} = false)`, inr: sql<string>`coalesce(sum(${aiUsage.billedInr}), 0)`,
     }).from(aiUsage).where(inMonth),
     db.select({ kind: aiUsage.kind, calls: sql<number>`count(*)`, inr: sql<string>`coalesce(sum(${aiUsage.billedInr}), 0)` })
       .from(aiUsage).where(inMonth).groupBy(aiUsage.kind).orderBy(desc(sql`sum(${aiUsage.billedInr})`)),
@@ -51,7 +51,7 @@ export const aiUsageReport = async (month = currentMonth()) => {
   const used = n(tot?.inr)
   return {
     month, current: month === currentMonth(), enabled: aiModuleOn(),
-    totals: { calls: n(tot?.calls), inputTokens: n(tot?.input), outputTokens: n(tot?.output), billedInr: Math.round(used * 100) / 100 },
+    totals: { calls: n(tot?.calls), inputTokens: n(tot?.input), outputTokens: n(tot?.output), unpriced: n(tot?.unpriced), billedInr: Math.round(used * 100) / 100 },
     budget: { limitInr: cap, usedInr: Math.round(used * 100) / 100, leftInr: cap == null ? null : Math.max(0, Math.round((cap - used) * 100) / 100) },
     byKind: kinds.map(k => ({ kind: kindText(k.kind), calls: n(k.calls), billedInr: Math.round(n(k.inr) * 100) / 100 })),
     byUser: (people as unknown as { userId: string | null; name: string; calls: number; inr: number }[]).map(p => ({ name: p.userId ? p.name : 'System', calls: p.calls, billedInr: Math.round(p.inr * 100) / 100 })),

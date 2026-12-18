@@ -33,6 +33,8 @@ export default function AiUsage() {
         } />
       {!r.enabled && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">AI is not switched on for your company. Ask the support team to enable it.</p>}
 
+      {r.totals.unpriced > 0 && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{r.totals.unpriced} of {r.totals.calls} AI tasks have no price yet, so their cost shows as zero. This is not a real cost of zero: ask the support team to add the price of the AI model in use.</p>}
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border-2 border-primary/40 bg-primary/5 p-4">
           <p className="text-sm font-medium text-muted-foreground">{r.current ? 'This month so far' : monthName(r.month)}</p>
