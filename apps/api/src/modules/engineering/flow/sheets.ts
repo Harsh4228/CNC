@@ -5,6 +5,7 @@ import { camToolSpecs, drawingDimensions, items, machines, operations, routingOp
 import { AppError } from '@/middleware/errorHandler'
 import { type SetupPlan } from '@/services/ai.service'
 import { balloonOrder, dimensionColumns } from './shared'
+import { proofStates } from '../ncProveOut.service'
 
 // ─── 5. SETUP SHEET DATA ───────────────────────────────────────────────────
 
@@ -116,6 +117,7 @@ export const generateSetupSheetData = async (ncProgramId: string, ncVersionId: s
     gauges: opGauges,
     dimensions: opDims.sort(balloonOrder),
     machine,
+    proof: (await proofStates([ver.id])).get(ver.id) ?? null,
   }
 }
 

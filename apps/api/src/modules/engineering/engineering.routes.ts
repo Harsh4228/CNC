@@ -17,6 +17,8 @@ import {
   saveVersionCodeSchema, fixtureOptionsQuery, analyzeDrawingSchema, startNcWorkflowSchema,
   queryIdParams, createDrawingQuerySchema, extractRequestSchema, planProcessRequestSchema, answerDrawingQuerySchema, wiIdParams, wiVersionParams, updateWorkInstructionSchema,
 } from './engineering.validation'
+import { ncProveOutController as proveOut } from './controllers/ncProveOut.controller'
+import { addProveOutSchema, compareProgramsSchema, revIdParams as proofRevParams } from './ncProveOut.validation'
 import { drawingQueryController as drawingQuery } from './drawingQueries'
 import { workInstructionController as workInstruction } from './workInstructions'
 import { drawingController as drawing } from './controllers/drawing.controller'
@@ -144,6 +146,10 @@ router.post('/nc-programs/:id/versions/:vId/withdraw-prove-out', edit, validate(
 // Edit as new version: a proven / released version's code + setup plan → a new DRAFT (or the open draft)
 router.post('/nc-programs/:id/versions/:vId/new-draft', edit, validate({ params: ncVersionParams, body: emptyBody }), ncProgram.newDraftFrom)
 // Setup sheet + tool offset sheet (read-only)
+router.get('/nc-programs/:id/versions/:vId/prove-out', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), proveOut.get)
+router.post('/nc-programs/:id/versions/:vId/prove-out', edit, validate({ params: ncVersionParams, body: addProveOutSchema }), proveOut.add)
+router.post('/nc-programs/:id/versions/:vId/compare', edit, validate({ params: ncVersionParams, body: compareProgramsSchema }), proveOut.compare)
+router.get('/nc-programs/proof-by-revision/:revId', requireInternal, validate({ params: proofRevParams, query: emptyQuery }), proveOut.byRevision)
 router.get('/nc-programs/:id/versions/:vId/setup-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getSetupSheet)
 router.get('/nc-programs/:id/versions/:vId/tool-offset-sheet', requireInternal, validate({ params: ncVersionParams, query: emptyQuery }), ncProgram.getToolOffsetSheet)
 // Download for NX: part model, program, setup plan + tools, and an NX Open journal that builds the CAM setup

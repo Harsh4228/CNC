@@ -12,6 +12,7 @@ import { engineeringApi } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { ZERO_METHODS } from '@/lib/ncVerification'
 import { toolLifeState } from '@/lib/toolLife'
+import { ProofBadge } from './ProofBadge'
 
 // ─── Types (engineeringFlow.generateSetupSheetData) ──────────────────────────
 
@@ -52,6 +53,7 @@ interface SetupSheetData {
   tools: Array<{ toolName: string | null; toolType: string | null; specification: string | null; insertGrade: string | null; toolPosition: string | null; camLifeMin?: number | null; camUsedMin?: string | null }>
   dimensions: SheetDimension[]
   machine: { name: string; code: string } | null
+  proof?: { code: 'NOT_YET' | 'DRY_RUN_DONE' | 'FIRST_PART' | 'FAILED'; label: string; detail: string } | null
 }
 
 const zeroLabel = (v?: string) => ZERO_METHODS.find(z => z.value === v)?.label ?? v
@@ -110,6 +112,7 @@ export function SetupSheetView({ programId, versionId }: { programId: string; ve
             <CardTitle className="text-base">{opTitle}</CardTitle>
             <div className="flex items-center gap-2">
               <Badge variant="outline" className="font-mono">{data.program.programNo} v{data.version.version}</Badge>
+              <ProofBadge proof={data.proof} />
               {data.operation?.dncProgramNo && <Badge variant="outline" className="font-mono">DNC {data.operation.dncProgramNo}</Badge>}
             </div>
           </div>

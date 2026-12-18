@@ -20,7 +20,7 @@ const sizeFields = {
   taper: optText(60), notes: optText(2000),
 }
 
-const base = { name: reqText(150), kind: z.enum(FIXTURE_KINDS as [string, ...string[]]), maker: optText(80), ...sizeFields }
+const base = { measured: z.boolean().optional(), name: reqText(150), kind: z.enum(FIXTURE_KINDS as [string, ...string[]]), maker: optText(80), ...sizeFields }
 
 /** Typed in, or copied from a reference preset (then only the name may be given; the preset's numbers are used) */
 export const createFixtureSchema = z.union([

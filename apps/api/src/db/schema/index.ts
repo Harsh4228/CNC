@@ -6,6 +6,7 @@ export * from './auth.schema'
 
 // Engineering
 export * from './engineering.schema'
+export * from './ncProveOut.schema'
 
 // Sales
 export * from './sales.schema'

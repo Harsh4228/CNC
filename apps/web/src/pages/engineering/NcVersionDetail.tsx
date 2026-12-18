@@ -15,7 +15,7 @@ import { useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
-import { AlertTriangle, Box, Check, FlaskConical, Rocket, Sparkles, Send, Undo2, ClipboardList, Code2, MonitorPlay, Flag, Download, PenLine } from 'lucide-react'
+import { AlertTriangle, Box, Check, FlaskConical, ClipboardCheck, Rocket, Sparkles, Send, Undo2, ClipboardList, Code2, MonitorPlay, Flag, Download, PenLine } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { AiProgress } from '@/components/shared/AiProgress'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -36,10 +36,12 @@ import { Tabs, TabsContent, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollTabs } from '@/components/engineering/ScrollTabs'
 import { FormField } from '@/components/shared/FormField'
 import { toast } from '@/components/ui/use-toast'
-import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
+import { engineeringApi, masterApi, proveOutApi, runAiJob } from '@/lib/api'
 import { errorMessage } from '@/lib/platformApi'
 import { formatDateTime, getFileUrl, cn } from '@/lib/utils'
 import { SIM_CHECKS } from '@/lib/ncVerification'
+import { ProofBadge } from '@/components/engineering/ProofBadge'
+import { ProveOutTab } from '@/components/engineering/ProveOutTab'
 import { useAuth } from '@/hooks/useAuth'
 import { type MachineOption, type NcProgramDetail, type NcVersionDetail, ProgressBar, SIM_TOOLS, SOURCE_LABEL, STATUS_MAP, SimulationForm } from './ncVersion/SimulationForm'
 
@@ -48,6 +50,7 @@ const TAB_HINT: Record<string, string> = {
   gcode: 'The program the machine will run. Attach the file from your CAM software, or write it here.',
   simulate: 'Watch the program cut the 3D model and look for crashes, before it goes near a machine.',
   simulation: 'Write down the result of the simulation you ran in your own software (pass or fail, with proof).',
+  prove: 'The record of the real machine proof: dry run, single block, first part measured. Or compare with the shop\'s own program.',
   sheets: 'Send the program for prove-out, release it to the shop floor, and print the sheets for the operator.',
 }
 
@@ -82,9 +85,10 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
   // ?tab= opens a tab straight away (links from the item's Manufacturing tab)
   const [searchParams] = useSearchParams()
   const urlTab = embedded ? '' : searchParams.get('tab') ?? ''
-  const [tab, setTab] = useState(only?.length ? only[0] : ['plan', 'gcode', 'simulate', 'simulation', 'sheets'].includes(urlTab) ? urlTab : 'plan')
+  const [tab, setTab] = useState(only?.length ? only[0] : ['plan', 'gcode', 'simulate', 'simulation', 'prove', 'sheets'].includes(urlTab) ? urlTab : 'plan')
   const shows = (t: string) => !only || only.includes(t)
   const { user } = useAuth()
+  const proof = useQuery({ queryKey: ['nc-prove-out', versionId], queryFn: () => proveOutApi.get(programId, versionId), enabled: !!versionId })
 
   // Program + version detail
   const { data: program, isLoading, isError, refetch } = useQuery<NcProgramDetail>({
@@ -261,6 +265,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
       <Badge variant="outline" className="font-mono">{program.programNo}</Badge>
       <Badge variant="outline">v{version.version}</Badge>
       <Badge variant={s.variant}>{s.label}</Badge>
+      <ProofBadge proof={proof.data?.state} />
       {version.source && <Badge variant="outline" className="text-xs font-normal">Code: {SOURCE_LABEL[version.source] ?? version.source}</Badge>}
       {version.simulationStatus === 'PASS' && (
         <Badge variant="success" className="text-xs">Simulation passed{version.simulationTool ? ` (${version.simulationTool})` : ''}</Badge>
@@ -319,6 +324,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
               {shows('gcode') && <TabsTrigger value="gcode"><Code2 className="mr-1 h-3.5 w-3.5" />G-code</TabsTrigger>}
               {shows('simulate') && <TabsTrigger value="simulate"><Box className="mr-1 h-3.5 w-3.5" />3D preview</TabsTrigger>}
               {shows('simulation') && <TabsTrigger value="simulation"><MonitorPlay className="mr-1 h-3.5 w-3.5" />Simulation record</TabsTrigger>}
+              {shows('prove') && <TabsTrigger value="prove"><ClipboardCheck className="mr-1 h-3.5 w-3.5" />Prove-out</TabsTrigger>}
               {shows('sheets') && <TabsTrigger value="sheets"><Flag className="mr-1 h-3.5 w-3.5" />Sheets & release</TabsTrigger>}
             </ScrollTabs>
             <p className="-mt-2 mb-4 text-xs text-muted-foreground">{TAB_HINT[tab] ?? ''}</p>
@@ -472,6 +478,11 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
           )}
         </TabsContent>
 
+        {/* ── Prove-out record and compare with the shop's own program ── */}
+        <TabsContent value="prove" className="space-y-4">
+          <ProveOutTab programId={programId} versionId={versionId} hasCode={hasCode} />
+        </TabsContent>
+
         {/* ── Step 4: Sheets, prove & release ── */}
         <TabsContent value="sheets" className="space-y-4">
           <Card>
@@ -496,6 +507,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
                   Waiting for prove-out since {formatDateTime(version.trialRequestedAt!)}: the next batch of this item runs this version, and its first-off approval proves it.
                 </p>
               )}
+              {proof.data && <p>Proof on the machine: <ProofBadge proof={proof.data.state} /> <span className="ml-1">(information only — releasing does not wait for it)</span></p>}
               {version.provenByTaskId && <p className="text-green-700">Proven by the first-off approval of its prove-out run.</p>}
 
               <div className="flex flex-wrap gap-2 pt-3">

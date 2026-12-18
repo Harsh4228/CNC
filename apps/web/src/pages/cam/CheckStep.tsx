@@ -1,6 +1,8 @@
 /** Check step: the tool path pictures, the holes found, the lathe threads, the tolerances, and saving the setups to the route. */
+import { useQuery } from '@tanstack/react-query'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import type { CamHole, CamResult, CamRouteStep } from '@/lib/api'
+import { ProofBadge } from '@/components/engineering/ProofBadge'
+import { proveOutApi, type CamHole, type CamResult, type CamRouteStep } from '@/lib/api'
 import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import type { ProgramTab } from './CodeStep'
 import { CamRoute, type CamSetupRow } from './CamRoute'
@@ -15,11 +17,27 @@ export function CheckStep({ made, programs, settings, onChange, revId, routeRows
   made: CamResult | null; programs: ProgramTab[]; settings: CamSettings; onChange: (s: CamSettings) => void
   revId: string; routeRows: CamSetupRow[] | null; route: CamRouteStep[]
 }) {
+  const proof = useQuery({ queryKey: ['nc-proof-by-revision', revId], queryFn: () => proveOutApi.byRevision(revId), enabled: !!revId, retry: false })
   const pictures = programs.filter(p => p.picture)
   if (!made && !pictures.length) return <Hint>Nothing to check yet. Make code first (top right, or under Operations): the tool path pictures and the checks appear here.</Hint>
   return (
     <div className="min-w-0 space-y-3">
       <Fold title="Can it be made well?" summary="thin walls, deep holes, tight tolerances, set-ups"><DfmReport revId={revId} /></Fold>
+      <Fold title="Proof on the machine" summary={proof.data?.length ? 'how far each saved program is proven on the machine' : 'no saved NC program for this part yet'}>
+        {proof.isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
+        {proof.error && <p role="alert" className="text-sm text-red-700">Could not read the proof state. <button type="button" className="underline" onClick={() => { void proof.refetch() }}>Try again</button></p>}
+        {proof.data && proof.data.length === 0 && <p className="text-sm text-muted-foreground">No NC program is saved for this part yet. After you save one, its prove-out record (dry run, first part measured) is shown here.</p>}
+        {proof.data && proof.data.length > 0 && (
+          <ul className="space-y-2 text-sm">
+            {proof.data.map(p => (
+              <li key={p.versionId} className="flex min-w-0 flex-wrap items-center gap-2">
+                <a className="min-w-0 break-all font-mono underline" href={`/engineering/nc-programs/${p.programId}/versions/${p.versionId}?tab=prove`}>{p.programNo} v{p.version}</a>
+                <ProofBadge proof={p.proof} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Fold>
       {made?.part.warnings.length ? (
         <Alert><AlertDescription><ul className="list-disc pl-4">{made.part.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></AlertDescription></Alert>
       ) : null}
