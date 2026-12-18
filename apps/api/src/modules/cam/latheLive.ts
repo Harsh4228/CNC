@@ -2,7 +2,7 @@
 // rigid tapping on the axial or radial face with the machine's own tapping words. Used by lathe.ts.
 //
 // Rules this file keeps:
-//  - Plain G00 / G01 blocks for the flats and slots. No polar interpolation (G12.1) and no Y axis is assumed, so the
+//  - Plain G00 / G01 blocks for the flats and slots. No polar interpolation and no Y axis is assumed here (latheFace.ts has them), so the
 //    tool is a radial end mill whose end face makes the floor: a flat or slot can be at most as wide as the tool.
 //  - Every M-code and every tapping word is the machine builder's. Nothing has a default; a missing word refuses the code.
 //  - Tapping: the cycle line is a template the person types from their machine's manual, with {X} {C} {Z} {R} {F} {S}
@@ -120,9 +120,9 @@ export function planMill(it: LiveMillItem, m: LiveMillSettings, rad: Radii, part
   if (it.floor < bore + 0.5) throw new Error(`${name}: the floor is ${round3(it.floor)} mm from the axis and the bore there is Ø${round3(2 * bore)}: it would break into the bore (less than 0.5 mm of wall). Not made.`)
   if (it.kind === 'FLAT') {
     const chord = 2 * Math.sqrt(Math.max(R * R - it.floor * it.floor, 0))
-    if (chord > m.dia - 0.5) throw new Error(`${name}: the flat is ${round3(chord)} mm wide across the part and the tool is Ø${round3(m.dia)}. With the C axis alone the tool can only make a flat narrower than itself (by 0.5 mm). Use a bigger tool, a shallower flat, or a machine with a Y axis / polar interpolation (G12.1: not made by this code).`)
+    if (chord > m.dia - 0.5) throw new Error(`${name}: the flat is ${round3(chord)} mm wide across the part and the tool is Ø${round3(m.dia)}. With the C axis alone the tool can only make a flat narrower than itself (by 0.5 mm). Use a bigger tool, a shallower flat, or make it as a pocket with the Y axis or polar interpolation (setting "Live tool pockets and slots wider than the tool").`)
   } else if (Math.abs(it.width - m.dia) > 0.05) {
-    throw new Error(`${name}: the slot is ${round3(it.width)} mm wide and the tool is Ø${round3(m.dia)}. The slot is as wide as the tool, so they must match within 0.05 mm. A wider slot needs the Y axis, which this code does not use.`)
+    throw new Error(`${name}: the slot is ${round3(it.width)} mm wide and the tool is Ø${round3(m.dia)}. The slot is as wide as the tool, so they must match within 0.05 mm. A wider slot is a pocket: use the setting "Live tool pockets and slots wider than the tool" (Y axis or polar interpolation).`)
   }
   const n = Math.max(1, Math.ceil(depth / m.passDepth - 1e-9))
   return { name, R, depth, from: -(it.z1 + m.dia / 2), to: -(it.z2 - m.dia / 2), levels: Array.from({ length: n }, (_, k) => R - depth * (k + 1) / n) }

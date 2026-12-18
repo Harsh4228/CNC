@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { TEMPLATE_OK, liveMillDefault, liveTapDefault } from './latheLive'
 import { barFeedDefault, subSpindleDefault } from './latheSub'
+import { faceMillDefault } from './latheFace'
 import { STYLE_NAMES, MILL_DIALECTS, LATHE_CONTROLLERS } from './post'
 import { hasMillOptions } from './millOptions'
 import { MATERIAL_GROUPS } from './toolLibrary'
@@ -36,6 +37,14 @@ const cycleLine = z.union([z.literal(''), z.string().max(80).refine(v => TEMPLAT
 const liveMillSchema = z.object({
   on: z.boolean(), tool: toolWord, dia: between(1, 50), rpm: between(100, 8000), feed: between(1, 5000), plungeFeed: between(1, 2000), passDepth: between(0.05, 20), reach: between(0.5, 60),
   items: z.array(z.object({ kind: z.enum(['FLAT', 'SLOT']), end: z.enum(['A', 'B']), c: between(0, 360), z1: between(0, 2000), z2: between(0, 2000), floor: between(0, 1000), width: between(0, 100) })).max(20),
+})
+const faceMillSchema = z.object({
+  on: z.boolean(), mode: z.enum(['Y_AXIS', 'POLAR']), tool: toolWord, dia: between(1, 50), rpm: between(100, 8000), feed: between(1, 5000), plungeFeed: between(1, 2000),
+  passDepth: between(0.05, 20), stepover: between(0.1, 50), reach: between(0.5, 60), yTravel: between(1, 500), xBelow: between(0, 500), polarXDiameter: z.boolean(),
+  items: z.array(z.object({
+    face: z.enum(['END', 'OD']), end: z.enum(['A', 'B']), cx: between(-1000, 1000), cy: between(-1000, 1000), c: between(0, 360), zc: between(0, 2000),
+    length: between(1, 1000), width: between(1, 1000), depth: between(0.3, 1000),
+  })).max(20),
 })
 const liveTapSchema = z.object({
   on: z.boolean(), tool: toolWord, rpm: between(20, 4000), feedMode: z.enum(['PER_REV', 'PER_MIN']), spindleTap: mCode, rigidOn: mCode, rigidOff: mCode,
@@ -89,8 +98,10 @@ export const generateSchema = z.object({
     live: z.object({
       on: z.boolean(), tool: toolWord, drillDia: between(0.5, 50).nullable(), driveOn: mCode, driveOff: mCode, spindleOn: mCode, spindleOff: mCode, cClamp: mCode, cUnclamp: mCode,
       rpm: between(100, 8000), feedRev: between(0.005, 0.5), peck: between(0, 20), cOffset: between(-360, 360), cReverse: z.boolean(),
+      axialCycle: z.enum(['MOVES', 'G83']).optional(),
     }).default(liveDefault),
     liveMill: liveMillSchema.default(liveMillDefault),
+    faceMill: faceMillSchema.default(faceMillDefault),
     liveTap: liveTapSchema.default(liveTapDefault),
     barFeed: barFeedSchema.default(barFeedDefault),
     subSpindle: subSpindleSchema.default(subSpindleDefault),

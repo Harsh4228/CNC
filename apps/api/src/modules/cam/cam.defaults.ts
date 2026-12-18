@@ -3,6 +3,7 @@
 import { generateSchema, type GenerateInput } from './cam.validation'
 import { liveMillDefault, liveTapDefault } from './latheLive'
 import { barFeedDefault, subSpindleDefault } from './latheSub'
+import { faceMillDefault } from './latheFace'
 
 export const defaultGenerateInput = (): GenerateInput => generateSchema.parse({
   lathe: {
@@ -17,6 +18,7 @@ export const defaultGenerateInput = (): GenerateInput => generateSchema.parse({
     partOff: { on: false, end: 'B', tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' },
     live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
     liveMill: liveMillDefault,
+    faceMill: faceMillDefault,
     liveTap: liveTapDefault,
     barFeed: barFeedDefault,
     subSpindle: subSpindleDefault,

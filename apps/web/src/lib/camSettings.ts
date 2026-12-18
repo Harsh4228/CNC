@@ -14,10 +14,18 @@ export interface CamPartOff {
 export interface CamLive {
   on: boolean; tool: string; drillDia: number | null; driveOn: string; driveOff: string; spindleOn: string; spindleOff: string
   cClamp: string; cUnclamp: string; rpm: number; feedRev: number; peck: number; cOffset: number; cReverse: boolean
+  /** Axial holes: plain moves, or the Haas G83 live-tool cycle. */
+  axialCycle?: 'MOVES' | 'G83'
 }
 /** Flats and slots with the C axis, listed by the person. Uses the M-codes of the live tooling settings. Off until switched on. */
 export interface CamLiveMillItem { kind: 'FLAT' | 'SLOT'; end: 'A' | 'B'; c: number; z1: number; z2: number; floor: number; width: number }
 export interface CamLiveMill { on: boolean; tool: string; dia: number; rpm: number; feed: number; plungeFeed: number; passDepth: number; reach: number; items: CamLiveMillItem[] }
+/** Pockets wider than the tool, off the axis: Y axis moves or polar interpolation. Off until switched on. */
+export interface CamFaceMillItem { face: 'END' | 'OD'; end: 'A' | 'B'; cx: number; cy: number; c: number; zc: number; length: number; width: number; depth: number }
+export interface CamFaceMill {
+  on: boolean; mode: 'Y_AXIS' | 'POLAR'; tool: string; dia: number; rpm: number; feed: number; plungeFeed: number; passDepth: number; stepover: number
+  reach: number; yTravel: number; xBelow: number; polarXDiameter: boolean; items: CamFaceMillItem[]
+}
 /** Live tool rigid tapping with the machine's own words: nothing is guessed, every word is typed from the machine's manual. */
 export interface CamLiveTapItem { face: 'AXIAL' | 'RADIAL'; end: 'A' | 'B'; c: number; radius: number; z: number; dia: number; pitch: number; depth: number }
 export interface CamLiveTap {
@@ -71,6 +79,7 @@ export interface CamSettings {
     partOff: CamPartOff
     live: CamLive
     liveMill: CamLiveMill
+    faceMill: CamFaceMill
     liveTap: CamLiveTap
     barFeed: CamBarFeed
     subSpindle: CamSubSpindle
@@ -101,6 +110,7 @@ export const DEFAULT_CAM_SETTINGS: CamSettings = {
     partOff: { on: false, end: 'B', tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' },
     live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
     liveMill: { on: false, tool: 'T1515', dia: 8, rpm: 3000, feed: 200, plungeFeed: 60, passDepth: 1, reach: 10, items: [] },
+    faceMill: { on: false, mode: 'Y_AXIS', tool: 'T1717', dia: 8, rpm: 3000, feed: 200, plungeFeed: 60, passDepth: 1, stepover: 4, reach: 10, yTravel: 50.8, xBelow: 0, polarXDiameter: true, items: [] },
     liveTap: { on: false, tool: 'T1616', rpm: 500, feedMode: 'PER_REV', spindleTap: '', rigidOn: '', rigidOff: '', cycleAxial: '', cycleRadial: '', cancel: '', items: [] },
     barFeed: { on: false, mode: 'FEEDER', feedCode: '', chuckOpen: '', chuckClose: '', stopTool: '', pullTool: '', grabCode: '', releaseCode: '', pullFeed: 1500, maxAdvance: 0, barLength: 3000, remnant: 150 },
     subSpindle: { on: false, axis: 'B', axisAtZ0: 0, axisDir: 1, gripLength: 15, gripMin: 0, gripMax: 0, approach: 20, gripFeed: 1000, workAxis: 0, axisMin: 0, axisMax: 0, syncRpm: 300, syncOn: '', syncOff: '', subChuckClose: '', subChuckOpen: '', subStart: '', subStop: '', orientCode: '', cAngle: null, speedLimit: '' },
@@ -134,6 +144,7 @@ export function loadCamSettings(): CamSettings {
         partOff: { ...DEFAULT_CAM_SETTINGS.lathe.partOff, ...saved.lathe?.partOff },
         live: { ...DEFAULT_CAM_SETTINGS.lathe.live, ...saved.lathe?.live },
         liveMill: { ...DEFAULT_CAM_SETTINGS.lathe.liveMill, ...saved.lathe?.liveMill },
+        faceMill: { ...DEFAULT_CAM_SETTINGS.lathe.faceMill, ...saved.lathe?.faceMill },
         liveTap: { ...DEFAULT_CAM_SETTINGS.lathe.liveTap, ...saved.lathe?.liveTap },
         barFeed: { ...DEFAULT_CAM_SETTINGS.lathe.barFeed, ...saved.lathe?.barFeed },
         subSpindle: { ...DEFAULT_CAM_SETTINGS.lathe.subSpindle, ...saved.lathe?.subSpindle },
