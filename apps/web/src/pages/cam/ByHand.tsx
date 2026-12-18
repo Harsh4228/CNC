@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { FormField } from '@/components/shared/FormField'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
-import { camApi, type CamManualKind, type CamManualOperation, type CamRouteStep, type CamZero } from '@/lib/api'
+import { camApi, type CamManualKind, type CamManualOperation, type CamRouteStep, type CamZero, type Point3 } from '@/lib/api'
 import { isLevelFace, zeroFromClick } from '@/lib/camZero'
 import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
@@ -44,6 +44,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   const [material, setMaterial] = useState<CamMaterialGroup>('P')
   const [zero, setZero] = useState<CamZero>({})
   const [zeroPick, setZeroPick] = useState<ZeroPick>(null)
+  const [pickedPoint, setPickedPoint] = useState<Point3 | null>(null)
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
   useEffect(() => { try { localStorage.setItem(storeKey(revId), JSON.stringify(ops)) } catch { /* not kept */ } }, [revId, ops])
 
@@ -94,7 +95,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
       {shape?.frame.turned && <LatheByHand revId={revId} fileName={fileName} settings={settings} steps={steps} />}
       <p className="text-sm text-muted-foreground">{shape?.frame.turned ? 'Milling and drilling on the same part. ' : ''}1. Click holes or pockets on the model. 2. Add an operation. 3. Put them in order and make the code..</p>
       <Suspense fallback={<LoadingSpinner />}>
-        <ModelViewer revId={revId} select={{ faces: zeroPick ? [] : picked.flatMap(f => f.faces), onFace: (face, at) => {
+        <ModelViewer revId={revId} select={{ faces: zeroPick ? [] : picked.flatMap(f => f.faces), onPoint: setPickedPoint, onFace: (face, at) => {
           if (zeroPick && shape) {
             const level = isLevelFace(shape.faces[face].kind, shape.faces[face].d, shape.frame)
             changeZero({ ...zero, [zeroPick]: zeroFromClick(shape.frame, at, zeroPick, level) })
@@ -116,7 +117,8 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
         )}
       </div>
 
-      <ZeroPanel zero={zero} onChange={changeZero} features={features} block={!shape?.frame.turned} picking={zeroPick} onPick={setZeroPick} />
+      <ZeroPanel zero={zero} onChange={changeZero} features={features} block={!shape?.frame.turned} picking={zeroPick} onPick={setZeroPick} point={pickedPoint}
+        onUsePoint={side => { if (!shape || !pickedPoint) return; changeZero({ ...zero, [side]: zeroFromClick(shape.frame, pickedPoint, side, true) }); toast({ title: `Work zero set on side ${side}`, description: 'X0 Y0 and Z0 at the point you picked.' }) }} />
 
       <div className="flex items-center gap-2 text-sm">
         <label htmlFor="work-offset">Work offset</label>

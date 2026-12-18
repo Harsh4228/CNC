@@ -6,7 +6,7 @@ import { Crosshair } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import type { CamFeature, CamZero, CamZeroChoice } from '@/lib/api'
+import type { CamFeature, CamZero, CamZeroChoice, Point3 } from '@/lib/api'
 import { zeroText } from '@/lib/camZero'
 
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm'
@@ -14,8 +14,10 @@ const CORNERS = { XMIN_YMIN: 'Low X, low Y', XMAX_YMIN: 'High X, low Y', XMIN_YM
 
 export type ZeroPick = 'A' | 'B' | null
 
-export function ZeroPanel({ zero, onChange, features, block, picking, onPick }: {
+export function ZeroPanel({ zero, onChange, features, block, picking, onPick, point, onUsePoint }: {
   zero: CamZero; onChange: (z: CamZero) => void; features: CamFeature[]; block: boolean; picking: ZeroPick; onPick: (side: ZeroPick) => void
+  /** A corner, centre or edge point taken in the model view with 'Use this point' (X Y and the height as the machine sees it), and what to do with it */
+  point?: Point3 | null; onUsePoint?: (side: 'A' | 'B') => void
 }) {
   const sides = (['A', 'B'] as const).filter(side => side === 'A' || features.some(f => f.side === 'B') || block)
   return (
@@ -74,6 +76,7 @@ export function ZeroPanel({ zero, onChange, features, block, picking, onPick }: 
                   <Button size="sm" variant={picking === side ? 'default' : 'outline'} onClick={() => onPick(picking === side ? null : side)}>
                     <Crosshair className="mr-1 h-3.5 w-3.5" />{picking === side ? 'Click the model…' : 'Pick on model'}
                   </Button>
+                  {point && onUsePoint && <Button size="sm" variant="outline" onClick={() => onUsePoint(side)} title="Takes X, Y and Z0 from the point you picked on the model">Use the picked point</Button>}
                   {(zero[side]) && <Button size="sm" variant="ghost" onClick={() => onChange({ ...zero, [side]: undefined })}>Reset</Button>}
                 </div>
               </div>

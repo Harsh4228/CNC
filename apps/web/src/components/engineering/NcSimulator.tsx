@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { AlertTriangle, CheckCircle2, ChevronsLeft, ChevronsRight, Pause, Play, Save, ShieldCheck, XCircle } from 'lucide-react'
+import { ToolShapeView, axisInModel } from './NcToolShape'
 import NcStockPanel, { DEFAULT_TOOL, type StockView, type ToolSettings } from './NcStockPanel'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -21,7 +22,7 @@ import { detectMode, parseNc, type Mode, type V3 } from '@/lib/ncSim'
 import { MeshIndex, checkAgainstModel, checkCode, toWorld, type Checked, type Frame, type Issue } from '@/lib/ncSimWorld'
 import {
   StockGrid, StockRun, autoStock, buildFixtures, compareStock, defaultFixtureSettings, diameterFromLabel, exposedStock, fillModel, flaggedCells,
-  fromLocal, partBounds, stockFromCode, toLocal, voxelSize, type Comparison, type Fixture, type FixtureSettings, type SimIssue, type ToolDims,
+  fromLocal, partBounds, stockFromCode, toLocal, toolAxisLocal, voxelSize, type Comparison, type Fixture, type FixtureSettings, type SimIssue, type ToolDims,
 } from '@/lib/ncSimStock'
 
 /** What the scene draws of the stock: cube centres in the part's local frame, and the cube size */
@@ -107,6 +108,10 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
     const d = diameterFromLabel(label) ?? toolSet.cutDia
     return { cutDia: d, cutLen: toolSet.cutLen, shankDia: toolSet.shankDia || d, shankLen: toolSet.shankLen, holderDia: toolSet.holderDia, holderLen: toolSet.holderLen }
   }, [lathe, parsed, toolSet])
+  // 'Show tool and holder': the tool drawn at the current line, red where the clearance check found a problem on that line
+  const [showTool, setShowTool] = useState(false)
+  const toolView = useRef({ on: false, dimsFor: toolFor, mode, rot, bad: new Set<number>() })
+  toolView.current = { on: showTool, dimsFor: toolFor, mode, rot, bad: new Set(simInfo.issues.map(i => i.line)) }
   const sim = useMemo(() => (grid && shape
     ? new StockRun({ segs: parsed.segs, mode, rot, grid, fixtures, toolFor, toLocalPoint: (q, a) => toLocal(toWorld(mode, q, a, shape.frame, rot), shape.frame) })
     : null), [grid, shape, parsed, mode, rot, fixtures, toolFor])
@@ -353,6 +358,7 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
     flag.visible = false; flag.renderOrder = 10
     group.add(tool, flag)
 
+    const toolShape = new ToolShapeView(group)
     const camera = new THREE.PerspectiveCamera(40, 1, reach * 0.01, reach * 20)
     camera.position.set(reach * 0.9, reach * 0.6, reach * 0.9)
     const controls = new OrbitControls(camera, renderer.domElement)
@@ -373,11 +379,17 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
       const whole = Math.floor(k), frac = k - whole
       doneGeometry.setDrawRange(0, whole * 2)
       const w = world[Math.min(whole, world.length - 1)]
-      if (!w) { tool.visible = false; return }
+      if (!w) { tool.visible = false; toolShape.setEnabled(false); return }
       tool.visible = true
       const prev = whole > 0 ? world[whole - 1].b : w.a
       const from = frac > 0 ? w.a : prev, to = frac > 0 ? w.b : prev
       tool.position.set(from[0] + (to[0] - from[0]) * frac, from[1] + (to[1] - from[1]) * frac, from[2] + (to[2] - from[2]) * frac)
+      const tv = toolView.current, sg = parsed.segs[Math.min(whole, parsed.segs.length - 1)]
+      toolShape.setEnabled(tv.on)
+      if (tv.on && sg) {
+        toolShape.setSizes(tv.dimsFor(sg.tool))
+        toolShape.place(tool.position.toArray() as V3, axisInModel(toolAxisLocal(tv.mode, sg.angle, tv.rot), shape.frame), tv.bad.has(sg.line))
+      }
     }
     scene.current = {
       setOpacity: (o) => { for (const m of modelMaterials) m.opacity = o },
@@ -402,6 +414,7 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
     return () => {
       scene.current = null
       drop(voxelObjects); drop(fixtureObjects)
+      toolShape.dispose()
       cancelAnimationFrame(frame)
       ro.disconnect()
       controls.dispose()
@@ -453,6 +466,7 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
             <ShieldCheck className="mr-1 h-4 w-4" />{checking ? 'Checking…' : modelChecks ? 'Check again' : 'Check against the model'}
           </Button>
           <Button size="sm" variant={stockOpen ? 'default' : 'outline'} onClick={() => setStockOpen(v => !v)}>Material and clearance</Button>
+          <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={showTool} onChange={e => setShowTool(e.target.checked)} />Show tool and holder</label>
           {canEdit && <Button size="sm" variant={editing ? 'default' : 'outline'} onClick={() => setEditing(v => !v)}>{editing ? 'Done editing' : 'Edit code'}</Button>}
           {canEdit && changed && <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}><Save className="mr-1 h-4 w-4" />{save.isPending ? 'Saving…' : 'Save code'}</Button>}
         </div>
@@ -507,6 +521,14 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
             Line {currentLine}{toolNow ? ` · T${toolNow.n} ${toolNow.label}` : ''}{current ? (current.rapid ? ' · rapid' : ' · cutting') : ''}
             {' '}· blue / green … = cutting, by tool; amber = rapid; red dot = the tool
           </p>
+          {showTool && (
+            <p className="text-xs text-muted-foreground">
+              Tool at line {currentLine}: green cutter, grey shank, violet holder (sizes from “Material and clearance”{lathe ? '; a lathe insert shows only its nose, the lathe tool holder is not drawn' : ''}).
+              {simInfo.issues.some(i => i.line === currentLine)
+                ? <b className="text-red-700"> Red: {simInfo.issues.find(i => i.line === currentLine)?.text}.</b>
+                : stockOpen ? ' It turns red where the clearance check finds a problem.' : ' Open “Material and clearance” to see clearance problems in red.'}
+            </p>
+          )}
         </div>
       </div>
 
