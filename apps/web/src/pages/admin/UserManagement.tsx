@@ -172,7 +172,7 @@ export default function UserManagement() {
           </Button>
         }
       />
-      <p className="text-sm text-muted-foreground">Office staff log in with a password. Operators never use a password: they sign in on the tablet with a machine PIN and their own PIN, set from the ⋯ menu.</p>
+      <p className="-mt-2 max-w-3xl text-xs text-muted-foreground">Office staff sign in with a password. Operators sign in on the tablet with a PIN, set from the row menu.</p>
 
       <DataTable
         error={tableError0 ? String(tableError0) : undefined}

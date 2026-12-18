@@ -85,6 +85,7 @@ export default function Employees() {
         searchable
 
         searchPlaceholder="Search name, ID or mobile..."
+        emptyMessage="No employees yet. Use Add Employee to create the first one."
         onRowClick={(row) => navigate(`/hr/employees/${row.id}`)}
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}

@@ -2,6 +2,7 @@
 // salary, attendance, invoicing) — a company changes them for itself in Admin → Settings → Company rules, and what it
 // has not changed follows these. "WhatsApp sender": SpindleIQ's shared WhatsApp Business number that companies with
 // the WhatsApp module send from unless they connect their own. The token is write-only.
+import { PageHeader } from '@/components/shared/PageHeader'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -31,10 +32,7 @@ const EVENTS = { breakdown: 'Breakdown', dispatch: 'Dispatch', paymentReminder: 
 export default function PlatformSettings() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">Platform settings</h1>
-        <p className="text-sm text-muted-foreground">Defaults for every company, and SpindleIQ's shared WhatsApp sender.</p>
-      </div>
+      <PageHeader title="Platform settings" description="Defaults for every company, and SpindleIQ's shared WhatsApp sender" />
       <Tabs defaultValue="defaults">
         <TabsList>
           <TabsTrigger value="defaults">Company defaults</TabsTrigger>

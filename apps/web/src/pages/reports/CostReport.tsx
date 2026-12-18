@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts'
 import { ColumnDef } from '@tanstack/react-table'
+import { ReportFilterBar, FilterField, DateRangeFields } from './ReportFilterBar'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { KPICard } from '@/components/shared/KPICard'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { financeApi, masterApi } from '@/lib/api'
@@ -100,13 +100,9 @@ export default function CostReport() {
         description="Quoted vs actual cost comparison, margin by customer and order"
       />
 
-      <div className="flex gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-36" />
-          <span className="text-muted-foreground">to</span>
-          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-36" />
-        </div>
-        <Select value={customerFilter} onValueChange={setCustomerFilter}>
+      <ReportFilterBar>
+        <DateRangeFields from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
+        <FilterField label="Customer"><Select value={customerFilter} onValueChange={setCustomerFilter}>
           <SelectTrigger className="w-48">
             <SelectValue placeholder="All customers" />
           </SelectTrigger>
@@ -116,8 +112,8 @@ export default function CostReport() {
               <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
             ))}
           </SelectContent>
-        </Select>
-      </div>
+        </Select></FilterField>
+      </ReportFilterBar>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <KPICard title="Total Revenue" value={formatCurrency(summary.totalRevenue || 0)} icon={DollarSign} color="blue" />

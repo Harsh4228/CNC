@@ -4,6 +4,7 @@
 //   3. Each company: its adjustment % (on top of the price list) and an optional monthly ₹ budget.
 //   4. The price list: the provider's original cost per model — and the adjustment % clients pay on it (0 = sold at cost,
 //      + = a margin, − = a discount). Changing a price never changes what was already billed.
+import { PageHeader } from '@/components/shared/PageHeader'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
@@ -115,8 +116,7 @@ export default function AiBilling() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-xl font-semibold">AI billing</h1>
-          <p className="text-sm text-muted-foreground">AI costs us per use; each company is billed for what it uses. The margin is our AI income.</p></div>
+        <PageHeader className="mb-0" title="AI billing" description="Each company is billed for the AI it uses; the margin is our income" />
         <select aria-label="Month" className="h-10 rounded-md border bg-background px-3 text-sm" value={month} onChange={(e) => setMonth(e.target.value)}>
           {monthChoices().map((m) => <option key={m} value={m}>{m}</option>)}
         </select>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { platformApi, errorMessage } from '@/lib/platformApi'
 import { Button } from '@/components/ui/button'
@@ -43,7 +44,7 @@ export default function Admins() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold">Super admins</h1>
+      <PageHeader title="Super admins" description="Who can manage companies on this platform" />
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Who can manage companies</CardTitle>

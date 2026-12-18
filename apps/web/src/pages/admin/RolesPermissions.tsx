@@ -18,6 +18,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import type { PermissionGroup, RoleInfo } from '@/types'
+import { diffPermissions, filterPermissionGroups, type PermissionView } from './permissionMatrix'
 
 const errMsg = (e: any, fallback: string) => e?.response?.data?.message || fallback
 
@@ -46,11 +47,8 @@ export default function RolesPermissions() {
   useEffect(() => { setDraft(new Set(selected?.permissions ?? [])) }, [selected?.code, selected?.updatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const saved = useMemo(() => new Set(selected?.permissions ?? []), [selected])
-  const changes = useMemo(() => {
-    const added = [...draft].filter((p) => !saved.has(p))
-    const removed = [...saved].filter((p) => !draft.has(p))
-    return { added, removed, count: added.length + removed.length }
-  }, [draft, saved])
+  const changes = useMemo(() => diffPermissions(saved, draft), [draft, saved])
+  const [view, setView] = useState<PermissionView>('all')
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
@@ -99,13 +97,7 @@ export default function RolesPermissions() {
     })
   }
 
-  const term = search.trim().toLowerCase()
-  const visibleGroups = catalog
-    .map((g) => ({
-      ...g,
-      permissions: g.permissions.filter((p) => !term || p.label.toLowerCase().includes(term) || p.key.includes(term) || g.label.toLowerCase().includes(term)),
-    }))
-    .filter((g) => g.permissions.length)
+  const visibleGroups = filterPermissionGroups(catalog, search, view, (k) => !!selected && (selected.allPermissions || draft.has(k)))
 
   const totalPermissions = catalog.reduce((n, g) => n + g.permissions.length, 0)
 
@@ -124,7 +116,7 @@ export default function RolesPermissions() {
 
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
         {/* ── Roles ── */}
-        <Card className="h-fit">
+        <Card className="h-fit lg:sticky lg:top-4">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Roles</CardTitle>
             <CardDescription>{roles.length} roles · {totalPermissions} permissions</CardDescription>
@@ -221,12 +213,20 @@ export default function RolesPermissions() {
 
             {!selected.external && (
               <>
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input className="pl-9" placeholder="Search permissions…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative min-w-[14rem] flex-1">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input className="pl-9" placeholder="Search permissions…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search permissions" />
+                  </div>
+                  <div className="flex gap-1 rounded-md border p-1" role="group" aria-label="Show permissions">
+                    {([['all', 'All'], ['granted', 'Granted only']] as const).map(([k, label]) => (
+                      <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+                        className={cn('rounded px-3 py-1 text-sm', view === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>{label}</button>
+                    ))}
+                  </div>
                 </div>
 
-                <div className="grid gap-4 xl:grid-cols-2">
+                <div className="grid gap-4 2xl:grid-cols-2">
                   {visibleGroups.map((g) => {
                     const keys = g.permissions.map((p) => p.key)
                     const held = selected.allPermissions ? keys.length : keys.filter((k) => draft.has(k)).length
@@ -276,7 +276,7 @@ export default function RolesPermissions() {
                       </Card>
                     )
                   })}
-                  {!visibleGroups.length && <p className="text-sm text-muted-foreground">No permission matches “{search}”.</p>}
+                  {!visibleGroups.length && <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{view === 'granted' && !search ? 'This role has no permissions yet. Switch to All and tick what it may do.' : `No permission matches “${search}”.`}</p>}
                 </div>
               </>
             )}

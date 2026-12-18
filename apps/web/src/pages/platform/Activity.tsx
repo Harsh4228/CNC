@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { useQuery } from '@tanstack/react-query'
 import { platformApi } from '@/lib/platformApi'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -10,7 +11,7 @@ export default function Activity() {
   const log = useQuery({ queryKey: ['platform', 'audit'], queryFn: () => platformApi.audit() })
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Activity log</h1>
+      <PageHeader title="Activity log" description="Sign-ups, approvals, plan changes and super admin sign-ins" />
       <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>

@@ -152,7 +152,7 @@ export default function CompanyDetail() {
           <ArrowLeft className="h-4 w-4" /> Companies
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold">{t.name}</h1>
+          <h1 className="break-words text-xl font-semibold">{t.name}</h1>
           <span className="font-mono text-sm text-muted-foreground">{t.slug}</span>
           <StatusBadge status={t.status} />
           <div className="ml-auto flex flex-wrap gap-2">

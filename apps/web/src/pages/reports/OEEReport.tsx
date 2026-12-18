@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import { ColumnDef } from '@tanstack/react-table'
+import { ReportFilterBar, FilterField, DateRangeFields } from './ReportFilterBar'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { KPICard } from '@/components/shared/KPICard'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { dashboardApi, masterApi } from '@/lib/api'
 import { Activity, Clock, Target, TrendingUp } from 'lucide-react'
@@ -161,8 +161,8 @@ export default function OEEReport() {
         </p>
       )}
 
-      <div className="flex gap-3 flex-wrap">
-        <Select value={machineId} onValueChange={setMachineId}>
+      <ReportFilterBar>
+        <FilterField label="Machine"><Select value={machineId} onValueChange={setMachineId}>
           <SelectTrigger className="w-56">
             <SelectValue placeholder="Select machine" />
           </SelectTrigger>
@@ -172,13 +172,9 @@ export default function OEEReport() {
               <SelectItem key={m.id} value={m.id}>{m.code} — {m.name}</SelectItem>
             ))}
           </SelectContent>
-        </Select>
-        <div className="flex items-center gap-2">
-          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-36" />
-          <span className="text-muted-foreground">to</span>
-          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-36" />
-        </div>
-      </div>
+        </Select></FilterField>
+        <DateRangeFields from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
+      </ReportFilterBar>
 
       {/* OEE Gauges */}
       <Card>

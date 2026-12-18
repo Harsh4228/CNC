@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import { ColumnDef } from '@tanstack/react-table'
+import { ReportFilterBar, FilterField, DateRangeFields } from './ReportFilterBar'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { KPICard } from '@/components/shared/KPICard'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { qualityApi, masterApi } from '@/lib/api'
 import { AlertTriangle, CheckCircle, Wrench, TrendingDown } from 'lucide-react'
@@ -71,13 +71,9 @@ export default function QualityReport() {
         description="Rejection trends by machine, operator, and reason"
       />
 
-      <div className="flex gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-36" />
-          <span className="text-muted-foreground">to</span>
-          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-36" />
-        </div>
-        <Select value={machineFilter} onValueChange={setMachineFilter}>
+      <ReportFilterBar>
+        <DateRangeFields from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
+        <FilterField label="Machine"><Select value={machineFilter} onValueChange={setMachineFilter}>
           <SelectTrigger className="w-48">
             <SelectValue placeholder="All machines" />
           </SelectTrigger>
@@ -87,8 +83,8 @@ export default function QualityReport() {
               <SelectItem key={m.id} value={m.id}>{m.code} — {m.name}</SelectItem>
             ))}
           </SelectContent>
-        </Select>
-      </div>
+        </Select></FilterField>
+      </ReportFilterBar>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <KPICard title="Total Produced" value={summary.totalProduced || 0} icon={CheckCircle} color="blue" />
