@@ -7,9 +7,11 @@ export interface TransformForm {
   pattern: 'NONE' | 'LINEAR' | 'CIRCULAR'
   count: string; dx: string; dy: string; step: string; cx: string; cy: string
   mirror: 'NONE' | 'X' | 'Y' | 'XY'
+  rotAngle: string; rotCx: string; rotCy: string
+  scaleFactor: string; scaleCx: string; scaleCy: string
   order: 'PICKED' | 'NEAREST'
 }
-export const EMPTY_TRANSFORM: TransformForm = { pattern: 'NONE', count: '4', dx: '', dy: '', step: '', cx: '0', cy: '0', mirror: 'NONE', order: 'PICKED' }
+export const EMPTY_TRANSFORM: TransformForm = { pattern: 'NONE', count: '4', dx: '', dy: '', step: '', cx: '0', cy: '0', mirror: 'NONE', rotAngle: '', rotCx: '0', rotCy: '0', scaleFactor: '', scaleCx: '0', scaleCy: '0', order: 'PICKED' }
 
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v))
 
@@ -30,7 +32,17 @@ export function buildTransform(f: TransformForm): { fields: Pick<CamManualOperat
     t.pattern = { kind: 'CIRCULAR', count, step, cx, cy }
   }
   if (f.mirror !== 'NONE') t.mirror = f.mirror
-  return { fields: { ...(t.pattern || t.mirror ? { transform: t } : {}), ...(f.order === 'NEAREST' ? { order: 'NEAREST' as const } : {}) } }
+  const angle = num(f.rotAngle)
+  if (angle !== undefined) {
+    if (!Number.isFinite(angle) || !angle || Math.abs(angle) > 360) return { error: 'Rotate needs an angle from -360 to 360 degrees, not 0' }
+    t.rotate = { angle, cx: num(f.rotCx) ?? 0, cy: num(f.rotCy) ?? 0 }
+  }
+  const factor = num(f.scaleFactor)
+  if (factor !== undefined) {
+    if (!Number.isFinite(factor) || factor < 0.25 || factor > 4 || factor === 1) return { error: 'Scale needs a factor from 0.25 to 4, not 1. A bigger change is not made: the cutter, the walls and the block would no longer match' }
+    t.scale = { factor, cx: num(f.scaleCx) ?? 0, cy: num(f.scaleCy) ?? 0 }
+  }
+  return { fields: { ...(t.pattern || t.mirror || t.rotate || t.scale ? { transform: t } : {}), ...(f.order === 'NEAREST' ? { order: 'NEAREST' as const } : {}) } }
 }
 
 /** Words for the operation list */
@@ -39,6 +51,8 @@ export function transformSummary(o: CamManualOperation): string {
   if (p?.kind === 'LINEAR') parts.push(`${p.count} in a line (${p.dx}, ${p.dy})`)
   if (p?.kind === 'CIRCULAR') parts.push(`${p.count} round a circle, ${p.step}° apart`)
   if (o.transform?.mirror) parts.push(`mirrored about ${o.transform.mirror === 'XY' ? 'X and Y' : o.transform.mirror}`)
+  if (o.transform?.rotate) parts.push(`turned ${o.transform.rotate.angle}�`)
+  if (o.transform?.scale) parts.push(`scaled by ${o.transform.scale.factor}`)
   if (o.order === 'NEAREST') parts.push('nearest first')
   return parts.join(' · ')
 }

@@ -75,6 +75,9 @@ export interface CamPlanarParams {
 export interface CamTransform {
   pattern?: { kind: 'LINEAR'; count: number; dx: number; dy: number } | { kind: 'CIRCULAR'; count: number; step: number; cx?: number; cy?: number }
   mirror?: 'X' | 'Y' | 'XY'
+  /** A turned copy about (cx, cy), and / or a resized copy: they ADD places, the model's own feature stays */
+  rotate?: { angle: number; cx?: number; cy?: number }
+  scale?: { factor: number; cx?: number; cy?: number }
 }
 /** Safe height and milling direction per side, the machine's limits, the gun drill limits */
 export interface CamHandMore {

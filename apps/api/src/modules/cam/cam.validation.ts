@@ -248,6 +248,8 @@ export const manualSchema = z.object({
         z.object({ kind: z.literal('CIRCULAR'), count: z.number().int().min(2).max(100), step: between(-360, 360), cx: between(-5000, 5000).optional(), cy: between(-5000, 5000).optional() }),
       ]).optional(),
       mirror: z.enum(['X', 'Y', 'XY']).optional(),
+      rotate: z.object({ angle: between(-360, 360), cx: between(-5000, 5000).optional(), cy: between(-5000, 5000).optional() }).optional(),
+      scale: z.object({ factor: between(0.25, 4), cx: between(-5000, 5000).optional(), cy: between(-5000, 5000).optional() }).optional(),
     }).optional(),
     order: z.enum(['PICKED', 'NEAREST']).optional(),
     /** Kept in the list but left out of the program (switched off) */
@@ -263,7 +265,7 @@ export const manualSchema = z.object({
     .refine(o => o.kind !== 'PLAN_CONTOUR' || (o.side && o.features.length), 'Choose the side and at least one edge')
     .refine(o => o.kind !== 'PLAN_FACE' || (o.stock && o.stock > 0), 'Give how much to take off the face')
     .refine(o => o.kind !== 'FLOOR_CLEAN' || (o.planar?.floorStock && o.planar.floorStock > 0), 'Give the floor stock the roughing left')
-    .refine(o => !['PLAN_CONTOUR', 'PLAN_FACE', 'FLOOR_CLEAN'].includes(o.kind) || (!o.transform && o.order !== 'NEAREST'), 'Pattern, mirror and nearest-first order are not made for planar operations')
+    .refine(o => !['PLAN_CONTOUR', 'PLAN_FACE', 'FLOOR_CLEAN'].includes(o.kind) || (!o.transform && o.order !== 'NEAREST'), 'Pattern, mirror, rotate, scale and nearest-first order are not made for planar operations: a free edge is a wall of the model, and a copy would cut where the model has no wall')
     .refine(o => ['PLAN_CONTOUR', 'PLAN_FACE'].includes(o.kind) || !o.features.some(id => id.startsWith('E')), 'Edges are chosen for planar contours and boundary faces only')
     .refine(o => o.kind === 'MILL' || !hasMillOptions(o), 'Helical entry, lead-in / lead-out, compensation and trochoidal paths belong to milling only')
     .refine(o => !o.comp || o.lead !== 'ARC', 'Cutter compensation must start on a straight move: choose a line lead-in or turn compensation off')).min(1).max(60),
