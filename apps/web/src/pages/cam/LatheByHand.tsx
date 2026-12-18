@@ -60,7 +60,7 @@ export function LatheByHand({ revId, fileName, settings: base, steps }: { revId:
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         Lathe: choose which tool steps to make at each end, their order, and the tool and speed of each. The cutting values (depth, feed, stock) are the settings on the left.
-        Finishing must come after roughing, grooves, threads and live tool holes after the finishing of their side, and parting off is always last: the code refuses another order.
+        Centre drill and drill come after the rough face and before the bore. Finishing must come after roughing, grooves, undercuts, face grooves, threads and live tool holes after the finishing of their side, and parting off is always last: the code refuses another order.
       </p>
       {options}
       {(['A', 'B'] as const).map(end => (
@@ -72,7 +72,7 @@ export function LatheByHand({ revId, fileName, settings: base, steps }: { revId:
                 <li key={r.key} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                   <label className="flex min-w-48 flex-1 items-center gap-2"><input type="checkbox" checked={r.on} onChange={e => update(end, i, { on: e.target.checked })} />{r.title}</label>
                   <Input aria-label={`${r.title} tool`} className="h-8 w-24" value={r.tool} maxLength={5} onChange={e => update(end, i, { tool: e.target.value.toUpperCase() })} />
-                  <Input aria-label={`${r.title} speed`} className="h-8 w-28" type="number" min={10} placeholder={r.key.startsWith('THREAD') || r.key.startsWith('LIVE') ? 'rpm: auto' : 'm/min: auto'} value={r.speed} onChange={e => update(end, i, { speed: e.target.value })} />
+                  <Input aria-label={`${r.title} speed`} className="h-8 w-28" type="number" min={10} placeholder={r.key.startsWith('THREAD') || r.key.startsWith('LIVE') || r.key.endsWith('DRILL') ? 'rpm: auto' : 'm/min: auto'} value={r.speed} onChange={e => update(end, i, { speed: e.target.value })} />
                   <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(end, i, -1)}><ArrowUp className="h-4 w-4" /></Button>
                   <Button size="icon" variant="ghost" aria-label="Move down" disabled={i === rows[end].length - 1} onClick={() => move(end, i, 1)}><ArrowDown className="h-4 w-4" /></Button>
                 </li>

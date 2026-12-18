@@ -33,6 +33,68 @@ export interface LatheSettings {
   partOff?: PartOffSettings
   /** Live tooling on the turned part (blocks LIVE_AXIAL, LIVE_RADIAL). Off unless switched on; the M-codes are the machine's, set by the person. */
   live?: LiveSettings
+  /** Centre drill and drill on the turning centre line (blocks CENTRE_DRILL, DRILL). Off unless switched on. */
+  drill?: DrillSettings
+  /** Grooves cut into an end face (block FACE_GROOVE), listed by the person: the model does not carry them. Off unless switched on. */
+  faceGroove?: FaceGrooveSettings
+  /** Recesses with angled or rounded walls (blocks PROFILE_OD, PROFILE_BORE). Off unless switched on. */
+  profileGroove?: ProfileGrooveSettings
+  /** Where Z0 is and which work offset word, per end. Missing = the finished face, no word (as before). */
+  zero?: Partial<Record<'A' | 'B', LatheZero>>
+}
+
+/**
+ * Work zero of one end. FACE: Z0 on the finished face. STOCK: on the face of the stock (the finished face is then at
+ * Z -stockPerSide). SHOULDER: on a plane `depth` mm in from the finished face (the finished face is then at Z +depth).
+ * The word is written once at the head of the program; G50 is refused (see the error text).
+ */
+export interface LatheZero { from: 'FACE' | 'STOCK' | 'SHOULDER'; depth: number; word: 'NONE' | 'G54' | 'G55' | 'G56' | 'G57' | 'G58' | 'G59' | 'G50' }
+
+export interface DrillSettings {
+  /** Centre drill (a short spot on the axis) and drill, chosen separately */
+  centre: boolean
+  drill: boolean
+  tool: string
+  centreTool: string
+  /** Drill diameter; null = the diameter the boring starts from (the pre-hole of the settings) */
+  dia: number | null
+  centreDia: number
+  /** How far the centre drill goes in, mm */
+  centreDepth: number
+  /** Cutting speed m/min of the drill, and of the centre drill */
+  speed: number
+  /** mm per revolution */
+  feed: number
+  centreFeed: number
+  /** G74: the control's own peck cycle (two-line form, X and P left out so it works along Z only). MOVES: plain G01 / G00 pecks. G83 is refused. */
+  cycle: 'G74' | 'G83' | 'MOVES'
+  /** Depth of one peck, mm; 0 = straight in. Used when the hole is deeper than 3 × the drill diameter. */
+  peck: number
+  /** G74 R: how far the drill backs off after a peck to break the chip */
+  retract: number
+}
+
+export interface FaceGrooveSettings {
+  on: boolean
+  tool: string
+  /** Width of the face grooving blade (its offset is on the OUTER diameter corner) */
+  width: number
+  /** The smallest and largest groove diameter this blade's curve fits (from its catalogue page) */
+  minDia: number
+  maxDia: number
+  /** Deepest axial cut the blade can make */
+  reach: number
+  feed: number
+  peck: number
+  grooves: { end: 'A' | 'B'; dia: number; width: number; depth: number }[]
+}
+
+export interface ProfileGrooveSettings {
+  on: boolean
+  /** Corner radius of the grooving insert (both corners); 0 = sharp */
+  cornerR: number
+  /** Most material the tool may leave in the recess, mm */
+  tolerance: number
 }
 
 /** The parting tool's offset is on its PART SIDE corner (the corner nearer the finished face) */
@@ -96,7 +158,7 @@ interface Groove { from: number; to: number; level: number; floor: number }
 type Sign = 1 | -1
 
 /** One tool step of a lathe program: it can be left out, moved, given another tool or speed (programming by hand) */
-export interface LatheStep { key: string; title: string; kind: 'TURN' | 'THREAD' | 'LIVE'; tool: string; minutes: number }
+export interface LatheStep { key: string; title: string; kind: 'TURN' | 'THREAD' | 'LIVE' | 'DRILL'; tool: string; minutes: number }
 export interface LathePlan { A?: { key: string; tool?: string; speed?: number }[]; B?: { key: string; tool?: string; speed?: number }[] }
 
 export interface Setup {
@@ -308,13 +370,13 @@ function reach(line: [number, number][], level: number, sign: Sign) {
 }
 
 /** Profile blocks of a G71 cycle, numbered N(p) … N(q) */
-function cycleBlocks(path: Path, p: number, q: number, endX: number): string[] {
-  const out = [`N${p} G00 X${num(2 * path.start.r)}`, `G01 Z${num(path.start.z)}`]
+function cycleBlocks(path: Path, p: number, q: number, endX: number, fz = 0): string[] {
+  const out = [`N${p} G00 X${num(2 * path.start.r)}`, `G01 Z${num(path.start.z + fz)}`]
   let { z, r } = path.start
   for (const m of path.moves) {
     const words = [
       ...(Math.abs(m.r - r) > EPS / 2 || m.arc ? [`X${num(2 * m.r)}`] : []),
-      ...(Math.abs(m.z - z) > EPS / 2 || m.arc ? [`Z${num(m.z)}`] : []),
+      ...(Math.abs(m.z - z) > EPS / 2 || m.arc ? [`Z${num(m.z + fz)}`] : []),
     ]
     if (words.length) out.push(`${m.arc ? (m.arc.cw ? 'G02' : 'G03') : 'G01'} ${words.join(' ')}${m.arc ? ` R${num(m.arc.R)}` : ''}`)
     z = m.z; r = m.r
@@ -327,13 +389,13 @@ function cycleBlocks(path: Path, p: number, q: number, endX: number): string[] {
  * Independent check: read the profile blocks back from the program (as the control would) and compare them with the
  * model's outline at many positions.
  */
-function deviationOf(blocks: string[], spans: Span[], limit: number, sign: Sign): number {
+function deviationOf(blocks: string[], spans: Span[], limit: number, sign: Sign, fz = 0): number {
   let from: Move = { z: 0, r: 0 }
   const line: [number, number][] = []
   for (const [i, block] of blocks.slice(0, -1).entries()) {
     const word = (l: string) => { const m = new RegExp(`(?:^| )${l}(-?[\\d.]+)`).exec(block); return m ? Number(m[1]) : undefined }
     const x = word('X'), z = word('Z'), R = word('R')
-    const to: Move = { z: z ?? from.z, r: x === undefined ? from.r : x / 2, ...(R !== undefined && { arc: { cw: block.includes('G02 '), R } }) }
+    const to: Move = { z: z === undefined ? from.z : z - fz, r: x === undefined ? from.r : x / 2, ...(R !== undefined && { arc: { cw: block.includes('G02 '), R } }) }
     if (i === 0) { from = { ...to, z: spans[0].near }; line.push([from.z, from.r]); continue }
     line.push(...points(from, to))
     from = to
@@ -392,6 +454,67 @@ function liveHoles(part: PartFeatures, live: LiveSettings, end: 'A' | 'B', notes
   }
 }
 
+/** A recess in one piece: Z from `from` (nearer the face) to `to`, held at `level`, its deepest diameter `dia` */
+interface Run { from: number; to: number; level: number; dia: number }
+type ProfileCut = { ok: true; zs: number[]; tips: number[]; first: number; last: number; left: number; depth: number } | { ok: false; why: string }
+
+/**
+ * Can a grooving tool of width W (offset on its chuck side corner) with corner radius rc cut this recess, and how?
+ * The outline is a half section, so it has one radius at every Z: a wall can be vertical or open outwards, never an
+ * overhang, and the blade's side clearance never touches the part. What limits the tool is its footprint and its
+ * corners: it cannot go lower than the highest point under it, and it cannot make a corner sharper than its radius.
+ * Work in "heights" (sign x radius), where more height is more metal. For every position of the tool the lowest tip that
+ * leaves the model whole is found; the surface the tool can then make is compared with the model.
+ */
+function profileCut(run: Run, profile: Span[], sign: Sign, limit: number, W: number, rc: number, tol: number): ProfileCut {
+  const step = 0.05
+  const levelH = sign * run.level
+  const face = profile[0].near
+  const H = (z: number) => {
+    if (z > face + EPS) return -1e9           // past the face: no metal
+    if (z < limit - EPS) return 1e9           // not turned in this clamping: unknown, treated as in the way
+    let m = -1e9
+    for (const sp of profile) if (z <= sp.near + EPS && z >= sp.far - EPS) m = Math.max(m, sign * sp.at(Math.min(sp.near, Math.max(sp.far, z))))
+    return m === -1e9 ? 1e9 : m
+  }
+  const shape = (d: number) => {
+    if (rc <= 0) return 0
+    const e = Math.min(d, W - d)
+    return e >= rc ? 0 : rc - Math.sqrt(Math.max(0, rc * rc - (rc - e) ** 2))
+  }
+  const lo = Math.max(limit, run.to - W), hi = run.from
+  if (hi <= lo) return { ok: false, why: 'it is too close to the end of what this clamping turns' }
+  const n = Math.max(1, Math.ceil((hi - lo) / step))
+  const zs = Array.from({ length: n + 1 }, (_, i) => lo + (hi - lo) * i / n)
+  const nd = Math.ceil(W / step)
+  const tips = zs.map((zc) => { let m = -Infinity; for (let k = 0; k <= nd; k++) { const d = W * k / nd; m = Math.max(m, H(zc + d) - shape(d)) } return m })
+  let left = 0, at = run.to
+  const m = Math.max(1, Math.ceil((run.from - run.to) / step))
+  for (let k = 0; k <= m; k++) {
+    const z = run.to + (run.from - run.to) * k / m
+    let ach = levelH
+    for (let i = 0; i < zs.length; i++) if (z >= zs[i] - 1e-9 && z <= zs[i] + W + 1e-9) ach = Math.min(ach, tips[i] + shape(z - zs[i]))
+    const over = ach - H(z)
+    if (over > left) { left = over; at = z }
+  }
+  if (left > tol + 1e-9) return { ok: false, why: `the tool would leave ${round3(left)} mm of metal at Z${round3(at)} (allowed ${tol}): the recess is narrower than the blade, has a corner or radius tighter than the tool's corner radius, or runs past the end of what this clamping turns` }
+  const cuts = tips.map((t, i) => (t < levelH - 0.002 ? i : -1)).filter(i => i >= 0)
+  if (!cuts.length) return { ok: false, why: 'there is nothing the tool can reach' }
+  return { ok: true, zs, tips: tips.map(t => round3(sign * Math.min(t, levelH))), first: cuts[0], last: cuts.at(-1)!, left: round3(left), depth: round3(levelH - Math.min(...tips)) }
+}
+
+/** Fewer points on a polyline, none further than eps from the line they replace */
+function simplify(pts: [number, number][], eps: number): [number, number][] {
+  if (pts.length < 3) return pts
+  const a = pts[0], b = pts[pts.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1])
+  let worst = 0, at = 0
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = l ? Math.abs((b[0] - a[0]) * (a[1] - pts[i][1]) - (a[0] - pts[i][0]) * (b[1] - a[1])) / l : Math.hypot(pts[i][0] - a[0], pts[i][1] - a[1])
+    if (d > worst) { worst = d; at = i }
+  }
+  return worst <= eps ? [a, b] : [...simplify(pts.slice(0, at + 1), eps).slice(0, -1), ...simplify(pts.slice(at), eps)]
+}
+
 export function lathePrograms(part: PartFeatures, settings: LatheSettings, targets: Targets, name: string, plan?: LathePlan): Setup[] {
   const s = settings
   const stockR = (s.stockDia ?? part.maxDia + 2 * s.stockPerSide) / 2
@@ -405,6 +528,8 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
   let boredLand = 0
   // How far end A turned and bored, as positions from its face: end B does the rest
   let turnedA = 0, boredA: number | null = null
+  // End A drilled the hole through: end B has nothing to drill
+  let drilledThrough = false
 
   // A threaded diameter is turned (or bored) to the size a thread is cut from
   const refused: string[] = []
@@ -426,8 +551,20 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
 
   return (['A', 'B'] as const).map((end, index) => {
     const notes: string[] = [...refused]
+    // Work zero: Z0 on the finished face (as always), on the stock face, or on a plane inside the part. Every Z word is
+    // made as (position from the finished face + fz), so the whole program moves with it.
+    const zero = s.zero?.[end]
+    if (zero?.word === 'G50') throw new Error(`End ${end}: the G50 coordinate shift is not made. Its form depends on the control and on where the tool stands when it is read, and it could not be confirmed from a manual. Choose a work offset G54 to G59 and set it on the machine.`)
+    let fz = 0
+    if (zero?.from === 'STOCK') fz = -s.stockPerSide
+    else if (zero?.from === 'SHOULDER') {
+      if (!(zero.depth > 0.05 && zero.depth < part.length - 0.05)) throw new Error(`End ${end}: a work zero on a shoulder needs a depth between 0 and the part length (${round3(part.length)} mm).`)
+      fz = zero.depth
+    }
+    const zn = (z: number) => num(z + fz)
     const outer = spansOf(part.outer, part, end, aim.outer)
     const inner = spansOf(part.inner, part, end, aim.inner)
+    if (zero?.from === 'SHOULDER' && ![...outer, ...inner].some(x => Math.abs(x.near + zero.depth) < 0.01 || Math.abs(x.far + zero.depth) < 0.01)) notes.push(`Work zero ${num(zero.depth).replace(/\.$/, '')} mm in from the finished face: the model has no step at that depth, so it is where you typed it. Check it against the drawing.`)
 
     // Outside: end A goes over the largest diameter, end B stops where it starts
     const big = extremeRun(outer, 1)
@@ -447,10 +584,12 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     let idPath = small ? pathOf(bore, boreLimit, -1) : null
 
     let preHoleR = 0
+    let holeDone = false
     if (idPath) {
       const smallest = Math.min(idPath.start.r, ...idPath.moves.map(m => m.r))
       // Already bored from end A: this end only takes the chamfer / counterbore
       const done = index === 1 && boredLand > 0 && Math.abs(boredLand - (small?.r ?? 0)) < 0.01
+      holeDone = done
       preHoleR = done ? boredLand - 1 : s.preHoleDia != null ? s.preHoleDia / 2 : smallest - s.stockPerSide
       if (preHoleR >= smallest - EPS) throw new Error(`The pre-hole Ø${round3(2 * preHoleR)} must be smaller than the bore Ø${round3(2 * smallest)}`)
       if (preHoleR < 4) {
@@ -460,7 +599,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       } else if (!done) {
         notes.push(`The boring starts from a Ø${round3(2 * preHoleR)} hole: core or drill it first.`)
         const goesOn = inner.some(x => x.near <= boreLimit + 0.01 && x.far < boreLimit - 0.01)
-        if (!goesOn && -boreLimit < part.length - 0.05) notes.push(`Blind bore: drill the pre-hole to Z${round3(boreLimit)}. The bottom inside the pre-hole is not faced.`)
+        if (!goesOn && -boreLimit < part.length - 0.05) notes.push(`Blind bore: drill the pre-hole to Z${round3(boreLimit + fz)}. The bottom inside the pre-hole is not faced.`)
       }
       if (idPath && index === 0) { boredLand = small!.r; boredA = boreLimit }
     }
@@ -469,11 +608,36 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     const toZ = (z: number) => end === 'A' ? z - part.zMax : part.zMin - z
 
     // Grooves: what a grooving tool can cut, and what is left for the person
+    const pg = s.profileGroove?.on ? s.profileGroove : null
+    if (pg && pg.cornerR * 2 > s.groove.width + 1e-9) throw new Error(`End ${end}: the insert's corner radius (${pg.cornerR} mm) cannot be more than half the grooving tool width (${s.groove.width} mm).`)
+    const profileOd: { run: Run; cut: Extract<ProfileCut, { ok: true }> }[] = [], profileId: typeof profileOd = []
+    const limitOf = (sign: Sign) => sign > 0 ? odLimit : boreLimit
     const sorted = [{ path: od, sign: 1 as Sign, name: 'Outside' }, { path: idPath, sign: -1 as Sign, name: 'Bore' }].map(({ path, sign, name: side }) => {
       const found = path ? groovesOf(path, sign, sign > 0 ? outer : inner) : { grooves: [], other: [] }
-      for (const d of found.other) notes.push(`${side} recess to Ø${d.dia} between Z${round3(d.from)} and Z${round3(d.to)} has walls a plain grooving tool cannot cut. It is NOT cut.`)
+      if (pg && path && found.other.length) {
+        const runs: Run[] = []
+        for (const d of found.other) {
+          const last = runs.at(-1)
+          if (last && Math.abs(last.to - d.from) < 0.01) { last.to = d.to; last.dia = sign > 0 ? Math.min(last.dia, d.dia) : Math.max(last.dia, d.dia) }
+          else runs.push({ from: d.from, to: d.to, level: d.level, dia: d.dia })
+        }
+        found.other.length = 0
+        for (const run of runs) {
+          const where = `${side} recess to Ø${run.dia} between Z${round3(run.from + fz)} and Z${round3(run.to + fz)}`
+          const cut = profileCut(run, path.spans, sign, limitOf(sign), s.groove.width, pg.cornerR, pg.tolerance)
+          let why: string | null = null
+          if (!s.groove.cut) why = 'grooving is switched off'
+          else if (!cut.ok) why = cut.why
+          else if (cut.depth > s.groove.reach + 0.001) why = `it is ${cut.depth} mm deep and the tool reaches ${s.groove.reach} mm`
+          else if (sign < 0 && 2 * run.level - 2 < 10) why = 'the bore is too small for a grooving bar'
+          if (why || !cut.ok) { notes.push(`${where} is NOT cut: ${why}.`); continue }
+          ;(sign > 0 ? profileOd : profileId).push({ run, cut })
+          notes.push(`${where}: cut with profile passes of the ${s.groove.width} mm tool (corner radius ${pg.cornerR}), leaving at most ${cut.left} mm in the recess. Set its offset on the chuck side corner. Check the insert shape against the recess on the first part.`)
+        }
+      }
+      for (const d of found.other) notes.push(`${side} recess to Ø${d.dia} between Z${round3(d.from + fz)} and Z${round3(d.to + fz)} has walls a plain grooving tool cannot cut. It is NOT cut.`)
       return found.grooves.filter((g) => {
-        const width = round3(g.from - g.to), where = `${side} groove to Ø${round3(2 * g.floor)}, ${width} wide at Z${round3(g.from)}`
+        const width = round3(g.from - g.to), where = `${side} groove to Ø${round3(2 * g.floor)}, ${width} wide at Z${round3(g.from + fz)}`
         let why: string | null = null
         if (!s.groove.cut) why = 'grooving is switched off'
         else if (width < s.groove.width - 0.001) why = `it is narrower than the ${s.groove.width} mm grooving tool`
@@ -495,7 +659,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     const spent: Record<string, number> = {}
     let cur = ''
     const spend = (v: number) => { minutes += v; spent[cur] = (spent[cur] ?? 0) + v }
-    const blocks: { key: string; title: string; kind: 'TURN' | 'THREAD' | 'LIVE'; internal: boolean; lines: string[] }[] = []
+    const blocks: { key: string; title: string; kind: 'TURN' | 'THREAD' | 'LIVE' | 'DRILL'; internal: boolean; lines: string[] }[] = []
     const rpm = (dia: number) => Math.min(s.maxRpm, 1000 * s.cuttingSpeed / (Math.PI * Math.max(Math.abs(dia), 1)))
     const cutTime = (length: number, dia: number, feed: number) => { spend(length / (feed * rpm(dia))) }
     const pass = (z1: number, r1: number, z2: number, r2: number) => {
@@ -509,8 +673,9 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       '%',
       `O${String(s.programNo + index).padStart(4, '0')} (${clean} - END ${end})`,
       `(STOCK DIA ${num(stockD)} - LENGTH ${num(length + 2 * faceStock)})`,
-      `(Z0 = FINISHED FACE ON END ${end})`,
+      `(Z0 = ${zero?.from === 'STOCK' ? `STOCK FACE ON END ${end}` : zero?.from === 'SHOULDER' ? `PLANE ${num(zero.depth).replace(/\.$/, '')} MM IN FROM THE FINISHED FACE ON END ${end}` : `FINISHED FACE ON END ${end}`})`,
     ]
+    if (zero && zero.word !== 'NONE') code.push(zero.word)
     const tool = (key: string, title: string, t: string, body: string[], internal = false) => {
       cur = key
       blocks.push({ key, title, kind: 'TURN', internal, lines: [`(${title})`, 'G21 G40 G99', home, t, `${s.maxSpeedCode} S${s.maxRpm}`, `G96 S${Math.round(s.cuttingSpeed)} M03`, ...body, 'G97 M09', 'M05', home, 'M01'] })
@@ -520,14 +685,14 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     // ── Roughing ────────────────────────────────────────────────────────────
     if (faceStock > s.finishZ) {
       tool('ROUGH_FACE', 'ROUGH FACE', s.tools.roughOd, [
-        `G00 X${num(stockD + 4)} Z10.`,
-        `G00 Z${num(faceStock + 1)} M08`,
+        `G00 X${num(stockD + 4)} Z${zn(10)}`,
+        `G00 Z${zn(faceStock + 1)} M08`,
         `G72 W${num(s.depthOfCut)} R${num(s.retract)}`,
         `G72 P10 Q19 U0. W${num(s.finishZ)} F${num(s.roughFeed)}`,
-        'N10 G00 Z0.',
+        `N10 G00 Z${zn(0)}`,
         `G01 X${num(faceEndX)}`,
-        `N19 Z${num(faceStock + 1)}`,
-        'G00 Z10.',
+        `N19 Z${zn(faceStock + 1)}`,
+        `G00 Z${zn(10)}`,
       ])
       for (let z = faceStock - s.depthOfCut; z > s.finishZ - s.depthOfCut; z -= s.depthOfCut) {
         const at = Math.max(z, s.finishZ)
@@ -535,24 +700,71 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       }
     }
 
+    // ── Centre drill and drill on the turning centre line ──
+    const dr = s.drill
+    if (dr && (dr.centre || dr.drill)) {
+      if (dr.cycle === 'G83') throw new Error(`End ${end}: G83 on a lathe is the front drilling cycle of live tooling (C axis); its form is the machine's and was not confirmed, so it is not made. Use G74 (the control's peck cycle along Z) or plain pecks.`)
+      if (holeDone || drilledThrough) notes.push(`End ${end}: no drilling: the hole was drilled or bored from the other end.`)
+      else if (!small) notes.push(`End ${end}: no drilling: the model has no bore open at this face, and drilling would make a hole the part does not have.`)
+      else {
+        const dd = dr.dia ?? (preHoleR > 0 ? 2 * preHoleR : null)
+        if (dd === null) throw new Error(`End ${end}: the bore here is too small to bore from a hole, so there is no pre-hole size to drill: give the drill diameter.`)
+        if (idPath && dd < 2 * preHoleR - 0.01) throw new Error(`End ${end}: the Ø${round3(dd)} drill is smaller than the Ø${round3(2 * preHoleR)} hole the boring starts from: the boring tool would run into metal. Use a drill of at least that size or set the pre-hole to it.`)
+        if (dd / 2 > small.r - (idPath ? s.finishX / 2 : 0.05) + 0.001) throw new Error(`End ${end}: the Ø${round3(dd)} drill is too big for the Ø${round3(2 * small.r)} bore: it would leave no metal for finishing.`)
+        const full = -boreLimit
+        const tipLen = 0.3 * dd
+        const goesThrough = through && full >= part.length - 0.05
+        const zTip = goesThrough ? -part.length - tipLen - 1 : -full
+        const cpr = (v: number) => Math.min(s.maxRpm, 1000 * v / (Math.PI * dd))
+        const dword = (key: string, title: string, toolWord: string, rpmV: number, body: string[]) => {
+          cur = key
+          blocks.push({ key, title, kind: 'DRILL', internal: false, lines: [`(${title})`, 'G21 G40 G99', home, toolWord, `G97 S${Math.round(rpmV)} M03`, `G00 X0. Z${zn(10)}`, `G00 Z${zn(2)} M08`, ...body, `G00 Z${zn(10)}`, 'M09', 'M05', home, 'M01'] })
+          spend(0.2)
+        }
+        if (dr.centre) {
+          if (dr.centreDia > dd + 0.01) throw new Error(`End ${end}: the Ø${round3(dr.centreDia)} centre drill is bigger than the Ø${round3(dd)} hole: it would leave a countersink in the part.`)
+          if (dr.centreDepth >= full - 1) throw new Error(`End ${end}: the centre drill depth (${dr.centreDepth} mm) is not less than the bore depth.`)
+          const rpmC = Math.min(s.maxRpm, 1000 * dr.speed / (Math.PI * Math.max(dr.centreDia, 1)))
+          dword('CENTRE_DRILL', 'CENTRE DRILL', dr.centreTool, rpmC, [`G01 Z${zn(-dr.centreDepth)} F${num(dr.centreFeed)}`])
+          spend(dr.centreDepth / (dr.centreFeed * Math.max(rpmC, 1)) + 0.02)
+          notes.push(`Centre drill Ø${num(dr.centreDia).replace(/\.$/, '')} to ${num(dr.centreDepth).replace(/\.$/, '')} mm at end ${end}. Its offset is its tip.`)
+        }
+        if (dr.drill) {
+          const rpmD = cpr(dr.speed)
+          const travel = -zTip
+          const body: string[] = []
+          const peck = dr.peck > 0 && travel > 3 * dd
+          if (peck && dr.cycle === 'G74') body.push(`G74 R${num(dr.retract)}`, `G74 Z${zn(zTip)} Q${Math.round(dr.peck * 1000)} F${num(dr.feed)}`)
+          else {
+            if (peck) for (let p = dr.peck; p < travel - 0.001; p += dr.peck) body.push(`G01 Z${zn(-p)} F${num(dr.feed)}`, `G00 Z${zn(-p + dr.retract)}`)
+            body.push(`G01 Z${zn(zTip)} F${num(dr.feed)}`)
+          }
+          dword('DRILL', 'DRILL', dr.tool, rpmD, body)
+          spend(travel / (dr.feed * Math.max(rpmD, 1)) + 0.02)
+          notes.push(`Drill Ø${round3(dd)} on the centre line at end ${end}, ${peck ? (dr.cycle === 'G74' ? `G74 peck cycle (Q in 0.001 mm, back off ${dr.retract} mm to break the chip; X and P left out so it works along Z only)` : `pecks of ${dr.peck} mm`) : 'straight in'}; the tool's offset is the tip of the drill. ${goesThrough ? 'It goes through the part: check what is behind it (the other end of the bar, the chuck or a stop).' : 'The point of the drill ends at the bottom of the bore.'}${idPath ? '' : ' The bore is too small to bore: ream or finish it another way.'}`)
+          if (goesThrough) drilledThrough = true
+        }
+      }
+    }
+
     let odBlocks: string[] | null = null
     let finishOd: [number, number][] = []
     if (od) {
       finishOd = sample(od)
-      odBlocks = cycleBlocks(od, 100, 199, stockD)
+      odBlocks = cycleBlocks(od, 100, 199, stockD, fz)
       tool('ROUGH_OD', 'ROUGH OUTSIDE', s.tools.roughOd, [
-        `G00 X${num(stockD + 4)} Z10.`,
-        'G00 Z2. M08',
+        `G00 X${num(stockD + 4)} Z${zn(10)}`,
+        `G00 Z${zn(2)} M08`,
         `G00 X${num(stockD)}`,
         `G71 U${num(s.depthOfCut)} R${num(s.retract)}`,
         `G71 P100 Q199 U${num(s.finishX)} W${num(s.finishZ)} F${num(s.roughFeed)}`,
         ...odBlocks,
-        'G00 Z10.',
+        `G00 Z${zn(10)}`,
       ])
       const lowest = od.start.r + s.finishX / 2
       for (let r = stockR - s.depthOfCut; r > lowest; r -= s.depthOfCut) pass(2, r, reach(finishOd, r - s.finishX / 2, 1) + s.finishZ, r)
       const bottom = Math.min(...finishOd.map(p => p[0]))
-      notes.push(`Turns the outside down to Z${round3(bottom)}: keep the jaws and chuck clear of it.`)
+      notes.push(`Turns the outside down to Z${round3(bottom + fz)}: keep the jaws and chuck clear of it.`)
     }
 
     let boreBlocks: string[] | null = null
@@ -560,14 +772,14 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     if (idPath) {
       finishBore = sample(idPath)
       const endZ = finishBore.at(-1)![0]
-      boreBlocks = cycleBlocks(idPath, 200, 299, 2 * preHoleR)
+      boreBlocks = cycleBlocks(idPath, 200, 299, 2 * preHoleR, fz)
       tool('ROUGH_BORE', 'ROUGH BORE', s.tools.roughBore, [
-        `G00 X${num(2 * preHoleR)} Z10.`,
-        'G00 Z2. M08',
+        `G00 X${num(2 * preHoleR)} Z${zn(10)}`,
+        `G00 Z${zn(2)} M08`,
         `G71 U${num(s.depthOfCut)} R${num(s.retract)}`,
         `G71 P200 Q299 U-${num(s.finishX)} W${num(s.finishZ)} F${num(s.roughFeed)}`,
         ...boreBlocks,
-        'G00 Z10.',
+        `G00 Z${zn(10)}`,
       ], true)
       for (let r = preHoleR + s.depthOfCut; r < idPath.start.r - s.finishX / 2; r += s.depthOfCut) pass(2, r, Math.max(endZ, reach(finishBore, r + s.finishX / 2, -1)) + s.finishZ, r)
     }
@@ -580,19 +792,19 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       const out: string[] = [`(Z IS THE CHUCK SIDE CORNER OF THE ${num(W).replace(/\.$/, '')} MM TOOL)`]
       // Where the tool is clear: outside the stock, or just inside the smallest diameter on the way in
       // Rapid moves go in and out only at the middle of a groove; every move near a wall is at feed
-      if (sign < 0) out.push(`G00 X${num(2 * list[0].level - 2)} Z10.`, 'G00 Z2.')
-      else out.push(`G00 X${num(stockD + 4)} Z10.`)
+      if (sign < 0) out.push(`G00 X${num(2 * list[0].level - 2)} Z${zn(10)}`, `G00 Z${zn(2)}`)
+      else out.push(`G00 X${num(stockD + 4)} Z${zn(10)}`)
       for (const g of list) {
         const over = 2 * g.level + sign * 2
         const first = g.to, last = g.from - W, mid = (first + last) / 2
-        const shift = (z: number) => out.push(`G01 Z${num(z)} F0.2`)
+        const shift = (z: number) => out.push(`G01 Z${zn(z)} F0.2`)
         const down = (bottom: number) => {
           for (let r = g.level - sign * s.groove.peck; sign * r > sign * bottom; r -= sign * s.groove.peck) out.push(`G01 X${num(2 * r)} ${f}`, `G00 X${num(2 * r + sign)}`)
           out.push(`G01 X${num(2 * bottom)} ${f}`)
           spend(Math.abs(g.level - bottom) / (s.groove.feed * rpm(2 * g.level)) * 1.2)
         }
         const up = () => out.push(`G01 X${num(over)} F0.2`)
-        out.push(`G00 Z${num(mid)}`, `G01 X${num(over)} F0.2`)
+        out.push(`G00 Z${zn(mid)}`, `G01 X${num(over)} F0.2`)
         if (last - first > 0.2) {
           // Rough across the width, leaving 0.1 on the walls and the floor
           const lo = first + 0.1, hi = last - 0.1
@@ -600,7 +812,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
           for (let i = 0; i < count; i++) { shift(count === 1 ? mid : lo + (hi - lo) * i / (count - 1)); down(g.floor + sign * 0.1); up() }
           // One wall, then the other and along the floor
           shift(first); down(g.floor); up()
-          shift(last); down(g.floor); out.push(`G01 Z${num(first)} ${f}`); up()
+          shift(last); down(g.floor); out.push(`G01 Z${zn(first)} ${f}`); up()
         } else {
           shift(first); down(g.floor); up()
           if (last - first > 0.001) { shift(last); down(g.floor); up() }
@@ -609,7 +821,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         out.push(sign < 0 ? `G00 X${num(2 * list[0].level - 2)}` : `G00 X${num(stockD + 4)}`)
         grooves.push([round3(g.from), round3(g.to), round3(g.floor), round3(g.level)])
       }
-      out.push('G00 Z10.')
+      out.push(`G00 Z${zn(10)}`)
       return out
     }
 
@@ -645,10 +857,10 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       threadBlocks.push({
         key: cur, internal: t.internal, title: t.what.toUpperCase(), toolWord: t.internal ? s.tools.threadBore : s.tools.threadOd, rpm: speed,
         body: [
-          ...(t.internal ? [`G00 X${num(startX)} Z10.`, `G00 Z${num(zStart)} M08`] : [`G00 X${num(stockD + 4)} Z10.`, `G00 Z${num(zStart)} M08`, `G00 X${num(startX)}`]),
+          ...(t.internal ? [`G00 X${num(startX)} Z${zn(10)}`, `G00 Z${zn(zStart)} M08`] : [`G00 X${num(stockD + 4)} Z${zn(10)}`, `G00 Z${zn(zStart)} M08`, `G00 X${num(startX)}`]),
           `G76 P01${relief ? '00' : '10'}60 Q50 R0.05`,
-          `G76 X${num(final)} Z${num(zEnd)} P${Math.round(depth * 1000)} Q${Math.max(100, Math.round(depth * 1000 / 3))} F${num(t.pitch)}`,
-          ...(t.internal ? ['G00 Z10.'] : [`G00 X${num(stockD + 4)}`, 'G00 Z10.']),
+          `G76 X${num(final)} Z${zn(zEnd)} P${Math.round(depth * 1000)} Q${Math.max(100, Math.round(depth * 1000 / 3))} F${num(t.pitch)}`,
+          ...(t.internal ? [`G00 Z${zn(10)}`] : [`G00 X${num(stockD + 4)}`, `G00 Z${zn(10)}`]),
         ],
       })
       threadsCut.push([round3(near), round3(zEnd), round3(Math.min(beforeThread(t), final) / 2), round3(Math.max(beforeThread(t), final) / 2)])
@@ -666,30 +878,130 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     cur = 'FINISH_OD'
     cutTime(stockR - Math.max(0, faceEndX / 2), stockR, s.finishFeed)
     tool('FINISH_OD', 'FINISH FACE AND OUTSIDE', s.tools.finishOd, [
-      `G00 X${num(stockD + 2)} Z10.`,
-      'G00 Z0. M08',
+      `G00 X${num(stockD + 2)} Z${zn(10)}`,
+      `G00 Z${zn(0)} M08`,
       `G01 X${num(faceEndX)} F${num(s.finishFeed)}`,
-      'G00 Z2.',
+      `G00 Z${zn(2)}`,
       ...(odBlocks ? [
-        `G00 X${num(stockD + 4)} Z5.`,
-        `G00 ${s.noseComp ? 'G42 ' : ''}X${num(stockD)} Z2. F${num(s.finishFeed)}`,
+        `G00 X${num(stockD + 4)} Z${zn(5)}`,
+        `G00 ${s.noseComp ? 'G42 ' : ''}X${num(stockD)} Z${zn(2)} F${num(s.finishFeed)}`,
         'G70 P100 Q199',
-        `G00 ${s.noseComp ? 'G40 ' : ''}X${num(stockD + 4)} Z10.`,
-      ] : ['G00 Z10.']),
+        `G00 ${s.noseComp ? 'G40 ' : ''}X${num(stockD + 4)} Z${zn(10)}`,
+      ] : [`G00 Z${zn(10)}`]),
     ])
     along(finishOd)
     if (boreBlocks) {
       tool('FINISH_BORE', 'FINISH BORE', s.tools.finishBore, [
-        `G00 X${num(2 * preHoleR)} Z10.`,
-        'G00 Z5. M08',
-        `G00 ${s.noseComp ? 'G41 ' : ''}X${num(2 * preHoleR)} Z2. F${num(s.finishFeed)}`,
+        `G00 X${num(2 * preHoleR)} Z${zn(10)}`,
+        `G00 Z${zn(5)} M08`,
+        `G00 ${s.noseComp ? 'G41 ' : ''}X${num(2 * preHoleR)} Z${zn(2)} F${num(s.finishFeed)}`,
         'G70 P200 Q299',
-        `G00 ${s.noseComp ? 'G40 ' : ''}Z10.`,
+        `G00 ${s.noseComp ? 'G40 ' : ''}Z${zn(10)}`,
       ], true)
       along(finishBore)
     }
     if (odGrooves.length) { cur = 'GROOVE_OD'; tool('GROOVE_OD', 'GROOVE OUTSIDE', s.tools.grooveOd, groove(odGrooves, 1)) }
     if (idGrooves.length) { cur = 'GROOVE_BORE'; tool('GROOVE_BORE', 'GROOVE BORE', s.tools.grooveBore, groove(idGrooves, -1), true) }
+    // Recesses with angled or rounded walls: a rough plunge across them, then one pass along the surface the tool can make
+    const profile = (list: typeof profileOd, sign: Sign) => {
+      const W = s.groove.width, f = `F${num(s.groove.feed)}`
+      const out: string[] = [`(Z IS THE CHUCK SIDE CORNER OF THE ${num(W).replace(/\.$/, '')} MM TOOL: PROFILE PASSES)`]
+      if (sign < 0) out.push(`G00 X${num(2 * list[0].run.level - 2)} Z${zn(10)}`, `G00 Z${zn(2)}`)
+      else out.push(`G00 X${num(stockD + 4)} Z${zn(10)}`)
+      let first = true
+      for (const { run, cut } of list) {
+        const over = 2 * run.level + sign * 2
+        const shift = (z: number) => out.push(`G01 Z${zn(z)} F0.2`)
+        const dive = (bottom: number) => {
+          for (let r = run.level - sign * s.groove.peck; sign * r > sign * bottom; r -= sign * s.groove.peck) out.push(`G01 X${num(2 * r)} ${f}`, `G00 X${num(2 * r + sign)}`)
+          out.push(`G01 X${num(2 * bottom)} ${f}`)
+          spend(Math.abs(run.level - bottom) / (s.groove.feed * rpm(2 * run.level)) * 1.2)
+        }
+        out.push(first ? `G00 Z${zn(cut.zs[cut.first])}` : `G01 Z${zn(cut.zs[cut.first])} F0.2`, `G01 X${num(over)} F0.2`)
+        first = false
+        // Rough: plunges across the cut zone, 0.15 mm above what the finishing pass will make
+        const gap = Math.max(0.5, W - 0.3)
+        let lastRough = -Infinity
+        for (let i = cut.first; i <= cut.last; i++) {
+          if (cut.zs[i] - lastRough < gap && i !== cut.last) continue
+          const bottom = sign * Math.min(sign * cut.tips[i] + 0.15, sign * run.level)
+          if (sign * bottom >= sign * run.level - 0.3) continue
+          lastRough = cut.zs[i]
+          shift(cut.zs[i]); dive(bottom); out.push(`G01 X${num(over)} F0.2`)
+        }
+        // Finish: the tool's corner along the surface it can make
+        const from = Math.max(0, cut.first - 1), to = Math.min(cut.zs.length - 1, cut.last + 1)
+        const line = simplify(cut.zs.slice(from, to + 1).map((z, k) => [z, cut.tips[from + k]] as [number, number]), 0.004)
+        shift(line[0][0])
+        out.push(`G01 X${num(2 * line[0][1])} ${f}`)
+        let cz = line[0][0], cr = line[0][1]
+        for (const [z, r] of line.slice(1)) {
+          out.push(`G01 ${[...(Math.abs(z - cz) > 0.0005 ? [`Z${zn(z)}`] : []), ...(Math.abs(r - cr) > 0.0005 ? [`X${num(2 * r)}`] : [])].join(' ')} ${f}`)
+          spend(Math.hypot(z - cz, r - cr) / (s.groove.feed * rpm(2 * run.level)))
+          cz = z; cr = r
+        }
+        out.push(`G01 X${num(over)} F0.2`)
+        grooves.push([round3(run.from), round3(run.to), round3(sign * Math.min(...cut.tips.map(t => sign * t))), round3(run.level)])
+      }
+      out.push(sign < 0 ? `G00 X${num(2 * list[0].run.level - 2)}` : `G00 X${num(stockD + 4)}`, `G00 Z${zn(10)}`)
+      return out
+    }
+    if (profileOd.length) { cur = 'PROFILE_OD'; tool('PROFILE_OD', 'PROFILE GROOVE OUTSIDE', s.tools.grooveOd, profile(profileOd, 1)) }
+    if (profileId.length) { cur = 'PROFILE_BORE'; tool('PROFILE_BORE', 'PROFILE GROOVE BORE', s.tools.grooveBore, profile(profileId, -1), true) }
+
+    // Face grooves: axial grooves in the end face, given by the person. Plain moves; Z is the face, X the OUTER corner of the blade.
+    const fg = s.faceGroove?.on ? s.faceGroove : null
+    if (fg) {
+      const mine = fg.grooves.filter(g => g.end === end)
+      const wallAt = (spans: Span[], z: number, pick: 'max' | 'min') => {
+        const here = spans.filter(x => z <= x.near + EPS && z >= x.far - EPS).map(x => x.at(Math.min(x.near, Math.max(x.far, z))))
+        return here.length ? (pick === 'max' ? Math.max(...here) : Math.min(...here)) : null
+      }
+      for (const g of mine) {
+        const ro = g.dia / 2, ri = ro - g.width
+        const where = `End ${end}: the face groove Ø${round3(g.dia)}, ${round3(g.width)} wide, ${round3(g.depth)} deep`
+        if (fg.width <= 0) throw new Error(`${where}: give the width of the face grooving blade.`)
+        if (g.width < fg.width - 0.001) throw new Error(`${where} is narrower than the ${fg.width} mm blade.`)
+        if (g.depth > fg.reach + 0.001) throw new Error(`${where} is deeper than the blade reaches (${fg.reach} mm).`)
+        if (2 * ri < fg.minDia - 0.001 || g.dia > fg.maxDia + 0.001) throw new Error(`${where} is outside the diameters this blade's curve fits (Ø${fg.minDia} to Ø${fg.maxDia}). Choose a blade made for this diameter.`)
+        if (g.depth > part.length - 1) throw new Error(`${where} would break through the back of the part (length ${round3(part.length)} mm).`)
+        for (let k = 0; k <= 20; k++) {
+          const z = -g.depth * k / 20
+          const out = wallAt(outer, z, 'max')
+          if (out === null || out < ro + 0.5) throw new Error(`${where}: the outside of the part is less than 0.5 mm from the groove at ${round3(-z)} mm deep (or there is no metal there).`)
+          const bore = wallAt(inner, z, 'min')
+          if (bore !== null && bore > ri - 0.5) throw new Error(`${where}: the bore is less than 0.5 mm from the groove at ${round3(-z)} mm deep.`)
+        }
+      }
+      if (mine.length) {
+        const W = fg.width, f = `F${num(fg.feed)}`
+        const out: string[] = [`(X IS THE OUTER DIAMETER CORNER OF THE ${num(W).replace(/\.$/, '')} MM FACE GROOVING TOOL)`, `G00 X${num(stockD + 4)} Z${zn(10)}`, `G00 Z${zn(2)}`]
+        cur = 'FACE_GROOVE'
+        for (const g of mine) {
+          const hi = g.dia / 2, lo = g.dia / 2 - g.width + W
+          const down = (depth: number) => {
+            for (let d = fg.peck; d < depth - 0.001; d += fg.peck) out.push(`G01 Z${zn(-d)} ${f}`, `G00 Z${zn(-d + 1)}`)
+            out.push(`G01 Z${zn(-depth)} ${f}`)
+            spend(depth / (fg.feed * rpm(g.dia)) * 1.2)
+          }
+          const at = (r: number) => out.push(`G00 X${num(2 * r)}`)
+          const up = () => out.push(`G01 Z${zn(2)} F0.2`)
+          if (hi - lo > 0.2) {
+            const count = Math.max(1, Math.ceil((hi - lo - 0.2) / (W - 0.3)) + 1)
+            for (let i = 0; i < count; i++) { at(count === 1 ? (hi + lo) / 2 : lo + 0.1 + (hi - lo - 0.2) * i / (count - 1)); down(g.depth - 0.1); up() }
+            at(hi); down(g.depth); up()
+            at(lo); down(g.depth); out.push(`G01 X${num(2 * hi)} ${f}`); up()
+          } else {
+            at(hi); down(g.depth); up()
+            if (hi - lo > 0.001) { at(lo); down(g.depth); up() }
+          }
+          grooves.push([0, round3(-g.depth), round3(g.dia / 2 - g.width), round3(g.dia / 2)])
+          notes.push(`Face groove Ø${round3(g.dia)}, ${round3(g.width)} wide, ${round3(g.depth)} deep: made with the ${num(W).replace(/\.$/, '')} mm face grooving tool in pecks of ${fg.peck} mm. Its offset is on the OUTER diameter corner. The blade's curve must match the groove diameter.`)
+        }
+        out.push(`G00 X${num(stockD + 4)}`, `G00 Z${zn(10)}`)
+        tool('FACE_GROOVE', 'FACE GROOVE', fg.tool, out)
+      }
+    }
     for (const t of threadBlocks) {
       cur = t.key
       blocks.push({ key: t.key, title: t.title, kind: 'THREAD', internal: t.internal, lines: [`(${t.title.replace(/[()]/g, ' ')})`, 'G21 G40 G99', home, t.toolWord, `G97 S${t.rpm} M03`, ...t.body, 'M09', 'M05', home, 'M01'] })
@@ -718,7 +1030,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       const tip = (h: Hole) => h.through ? h.bottom - 0.3 * h.dia - 1 : h.flat ? h.bottom : h.bottom - 0.3 * h.dia
       const peckTo = (out: string[], axis: 'Z' | 'X', from: number, to: number, dir: 1 | -1, d: number) => {
         // `from` and `to` are positions along the axis; `dir` is the way into the part (Z: -1, radius: -1). X words are diameters.
-        const w = (v: number) => num(axis === 'X' ? 2 * v : v)
+        const w = (v: number) => num(axis === 'X' ? 2 * v : v + fz)
         if (live.peck > 0 && Math.abs(to - from) > 3 * d) for (let p = from + dir * live.peck; dir * (to - p) > 0.001; p += dir * live.peck) out.push(`G01 ${axis}${w(p)} F${f}`, `G00 ${axis}${w(p - dir)}`)
         out.push(`G01 ${axis}${w(to)} F${f}`)
         spend(Math.abs(to - from) / f + 0.02)
@@ -728,11 +1040,11 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         const out = [`(C AXIS ${axial.length} HOLES D${num(dia).replace(/\.$/, '')} FROM THE FACE OF END ${end})`]
         for (const { h, c, r } of axial) {
           const z = tip(h)
-          out.push(`G00 Z${num(clearZ)}`, ...(live.cUnclamp ? [live.cUnclamp] : []), `G00 C${num(c)}`, `G00 X${num(2 * r)}`, ...(live.cClamp ? [live.cClamp] : []), `G00 Z${num(h.top + 2)}`)
+          out.push(`G00 Z${zn(clearZ)}`, ...(live.cUnclamp ? [live.cUnclamp] : []), `G00 C${num(c)}`, `G00 X${num(2 * r)}`, ...(live.cClamp ? [live.cClamp] : []), `G00 Z${zn(h.top + 2)}`)
           peckTo(out, 'Z', h.top + 2, z, -1, dia)
-          out.push(`G00 Z${num(h.top + 2)}`)
+          out.push(`G00 Z${zn(h.top + 2)}`)
         }
-        out.push(`G00 Z${num(clearZ)}`)
+        out.push(`G00 Z${zn(clearZ)}`)
         drill('LIVE_AXIAL', 'LIVE TOOL AXIAL HOLES', out)
         notes.push(`Live tool axial holes: ${axial.length} made at C angles from the face of end ${end}, in G98 (mm/min). The M-codes are the ones you set: check them in the machine's manual. Tool ${live.tool} offset: tip of the drill.`)
       }
@@ -743,10 +1055,10 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         let made = 0
         for (const { h, c } of radial) {
           const r = h.y + tip(h)
-          if (r < 0.5) { notes.push(`Live tool: the radial Ø${h.dia} hole at Z${num(h.x).replace(/\.$/, '')} would pass the axis, so it is NOT made.`); continue }
+          if (r < 0.5) { notes.push(`Live tool: the radial Ø${h.dia} hole at Z${zn(h.x).replace(/\.$/, '')} would pass the axis, so it is NOT made.`); continue }
           made++
           if (out.at(-1) !== `G00 X${num(2 * clearX)}`) out.push(`G00 X${num(2 * clearX)}`)
-          out.push(...(live.cUnclamp ? [live.cUnclamp] : []), `G00 C${num(c)}`, `G00 Z${num(h.x)}`, ...(live.cClamp ? [live.cClamp] : []), `G00 X${num(2 * (Math.max(h.y, stockR) + 2))}`)
+          out.push(...(live.cUnclamp ? [live.cUnclamp] : []), `G00 C${num(c)}`, `G00 Z${zn(h.x)}`, ...(live.cClamp ? [live.cClamp] : []), `G00 X${num(2 * (Math.max(h.y, stockR) + 2))}`)
           peckTo(out, 'X', Math.max(h.y, stockR) + 2, r, -1, dia)
           out.push(`G00 X${num(2 * clearX)}`)
         }
@@ -788,13 +1100,13 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       stops.push({ r: stop, peck: false })
       const body = [
         ...(po.catcherOut ? [po.catcherOut] : []),
-        `G00 X${num(stockD + 4)} Z10.`,
-        `G00 Z${num(zCut + c)} M08`,
+        `G00 X${num(stockD + 4)} Z${zn(10)}`,
+        `G00 Z${zn(zCut + c)} M08`,
         `G00 X${num(c > 0 ? 2 * back + 2 : stockD + 2)}`,
       ]
       cur = 'PART_OFF'
       if (c > 0) {
-        body.push(`G01 X${num(2 * back)} F${num(po.feed)}`, `G01 X${num(2 * (back - c))} Z${num(zCut)} F${num(po.feed)}`)
+        body.push(`G01 X${num(2 * back)} F${num(po.feed)}`, `G01 X${num(2 * (back - c))} Z${zn(zCut)} F${num(po.feed)}`)
         cutTime(Math.hypot(c, c), 2 * back, po.feed)
       }
       let r = startR
@@ -805,9 +1117,9 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         if (st.peck) body.push(`G00 X${num(2 * (st.r + po.retract))}`)
         r = st.r
       }
-      body.push(`G00 X${num(stockD + 4)}`, 'G00 Z10.', ...(po.catcherIn ? [po.catcherIn] : []))
+      body.push(`G00 X${num(stockD + 4)}`, `G00 Z${zn(10)}`, ...(po.catcherIn ? [po.catcherIn] : []))
       tool('PART_OFF', 'PART OFF', po.tool, body)
-      notes.push(`Parting off at Z${num(zCut)}: the ${num(po.width).replace(/\.$/, '')} mm blade's offset is on its PART SIDE corner. The cut is ${round3(deep)} mm deep${peckOn ? `, in pecks of ${po.peck} mm` : ''}, slower (${po.slowFeed}) inside R${po.slowRadius}.${c > 0 ? ` The back corner is chamfered ${num(c).replace(/\.$/, '')} mm with the blade's corner: it must be sharp.` : ''}${po.catcherOut ? ` Part catcher: ${po.catcherOut} before the cut, ${po.catcherIn || 'nothing'} after.` : ' No part catcher words set: the part drops. Catch it by hand or set the catcher M-codes.'}`)
+      notes.push(`Parting off at Z${zn(zCut)}: the ${num(po.width).replace(/\.$/, '')} mm blade's offset is on its PART SIDE corner. The cut is ${round3(deep)} mm deep${peckOn ? `, in pecks of ${po.peck} mm` : ''}, slower (${po.slowFeed}) inside R${po.slowRadius}.${c > 0 ? ` The back corner is chamfered ${num(c).replace(/\.$/, '')} mm with the blade's corner: it must be sharp.` : ''}${po.catcherOut ? ` Part catcher: ${po.catcherOut} before the cut, ${po.catcherIn || 'nothing'} after.` : ' No part catcher words set: the part drops. Catch it by hand or set the catcher M-codes.'}`)
     }
     // A thread no setup could reach is said, not silently left out
     if (index === 1) for (const t of threads) if (!t.done) notes.push(`${t.what} is NOT cut: neither clamping turns that diameter.`)
@@ -825,9 +1137,19 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     for (const b of blocks) {
       if (b.key === 'FINISH_OD') mustFollow(b, 'ROUGH_OD', 'must come after rough outside: it finishes the shape the roughing cycle holds.')
       if (b.key === 'FINISH_BORE') mustFollow(b, 'ROUGH_BORE', 'must come after rough bore: it finishes the shape the roughing cycle holds.')
-      if (b.key === 'GROOVE_OD' || (b.kind === 'THREAD' && !b.internal)) mustFollow(b, 'FINISH_OD', 'must come after finish outside: it is cut into the finished diameter.')
-      if (b.key === 'GROOVE_BORE' || (b.kind === 'THREAD' && b.internal)) mustFollow(b, 'FINISH_BORE', 'must come after finish bore: it is cut into the finished bore.')
+      if (b.key === 'GROOVE_OD' || b.key === 'PROFILE_OD' || (b.kind === 'THREAD' && !b.internal)) mustFollow(b, 'FINISH_OD', 'must come after finish outside: it is cut into the finished diameter.')
+      if (b.key === 'GROOVE_BORE' || b.key === 'PROFILE_BORE' || (b.kind === 'THREAD' && b.internal)) mustFollow(b, 'FINISH_BORE', 'must come after finish bore: it is cut into the finished bore.')
+      if (b.key === 'FACE_GROOVE') mustFollow(b, 'FINISH_OD', 'must come after finish face and outside: it is cut into the finished face.')
     }
+    // Drilling: after the face is cut, centre drill first, and before the boring that starts from the hole (a step left out is not required)
+    const earlier = (a: string, b: string, why: string) => {
+      if (position.has(a) && position.has(b) && position.get(a)! > position.get(b)!) throw new Error(`End ${end}: ${why}`)
+    }
+    earlier('ROUGH_FACE', 'CENTRE_DRILL', 'centre drilling must come after rough face: the face is cut first.')
+    earlier('ROUGH_FACE', 'DRILL', 'drilling must come after rough face: the face is cut first.')
+    earlier('CENTRE_DRILL', 'DRILL', 'the centre drill must come before the drill.')
+    earlier('DRILL', 'ROUGH_BORE', 'drilling must come before rough bore: the boring starts from the drilled hole.')
+    earlier('CENTRE_DRILL', 'ROUGH_BORE', 'centre drilling must come before rough bore.')
     // Live tool holes go into the finished outside, and nothing may come after the part is parted off
     for (const b of blocks) if (b.kind === 'LIVE') mustFollow(b, 'FINISH_OD', 'must come after finish outside: the holes are made in the finished face and diameter.')
     const off = position.get('PART_OFF')
@@ -837,7 +1159,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       const b = blocks.find(x => x.key === o.key)!
       const lines = [...b.lines]
       if (o.tool) lines[3] = o.tool
-      if (o.speed) for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(b.kind === 'TURN' ? /^G96 S\d+ M03$/ : b.kind === 'THREAD' ? /^G97 S\d+ M03$/ : /^G97 S\d+ (?=M)/, b.kind === 'TURN' ? `G96 S${Math.round(o.speed)} M03` : b.kind === 'THREAD' ? `G97 S${Math.round(o.speed)} M03` : `G97 S${Math.round(o.speed)} `)
+      if (o.speed) for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(b.kind === 'TURN' ? /^G96 S\d+ M03$/ : b.kind === 'THREAD' || b.kind === 'DRILL' ? /^G97 S\d+ M03$/ : /^G97 S\d+ (?=M)/, b.kind === 'TURN' ? `G96 S${Math.round(o.speed)} M03` : b.kind === 'THREAD' || b.kind === 'DRILL' ? `G97 S${Math.round(o.speed)} M03` : `G97 S${Math.round(o.speed)} `)
       code.push(...lines)
       used += spent[b.key] ?? 0
     }
@@ -849,8 +1171,8 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     code.push('M30', '%')
 
     const deviation = Math.max(
-      odBlocks ? deviationOf(odBlocks, outer, odLimit, 1) : 0,
-      boreBlocks ? deviationOf(boreBlocks, bore, boreLimit, -1) : 0,
+      odBlocks ? deviationOf(odBlocks, outer, odLimit, 1, fz) : 0,
+      boreBlocks ? deviationOf(boreBlocks, bore, boreLimit, -1, fz) : 0,
     )
 
     const outline = (pieces: Piece[]): [number, number][] => pieces.flatMap(p => Array.from({ length: 9 }, (_, i) => {
@@ -866,7 +1188,8 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     }
     if (part.zMax - at > 0.05) inside.push([round3(toZ(at)), 0], [round3(toZ(part.zMax)), 0])
     const model: [number, number][] = [...outline(part.outer), ...inside.reverse()]
-    notes.push(`Z0 is the finished face on end ${end}. Finished length ${round3(part.length)}.`)
+    notes.push(zero?.from === 'STOCK' ? `Z0 is the stock face on end ${end} (the finished face is at Z${num(fz)}). Finished length ${round3(part.length)}.` : zero?.from === 'SHOULDER' ? `Z0 is the plane ${num(zero.depth).replace(/\.$/, '')} mm in from the finished face on end ${end} (the finished face is at Z${num(fz)}). Finished length ${round3(part.length)}.` : `Z0 is the finished face on end ${end}. Finished length ${round3(part.length)}.`)
+    if (zero && zero.word !== 'NONE') notes.push(`Work offset ${zero.word} is written at the head of the program: set it on the machine to the Z0 above (and the X0 on the axis).`)
     if (s.noseComp) notes.push('Enter each finishing tool\'s nose radius and tip number in its offset, or G42 / G41 will cut wrong.')
 
     return { end, steps, code: code.join('\n'), minutes: Math.round(minutes * 100) / 100, stockR, faceStock, preHoleR, model, rough, finishOd, finishBore, grooves, threads: threadsCut, notes, deviation }
