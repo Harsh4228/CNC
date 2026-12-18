@@ -39,7 +39,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   useEffect(() => { try { localStorage.setItem(storeKey(revId), JSON.stringify(ops)) } catch { /* not kept */ } }, [revId, ops])
 
   const make = useMutation({
-    mutationFn: () => camApi.manual(revId, { mill: { ...settings.mill, workOffset: offset }, operations: ops }),
+    mutationFn: () => camApi.manual(revId, { style: settings.style, mill: { ...settings.mill, workOffset: offset }, operations: ops }),
     onError: (e) => toast({ title: 'Could not make the code', description: apiMessage(e), variant: 'destructive' }),
   })
   const change = (next: CamManualOperation[]) => { setOps(next); make.reset() }

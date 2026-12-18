@@ -85,7 +85,7 @@ export const camApi = {
   latheByHand: (revId: string, settings: CamSettings, plan: CamStepPlan): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/lathe`, { ...settings, plan }).then((r) => r.data),
   /** The programs for operations chosen by hand on the model; changes nothing */
-  manual: (revId: string, body: { mill: CamSettings['mill'] & { workOffset?: number }; operations: CamManualOperation[] }): Promise<{ programs: CamManualProgram[] }> =>
+  manual: (revId: string, body: { style?: CamSettings['style']; mill: CamSettings['mill'] & { workOffset?: number }; operations: CamManualOperation[] }): Promise<{ programs: CamManualProgram[] }> =>
     api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),
   addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
     api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),
