@@ -198,7 +198,7 @@ export default function OperatorQuality() {
               Before running full production, request a First Piece inspection for your active job.
             </p>
             <button
-              className="mt-2 flex h-8 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-transparent px-4 text-xs font-semibold text-amber-800 hover:bg-amber-50 transition-colors"
+              className="mt-2 flex h-12 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-transparent px-4 text-sm font-semibold text-amber-800 hover:bg-amber-50 transition-colors"
               onClick={() => setRequestOpen(true)}
             >
               Request First Piece

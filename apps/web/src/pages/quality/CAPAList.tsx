@@ -72,7 +72,7 @@ export default function CAPAList() {
         breadcrumbs={[{ label: 'Quality' }, { label: 'CAPA' }]}
         actions={<Button onClick={() => navigate('/quality/capa/new')}><Plus className="mr-2 h-4 w-4" />New CAPA</Button>}
       />
-      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getCAPAs({ ...params }))}
+      <DataTable<any, unknown> emptyMessage="No corrective / preventive actions yet. Click the add button above to raise one." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getCAPAs({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

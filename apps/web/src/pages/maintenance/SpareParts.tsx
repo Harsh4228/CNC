@@ -104,7 +104,7 @@ export default function SpareParts() {
         {canSeeCost && <KPICard title="Total Value" value={`₹${(totalValue ?? 0).toLocaleString('en-IN')}`} icon={Wrench} color="green" />}
       </div>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SparePartRow>(params => maintenanceApi.getSpareParts({ ...params }))}
+      <DataTable emptyMessage="No spare parts yet. Add the first part to track its stock." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SparePartRow>(params => maintenanceApi.getSpareParts({ ...params }))}
         columns={columns}
         data={allParts}
         isLoading={isLoading}

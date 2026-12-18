@@ -391,7 +391,7 @@ function TaskScreen({ id }: { id: string }) {
       <div className="min-h-full bg-background">
         {/* Header */}
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-          <button className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => navigate('/shopfloor')}>
+          <button className="flex h-12 w-12 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => navigate('/shopfloor')}>
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1">
@@ -629,7 +629,7 @@ function TaskScreen({ id }: { id: string }) {
       <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
         {/* Header */}
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <button className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+          <button className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
             onClick={() => navigate('/shopfloor')}>
             <ArrowLeft className="h-4 w-4" />
           </button>
@@ -741,7 +741,7 @@ function TaskScreen({ id }: { id: string }) {
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
       {/* ── Thin top header strip ── */}
       <div className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2">
-        <button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+        <button className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label={t('task.backToWork')} onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="h-4 w-4" />
         </button>
@@ -768,21 +768,21 @@ function TaskScreen({ id }: { id: string }) {
         {/* Finish the job — whenever the operator decides it is done */}
         {started && canAct && (
           <button type="button" disabled={!!woBlock} onClick={() => setFinishOpen(true)}
-            className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors disabled:opacity-50',
+            className={cn('flex h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors disabled:opacity-50',
               remaining === 0 ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-emerald-600 text-emerald-700 hover:bg-emerald-50')}>
             <CheckCircle2 className="h-4 w-4" />{t('task.finishJobShort')}
           </button>
         )}
         {/* Right side icons */}
         <button type="button" title={`${t('keys.title')} (?)`} aria-label={t('keys.title')} onClick={() => setKeysOpen(true)}
-          className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:flex">
+          className="hidden h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:flex">
           <Keyboard className="h-4 w-4" />
         </button>
-        <button className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+        <button className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label={t('common.refresh')} title={t('common.refresh')} onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
           <RotateCcw className="h-4 w-4" />
         </button>
-        <button className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
+        <button className="hidden h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
           aria-label={t('task.fullScreen')} title={t('task.fullScreen')} onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
           <Maximize2 className="h-4 w-4" />
         </button>

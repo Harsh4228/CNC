@@ -101,7 +101,7 @@ export default function Inspections() {
         breadcrumbs={[{ label: 'Quality' }, { label: 'Inspections' }]}
         actions={<Button onClick={() => navigate('/quality/inspections/new')}><Plus className="mr-2 h-4 w-4" />New Inspection</Button>}
       />
-      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getInspections({ ...params }))}
+      <DataTable<any, unknown> emptyMessage="No inspections yet. Click New Inspection to record the first one." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getInspections({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

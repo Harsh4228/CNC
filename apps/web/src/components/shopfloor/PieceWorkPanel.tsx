@@ -363,7 +363,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 font-semibold"><Layers className="h-5 w-5" />Lot progress at this operation</p>
           {jobStatus !== 'COMPLETED' && inLots < woQty && (
-            <Button variant="outline" size="sm" onClick={() => { setLotQty(String(Math.max(woQty - inLots, 1))); setMaterialLotId('none'); setLotOpen(true) }}>
+            <Button variant="outline" className="h-12" onClick={() => { setLotQty(String(Math.max(woQty - inLots, 1))); setMaterialLotId('none'); setLotOpen(true) }}>
               <Plus className="mr-1 h-4 w-4" />New lot
             </Button>
           )}
@@ -386,7 +386,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
                 {mine.map((p) => (
                   <button key={p.id} type="button" title={`Piece ${p.pieceNo} · ${STATE_LABEL[p.state]}`}
                     disabled={!started || !WORKABLE.includes(p.state)} onClick={() => choose(p, false)}
-                    className={cn('h-7 min-w-7 rounded px-1 text-xs font-semibold tabular-nums text-white disabled:cursor-default', STATE_DOT[p.state],
+                    className={cn('h-11 min-w-11 rounded px-1 text-xs font-semibold tabular-nums text-white disabled:cursor-default', STATE_DOT[p.state],
                       (p.state === 'AVAILABLE' || p.state === 'WAITING_PREVIOUS') && 'text-foreground',
                       selectedId === p.id && 'ring-2 ring-primary ring-offset-1')}>
                     {p.pieceNo}
@@ -403,7 +403,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
         <div className="rounded-xl border bg-card p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <p className="flex items-center gap-2 font-semibold"><Timer className="h-5 w-5" />Time on this operation</p>
-            <Button variant="ghost" size="sm" onClick={() => setShowTimeline((v) => !v)}>
+            <Button variant="ghost" className="h-12" onClick={() => setShowTimeline((v) => !v)}>
               {showTimeline ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}Timeline
             </Button>
           </div>

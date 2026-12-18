@@ -193,7 +193,7 @@ export default function SettingApprovalReport() {
         </Select>
       </div>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SAListItem>(params => qualityApi.getSettingApprovals({ ...(statusFilter && { status: statusFilter }), ...params }))}
+      <DataTable emptyMessage="No setting approvals yet. Ask the setter to submit one from the machine." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SAListItem>(params => qualityApi.getSettingApprovals({ ...(statusFilter && { status: statusFilter }), ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

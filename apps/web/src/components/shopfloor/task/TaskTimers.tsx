@@ -336,7 +336,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
               <span key={a} className="rounded-full bg-muted px-2.5 py-0.5">{ACTIVITY_LABEL[a]} {minutes(m)}</span>
             ))}
             {timeline.recent.length > 0 && (
-              <Button variant="ghost" size="sm" className="ml-auto h-10 min-w-[2.5rem]" onClick={() => setShowLog((v) => !v)}>
+              <Button variant="ghost" size="sm" className="ml-auto h-12 min-w-[3rem]" onClick={() => setShowLog((v) => !v)}>
                 {showLog ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}Log
               </Button>
             )}

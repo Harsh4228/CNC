@@ -160,7 +160,7 @@ export default function SafetyIncidents() {
         </Select>
       </div>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SafetyIncident>(params => safetyApi.getIncidents({ ...(typeFilter !== 'ALL' && { type: typeFilter }), ...(statusFilter !== 'ALL' && { status: statusFilter }), ...params }))}
+      <DataTable emptyMessage="No safety incidents recorded. Report one when it happens." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SafetyIncident>(params => safetyApi.getIncidents({ ...(typeFilter !== 'ALL' && { type: typeFilter }), ...(statusFilter !== 'ALL' && { status: statusFilter }), ...params }))}
         columns={columns}
         data={incidents}
         isLoading={isLoading}

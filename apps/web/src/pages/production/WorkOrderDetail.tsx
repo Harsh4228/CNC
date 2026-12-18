@@ -3,7 +3,7 @@ import { ItemRefs, itemRefsText } from '@/components/shared/ItemRefs'
 import { useState } from 'react'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer, FileDown, Undo2 } from 'lucide-react'
+import { CalendarClock, PackageCheck, Pause, Play, X, AlertTriangle, Layers, Grid3x3, Timer, FileDown, Undo2, MoreHorizontal } from 'lucide-react'
 import { InspectionSheetDialog } from '@/components/production/board/InspectionSheetDialog'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -24,6 +24,8 @@ import { PiecesMatrix } from '@/components/production/board/PiecesMatrix'
 import { WorkOrderIssuedPanel } from '@/components/production/board/WorkOrderIssuedPanel'
 import { CancelWorkOrderDialog, FinishedGoodsDialog } from '@/components/production/board/WorkOrderDialogs'
 import { ReturnChallansList, ReturnToCustomerDialog } from '@/components/production/board/ReturnToCustomerDialog'
+import { planWoActions, type WoActionKey, type WoActionPlan } from '@/components/production/board/woActions'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PriorityBadge, QtyBar, WoStatusBadge, errMsg, isWoOverdue, toNum, useRefreshProduction } from '@/components/production/board/boardUi'
 
 /**
@@ -53,10 +55,40 @@ export default function WorkOrderDetail() {
   return <Board board={board} />
 }
 
+const ACTION_UI: Record<WoActionKey, { label: (fg: number) => string; icon: typeof Play; danger?: boolean }> = {
+  release: { label: () => 'Release', icon: Play },
+  resume: { label: () => 'Resume', icon: Play },
+  reports: { label: () => 'Quality reports', icon: FileDown },
+  finishedGoods: { label: (fg) => `Move to finished goods (${fg})`, icon: PackageCheck },
+  return: { label: () => 'Send to customer as it is', icon: Undo2 },
+  hold: { label: () => 'Hold', icon: Pause },
+  cancel: { label: () => 'Cancel batch', icon: X, danger: true },
+}
+
+/** One primary button for the batch's state; the other actions sit in the "More" menu. */
+function WoActions({ plan, fgAvailable, run }: { plan: WoActionPlan; fgAvailable: number; run: (k: WoActionKey) => void }) {
+  const P = plan.primary ? ACTION_UI[plan.primary] : null
+  return (
+    <>
+      {plan.primary && P && <Button onClick={() => run(plan.primary!)}><P.icon className="mr-2 h-4 w-4" />{P.label(fgAvailable)}</Button>}
+      {plan.more.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="outline"><MoreHorizontal className="mr-2 h-4 w-4" />More</Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {plan.more.map((k) => { const u = ACTION_UI[k]; return (
+              <DropdownMenuItem key={k} onSelect={() => run(k)} className={cn('min-h-10 gap-2', u.danger && 'text-red-600 focus:text-red-700')}><u.icon className="h-4 w-4" />{u.label(fgAvailable)}</DropdownMenuItem>
+            ) })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
+  )
+}
+
 function Stat({ label, value, cls }: { label: string; value: React.ReactNode; cls?: string }) {
   return (
-    <div>
-      <p className="text-xs text-muted-foreground">{label}</p>
+    <div className="min-w-0 rounded-lg border bg-muted/30 px-3 py-2">
+      <p className="truncate text-xs text-muted-foreground" title={label}>{label}</p>
       <p className={cn('text-2xl font-bold tabular-nums', cls)}>{value}</p>
     </div>
   )
@@ -96,11 +128,6 @@ function Board({ board }: { board: WorkOrderBoard }) {
     onError: (e) => toast({ title: 'Action failed', description: errMsg(e), variant: 'destructive' }),
   })
 
-  const canHold = ['PLANNED', 'RELEASED', 'IN_PROGRESS'].includes(wo.status)
-  const canCancel = ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'].includes(wo.status)
-  const canFg = !!fg && fg.available > 0 && ['RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'].includes(wo.status)
-  // The customer takes pieces back part-way (any stage) on a return challan
-  const canReturn = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'].includes(wo.status)
 
   return (
     <div className="space-y-6">
@@ -111,17 +138,8 @@ function Board({ board }: { board: WorkOrderBoard }) {
           ...(wo.item?.id ? [{ label: wo.item.code ?? wo.item.name ?? 'Item', href: `/production/work-orders/item/${wo.item.id}` }] : []), { label: wo.woNo }]}
         // Back to the item's batches (where it was opened from), else the list
         backHref={wo.item?.id ? `/production/work-orders/item/${wo.item.id}` : '/production/work-orders'}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {canEdit && wo.status === 'PLANNED' && <Button onClick={() => setConfirm('release')}><Play className="mr-2 h-4 w-4" />Release</Button>}
-            {wo.status !== 'CANCELLED' && <Button variant="outline" onClick={() => setSheetsOpen(true)}><FileDown className="mr-2 h-4 w-4" />Quality reports</Button>}
-            {canEdit && canFg && <Button variant="outline" onClick={() => setFgOpen(true)}><PackageCheck className="mr-2 h-4 w-4" />Move to finished goods ({fg?.available})</Button>}
-            {canEdit && canReturn && <Button variant="outline" onClick={() => setReturnOpen(true)}><Undo2 className="mr-2 h-4 w-4" />Send to customer as it is</Button>}
-            {canEdit && canHold && <Button variant="outline" onClick={() => setConfirm('hold')}><Pause className="mr-2 h-4 w-4" />Hold</Button>}
-            {canEdit && wo.status === 'ON_HOLD' && <Button onClick={() => setConfirm('resume')}><Play className="mr-2 h-4 w-4" />Resume</Button>}
-            {canEdit && canCancel && <Button variant="destructive" onClick={() => setCancelOpen(true)}><X className="mr-2 h-4 w-4" />Cancel</Button>}
-          </div>
-        }
+        actions={<WoActions plan={planWoActions({ status: wo.status, canEdit, fgAvailable: fg?.available ?? 0 })} fgAvailable={fg?.available ?? 0}
+          run={(k) => { if (k === 'release' || k === 'hold' || k === 'resume') setConfirm(k); else if (k === 'cancel') setCancelOpen(true); else if (k === 'finishedGoods') setFgOpen(true); else if (k === 'return') setReturnOpen(true); else setSheetsOpen(true) }} />}
       />
 
       <Card>
@@ -139,13 +157,13 @@ function Board({ board }: { board: WorkOrderBoard }) {
             <span className="text-sm text-muted-foreground">· {wo.customer?.name ?? 'Stock (no customer)'}</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <Stat label="Quantity" value={qty} />
-            <Stat label="OK (last operation)" value={ok} cls="text-green-700" />
+            <Stat label="OK pieces" value={ok} cls="text-green-700" />
             <Stat label="Rejected" value={rejected} cls={rejected ? 'text-red-600' : 'text-muted-foreground'} />
             <Stat label="Open pieces" value={board.pieces.open} cls="text-blue-700" />
             {board.pieces.returned > 0 && <Stat label="Returned part-way" value={board.pieces.returned} cls="text-violet-700" />}
-            <div>
+            <div className="min-w-0 rounded-lg border bg-muted/30 px-3 py-2">
               <p className="text-xs text-muted-foreground">Due date</p>
               <p className={cn('flex items-center gap-1 text-lg font-semibold', overdue && 'text-red-600')}>
                 <CalendarClock className="h-4 w-4" />{wo.dueDate ? formatDate(wo.dueDate) : '—'}
@@ -153,7 +171,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
               {overdue && <p className="flex items-center gap-1 text-xs font-medium text-red-600"><AlertTriangle className="h-3 w-3" />Overdue</p>}
               {wo.startDate && <p className="text-xs text-muted-foreground">Start {formatDate(wo.startDate)}</p>}
             </div>
-            <div>
+            <div className="min-w-0 rounded-lg border bg-muted/30 px-3 py-2">
               <p className="text-xs text-muted-foreground">Finished goods</p>
               <p className="text-lg font-semibold tabular-nums">{fg ? fg.moved : '—'}</p>
               {fg && fg.available > 0 && <p className="text-xs text-green-700">{fg.available} ready to move</p>}
