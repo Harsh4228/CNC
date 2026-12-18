@@ -9,7 +9,7 @@ Marks: **Y** works · **P** partly · **N** not yet. Nothing here is proven on a
 ## Model
 Y open STEP · Y open Parasolid text (.x_t) · Y turn / zoom / pan · Y standard views · Y cut open · Y face size ·
 Y measure two faces · Y check against drawing · Y pick holes and pockets · N pick edges and points · N assemblies ·
-N IGES · N edit or draw the model · N draw stock or blank · N draw fixtures, jaws, clamps
+N IGES · N edit or draw the model · P draw stock or blank (from the program header or the part's box plus a margin; not editable as a shape) · P draw fixtures, jaws, clamps (simple chuck / vice shapes with sizes you set)
 
 ## Setup
 P automatic setups (lathe ends, VMC sides) · P work zero (fixed rule, cannot be chosen) · P stock size (lathe) ·
@@ -47,8 +47,10 @@ on lathe as a chosen operation · N live tooling (C axis) · N bar feed · N sub
 
 ## Verify
 Y tool path on the model · Y play and step through code · Y edit code and see it again · P check for cuts into the part ·
-N material removal view · N holder, chuck, jaw and fixture collision · N machine simulation · N compare left-over
-material with the model · N cycle time from machine limits
+P material removal view (grid of cells, flat cutter or lathe nose, feed moves; no compensation) · P holder, shank, chuck, jaw and
+vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder not modelled) ·
+N machine simulation (no machine travels or kinematics) · P compare left-over material and over-cut with the model (to one cell,
+shown in volume and colour) · N cycle time from machine limits
 
 ## Output
 Y Fanuc · P Siemens (milling) · N your shop's own program style · N other controls (Haas, Mitsubishi, Heidenhain) ·
@@ -57,7 +59,7 @@ times from the program
 
 ## Order of work
 1. By hand on the lathe, and choosing the work zero.
-2. Material removal view, then chuck, jaw and holder collision.
+2. Material removal view and collision: first version done (see Verify); next real fixture shapes from the tool room and a lathe holder.
 3. Your shop's program style, then one real job proven on the machine.
 4. Contour, chamfer, ream and bore operations; tool library with holders.
 5. 3D surfaces and 5-axis only if your parts need them.

@@ -82,5 +82,24 @@ cycles G71 / G72 / G70 / G76 / G75 (roughing passes are drawn the way the contro
 "Check against the model" tests the tool tip against the finished model: a cut deeper than 0.05 mm into the part, or a rapid
 through it, is an error. The model is tested with three rays that must agree, because free-form faces are not meshed (gaps).
 Threads are cut into the model on purpose and are skipped. A lathe's finishing pass is measured against the surface.
-Not known to it: the machine, fixture, clamps, holders, stock before the setup, cutter and nose compensation. It finds mistakes
-early; it does not replace proving out. The sign-off on the Simulation tab stays a person's.
+Not known to that first check: the machine, fixture, clamps, holders, stock before the setup, cutter and nose compensation.
+It finds mistakes early; it does not replace proving out. The sign-off on the Simulation tab stays a person's.
+
+**Material and clearance** (button above the code; `lib/ncSimStock.ts`, `NcStockPanel.tsx`). The stock is a grid of cells
+(60 000 / 150 000 / 400 000 cells; the cell size is the tolerance). The stock is the program's own
+`(STOCK DIA .. - LENGTH ..)` header for a CAM lathe program, otherwise the part's box or bar plus a margin you set. Playing the
+program cuts the stock as it goes (feed moves only; a flat cutter of the tool's diameter, read from its name like `D10`, else the
+size in the panel; a lathe insert is a small sphere). "Show the stock being cut" draws what is left; "Compare with the finished
+model" draws material left above the model in amber and over-cut below it in red, with the volumes. Only cells more than one
+cell from the model's surface count, so a thin finishing allowance does not show. "Check now" runs the whole program at once.
+
+Clearance: a chuck and jaws (lathe, 4th axis) or a vice (VMC) are cylinders / boxes sized from the stock by default. These are
+**assumptions**: set them to your real ones. On a VMC the cutter, shank and holder are cylinders of the lengths and diameters you
+set. These are errors, with the program line (marked with a dot in the code list and listed under Checks): a rapid (G0) that takes
+any part of the tool into uncut stock; a feed that rubs the shank or holder on uncut stock; any move that puts the tool body
+into the chuck, jaws or vice; and, after "Check now", a cutter body, shank or holder that goes into the finished part.
+
+Not covered: the real machine and its travels; the real chuck, jaws, clamps and holders (only the boxes you set); a lathe's tool
+holder and insert body (only the nose point); cutter and nose compensation; tool deflection; anything smaller than one cell;
+the stock left by an earlier setup (each program starts from plain stock); tilted 5-axis tools. A clear result does not prove the
+program: prove it out on the machine.
