@@ -15,7 +15,7 @@ const cuts = (segs: Seg[]) => segs.filter(s => !s.rapid)
 describe('fixtures are read without a word left over', () => {
   test('every generated lathe and mill program: only the expected notes', () => {
     const allowed = [/Cutter \/ nose compensation/, /Live tool \(C axis\)/, /Heidenhain ISO: only G200/]
-    for (const n of ['lathe_plain_A', 'lathe_all_A', 'lathe_all_B', 'lathe_haas_A', 'lathe_shaft_A', 'mill_thread', 'mill_g83', 'mill_g73', 'mill_siemens_peck', 'mill_engrave', 'mill_haas', 'mill_heidenhain']) {
+    for (const n of ['lathe_plain_A', 'lathe_all_A', 'lathe_all_B', 'lathe_haas_A', 'lathe_shaft_A', 'lathe_sub_A', 'lathe_sub_B', 'mill_thread', 'mill_g83', 'mill_g73', 'mill_siemens_peck', 'mill_engrave', 'mill_haas', 'mill_heidenhain']) {
       const r = parseNc(fx(n))
       const odd = texts(r).filter(t => !allowed.some(a => a.test(t)))
       expect({ n, odd }).toEqual({ n, odd: [] })

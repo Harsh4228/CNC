@@ -3,6 +3,7 @@
 // face, Z negative into the part.
 import { type Hole, type PartFeatures, type Piece, rAt, round3 } from './features'
 import { fillTemplate, needWords, planMill, planTap, type LiveMillSettings, type LiveTapSettings, type Radii } from './latheLive'
+import { FEED_KEY, SUB_KEYS, barFeedBlock, checkBarFeedSettings, checkSubSettings, isTransferKey, subBlocks, toSubSpindle, type BarFeedSettings, type SubSpindleSettings } from './latheSub'
 
 export interface LatheSettings {
   /** null = largest diameter + 2 × stock */
@@ -44,6 +45,10 @@ export interface LatheSettings {
   faceGroove?: FaceGrooveSettings
   /** Recesses with angled or rounded walls (blocks PROFILE_OD, PROFILE_BORE). Off unless switched on. */
   profileGroove?: ProfileGrooveSettings
+  /** Bar feed after parting off (block BAR_FEED), with the shop's own M-codes. Off unless switched on. */
+  barFeed?: BarFeedSettings
+  /** Sub-spindle: grips the finished front, part off, retract; end B is then machined in the sub-spindle. Off unless switched on. */
+  subSpindle?: SubSpindleSettings
   /** Where Z0 is and which work offset word, per end. Missing = the finished face, no word (as before). */
   zero?: Partial<Record<'A' | 'B', LatheZero>>
 }
@@ -525,6 +530,10 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
   const stockR = (s.stockDia ?? part.maxDia + 2 * s.stockPerSide) / 2
   if (stockR < part.maxDia / 2 - EPS) throw new Error(`The stock Ø${round3(2 * stockR)} is smaller than the part Ø${round3(part.maxDia)}`)
   const clean = name.replace(/[^A-Za-z0-9 ._-]/g, ' ').slice(0, 40).toUpperCase()
+  const bar = s.barFeed?.on ? s.barFeed : null
+  const sub = s.subSpindle?.on ? s.subSpindle : null
+  if (bar) checkBarFeedSettings(bar, s.partOff)
+  if (sub) checkSubSettings(sub, { po: s.partOff, stockPerSide: s.stockPerSide, zeroWords: { A: s.zero?.A?.word ?? 'NONE', B: s.zero?.B?.word ?? 'NONE' } })
 
   // A bore that runs through the whole part, and its smallest radius
   const through = part.inner.length > 0 && part.inner[0].z1 - part.zMin < 0.05 && part.zMax - part.inner.at(-1)!.z2 < 0.05
@@ -1184,8 +1193,19 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         r = st.r
       }
       body.push(`G00 X${num(stockD + 4)}`, `G00 Z${zn(10)}`, ...(po.catcherIn ? [po.catcherIn] : []))
+      // Sub-spindle: it holds the finished front before the cut and carries the part away after it
+      const transfer = (key: string, title: string, b: { lines: string[]; minutes: number; notes: string[] }) => {
+        cur = key
+        blocks.push({ key, title, kind: 'LIVE', internal: false, lines: b.lines })
+        spend(b.minutes)
+        notes.push(...b.notes)
+      }
+      const subPair = sub && end === 'A' ? subBlocks(sub, { home, fz, partLength: part.length, turnedTo: od ? -odLimit : 0, outerAt: radii.outer }) : null
+      if (subPair) transfer('SUB_GRIP', 'SUB SPINDLE GRIP', subPair.grip)
       tool('PART_OFF', 'PART OFF', po.tool, body)
       notes.push(`Parting off at Z${zn(zCut)}: the ${num(po.width).replace(/\.$/, '')} mm blade's offset is on its PART SIDE corner. The cut is ${round3(deep)} mm deep${peckOn ? `, in pecks of ${po.peck} mm` : ''}, slower (${po.slowFeed}) inside R${po.slowRadius}.${c > 0 ? ` The back corner is chamfered ${num(c).replace(/\.$/, '')} mm with the blade's corner: it must be sharp.` : ''}${po.catcherOut ? ` Part catcher: ${po.catcherOut} before the cut, ${po.catcherIn || 'nothing'} after.` : ' No part catcher words set: the part drops. Catch it by hand or set the catcher M-codes.'}`)
+      if (subPair) transfer('SUB_RETRACT', 'SUB SPINDLE RETRACT', subPair.retract)
+      if (bar) transfer(FEED_KEY, bar.mode === 'PULL' ? 'BAR PULL' : 'BAR FEED', barFeedBlock(bar, { home, zn, faceStock, partLength: part.length, allowance: po.allowance, width: po.width, stockD, end }))
     }
     // A thread no setup could reach is said, not silently left out
     if (index === 1) for (const t of threads) if (!t.done) notes.push(`${t.what} is NOT cut: neither clamping turns that diameter.`)
@@ -1217,14 +1237,41 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     earlier('DRILL', 'ROUGH_BORE', 'drilling must come before rough bore: the boring starts from the drilled hole.')
     earlier('CENTRE_DRILL', 'ROUGH_BORE', 'centre drilling must come before rough bore.')
     // Live tool holes go into the finished outside, and nothing may come after the part is parted off
-    for (const b of blocks) if (b.kind === 'LIVE') mustFollow(b, 'FINISH_OD', 'must come after finish outside: the holes are made in the finished face and diameter.')
+    for (const b of blocks) if (b.kind === 'LIVE' && !isTransferKey(b.key)) mustFollow(b, 'FINISH_OD', 'must come after finish outside: the holes are made in the finished face and diameter.')
     const off = position.get('PART_OFF')
-    if (off !== undefined) for (const [key, at] of position) if (at > off) throw new Error(`End ${end}: parting off must be the last step: ${blocks.find(b => b.key === key)!.title.toLowerCase()} would come after the part has fallen.`)
+    if (off !== undefined) for (const [key, at] of position) if (at > off && !isTransferKey(key)) throw new Error(`End ${end}: parting off must be the last step: ${blocks.find(b => b.key === key)!.title.toLowerCase()} would come after the part has fallen.`)
+    // Sub-spindle and bar feed: grip, then part off, then retract, then feed. Anything else, or a step missing, would crash or drop the part.
+    const transfers = blocks.filter(b => isTransferKey(b.key)).map(b => b.key)
+    if (transfers.length) {
+      const at = (k: string) => position.get(k)
+      const title = (k: string) => blocks.find(b => b.key === k)?.title.toLowerCase() ?? k
+      const [G, R] = SUB_KEYS
+      if (transfers.includes(G)) {
+        const kept = [G, 'PART_OFF', R].filter(k => at(k) !== undefined)
+        if (kept.length && kept.length < 3) throw new Error(`End ${end}: with the sub-spindle the part is held (${title(G)}), cut off, and carried away (${title(R)}): these three go together. Leaving one out would ${at(G) === undefined ? 'cut the part off with nothing holding it' : at('PART_OFF') === undefined ? 'leave the sub-spindle holding a part that is still on the bar' : 'leave the spindles synchronised and the part in the way of the next bar'}.`)
+        if (kept.length === 3) {
+          if (!(at(G)! < at('PART_OFF')!)) throw new Error(`End ${end}: ${title(G)} must come before parting off: the sub-spindle holds the part before it is cut off.`)
+          if (!(at(R)! > at('PART_OFF')!)) throw new Error(`End ${end}: ${title(R)} must come after parting off: the sub-spindle can only carry the part away once it is cut off.`)
+          for (const [key, i] of position) if (i > at(G)! && !isTransferKey(key) && key !== 'PART_OFF') throw new Error(`End ${end}: ${title(key)} would come after the sub-spindle holds the part. Machine the front first, then transfer.`)
+        }
+      }
+      if (transfers.includes(FEED_KEY) && at(FEED_KEY) !== undefined) {
+        if (at('PART_OFF') === undefined) throw new Error(`End ${end}: the bar feed follows parting off, and parting off is left out here: the bar would be advanced with the part still on it.`)
+        if (at(FEED_KEY)! < at('PART_OFF')!) throw new Error(`End ${end}: ${title(FEED_KEY)} must come after parting off: the bar can only advance once the part is cut from it.`)
+        if (at(R) !== undefined && at(FEED_KEY)! < at(R)!) throw new Error(`End ${end}: ${title(FEED_KEY)} must come after the sub-spindle retracts with the part: opening the main chuck while the part is in the way is not safe.`)
+        for (const [key, i] of position) if (i > at(FEED_KEY)!) throw new Error(`End ${end}: ${title(FEED_KEY)} must be the last step: ${title(key)} would come after it.`)
+      }
+    }
+    // End B in the sub-spindle: its own spindle words; live tools there would use the sub-spindle's C axis, which is not known here
+    if (sub && end === 'B') {
+      const live = blocks.find(b => b.kind === 'LIVE' && !isTransferKey(b.key))
+      if (live) throw new Error(`End B in the sub-spindle: ${live.title.toLowerCase()} would use the sub-spindle's own C axis and live tool drive, which this code does not know. Not made: remove it from end B, or machine it on the main spindle.`)
+    }
     let used = 0
     for (const o of order) {
       const b = blocks.find(x => x.key === o.key)!
       const lines = [...b.lines]
-      if (o.tool) lines[3] = o.tool
+      if (o.tool && !isTransferKey(b.key)) lines[3] = o.tool
       if (o.speed) for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(b.kind === 'TURN' ? /^G96 S\d+ M03$/ : b.kind === 'THREAD' || b.kind === 'DRILL' ? /^G97 S\d+ M03$/ : /^G97 S\d+ (?=M)/, b.kind === 'TURN' ? `G96 S${Math.round(o.speed)} M03` : b.kind === 'THREAD' || b.kind === 'DRILL' ? `G97 S${Math.round(o.speed)} M03` : `G97 S${Math.round(o.speed)} `)
       code.push(...lines)
       used += spent[b.key] ?? 0
@@ -1235,6 +1282,10 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
       minutes = used
     }
     code.push('M30', '%')
+    if (sub && end === 'B') {
+      code.splice(0, code.length, ...toSubSpindle(code, sub, `${s.maxSpeedCode} S${s.maxRpm}`, s.maxRpm))
+      notes.push(`This end is machined in the sub-spindle: ${sub.subStart} / ${sub.subStop} replace M03 / M05${sub.speedLimit.trim() ? ' and the speed limit line is yours' : ', and the speed limit line (' + s.maxSpeedCode + ') is the main spindle\'s: check which spindle it limits on your control'}. Z0 is the finished face of end B, with the work offset ${zero?.word ?? ''} set at the sub-spindle position. The part is held on a Ø where end A turned it: the sub jaws must clear the tools (not checked).`)
+    }
 
     const deviation = Math.max(
       odBlocks ? deviationOf(odBlocks, outer, odLimit, 1, fz) : 0,

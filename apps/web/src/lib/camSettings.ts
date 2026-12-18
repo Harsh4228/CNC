@@ -44,6 +44,17 @@ export interface CamFaceGroove {
   on: boolean; tool: string; width: number; minDia: number; maxDia: number; reach: number; feed: number; peck: number
   grooves: { end: 'A' | 'B'; dia: number; width: number; depth: number }[]
 }
+/** Bar feed after parting off: every M-code is the machine's. Off until switched on. */
+export interface CamBarFeed {
+  on: boolean; mode: 'FEEDER' | 'PULL'; feedCode: string; chuckOpen: string; chuckClose: string; stopTool: string; pullTool: string
+  grabCode: string; releaseCode: string; pullFeed: number; maxAdvance: number; barLength: number; remnant: number
+}
+/** Sub-spindle transfer and end B in the sub-spindle: every word is the machine's. Off until switched on. */
+export interface CamSubSpindle {
+  on: boolean; axis: 'B' | 'V'; axisAtZ0: number; axisDir: 1 | -1; gripLength: number; gripMin: number; gripMax: number; approach: number; gripFeed: number
+  workAxis: number; axisMin: number; axisMax: number; syncRpm: number; syncOn: string; syncOff: string; subChuckClose: string; subChuckOpen: string
+  subStart: string; subStop: string; orientCode: string; cAngle: number | null; speedLimit: string
+}
 export interface CamProfileGroove { on: boolean; cornerR: number; tolerance: number }
 export interface CamZeroEnd { from: 'FACE' | 'STOCK' | 'SHOULDER'; depth: number; word: 'NONE' | 'G54' | 'G55' | 'G56' | 'G57' | 'G58' | 'G59' | 'G50' }
 export interface CamSettings {
@@ -61,6 +72,8 @@ export interface CamSettings {
     live: CamLive
     liveMill: CamLiveMill
     liveTap: CamLiveTap
+    barFeed: CamBarFeed
+    subSpindle: CamSubSpindle
     drill: CamDrill
     faceGroove: CamFaceGroove
     profileGroove: CamProfileGroove
@@ -89,6 +102,8 @@ export const DEFAULT_CAM_SETTINGS: CamSettings = {
     live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
     liveMill: { on: false, tool: 'T1515', dia: 8, rpm: 3000, feed: 200, plungeFeed: 60, passDepth: 1, reach: 10, items: [] },
     liveTap: { on: false, tool: 'T1616', rpm: 500, feedMode: 'PER_REV', spindleTap: '', rigidOn: '', rigidOff: '', cycleAxial: '', cycleRadial: '', cancel: '', items: [] },
+    barFeed: { on: false, mode: 'FEEDER', feedCode: '', chuckOpen: '', chuckClose: '', stopTool: '', pullTool: '', grabCode: '', releaseCode: '', pullFeed: 1500, maxAdvance: 0, barLength: 3000, remnant: 150 },
+    subSpindle: { on: false, axis: 'B', axisAtZ0: 0, axisDir: 1, gripLength: 15, gripMin: 0, gripMax: 0, approach: 20, gripFeed: 1000, workAxis: 0, axisMin: 0, axisMax: 0, syncRpm: 300, syncOn: '', syncOff: '', subChuckClose: '', subChuckOpen: '', subStart: '', subStop: '', orientCode: '', cAngle: null, speedLimit: '' },
     drill: { centre: false, drill: false, tool: 'T1111', centreTool: 'T1212', dia: null, centreDia: 4, centreDepth: 3, speed: 40, feed: 0.12, centreFeed: 0.05, cycle: 'G74', peck: 5, retract: 0.5 },
     faceGroove: { on: false, tool: 'T1313', width: 3, minDia: 30, maxDia: 120, reach: 10, feed: 0.05, peck: 2, grooves: [] },
     profileGroove: { on: false, cornerR: 0.2, tolerance: 0.1 },
@@ -120,6 +135,8 @@ export function loadCamSettings(): CamSettings {
         live: { ...DEFAULT_CAM_SETTINGS.lathe.live, ...saved.lathe?.live },
         liveMill: { ...DEFAULT_CAM_SETTINGS.lathe.liveMill, ...saved.lathe?.liveMill },
         liveTap: { ...DEFAULT_CAM_SETTINGS.lathe.liveTap, ...saved.lathe?.liveTap },
+        barFeed: { ...DEFAULT_CAM_SETTINGS.lathe.barFeed, ...saved.lathe?.barFeed },
+        subSpindle: { ...DEFAULT_CAM_SETTINGS.lathe.subSpindle, ...saved.lathe?.subSpindle },
         drill: { ...DEFAULT_CAM_SETTINGS.lathe.drill, ...saved.lathe?.drill },
         faceGroove: { ...DEFAULT_CAM_SETTINGS.lathe.faceGroove, ...saved.lathe?.faceGroove },
         profileGroove: { ...DEFAULT_CAM_SETTINGS.lathe.profileGroove, ...saved.lathe?.profileGroove },

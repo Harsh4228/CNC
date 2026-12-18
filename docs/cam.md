@@ -679,6 +679,26 @@ Not proven on a machine.
   must be drilled first (the tap drill about D - 1.0825 P is in the program comment).
 - Saved lists keep these options with the plan; an old list without them loads with both off.
 
+### Lathe bar feed and sub-spindle (by hand)
+Code: `latheSub.ts` (checks and blocks), steps `SUB_GRIP`, `SUB_RETRACT`, `BAR_FEED` in `lathe.ts`. UI: `BarSub.tsx` (Setup, Lathe extras). Tests:
+`apps/api/tests/lathe-sub.test.ts`, `apps/web/tests/camBarSub.test.tsx`; the simulator reads the generated programs (`lathe_sub_A/B.nc` fixtures).
+Both are **off** until switched on; off, programs are byte for byte what they were (test). **Not proven on any machine; every word is the shop's.**
+
+- **Bar feed.** Needs Part off. After the cut: main chuck open, feeder advance M-code (optionally a stock stop tool moved to the stock face), chuck close; or a
+  turret bar puller (tool, grip, pull at your feed, release). Advance = face stock + part + length left on + blade width, written in a comment and the notes;
+  refused when it is more than your stroke limit, when the bar is shorter than one advance, when any needed M-code is empty, when parting off is off or left out,
+  or when bar feed is not the last step. Parts per bar = (bar length - unusable end) / advance, rounded down: an estimate.
+- **Sub-spindle.** Order made: sub grips the finished front (orientation, chuck open, sync on, move to the grip position, chuck close), part off at end A,
+  sync off and the sub carries the part to your end-B axis value, bar feed last. End B is the normal end-B program with your sub start / stop M-codes instead of
+  M03 / M05 and an optional sub speed limit line; its zero is the finished end B face under its own work offset. Axis letter B or V (W refused: it is the
+  incremental Z word here). Positions come from the axis value at Z0 and direction you measured.
+  Refused with the numbers: part off not on or not at end A; length left on not equal to the stock per side; end B facing needs it; no separate work offsets for A and B;
+  jaws reaching within 2 mm of the cut, past the length turned at end A, over a changing diameter or outside your jaw range; positions outside the axis travel;
+  any needed word empty; steps out of order (grip after part off, retract before it, one of the three left out, a step after the grip); live tooling at end B.
+- **Not done.** The planner (`cam.plan.ts`) still makes one routing step per clamping: main and sub programs are not merged into one step (it makes none of this by default).
+  No collision check of the parting tool or holder against the sub jaws; no C axis or live tool in the sub-spindle; no check of the sync speed against the sub chuck's limit;
+  the speed limit word of the sub-spindle is yours or the main one is kept. The simulator reads the new lines without notes but does not draw the sub-spindle, the chuck or the bar advance.
+
 ### Polar milling G12.1: not done
 Not made. The Fanuc programming manuals list G12.1 / G13.1 (polar coordinate interpolation) but no text of their format, plane rules or tool offset
 conditions could be read here (a search returned only tables of contents; Scribd and similar copies were not readable). It is not written from memory.
