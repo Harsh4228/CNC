@@ -2,6 +2,7 @@
 // what is missing before it can be added, how a saved lathe plan is put back on the steps, and how notes are ordered.
 import type { CamManualKind, CamManualOperation, CamStepPlan } from './api'
 import { EXTRA_LABELS, extraSummary } from './camExtra'
+import { PLANAR_LABELS, planarSummary } from './camPlanar'
 
 /** model -> setup -> operations -> code -> check, as a programmer works */
 export const CAM_STEPS = [
@@ -108,7 +109,7 @@ export function buildOperation(f: OperationForm, chosen: string[], nextTool: num
 }
 
 export const kindName = (k: CamManualOperation['kind']): string =>
-  k in KIND_LABELS ? KIND_LABELS[k as CamManualKind] : EXTRA_LABELS[k as keyof typeof EXTRA_LABELS]
+  k in KIND_LABELS ? KIND_LABELS[k as CamManualKind] : k in PLANAR_LABELS ? PLANAR_LABELS[k as keyof typeof PLANAR_LABELS] : EXTRA_LABELS[k as keyof typeof EXTRA_LABELS]
 
 /** One short line for an operation card: the values that were set */
 export function operationSummary(o: CamManualOperation): string {
@@ -117,7 +118,7 @@ export function operationSummary(o: CamManualOperation): string {
     o.thread ? `${o.thread.name}${o.leftHand ? ' (left hand)' : ''}` : '', o.csDia ? `Ø${o.csDia} countersink` : '',
     o.peck ? `peck ${o.peck}` : '', o.shift ? `shift ${o.shift}` : '', o.dwell ? `dwell ${o.dwell}s` : '',
     o.entry === 'HELIX' ? 'helical entry' : '', o.lead && o.lead !== 'NONE' ? `${o.lead === 'ARC' ? 'arc' : 'line'} lead` : '', o.comp ? 'G41/G42' : '', o.trochoidal ? 'trochoidal' : '',
-    o.rpm ? `${o.rpm} rpm` : '', o.feed ? `F${o.feed}` : '', extraSummary(o),
+    o.rpm ? `${o.rpm} rpm` : '', o.feed ? `F${o.feed}` : '', extraSummary(o), planarSummary(o),
   ]
   return bits.filter(Boolean).join(' · ')
 }

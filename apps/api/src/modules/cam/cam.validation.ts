@@ -132,6 +132,25 @@ const zeroChoice = z.object({
   z: between(-2000, 0).optional(),
 })
 
+/** Planar contour, boundary face milling and flat-floor cleanup (planar.ts): one object so the other operations stay as they are */
+const planarSchema = z.object({
+  edgeSide: z.enum(['INSIDE', 'OUTSIDE']).optional(),
+  wallStock: between(0, 10).optional(),
+  floorStock: between(0, 10).optional(),
+  finishPass: z.boolean().optional(),
+  cutDepth: between(0.1, 500).optional(),
+  margin: between(0, 100).optional(),
+  cornerRound: between(0.1, 50).optional(),
+  lead: z.enum(['NONE', 'ARC', 'LINE']).optional(),
+  leadSize: between(0.2, 50).optional(),
+  pattern: z.enum(['ZIG', 'ZIGZAG', 'OFFSET']).optional(),
+  boundary: z.array(z.tuple([between(-5000, 5000), between(-5000, 5000)])).min(3).max(60).optional(),
+  overrun: between(0, 100).optional(),
+  engage: between(0.2, 50).optional(),
+  retract: between(1, 200).optional(),
+  clearance: between(2, 1000).optional(),
+})
+
 /** Programming by hand: the operations in the order they are to be cut. */
 export const manualSchema = z.object({
   style: z.enum(STYLE_NAMES).optional(),
@@ -152,8 +171,8 @@ export const manualSchema = z.object({
   toolLife: z.record(z.string().regex(/^\d{1,2}$/), z.object({ lifeMin: between(1, 100_000).nullable(), usedMin: between(0, 100_000).optional() })).optional(),
   zero: z.object({ A: zeroChoice.optional(), B: zeroChoice.optional() }).optional(),
   operations: z.array(z.object({
-    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER', 'THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL']),
-    features: z.array(z.string().regex(/^[HP]\d{1,4}$/)).max(300),
+    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER', 'THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL', 'PLAN_CONTOUR', 'PLAN_FACE', 'FLOOR_CLEAN']),
+    features: z.array(z.string().regex(/^[HPE]\d{1,4}$/)).max(300),
     toolNo: z.number().int().min(1).max(99),
     toolDia: between(1, 400).optional(),
     rpm: z.number().int().min(10).max(20_000).optional(),
@@ -196,6 +215,7 @@ export const manualSchema = z.object({
     compNo: z.number().int().min(1).max(200).optional(),
     trochoidal: z.boolean().optional(),
     preDia: between(1, 400).optional(),
+    planar: planarSchema.optional(),
     transform: z.object({
       pattern: z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('LINEAR'), count: z.number().int().min(2).max(50), dx: between(-5000, 5000), dy: between(-5000, 5000) }),
@@ -211,6 +231,12 @@ export const manualSchema = z.object({
     .refine(o => o.kind !== 'REST' || o.toolDia, 'Give the diameter of the smaller cutter')
     .refine(o => o.kind !== 'ENGRAVE' || (o.text && o.height && o.depth && o.toolDia), 'Give the text, letter height, depth and tool tip diameter')
     .refine(o => o.kind !== 'FACE' || o.side, 'Choose the side to face')
+    .refine(o => !['PLAN_CONTOUR', 'PLAN_FACE', 'FLOOR_CLEAN'].includes(o.kind) || o.toolDia, 'Give the cutter diameter')
+    .refine(o => o.kind !== 'PLAN_CONTOUR' || (o.side && o.features.length), 'Choose the side and at least one edge')
+    .refine(o => o.kind !== 'PLAN_FACE' || (o.stock && o.stock > 0), 'Give how much to take off the face')
+    .refine(o => o.kind !== 'FLOOR_CLEAN' || (o.planar?.floorStock && o.planar.floorStock > 0), 'Give the floor stock the roughing left')
+    .refine(o => !['PLAN_CONTOUR', 'PLAN_FACE', 'FLOOR_CLEAN'].includes(o.kind) || (!o.transform && o.order !== 'NEAREST'), 'Pattern, mirror and nearest-first order are not made for planar operations')
+    .refine(o => ['PLAN_CONTOUR', 'PLAN_FACE'].includes(o.kind) || !o.features.some(id => id.startsWith('E')), 'Edges are chosen for planar contours and boundary faces only')
     .refine(o => o.kind === 'MILL' || !hasMillOptions(o), 'Helical entry, lead-in / lead-out, compensation and trochoidal paths belong to milling only')
     .refine(o => !o.comp || o.lead !== 'ARC', 'Cutter compensation must start on a straight move: choose a line lead-in or turn compensation off')).min(1).max(60),
 })

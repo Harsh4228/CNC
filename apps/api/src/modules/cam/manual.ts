@@ -7,10 +7,11 @@ import { type ByHandOp, type DrillProgram, type MillSettings, drillPrograms } fr
 import { type MillOptionInput, millOptionsOf } from './millOptions'
 import { type ExtraKind, type ExtraParams, EXTRA_NAMES, extraOperation, isExtraKind, sideHeader } from './extra'
 import { type P2, type Pocket, circleLoop, inside, polygonOf } from './pockets'
+import { type PlanarParams, edgeList } from './planar'
 import { type Solid, type V, dot, sub } from './step'
 import { type TransformSpec, prepareOperations, sidesUsed } from './transform'
 import { checkSides, forSide } from './sideSetup'
-import { type ZeroChoice, type Side, checkZero, describeZero, isAxisZero, resolveZero, shiftPart, unshift } from './zero'
+import { type ZeroChoice, type Side, checkZero, describeZero, isAxisZero, resolveZero, shiftPart, sideExtent, unshift } from './zero'
 
 export interface ManualOperation extends ExtraParams, MillOptionInput {
   kind: ByHandOp['kind'] | ExtraKind
@@ -34,9 +35,11 @@ export interface ManualOperation extends ExtraParams, MillOptionInput {
   /** Pattern and / or mirror of the chosen features (transform.ts), and the order they are cut in */
   transform?: TransformSpec
   order?: 'PICKED' | 'NEAREST'
+  /** Planar contour, boundary face milling and flat-floor cleanup (planar.ts) */
+  planar?: PlanarParams
 }
 
-export interface ModelFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
+export interface ModelFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
 
 const segmentDistance = (p: P2, a: P2, b: P2) => {
   const dx = b[0] - a[0], dy = b[1] - a[1]
@@ -84,7 +87,10 @@ export function modelFeatures(part: PartFeatures, solid: Solid): ModelFeature[] 
     })
     return { id: `P${i}`, kind: 'POCKET', side: pocket.side, dia: null, faces, label: `${pocket.open ? 'Step / open slot' : 'Pocket'} ${i + 1}, ${round3((pocket.open ? 0 : pocket.top) - pocket.floor)} deep` }
   })
-  return [...holes, ...pockets]
+  // Free edges (step walls, bosses, the block outline) for planar contouring: picked from the list, no faces to click
+  const edges = edgeList(part.pockets, part.turned ? null : { A: part.extent, B: sideExtent(part.extent, 'B') })
+    .map((e): ModelFeature => ({ id: e.id, kind: 'EDGE', side: e.side, label: e.label, dia: null, faces: [] }))
+  return [...holes, ...pockets, ...edges]
 }
 
 export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { side: 'A' | 'B' }
@@ -119,7 +125,7 @@ export function manualPrograms(model: PartFeatures, listed: ManualOperation[], b
       const key = raw.kind === 'BACK_BORE' ? `BACK_BORE ${raw.toolDia ?? ''}` : raw.kind === 'GUN_DRILL' ? `GUN ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : raw.kind === 'REST' ? `MILL ${raw.toolDia ?? ''}  ` : raw.kind === 'DEEP_DRILL' ? `DRILL ${part.holes[Number(raw.features[0]?.slice(1))]?.dia}` : `${raw.kind} ${raw.toolDia ?? ''} ${raw.thread?.name ?? ''}`
       if (tools.has(raw.toolNo) && tools.get(raw.toolNo) !== key) throw new Error(`${at}: T${raw.toolNo} is already a different tool. Give this one another tool number.`)
       tools.set(raw.toolNo, key)
-      if (raw.kind === 'ENGRAVE' ? false : !raw.features.length && !(raw.kind === 'THREAD_MILL' && raw.external)) throw new Error(`${at}: nothing is chosen.`)
+      if (raw.kind === 'ENGRAVE' || raw.kind === 'PLAN_FACE' ? false : !raw.features.length && !(raw.kind === 'THREAD_MILL' && raw.external)) throw new Error(`${at}: nothing is chosen.`)
       const made = extraOperation({
         at, op: { ...raw, kind: raw.kind }, part, base, tops: { A: -zeros.A.z, B: -zeros.B.z },
         cut: side => drawn(side)?.cut ?? [], cutBy,
@@ -142,6 +148,7 @@ export function manualPrograms(model: PartFeatures, listed: ManualOperation[], b
     if (base.dialect === 'SIEMENS' && op.kind === 'BORE') throw new Error(`${at}: fine boring with a shift is made for Fanuc only. Choose reaming, or the Fanuc dialect.`)
     if (base.dialect === 'SIEMENS' && op.kind === 'TAP' && op.leftHand) throw new Error(`${at}: left-hand tapping is made for Fanuc only.`)
     // Drills take their size from the hole, so two sizes may not share a tool number
+    if (op.features.length && op.features.every(id => id.startsWith('E'))) throw new Error(`${at}: an edge can only be machined by a planar contour, or be the boundary of boundary face milling.`)
     const holes = op.features.filter(id => id.startsWith('H')).map((id) => {
       const hole = part.holes[Number(id.slice(1))]
       if (!hole || hole.side === 'R') throw new Error(`${at}: a chosen hole is not on this model any more. Choose it again.`)

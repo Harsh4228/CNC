@@ -187,6 +187,7 @@ export function sidesUsed(part: ShiftedPart, operations: Prepared[]): Set<Side> 
   for (const o of operations) {
     if (o.side) out.add(o.side)
     for (const id of o.features) {
+      if (id.startsWith('E')) continue
       const f = id.startsWith('H') ? part.holes[Number(id.slice(1))] : part.pockets[Number(id.slice(1))]
       if (f && f.side !== 'R') out.add(f.side)
     }

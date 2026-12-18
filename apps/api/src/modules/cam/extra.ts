@@ -12,11 +12,13 @@ import { type P2, type Pocket, along, clearance, dist, inside, offsetLoop, polyg
 import type { ShiftedPart, Side } from './zero'
 import { forSide } from './sideSetup'
 import { backBore, gunDrill } from './holeExtra'
+import { type PlanarParams, PLANAR_KINDS, PLANAR_NAMES } from './planarKinds'
+import { floorClean, planarContour, planarFace } from './planar'
 
-export const EXTRA_KINDS = ['THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL'] as const
+export const EXTRA_KINDS = ['THREAD_MILL', 'DEEP_DRILL', 'REST', 'ENGRAVE', 'BACK_BORE', 'GUN_DRILL', ...PLANAR_KINDS] as const
 export type ExtraKind = (typeof EXTRA_KINDS)[number]
 export const isExtraKind = (k: string): k is ExtraKind => (EXTRA_KINDS as readonly string[]).includes(k)
-export const EXTRA_NAMES: Record<ExtraKind, string> = { THREAD_MILL: 'thread milling', DEEP_DRILL: 'deep-hole drilling', REST: 'rest milling', ENGRAVE: 'engraving', BACK_BORE: 'back boring', GUN_DRILL: 'gun drilling' }
+export const EXTRA_NAMES: Record<ExtraKind, string> = { THREAD_MILL: 'thread milling', DEEP_DRILL: 'deep-hole drilling', REST: 'rest milling', ENGRAVE: 'engraving', BACK_BORE: 'back boring', GUN_DRILL: 'gun drilling', ...PLANAR_NAMES }
 
 /** The values of the new operations, as the person gives them */
 export interface ExtraParams {
@@ -49,6 +51,9 @@ export interface ExtraParams {
   x?: number
   y?: number
   angle?: number
+  /** Planar contour, boundary face milling and flat-floor cleanup (planar.ts) */
+  planar?: PlanarParams
+  stock?: number
 }
 
 export interface ExtraInput extends ExtraParams {
@@ -618,5 +623,8 @@ export function extraOperation(c: ExtraCtx): ExtraSide[] {
     case 'ENGRAVE': return engrave(c)
     case 'BACK_BORE': return backBore(c)
     case 'GUN_DRILL': return gunDrill(c)
+    case 'PLAN_CONTOUR': return planarContour(c)
+    case 'PLAN_FACE': return planarFace(c)
+    case 'FLOOR_CLEAN': return floorClean(c)
   }
 }

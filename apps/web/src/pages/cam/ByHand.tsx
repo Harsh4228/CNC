@@ -8,12 +8,14 @@ import { ArrowDown, ArrowUp, Box, CircleDot, Circle, Cylinder, Drill, Hash, Laye
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import { CAM_MATERIAL_GROUPS, type CamExtraKind, type CamManualKind, type CamManualOperation, type CamMaterialGroup, type CamVmcPayload, type CamRouteStep, type CamToolKind } from '@/lib/api'
+import { CAM_MATERIAL_GROUPS, type CamExtraKind, type CamPlanarKind, type CamManualKind, type CamManualOperation, type CamMaterialGroup, type CamVmcPayload, type CamRouteStep, type CamToolKind } from '@/lib/api'
 import { EXTRA_LABELS } from '@/lib/camExtra'
 import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import { buildOperation, COMMON_KINDS, EMPTY_OPERATION, fieldsFor, KIND_HELP, KIND_LABELS, kindName, missingFor, operationSummary, operationTarget, type FieldKey, type OperationForm } from '@/lib/camWorkspace'
 import { buildTransform, EMPTY_TRANSFORM, transformSummary, type TransformForm } from '@/lib/camHandMore'
 import { ByHandExtra } from './ByHandExtra'
+import { ByHandPlanar } from './ByHandPlanar'
+import { PLANAR_LABELS } from '@/lib/camPlanar'
 import { FeatureOrder, MoreSetup, ToolUseList, TransformFields } from './ByHandMore'
 import { ByHandMillOptions } from './ByHandMillOptions'
 import { Fold, Help, Hint, Panel, SELECT } from './CamUi'
@@ -26,12 +28,14 @@ const LIBRARY_KIND: Record<CamManualKind, CamToolKind> = { FACE: 'FACE_MILL', MI
 const ICONS: Record<string, typeof Drill> = {
   FACE: Layers, MILL: Square, SPOT: CircleDot, DRILL: Drill, TAP: Hash, REAM: Circle, BORE: Scan, CSINK: Cylinder, CHAMFER: Ruler,
   THREAD_MILL: Hash, DEEP_DRILL: Drill, REST: Square, ENGRAVE: Type, BACK_BORE: Scan, GUN_DRILL: Drill,
+  PLAN_CONTOUR: Square, PLAN_FACE: Layers, FLOOR_CLEAN: Layers,
 }
 const isExtra = (k: string): k is CamExtraKind => k in EXTRA_LABELS
+const isPlanar = (k: string): k is CamPlanarKind => k in PLANAR_LABELS
 
 export function ByHand({ revId, fileName, settings, steps, hand }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null; hand: HandState }) {
   const { features, chosen, setChosen, toggle, picked, ops, change, move, make } = hand
-  const [kind, setKind] = useState<CamManualKind | CamExtraKind>('DRILL')
+  const [kind, setKind] = useState<CamManualKind | CamExtraKind | CamPlanarKind>('DRILL')
   const [form, setForm] = useState<OperationForm>(EMPTY_OPERATION)
   const [material, setMaterial] = useState<CamMaterialGroup>('P')
   const [tf, setTf] = useState<TransformForm>(EMPTY_TRANSFORM)
@@ -41,7 +45,7 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
   const nextTool = Math.max(0, ...ops.map(o => o.toolNo)) + 1
   const nameOf = (id: string) => features.find(f => f.id === id)?.label ?? id
 
-  const common = isExtra(kind) ? null : kind
+  const common = isExtra(kind) || isPlanar(kind) ? null : kind
   const f = { ...form, kind: common ?? form.kind }
   const threads = threadsFor(picked.find(x => x.dia !== null)?.dia ?? 0)
   const thread = threads.find(t => t.name === form.thread)
@@ -133,6 +137,7 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
               <select aria-label="Operation" className={SELECT} value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
                 <optgroup label="Common">{COMMON_KINDS.map(k => <option key={k} value={k}>{KIND_LABELS[k]}</option>)}</optgroup>
                 <optgroup label="More operations">{(Object.keys(EXTRA_LABELS) as CamExtraKind[]).map(k => <option key={k} value={k}>{EXTRA_LABELS[k]}</option>)}</optgroup>
+                <optgroup label="Planar milling">{(Object.keys(PLANAR_LABELS) as CamPlanarKind[]).map(k => <option key={k} value={k}>{PLANAR_LABELS[k]}</option>)}</optgroup>
               </select>
             </FormField>
 
@@ -203,7 +208,8 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
                 </div>
               </>
             )}
-            {!common && <ByHandExtra kind={kind as CamExtraKind} chosen={chosen} nextTool={nextTool} onAdd={(op) => { if ('error' in built) return; change([...ops, { ...op, ...built.fields }]); setChosen([]) }} />}
+            {isPlanar(kind) && <ByHandPlanar kind={kind} chosen={chosen} features={features} nextTool={nextTool} onAdd={(op) => { change([...ops, op]); setChosen([]) }} />}
+            {!common && !isPlanar(kind) && <ByHandExtra kind={kind as CamExtraKind} chosen={chosen} nextTool={nextTool} onAdd={(op) => { if ('error' in built) return; change([...ops, { ...op, ...built.fields }]); setChosen([]) }} />}
           </div>
         </Panel>
 
