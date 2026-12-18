@@ -4,8 +4,7 @@ import { db } from '@/config/database'
 import { camOperationLists, drawingRevisions, drawings } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { writeAudit } from '@/services/auditLog'
-import { readModel } from './cam.service'
-import { findFeatures } from './features'
+import { partWithEdits, readModel } from './cam.service'
 import { latheHandSchema, manualSchema } from './cam.validation'
 import { DEFAULT_TOLERANCE, describeFeatures, mapLatheList, mapVmcList, type FeatureDesc } from './listMapping'
 
@@ -31,7 +30,7 @@ async function assertRevision(revId: string) {
 async function snapshot(revId: string, kind: Kind): Promise<FeatureDesc[]> {
   if (kind === 'LATHE') return []
   const { solid, explain } = await readModel(revId)
-  return describeFeatures(explain(() => findFeatures(solid)))
+  return describeFeatures((await partWithEdits(revId, solid, explain)).part)
 }
 
 const dupName = (e: unknown): never => {

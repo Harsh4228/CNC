@@ -20,6 +20,9 @@ import { annotatePrograms, checkDialect } from './handReport'
 import { meshFaceWhy } from './mesh'
 import { readStepSolid } from './step'
 import { readParasolidSolid } from './parasolid'
+import type { Solid } from './step'
+import { loadEdits } from './camModelEdits.store'
+import { applyEdits, editsView } from './modelEdits'
 import type { GenerateInput, ManualInput, ProposeInput, RouteInput } from './cam.validation'
 import { listTools } from './camTools.service'
 import { proposeOperations, type LibraryEntry } from './proposeOps'
@@ -141,9 +144,20 @@ export async function readModel(revId: string) {
   return { model, solid: explain(() => read(text)), explain }
 }
 
+/**
+ * The model's holes and pockets with the ones added in the model editor after them (the model file is never changed).
+ * Everything that makes code reads the part through this, so an added hole is drilled like one of the model.
+ */
+export async function partWithEdits(revId: string, solid: Solid, explain: <T>(work: () => T) => T) {
+  const base = explain(() => findFeatures(solid))
+  const edits = await loadEdits(revId)
+  const applied = applyEdits(base, edits)
+  return { part: applied.part, base, edits, added: applied.added, notes: applied.notes }
+}
+
 /** For the 3D view: every face with its surface and outline, and the drawing's sizes to check a picked face against */
 export async function modelShape(revId: string) {
-  const { model, solid } = await readModel(revId)
+  const { model, solid, explain } = await readModel(revId)
   const round = (n: number) => Math.round(n * 10_000) / 10_000
   const xyz = (v: number[]) => v.map(round)
   const faces = solid.faces.map((f) => {
@@ -163,19 +177,22 @@ export async function modelShape(revId: string) {
     nominal: drawingDimensions.nominalValue, upper: drawingDimensions.upperLimit, lower: drawingDimensions.lowerLimit,
   }).from(drawingDimensions).where(eq(drawingDimensions.revisionId, rev.id)))
   // Where the part's machining frame lies in these coordinates, to put a program's tool path on the model
-  const part = findFeatures(solid)
+  const { part, base, edits, added, notes } = await partWithEdits(revId, solid, explain)
   const frame = { turned: part.turned, o: xyz(part.frame.o), d: xyz(part.frame.d), u: xyz(part.frame.u), v: xyz(part.frame.v), zMin: round(part.zMin), zMax: round(part.zMax) }
+  const addedTo = new Set(added.map(a => a.to))
   return {
     faces, frame, freeform: solid.freeform, unitNote: solid.unitNote,
     drawing: rev ? `${rev.drawingNo} rev ${rev.revision}` : null, dimensions,
-    features: modelFeatures(part, solid),
+    features: modelFeatures(part, solid).map(f => addedTo.has(f.id) ? { ...f, added: true as const, label: `${f.label} (added)` } : f),
+    // The model editor's overlay: the stock, the fixtures and the marks, to draw and to use in the simulator
+    edits: editsView(base, edits, added, notes),
   }
 }
 
 /** The programs for operations chosen by hand on the model; changes nothing */
 export async function generateByHand(revId: string, input: ManualInput) {
   const { model, solid, explain } = await readModel(revId)
-  const part = explain(() => findFeatures(solid))
+  const { part } = await partWithEdits(revId, solid, explain)
   // Haas, Mitsubishi and Heidenhain code is made from the Fanuc text (post.ts / dialects.ts); a refusal is said in plain words
   const mill = { ...input.mill, dialect: generationDialect(input.mill.dialect) }
   return explain(() => {
@@ -191,7 +208,7 @@ export async function generateByHand(revId: string, input: ManualInput) {
 /** An operation list proposed from the model's holes and pockets and the tool library; changes nothing */
 export async function proposeByLibrary(revId: string, input: ProposeInput) {
   const { solid, explain } = await readModel(revId)
-  const part = explain(() => findFeatures(solid))
+  const { part } = await partWithEdits(revId, solid, explain)
   const num = (v: string | null) => (v === null ? null : Number(v))
   const rows = await listTools({ kinds: ['DRILL', 'END_MILL', 'TAP', 'CHAMFER_MILL'] })
   const library: LibraryEntry[] = rows.map(r => ({
@@ -211,7 +228,7 @@ export async function proposeByLibrary(revId: string, input: ProposeInput) {
 
 export async function generate(revId: string, input: GenerateInput, plan?: LathePlan) {
   const { model, solid, explain } = await readModel(revId)
-  const part = explain(() => findFeatures(solid))
+  const { part } = await partWithEdits(revId, solid, explain)
   const drawing = input.useDrawingTolerance && model.itemId ? await drawingTargets(model.itemId, part) : null
   const targets = drawing?.targets ?? { outer: new Map(), inner: new Map() }
   const setups = part.turned ? explain(() => lathePrograms(part, input.lathe, targets, model.drawingNo, plan)) : []

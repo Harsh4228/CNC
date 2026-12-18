@@ -2,6 +2,7 @@
 import api, { NO_RETRY } from './client'
 import type { CamMaterialGroup } from './camTools'
 import type { CamSettings } from '../camSettings'
+import type { CamEditsDoc, CamEditsView, CamModelEdits } from './camEdits'
 
 export interface CamModelRow {
   revId: string; drawingNo: string; title: string | null; revision: string; createdAt: string; itemCode: string | null; itemName: string | null
@@ -57,9 +58,9 @@ export interface CamDimension {
 }
 /** The part's machining frame in the model's coordinates */
 export interface CamFrame { turned: boolean; o: [number, number, number]; d: [number, number, number]; u: [number, number, number]; v: [number, number, number]; zMin: number; zMax: number }
-export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[] }
-/** A hole or pocket that can be picked on the model, with the faces that belong to it */
-export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
+export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[]; edits?: CamEditsView }
+/** A hole or pocket that can be picked on the model, with the faces that belong to it. `added`: made in the model editor, not in the model file */
+export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[]; added?: true }
 export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK' | 'CHAMFER'
 /** Thread milling, deep-hole drilling, rest milling of corners, engraving (cam/extra.ts on the server) */
 export type CamExtraKind = 'THREAD_MILL' | 'DEEP_DRILL' | 'REST' | 'ENGRAVE' | 'BACK_BORE' | 'GUN_DRILL'
@@ -137,6 +138,13 @@ export const camApi = {
   /** The faces of the model, for the 3D view */
   shape: (revId: string): Promise<CamShape> =>
     api.get(`/cam/models/${revId}/shape`).then((r) => r.data),
+  /** The model editor's overlay of this revision: stock, added features, fixtures, and what they resolve to */
+  edits: (revId: string): Promise<CamModelEdits> =>
+    api.get(`/cam/models/${revId}/edits`).then((r) => r.data),
+  saveEdits: (revId: string, doc: CamEditsDoc): Promise<CamModelEdits> =>
+    api.put(`/cam/models/${revId}/edits`, doc, NO_RETRY).then((r) => r.data),
+  clearEdits: (revId: string): Promise<CamModelEdits> =>
+    api.delete(`/cam/models/${revId}/edits`, NO_RETRY).then((r) => r.data),
   /** Reads the model and returns the programs; changes nothing */
   generate: (revId: string, settings: CamSettings): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/generate`, settings).then((r) => r.data),

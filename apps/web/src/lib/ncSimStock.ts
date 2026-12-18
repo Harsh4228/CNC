@@ -3,6 +3,7 @@
 //
 // Everything here works in the part's LOCAL frame: x = frame.u, y = frame.v, z = frame.d, origin frame.o. A lathe's axis
 // is local z (x = y = 0). The numbers are assumptions the user can change; none of this knows the real machine.
+import type { CamEditsView } from './api'
 import type { Mode, Seg, V3 } from './ncSim'
 import type { Frame, RotaryAxis } from './ncSimWorld'
 import { holderPoints } from './latheHolders'
@@ -84,7 +85,7 @@ export function bodyPoints(tip: V3, axis: V3, t: ToolDims, eps = 0.05): BodyPoin
 // ── Fixtures ────────────────────────────────────────────────────────────────
 export type Fixture =
   | { name: string; kind: 'box'; lo: V3; hi: V3 }
-  | { name: string; kind: 'cyl'; r: number; z0: number; z1: number }
+  | { name: string; kind: 'cyl'; r: number; z0: number; z1: number; /** Centre across the axis when it is not on it (placed in the model editor) */ c?: [number, number] }
 
 /** Distance from a point to a fixture's solid (0 inside) */
 export function distToFixture(p: V3, f: Fixture): number {
@@ -92,12 +93,12 @@ export function distToFixture(p: V3, f: Fixture): number {
     const d = [0, 1, 2].map(k => Math.max(f.lo[k] - p[k], 0, p[k] - f.hi[k]))
     return Math.hypot(d[0], d[1], d[2])
   }
-  const radial = Math.max(Math.hypot(p[0], p[1]) - f.r, 0)
+  const radial = Math.max(Math.hypot(p[0] - (f.c?.[0] ?? 0), p[1] - (f.c?.[1] ?? 0)) - f.r, 0)
   const axial = Math.max(Math.min(f.z0, f.z1) - p[2], 0, p[2] - Math.max(f.z0, f.z1))
   return Math.hypot(radial, axial)
 }
 const fixtureBox = (f: Fixture): { lo: V3; hi: V3 } => f.kind === 'box' ? { lo: f.lo, hi: f.hi }
-  : { lo: [-f.r, -f.r, Math.min(f.z0, f.z1)], hi: [f.r, f.r, Math.max(f.z0, f.z1)] }
+  : { lo: [(f.c?.[0] ?? 0) - f.r, (f.c?.[1] ?? 0) - f.r, Math.min(f.z0, f.z1)], hi: [(f.c?.[0] ?? 0) + f.r, (f.c?.[1] ?? 0) + f.r, Math.max(f.z0, f.z1)] }
 
 export interface FixtureSettings {
   on: boolean
@@ -459,3 +460,28 @@ const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; retur
 
 /** Plain text for the volumes, in cm³ */
 export const cm3 = (mm3: number) => `${r3(mm3 / 1000)} cm³`
+
+/**
+ * The stock drawn in the model editor as the simulator's stock (local coordinates = the editor's machining frame).
+ * A round bar is simulated round only when it is centred on the axis; a tube is simulated as a bar (its bore is not
+ * removed) and a drawn outline by its box. `note` says so on the screen.
+ */
+export function stockFromEdits(edits: CamEditsView | undefined): { spec: StockSpec; note: string } | null {
+  const s = edits?.stock
+  if (!s) return null
+  const box = (): StockSpec => ({ lo: [s.x[0], s.y[0], s.z[0]], hi: [s.x[1], s.y[1], s.z[1]], round: false, R: 0 })
+  const centred = Math.abs(s.cx) < 0.01 && Math.abs(s.cy) < 0.01
+  if ((s.shape === 'CYLINDER' || s.shape === 'TUBE') && s.dia && centred) {
+    const R = s.dia / 2
+    return { spec: { lo: [-R, -R, s.z[0]], hi: [R, R, s.z[1]], round: true, R }, note: `Stock from the model editor: ${s.text}${s.shape === 'TUBE' ? ' (simulated as a solid bar: the bore is not removed)' : ''}.` }
+  }
+  const rough = s.shape === 'POLYGON' ? ' (simulated by its box)' : s.shape === 'CYLINDER' || s.shape === 'TUBE' ? ' (off the axis: simulated by its box)' : ''
+  return { spec: box(), note: `Stock from the model editor: ${s.text}${rough}.` }
+}
+
+/** The fixtures placed in the model editor, as the simulator's solids */
+export function fixturesFromEdits(edits: CamEditsView | undefined): Fixture[] {
+  return (edits?.fixtures ?? []).map((f): Fixture => f.shape === 'CYLINDER' && f.dia
+    ? { name: f.name, kind: 'cyl', r: f.dia / 2, z0: f.z[0], z1: f.z[1], c: [f.cx, f.cy] }
+    : { name: f.name, kind: 'box', lo: [f.x[0], f.y[0], f.z[0]], hi: [f.x[1], f.y[1], f.z[1]] })
+}

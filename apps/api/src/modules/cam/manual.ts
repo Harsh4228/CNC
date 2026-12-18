@@ -41,7 +41,7 @@ export interface ManualOperation extends ExtraParams, MillOptionInput {
   planar?: PlanarParams
 }
 
-export interface ModelFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
+export interface ModelFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[]; /** Added in the model editor, not in the model file */ added?: true }
 
 const segmentDistance = (p: P2, a: P2, b: P2) => {
   const dx = b[0] - a[0], dy = b[1] - a[1]

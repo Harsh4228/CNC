@@ -2,8 +2,8 @@
 // nothing is stored. The model comes from the same reader as the other CAM screens.
 import * as fs from 'fs'
 import { AppError } from '@/middleware/errorHandler'
-import { readModel } from './cam.service'
-import { findFeatures } from './features'
+import { partWithEdits, readModel } from './cam.service'
+import { resolveStock, stockBoxForSide, type ResolvedStock } from './modelEdits'
 import { tiltedPlanes } from './indexed'
 import { type Mesh, meshSolid, readStlMesh } from './mesh'
 import { type MachFrame, type RoughSettings, roughing } from './surface'
@@ -41,7 +41,7 @@ function checkSize(mesh: Mesh) {
 /** Tilted work planes of the model, with their angles, features and code. Changes nothing. */
 export async function tiltedForModel(revId: string, input: TiltedInput) {
   const { model, solid, explain } = await readModel(revId)
-  const part = explain(() => findFeatures(solid))
+  const { part } = await partWithEdits(revId, solid, explain)
   return explain(() => tiltedPlanes(solid, part, input, model.drawingNo))
 }
 
@@ -51,17 +51,21 @@ async function meshOfModel(revId: string) {
   if (solid.freeform) {
     throw new AppError(`This model has ${solid.freeform} free-form face(s), which the file reader does not read (only B-spline / NURBS surfaces are read; surfaces of revolution, extrusion, offset and swept surfaces are not). 3D work needs a model made of planes, cylinders, cones, spheres, tori and B-spline surfaces, or an STL of the part.`, 422)
   }
-  const part = explain(() => findFeatures(solid))
+  const { part, base, edits } = await partWithEdits(revId, solid, explain)
   const { mesh, skipped, refusals } = meshSolid(solid)
   if (skipped) throw new AppError(`${skipped} face(s) of this model could not be turned into triangles, so the work cannot be proven clear of the part. Nothing is made.${refusals.length ? ` Free-form faces: ${refusals.join('; ')}.` : ''}`, 422)
   checkSize(mesh)
-  return { model, mesh, frame: frameOfMesh(part, mesh), explain }
+  // The stock drawn in the model editor, when there is one: the roughing grid and its notes use it instead of the part's box
+  return { model, mesh, frame: frameOfMesh(part, mesh), explain, stock: resolveStock(edits.stock, base) }
 }
+
+/** The rough settings with the edited stock's box for the side being cut */
+const withStock = (s: RoughSettings, stock: ResolvedStock | null): RoughSettings => (stock ? { ...s, stockBox: stockBoxForSide(stock, s.side) } : s)
 
 /** 3D roughing of the model by Z-level, from the end A (or B) of its main axis. Changes nothing. */
 export async function roughingForModel(revId: string, input: RoughingInput) {
-  const { model, mesh, frame, explain } = await meshOfModel(revId)
-  return explain(() => withoutCuts(roughing(mesh, frame, model.drawingNo, roughSettings(input))))
+  const { model, mesh, frame, explain, stock } = await meshOfModel(revId)
+  return explain(() => withoutCuts(roughing(mesh, frame, model.drawingNo, withStock(roughSettings(input), stock))))
 }
 
 /** 3D finishing of the model (Z level for steep parts, scallop raster for shallow ones). Changes nothing. */
@@ -72,8 +76,8 @@ export async function finishingForModel(revId: string, input: FinishingInput) {
 
 /** Rest roughing of the model: the first cutter, then the second only where stock remains. Changes nothing. */
 export async function restForModel(revId: string, input: RestInput) {
-  const { model, mesh, frame, explain } = await meshOfModel(revId)
-  return explain(() => restResult(mesh, frame, model.drawingNo, input))
+  const { model, mesh, frame, explain, stock } = await meshOfModel(revId)
+  return explain(() => restResult(mesh, frame, model.drawingNo, input, stock))
 }
 
 /** The cutting passes (for rest roughing) are long and not needed by the screen */
@@ -90,10 +94,10 @@ function finishResult(mesh: Mesh, frame: MachFrame, name: string, input: Finishi
   return { ...rest, pathCount: paths.length }
 }
 
-function restResult(mesh: Mesh, frame: MachFrame, name: string, input: RestInput) {
-  const first = roughing(mesh, frame, name, roughSettings(input.first))
+function restResult(mesh: Mesh, frame: MachFrame, name: string, input: RestInput, stock: ResolvedStock | null = null) {
+  const first = roughing(mesh, frame, name, withStock(roughSettings(input.first), stock))
   const map = StockMap.after(first, input.first.tool.dia)
-  const second = roughing(mesh, frame, name, roughSettings(input.second), map)
+  const second = roughing(mesh, frame, name, withStock(roughSettings(input.second), stock), map)
   return {
     code: second.code, minutes: second.minutes, levels: second.levels, passes: second.passes, cutLength: second.cutLength,
     notes: [
