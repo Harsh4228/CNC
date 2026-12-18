@@ -164,7 +164,7 @@ export async function modelShape(revId: string) {
 export async function generateByHand(revId: string, input: ManualInput) {
   const { model, solid, explain } = await readModel(revId)
   const part = explain(() => findFeatures(solid))
-  return { programs: explain(() => manualPrograms(part, input.operations, input.mill, model.drawingNo)) }
+  return { programs: explain(() => manualPrograms(part, input.operations, input.mill, model.drawingNo, input.zero)) }
 }
 
 export async function generate(revId: string, input: GenerateInput, plan?: LathePlan) {

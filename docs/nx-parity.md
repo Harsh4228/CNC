@@ -12,8 +12,8 @@ Y measure two faces · Y check against drawing · Y pick holes and pockets · N 
 N IGES · N edit or draw the model · N draw stock or blank · N draw fixtures, jaws, clamps
 
 ## Setup
-P automatic setups (lathe ends, VMC sides) · P work zero (fixed rule, cannot be chosen) · P stock size (lathe) ·
-N choose work zero on the model · N choose machining direction · N safety planes per setup · Y choose the work offset G54–G59 ·
+P automatic setups (lathe ends, VMC sides) · Y work zero by hand on VMC sides (part axis, block corner, hole centre, typed or clicked point; Z0 on the outer face or a lower flat face) · P work zero on the lathe (fixed) · P stock size (lathe) ·
+N choose machining direction · N safety planes per setup · Y choose the work offset G54–G59 ·
 N tombstone / pallet
 
 ## Tools
@@ -56,8 +56,7 @@ P setup sheet and tool list · N setup sheet with pictures · Y NC program versi
 times from the program
 
 ## Order of work
-1. By hand on the lathe, and choosing the work zero.
-2. Material removal view, then chuck, jaw and holder collision.
-3. Your shop's program style, then one real job proven on the machine.
-4. Contour, chamfer, ream and bore operations; tool library with holders.
-5. 3D surfaces and 5-axis only if your parts need them.
+1. Material removal view, then chuck, jaw and holder collision.
+2. Your shop's program style, then one real job proven on the machine.
+3. Contour, chamfer, ream and bore operations; tool library with holders.
+4. 3D surfaces and 5-axis only if your parts need them.

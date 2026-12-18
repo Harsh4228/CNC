@@ -19,7 +19,8 @@ const PLAIN = '#aab4c2'
 const VIEWS: [string, Point3][] = [['3D', [1, 0.8, 1]], ['Front', [0, 0, 1]], ['Top', [0, 1, 0.001]], ['Side', [1, 0, 0]]]
 
 /** Picking for programming by hand: a click hands the face to the caller instead of measuring it */
-export interface FaceSelect { faces: number[]; onFace: (face: number) => void }
+/** `at` is the clicked point in the model's own coordinates */
+export interface FaceSelect { faces: number[]; onFace: (face: number, at: Point3) => void }
 
 export default function ModelViewer({ revId, select }: { revId: string; select?: FaceSelect }) {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['cam-shape', revId], queryFn: () => camApi.shape(revId) })
@@ -131,8 +132,8 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
       ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera)
       const hit = ray.intersectObjects(faces).find(h => !faces[0].material.clippingPlanes?.length || plane.distanceToPoint(h.point) >= 0)
       if (!hit) { setPicks([]); return }
-      if (picking.current) { picking.current.onFace(hit.object.userData.face as number); return }
       const at = part.worldToLocal(hit.point.clone()).toArray() as Point3
+      if (picking.current) { picking.current.onFace(hit.object.userData.face as number, at); return }
       const pick = { face: hit.object.userData.face as number, at }
       setPicks(old => old.length === 1 && old[0].face !== pick.face ? [old[0], pick] : [pick])
     }

@@ -31,6 +31,19 @@ nothing uncut in the model lies over it. The list is kept in the browser. Lathe 
 On a turned part the same tab starts with **Lathe**: per end, choose which tool steps to make (rough face, rough and finish
 outside, rough and finish bore, grooves, threads), their order, and each one's tool word and speed. The code refuses an
 order that would crash (`lathe.ts`: finishing needs its roughing first; grooves and threads need their side finished).
+
+### Work zero (VMC by hand)
+The **Work zero** panel sets, per side, where X0 Y0 Z0 is. Default: part axis and the outer face. Choices: the part axis,
+a corner of the block, the centre of a hole, typed X and Y, or **Pick on model** (a click sets X and Y; a flat face
+across the axis also sets Z0 to its height). Z0 can be the outer face or any depth below it. `zero.ts` moves the *part
+data* (holes, pocket outlines and arc centres, islands, open-side walls and metal lines, face extent, heights) before
+any code is made; the code text is never edited, and the program header says where the zero is. Side B uses the same
+arithmetic in its own coordinates. Set the work offset on the machine to the same point.
+With Z0 below the outer face the metal above Z0 is still there: rapids go across at the outer face plus 2 mm
+(`topZ` in `mill.ts`). Refused with a plain message: Z0 above the outer face or below the part; a safe height less
+than 5 mm over the outer face; face milling on that side (it cuts down to Z0); a hole zero from the other side. Noted:
+a zero off the part, or at a height where the model has no flat face. Not done: a zero on a lathe, a tilted work plane,
+and remembering the zero between visits (the operation list is kept, the zero is not).
 What is left compared with NX: `docs/nx-parity.md`.
 
 ## Not done
