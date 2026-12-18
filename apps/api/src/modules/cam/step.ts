@@ -66,6 +66,8 @@ export interface Solid {
   assembly?: Assembly
   /** The faces of the bodies marked as fixtures, in the same frame as `faces` */
   fixtureFaces?: Face[]
+  /** The same faces body by body (name, id), to box and to check each fixture on its own */
+  fixtureBodies?: { id: string; name: string; faces: Face[] }[]
 }
 
 /** A face moved by a rigid placement (the same face when the placement is none) */
@@ -301,6 +303,9 @@ export function readStepSolid(text: string, opts: ReadOptions = {}): Solid {
     faces: placed(part), solids: countSolids(part), freeform: countFree(part), unitNote: note + extra,
     nurbs: facesOf(part).filter(f => f.kind === 'NURBS').length,
     assembly: { occurrences: list, tree, chosen, fixtures },
-    ...(fixtures.length && { fixtureFaces: occs.filter(o => fixtures.includes(o.id)).flatMap(placed) }),
+    ...(fixtures.length && {
+      fixtureFaces: occs.filter(o => fixtures.includes(o.id)).flatMap(placed),
+      fixtureBodies: occs.filter(o => fixtures.includes(o.id)).map(o => ({ id: o.id, name: o.name, faces: placed(o) })),
+    }),
   }
 }

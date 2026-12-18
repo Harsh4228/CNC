@@ -75,10 +75,28 @@ export const fixtureSchema = z.object({
   else if (!f.dia) bad('dia', 'Give the diameter')
 })
 
+/** Which body of an assembly file is the part, and which are fixtures (vice, clamps): ids as the file reader gives them, like "p12/n40@77" */
+const occurrenceId = z.string().trim().min(1).max(200).regex(/^[A-Za-z0-9_@/.:-]+$/, 'An occurrence id as the model gives it')
+export const assemblyChoiceSchema = z.object({
+  occurrence: occurrenceId.nullable(),
+  fixtures: z.array(occurrenceId).max(60),
+}).superRefine((a, ctx) => {
+  if (a.occurrence && a.fixtures.includes(a.occurrence)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fixtures'], message: 'The part cannot also be a fixture' })
+  if (new Set(a.fixtures).size !== a.fixtures.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fixtures'], message: 'A fixture is listed twice' })
+})
+/** The same choice as a query (?occurrence=…&fixtures=a,b), to look at a choice before saving it */
+export const assemblyQuery = z.object({
+  occurrence: occurrenceId.optional(),
+  fixtures: z.string().max(4000).optional().transform(v => (v ? v.split(',').map(x => x.trim()).filter(Boolean) : undefined)).pipe(z.array(occurrenceId).max(60).optional()),
+})
+export type AssemblyChoice = z.infer<typeof assemblyChoiceSchema>
+
 export const saveEditsSchema = z.object({
   stock: stockSchema.nullable(),
   features: z.array(featureSchema).max(200),
   fixtures: z.array(fixtureSchema).max(40),
+  /** Kept as saved when left out: the model editor does not own it (the assembly screen does) */
+  assembly: assemblyChoiceSchema.nullable().optional(),
 }).superRefine((d, ctx) => {
   for (const key of ['features', 'fixtures'] as const) {
     const seen = new Set<string>()

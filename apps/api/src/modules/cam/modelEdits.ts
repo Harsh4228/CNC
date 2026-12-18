@@ -7,11 +7,12 @@
 //    stock and the finished part.
 // All positions are in the machining frame: X / Y across the main axis as seen from end A, Z along it from the frame's origin.
 import type { Hole, PartFeatures } from './features'
+import { type Face, type V, dot, sub } from './step'
 import { round3 } from './features'
 import { circleLoop, type P2, type Pocket, type Seg2 } from './pockets'
-import type { FeatureEdit, FixtureEdit, StockEdit } from './camModelEdits.validation'
+import type { AssemblyChoice, FeatureEdit, FixtureEdit, StockEdit } from './camModelEdits.validation'
 
-export interface ModelEdits { stock: StockEdit | null; features: FeatureEdit[]; fixtures: FixtureEdit[] }
+export interface ModelEdits { stock: StockEdit | null; features: FeatureEdit[]; fixtures: FixtureEdit[]; assembly?: AssemblyChoice | null }
 export const NO_EDITS: ModelEdits = { stock: null, features: [], fixtures: [] }
 
 /** A rectangle (corner radius `r`) as a counter-clockwise outline, the metal to remove on its left */
@@ -153,9 +154,9 @@ export function stockHolds(stock: ResolvedStock, x: number, y: number): boolean 
 }
 
 /** Everything the screens and the simulator read of the overlay, in one document */
-export function editsView(base: PartFeatures, edits: ModelEdits, added: AddedFeature[], notes: string[]) {
+export function editsView(base: PartFeatures, edits: ModelEdits, added: AddedFeature[], notes: string[], modelFixtures: ResolvedFixture[] = []) {
   const stock = resolveStock(edits.stock, base)
-  const fixtures = resolveFixtures(edits.fixtures)
+  const fixtures = [...resolveFixtures(edits.fixtures), ...modelFixtures]
   return { stock, fixtures, features: edits.features, marks: marksOf(edits), added, notes, findings: clearance(base, stock, fixtures) }
 }
 
@@ -166,6 +167,8 @@ export interface ResolvedFixture {
   /** Bounding box in the machining frame */
   x: [number, number]; y: [number, number]; z: [number, number]
   dia: number | null; cx: number; cy: number
+  /** Taken from a body of the assembly file (its box), not drawn in the editor */
+  fromModel?: true
 }
 
 export function resolveFixtures(list: FixtureEdit[]): ResolvedFixture[] {
@@ -220,4 +223,29 @@ export function clearance(part: PartFeatures, stock: ResolvedStock | null, fixtu
     if (touches(fixtures[i], fixtures[j])) out.push({ level: 'note', text: `${fixtures[i].name} and ${fixtures[j].name} share space. Check that they are not drawn twice.` })
   }
   return out
+}
+
+/**
+ * The bodies of an assembly file that were marked as fixtures, as boxes in the part's machining frame. The box of a body is
+ * a safe (never too small) stand-in for the body: the clearance check may say "occupies space" for a clamp whose box
+ * reaches over the part but whose metal does not. Round and curved bodies are boxed by their outline points.
+ */
+export function fixturesFromModel(solid: { fixtureBodies?: { id: string; name: string; faces: Face[] }[] }, part: PartFeatures): ResolvedFixture[] {
+  const { o, d, u, v } = part.frame
+  const at = (p: V): V => { const q = sub(p, o); return [dot(q, u), dot(q, v), dot(q, d)] }
+  return (solid.fixtureBodies ?? []).flatMap((body): ResolvedFixture[] => {
+    const min: V = [Infinity, Infinity, Infinity], max: V = [-Infinity, -Infinity, -Infinity]
+    const see = (p: V) => { const q = at(p); for (let k = 0; k < 3; k++) { if (q[k] < min[k]) min[k] = q[k]; if (q[k] > max[k]) max[k] = q[k] } }
+    for (const f of body.faces) {
+      f.pts.forEach(see)
+      for (const loop of f.bounds) for (const e of loop) e.pts.forEach(see)
+      f.nurbs?.poles.forEach(see)
+    }
+    if (min[0] === Infinity) return []
+    return [{
+      id: `model:${body.id}`, name: body.name || 'Fixture body', kind: 'BLOCK', shape: 'BOX', fromModel: true,
+      x: [round3(min[0]), round3(max[0])], y: [round3(min[1]), round3(max[1])], z: [round3(min[2]), round3(max[2])],
+      dia: null, cx: round3((min[0] + max[0]) / 2), cy: round3((min[1] + max[1]) / 2),
+    }]
+  })
 }

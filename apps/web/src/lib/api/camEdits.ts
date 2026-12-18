@@ -46,6 +46,8 @@ export interface CamResolvedFixture {
   id: string; name: string; kind: CamFixtureEditKind; shape: 'BOX' | 'CYLINDER'
   x: [number, number]; y: [number, number]; z: [number, number]
   dia: number | null; cx: number; cy: number
+  /** A body of the assembly file marked as a fixture (its box), not drawn in the editor */
+  fromModel?: boolean
 }
 export interface CamEditMark { id: string; type: 'BOSS' | 'CHAMFER' | 'FILLET'; side: 'A' | 'B'; text: string }
 export interface CamEditFinding { level: 'warn' | 'note'; text: string }

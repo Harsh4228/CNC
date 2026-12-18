@@ -18,6 +18,8 @@ import { SNAP_LABEL, between as pointGap, buildEdges, describeEdge, inFrame, sna
 interface Pick { face: number; at: Point3 }
 const COLOURS = ['#2563eb', '#ea580c']
 const PLAIN = '#aab4c2'
+/** Bodies of an assembly marked as fixtures */
+const FIXTURE_BODY = '#d97706'
 const VIEWS: [string, Point3][] = [['3D', [1, 0.8, 1]], ['Front', [0, 0, 1]], ['Top', [0, 1, 0.001]], ['Side', [1, 0, 0]]]
 
 /** Picking for programming by hand: a click hands the face to the caller instead of measuring it */
@@ -67,6 +69,7 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
   const [failed, setFailed] = useState(false)
   const meshes = useMemo(() => meshShape(shape.faces), [shape])
   const checks = useMemo(() => checkDrawing(shape.faces, shape.dimensions), [shape])
+  const fixtureMeshes = useMemo(() => meshShape(shape.fixtureFaces ?? []), [shape])
   const empty = meshes.filter(m => !m.positions.length).length
 
   useEffect(() => {
@@ -95,6 +98,15 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
       mesh.userData.face = m.face
       part.add(mesh)
       return mesh
+    })
+    // Fixture bodies of an assembly: amber, see-through, not pickable
+    const fixtureMaterial = new THREE.MeshStandardMaterial({ color: FIXTURE_BODY, transparent: true, opacity: 0.55, metalness: 0.2, roughness: 0.6, side: THREE.DoubleSide })
+    const fixtureGeometries = fixtureMeshes.filter(m => m.positions.length).map(m => {
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(m.positions, 3))
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(m.normals, 3))
+      part.add(new THREE.Mesh(geometry, fixtureMaterial))
+      return geometry
     })
     const edgeMaterial = new THREE.LineBasicMaterial({ color: 0x334155 })
     const edgePoints = shape.faces.flatMap(f => f.loops.flatMap(loop => loop.flatMap((p, i) => [...p, ...loop[(i + 1) % loop.length]])))
@@ -246,12 +258,14 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
       ro.disconnect()
       controls.dispose()
       for (const f of faces) { f.geometry.dispose(); f.material.dispose() }
+      for (const g of fixtureGeometries) g.dispose()
+      fixtureMaterial.dispose()
       edgeGeometry.dispose()
       edgeMaterial.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [shape, meshes])
+  }, [shape, meshes, fixtureMeshes])
 
   useEffect(() => {
     for (const mesh of scene.current?.faces ?? []) {
