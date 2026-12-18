@@ -40,7 +40,7 @@ export default function CamModels() {
     <div>
       <PageHeader
         title="CAM"
-        description="Make turning and drilling code from a STEP or Parasolid 3D model. Click a model to open it."
+        description="Make turning and drilling code from a STEP, IGES or Parasolid 3D model. Click a model to open it."
         actions={canUpload ? <Button onClick={() => setUploading(true)}><Upload className="mr-2 h-4 w-4" />Upload 3D model</Button> : undefined}
       />
       <DataTable
@@ -52,7 +52,7 @@ export default function CamModels() {
         {...tableQuery.tableProps}
         searchable searchPlaceholder="Search by model no, title or item..."
         onRowClick={r => navigate(`/cam/${r.revId}`)}
-        emptyMessage="No 3D models yet. Upload a STEP or Parasolid (.x_t) file with the button above."
+        emptyMessage="No 3D models yet. Upload a STEP, IGES or Parasolid (.x_t) file with the button above."
       />
       {uploading && <UploadDialog onClose={() => setUploading(false)} />}
     </div>
@@ -87,10 +87,10 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
   })
 
   return (
-    <Modal open onOpenChange={o => { if (!o && !upload.isPending) onClose() }} title="Upload a 3D model" description="One part, as STEP (.step, .stp) or Parasolid text (.x_t).">
+    <Modal open onOpenChange={o => { if (!o && !upload.isPending) onClose() }} title="Upload a 3D model" description="One part (or an assembly, where you then choose the part), as STEP (.step, .stp), IGES (.igs, .iges) or Parasolid text (.x_t).">
       <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (file && drawingNo.trim()) upload.mutate() }}>
         <FormField label="Model file" required>
-          <Input type="file" accept=".step,.stp,.x_t" onChange={e => {
+          <Input type="file" accept=".step,.stp,.igs,.iges,.x_t" onChange={e => {
             const f = e.target.files?.[0] ?? null
             setFile(f)
             if (f && !drawingNo) setDrawingNo(`${f.name.replace(/\.[^.]+$/, '').slice(0, 90)}-3D`)

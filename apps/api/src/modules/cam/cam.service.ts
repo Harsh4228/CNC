@@ -22,9 +22,11 @@ import { annotatePrograms, checkDialect } from './handReport'
 import { meshFaceWhy } from './mesh'
 import { readStepSolid } from './step'
 import { readParasolidSolid } from './parasolid'
+import { readIgesSolid } from './iges'
 import type { Solid } from './step'
-import { loadEdits } from './camModelEdits.store'
-import { applyEdits, editsView } from './modelEdits'
+import { loadAssemblyChoice, loadEdits } from './camModelEdits.store'
+import type { AssemblyChoice } from './camModelEdits.validation'
+import { applyEdits, editsView, fixturesFromModel } from './modelEdits'
 import type { GenerateInput, ManualInput, ProposeInput, RouteInput } from './cam.validation'
 import { listTools } from './camTools.service'
 import { proposeOperations, type LibraryEntry } from './proposeOps'
@@ -33,7 +35,7 @@ import type { CuttingRow } from './toolLibrary'
 type TableQuery = ReturnType<typeof tableQueryFor>
 
 /** The models CAM can read: STEP, and Parasolid saved as text */
-const MODEL_FILE = /\.(stp|step|x_t)$/i
+const MODEL_FILE = /\.(stp|step|x_t|igs|iges)$/i
 const MAX_MODEL_BYTES = 20 * 1024 * 1024
 const hasModel = sql`(${drawingRevisions.modelFilePath} ~* '\\.(stp|step|x_t)$' or ${drawingRevisions.filePath} ~* '\\.(stp|step|x_t)$')`
 
@@ -68,7 +70,7 @@ async function findModel(revId: string) {
   if (!rev) throw new AppError('Model not found', 404)
   const { filePath, modelFilePath, ...model } = rev
   const file = [modelFilePath, filePath].find((p): p is string => !!p && MODEL_FILE.test(p))
-  if (!file) throw new AppError('This drawing has no 3D model CAM can read (.step, .stp or .x_t)', 404)
+  if (!file) throw new AppError('This drawing has no 3D model CAM can read (.step, .stp, .igs, .iges or .x_t)', 404)
   return { model, file }
 }
 
@@ -131,8 +133,11 @@ async function drawingTargets(itemId: string, part: PartFeatures) {
   return { targets, matched, unmatched, drawing: `${rev.drawingNo} rev ${rev.revision}` }
 }
 
-/** The model file, STEP or Parasolid, read into faces */
-export async function readModel(revId: string) {
+/**
+ * The model file, STEP, IGES or Parasolid, read into faces. In an assembly file the part and the fixture bodies are the ones
+ * saved for this revision (Assembly screen); `choice` looks at another choice without saving it.
+ */
+export async function readModel(revId: string, choice?: Partial<AssemblyChoice>) {
   const { model, file } = await findModel(revId)
   if (!fs.existsSync(file)) throw new AppError('The model file is missing — upload it again', 404)
   if ((await fs.promises.stat(file)).size > MAX_MODEL_BYTES) throw new AppError('This model is over 20 MB. Export only the one part, then upload it again.', 422)
@@ -142,8 +147,11 @@ export async function readModel(revId: string) {
   const explain = <T>(work: () => T): T => {
     try { return work() } catch (err) { throw new AppError((err as Error).message, 422) }
   }
-  const read = /\.x_t$/i.test(file) ? readParasolidSolid : readStepSolid
-  return { model, solid: explain(() => read(text)), explain }
+  const saved = choice ? null : await loadAssemblyChoice(revId)
+  const pick = { occurrence: choice?.occurrence ?? saved?.occurrence ?? undefined, fixtures: choice?.fixtures ?? saved?.fixtures ?? [] }
+  const read = /\.x_t$/i.test(file) ? readParasolidSolid : /\.(igs|iges)$/i.test(file) ? readIgesSolid : (t: string) => readStepSolid(t, pick)
+  const solid = explain(() => read(text))
+  return { model, solid, explain, format: /\.x_t$/i.test(file) ? 'PARASOLID' as const : /\.(igs|iges)$/i.test(file) ? 'IGES' as const : 'STEP' as const }
 }
 
 /**
@@ -154,32 +162,39 @@ export async function partWithEdits(revId: string, solid: Solid, explain: <T>(wo
   const base = explain(() => findFeatures(solid))
   const edits = await loadEdits(revId)
   const applied = applyEdits(base, edits)
-  return { part: applied.part, base, edits, added: applied.added, notes: applied.notes }
+  // Bodies of an assembly that were marked as fixtures: boxes in the machining frame, checked like the ones drawn by hand
+  const modelFixtures = fixturesFromModel(solid, base)
+  return { part: applied.part, base, edits, added: applied.added, notes: applied.notes, modelFixtures }
 }
 
 /** For the 3D view: every face with its surface and outline, and the drawing's sizes to check a picked face against */
-export async function modelShape(revId: string) {
-  const { model, solid, explain } = await readModel(revId)
-  const round = (n: number) => Math.round(n * 10_000) / 10_000
-  const xyz = (v: number[]) => v.map(round)
-  const faces = solid.faces.map((f) => {
-    // A free-form face is drawn from triangles made here, where its surface is known (coarser than for cutting); one that cannot
-    // be trimmed safely says why
-    const free = f.kind === 'NURBS' ? meshFaceWhy(f, 0.1) : null
-    return {
-      kind: f.kind, o: xyz(f.o), d: xyz(f.d), R: round(f.R), r2: round(f.r2), semi: f.semi, same: f.same,
-      // Each loop as one ring of points; an edge's last point is the next one's first
-      loops: f.bounds.map(loop => loop.flatMap(edge => edge.pts.slice(0, -1).map(xyz))),
-      ...(free && { tris: free.tris.map(round), ...(free.why && { refused: free.why }) }),
-    }
-  })
+const round4 = (n: number) => Math.round(n * 10_000) / 10_000
+const xyz4 = (v: number[]) => v.map(round4)
+/** One face as the 3D view reads it */
+function shapeFace(f: Solid['faces'][number]) {
+  // A free-form face is drawn from triangles made here, where its surface is known (coarser than for cutting); one that cannot
+  // be trimmed safely says why
+  const free = f.kind === 'NURBS' ? meshFaceWhy(f, 0.1) : null
+  return {
+    kind: f.kind, o: xyz4(f.o), d: xyz4(f.d), R: round4(f.R), r2: round4(f.r2), semi: f.semi, same: f.same,
+    // Each loop as one ring of points; an edge's last point is the next one's first
+    loops: f.bounds.map(loop => loop.flatMap(edge => edge.pts.slice(0, -1).map(xyz4))),
+    ...(free && { tris: free.tris.map(round4), ...(free.why && { refused: free.why }) }),
+  }
+}
+
+export async function modelShape(revId: string, choice?: Partial<AssemblyChoice>) {
+  const { model, solid, explain } = await readModel(revId, choice)
+  const round = round4
+  const xyz = xyz4
+  const faces = solid.faces.map(shapeFace)
   const rev = model.itemId ? await findPrimaryRevision(db, model.itemId) : null
   const dimensions = !rev ? [] : (await db.select({
     balloonNo: drawingDimensions.balloonNo, name: drawingDimensions.dimensionName, type: drawingDimensions.dimensionType,
     nominal: drawingDimensions.nominalValue, upper: drawingDimensions.upperLimit, lower: drawingDimensions.lowerLimit,
   }).from(drawingDimensions).where(eq(drawingDimensions.revisionId, rev.id)))
   // Where the part's machining frame lies in these coordinates, to put a program's tool path on the model
-  const { part, base, edits, added, notes } = await partWithEdits(revId, solid, explain)
+  const { part, base, edits, added, notes, modelFixtures } = await partWithEdits(revId, solid, explain)
   const frame = { turned: part.turned, o: xyz(part.frame.o), d: xyz(part.frame.d), u: xyz(part.frame.u), v: xyz(part.frame.v), zMin: round(part.zMin), zMax: round(part.zMax) }
   const addedTo = new Set(added.map(a => a.to))
   return {
@@ -187,7 +202,10 @@ export async function modelShape(revId: string) {
     drawing: rev ? `${rev.drawingNo} rev ${rev.revision}` : null, dimensions,
     features: modelFeatures(part, solid).map(f => addedTo.has(f.id) ? { ...f, added: true as const, label: `${f.label} (added)` } : f),
     // The model editor's overlay: the stock, the fixtures and the marks, to draw and to use in the simulator
-    edits: editsView(base, edits, added, notes),
+    edits: editsView(base, edits, added, notes, modelFixtures),
+    // The fixture bodies of an assembly, drawn like the part's faces (same frame)
+    fixtureFaces: (solid.fixtureFaces ?? []).map(shapeFace),
+    assembly: solid.assembly ?? null,
   }
 }
 

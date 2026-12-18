@@ -25,7 +25,8 @@ export async function getEdits(revId: string) {
 export async function saveEdits(revId: string, body: ModelEditsInput, userId: string) {
   await readModel(revId) // a plain 404 / 422 when there is no readable model
   const before = await loadEdits(revId)
-  const values = { stock: body.stock, features: body.features, fixtures: body.fixtures, updatedBy: userId, updatedAt: new Date() }
+  // `assembly` is only written when the request carries it: the model editor's save leaves the chosen part alone
+  const values = { stock: body.stock, features: body.features, fixtures: body.fixtures, ...(body.assembly !== undefined && { assembly: body.assembly }), updatedBy: userId, updatedAt: new Date() }
   await db.transaction(async (tx) => {
     await tx.insert(camModelEdits).values({ revisionId: revId, ...values }).onConflictDoUpdate({ target: camModelEdits.revisionId, set: values })
     await writeAudit(tx, {
@@ -40,7 +41,9 @@ export async function saveEdits(revId: string, body: ModelEditsInput, userId: st
 export async function clearEdits(revId: string, userId: string) {
   const before = await loadEdits(revId)
   await db.transaction(async (tx) => {
-    await tx.delete(camModelEdits).where(eq(camModelEdits.revisionId, revId))
+    // The chosen part of an assembly stays: it is not a model edit
+    if (before.assembly) await tx.update(camModelEdits).set({ stock: null, features: [], fixtures: [], updatedBy: userId, updatedAt: new Date() }).where(eq(camModelEdits.revisionId, revId))
+    else await tx.delete(camModelEdits).where(eq(camModelEdits.revisionId, revId))
     await writeAudit(tx, { userId, action: 'DELETE', entityType: 'cam_model_edits', entityId: revId, oldValues: { stock: before.stock?.shape ?? null, features: before.features.length, fixtures: before.fixtures.length } })
   })
   return getEdits(revId)

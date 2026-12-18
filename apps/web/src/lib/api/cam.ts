@@ -58,7 +58,21 @@ export interface CamDimension {
 }
 /** The part's machining frame in the model's coordinates */
 export interface CamFrame { turned: boolean; o: [number, number, number]; d: [number, number, number]; u: [number, number, number]; v: [number, number, number]; zMin: number; zMax: number }
-export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[]; edits?: CamEditsView }
+/** One body of an assembly file: a part or a loose surface body, with its box in the assembly frame (mm) */
+export interface CamOccurrence {
+  id: string; name: string; /** Product names from the top assembly down */ path: string[]
+  kind: 'SOLID' | 'SURFACE'; faces: number; size: Point3; min: Point3; max: Point3
+}
+export interface CamAssembly {
+  occurrences: CamOccurrence[]
+  tree: { id: string; name: string; parent: string | null; xf: number[] | null }[]
+  /** The body read as the part, and the ones read as fixtures */
+  chosen: string; fixtures: string[]
+}
+/** The part and fixtures saved for a revision (null part: the largest body) */
+export interface CamAssemblyChoice { occurrence: string | null; fixtures: string[] }
+export interface CamAssemblyInfo { format: 'STEP' | 'IGES' | 'PARASOLID'; assembly: CamAssembly | null; saved: CamAssemblyChoice | null; part: { faces: number; note: string } }
+export interface CamShape { /** Faces of the bodies marked as fixtures (assembly files), drawn apart from the part */ fixtureFaces?: CamFace[]; assembly?: CamAssembly | null; faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[]; edits?: CamEditsView }
 /** A hole or pocket that can be picked on the model, with the faces that belong to it. `added`: made in the model editor, not in the model file */
 export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET' | 'EDGE'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[]; added?: true }
 export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK' | 'CHAMFER'
@@ -158,6 +172,11 @@ export const camApi = {
   /** The faces of the model, for the 3D view */
   shape: (revId: string): Promise<CamShape> =>
     api.get(`/cam/models/${revId}/shape`).then((r) => r.data),
+  /** The bodies of an assembly file and the part / fixtures saved for this revision */
+  assembly: (revId: string): Promise<CamAssemblyInfo> =>
+    api.get(`/cam/models/${revId}/assembly`).then((r) => r.data),
+  saveAssembly: (revId: string, choice: CamAssemblyChoice): Promise<CamAssemblyInfo> =>
+    api.put(`/cam/models/${revId}/assembly`, choice, NO_RETRY).then((r) => r.data),
   /** The model editor's overlay of this revision: stock, added features, fixtures, and what they resolve to */
   edits: (revId: string): Promise<CamModelEdits> =>
     api.get(`/cam/models/${revId}/edits`).then((r) => r.data),

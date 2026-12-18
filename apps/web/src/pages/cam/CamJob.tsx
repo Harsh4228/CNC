@@ -25,6 +25,7 @@ import { PocketMap, ToolPathView } from './CamViews'
 import { CheckStep } from './CheckStep'
 import { CodeStep, type ProgramTab } from './CodeStep'
 import { LatheByHand } from './LatheByHand'
+import { AssemblyPanel } from './AssemblyPanel'
 import { FeaturesPanel } from './ModelEditor'
 import { useModelEdits, type Placer } from './useModelEdits'
 import { loadLatheExtra, saveLatheExtra, type LatheExtra } from './LatheOptions'
@@ -160,6 +161,7 @@ export function CamWorkspace({ revId, embedded = false }: { revId: string; embed
                 <p className="text-sm text-muted-foreground">Look at the model, then open <b>Setup</b> to give the stock and where zero is. Nothing is saved or changed by making code.</p>
               )}
             </Panel>
+            <AssemblyPanel revId={revId} />
             <FeaturesPanel edits={edits} frame={hand.shape?.frame} setPlacer={setPlacer} />
           </div>
 

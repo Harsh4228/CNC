@@ -12,6 +12,8 @@ export const camModelEdits = pgTable('cam_model_edits', {
   stock: jsonb('stock'),
   features: jsonb('features').notNull().default([]),
   fixtures: jsonb('fixtures').notNull().default([]),
+  // Assembly files: which body is the part and which are fixtures ({ occurrence, fixtures }); null = the largest body, no fixtures
+  assembly: jsonb('assembly'),
   updatedBy: uuid('updated_by').references(() => users.id),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
