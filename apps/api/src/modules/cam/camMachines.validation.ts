@@ -65,6 +65,8 @@ export const probeRoutineSchema = z.object({
   scratchStart: z.coerce.number().int().min(0).max(999).optional(),
   /** The program text to put the routine in (left out: only the lines are returned) */
   code: z.string().max(2_000_000).optional(),
+})
+
 /** The points of a multi-axis path with their rotary angles, to be written as a machine program if the gate allows it */
 export const releaseSchema = z.object({
   label: z.string().trim().min(1).max(80),

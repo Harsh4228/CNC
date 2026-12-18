@@ -6,10 +6,8 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { success } from '@/utils/response'
-import { createMachineSchema, idParams, machineListQuery, probeRoutineSchema, probingSchema, reviewSchema, updateMachineSchema } from './camMachines.validation'
-import { createMachine, listMachines, probe, probeRoutine, probeWords, reviewPrograms, updateMachine } from './camMachines.service'
-import { createMachineSchema, idParams, machineListQuery, probingSchema, releaseSchema, reviewSchema, updateMachineSchema } from './camMachines.validation'
-import { createMachine, listMachines, probe, releaseMultiAxis, releaseStatus, reviewPrograms, updateMachine } from './camMachines.service'
+import { createMachineSchema, idParams, machineListQuery, probeRoutineSchema, probingSchema, releaseSchema, reviewSchema, updateMachineSchema } from './camMachines.validation'
+import { createMachine, listMachines, probe, probeRoutine, probeWords, releaseMultiAxis, releaseStatus, reviewPrograms, updateMachine } from './camMachines.service'
 
 const router = Router()
 const view = requirePermission('cam.view')

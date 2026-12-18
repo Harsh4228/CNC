@@ -4,7 +4,6 @@
 // Everything here works in the part's LOCAL frame: x = frame.u, y = frame.v, z = frame.d, origin frame.o. A lathe's axis
 // is local z (x = y = 0). The numbers are assumptions the user can change; none of this knows the real machine.
 import type { CamEditsView } from './api'
-import type { Mode, Seg, V3 } from './ncSim'
 import { startAngle, type Mode, type Seg, type V3 } from './ncSim'
 import type { Frame, RotaryAxis } from './ncSimWorld'
 import { holderPoints } from './latheHolders'

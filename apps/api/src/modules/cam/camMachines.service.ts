@@ -119,6 +119,8 @@ export function probeRoutine(body: RoutineInput & { code?: string }) {
 export function probeWords() {
   const ids = [...new Set(PROBE_WORDS.map(w => w.source))]
   return { words: PROBE_WORDS, notFound: PROBE_NOT_FOUND, sources: ids.map(id => sourceById(id)).filter(Boolean) }
+}
+
 /** A multi-axis path as a machine program. Refused, with plain reasons, unless the machine's kinematics and TCP word are typed and confirmed. */
 export async function releaseMultiAxis(id: string, body: { label: string; feed: number; points: ReleasePoint[] }) {
   const [row] = await db.select().from(camMachines).where(eq(camMachines.id, id))
