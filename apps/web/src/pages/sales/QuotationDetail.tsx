@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Send, Check, X, Plus, Edit2, Trash2, RefreshCw, GitBranch, CalendarClock, AlertTriangle, ListTree, Printer, ChevronRight, ChevronsUpDown } from 'lucide-react'
+import { StatTile, StatTileRow, Section, Facts, Fact, MoreMenu } from '@/components/sales/DocBlocks'
+import { quotationPrimary, daysLeft } from '@/components/sales/docLogic'
 import { QuotationTermsCard } from '@/components/sales/QuotationTermsCard'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -67,6 +69,8 @@ export default function QuotationDetail() {
   const latest = revisions[revisions.length - 1]
   const canRevise = quot?.isLatestRevision && (stored === 'SENT' || stored === 'REJECTED' || stored === 'EXPIRED')
   const canExtend = stored === 'DRAFT' || stored === 'SENT'
+  const primary = quotationPrimary(status, items.length, blockers.length)
+  const left = daysLeft(quot?.validUntil)
   const canMarkLost = isSent || (isExpired && stored !== 'EXPIRED') || stored === 'EXPIRED'
 
   // Totals are computed by the API (quot.summary); the page only displays them.
@@ -159,51 +163,31 @@ export default function QuotationDetail() {
         ]}
         backHref="/sales/quotations"
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
             {items.length > 0 && (
               <Button variant="outline" onClick={() => window.open(`/sales/quotations/${id}/print`, '_blank')}
                 title="The customer's copy: prices and terms, no internal costs">
                 <Printer className="mr-2 h-4 w-4" />Print / PDF
               </Button>
             )}
-            {isDraft && items.length > 0 && (
-              <Button variant="outline" onClick={() => recostMutation.mutate()} disabled={recostMutation.isPending}>
-                <RefreshCw className={`mr-2 h-4 w-4 ${recostMutation.isPending ? 'animate-spin' : ''}`} />Recalculate
-              </Button>
-            )}
-            {isDraft && items.length > 0 && (
-              <Button variant="outline" onClick={() => setConfirmSend(true)} disabled={blockers.length > 0}
+            <MoreMenu actions={[
+              { label: 'Recalculate prices', icon: <RefreshCw className="h-4 w-4" />, hidden: !(isDraft && items.length > 0) || recostMutation.isPending, onSelect: () => recostMutation.mutate() },
+              { label: 'Extend validity', icon: <CalendarClock className="h-4 w-4" />, hidden: !(canExtend && (isSent || isExpired)), onSelect: () => setValidityOpen(true) },
+              { label: 'Make a revision', icon: <GitBranch className="h-4 w-4" />, hidden: !canRevise, onSelect: () => setConfirmRevise(true) },
+              { label: 'Mark as lost', icon: <X className="h-4 w-4" />, hidden: !canMarkLost, danger: true, onSelect: () => setLostOpen(true) },
+            ]} />
+            {primary.key !== 'none' && (
+              <Button onClick={() => (primary.key === 'send' ? setConfirmSend(true) : setConfirmAccept(true))} disabled={primary.disabled}
                 title={blockers.length ? blockers.join('\n') : undefined}>
-                <Send className="mr-2 h-4 w-4" />Send to Customer
+                {primary.key === 'send' ? <Send className="mr-2 h-4 w-4" /> : <Check className="mr-2 h-4 w-4" />}{primary.label}
               </Button>
             )}
-            {isSent && (
-              <Button variant="outline" onClick={() => setConfirmAccept(true)} disabled={blockers.length > 0}
-                title={blockers.length ? blockers.join('\n') : undefined}>
-                <Check className="mr-2 h-4 w-4" />Accept
-              </Button>
-            )}
-            {canExtend && (isSent || isExpired) && (
-              <Button variant="outline" onClick={() => setValidityOpen(true)}>
-                <CalendarClock className="mr-2 h-4 w-4" />Extend Validity
-              </Button>
-            )}
-            {canRevise && (
-              <Button variant="outline" onClick={() => setConfirmRevise(true)}>
-                <GitBranch className="mr-2 h-4 w-4" />Revise
-              </Button>
-            )}
-            {canMarkLost && (
-              <Button variant="destructive" onClick={() => setLostOpen(true)}>
-                <X className="mr-2 h-4 w-4" />Mark Lost
-              </Button>
-            )}
-          </div>
+          </>
         }
       />
 
       {status === 'SUPERSEDED' && latest && latest.id !== quot?.id && (
-        <div className="flex items-center justify-between rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm">
           <span>This revision was superseded by <b className="font-mono">{latest.quotNo}</b>. Only the latest revision can be sent or accepted.</span>
           <Button size="sm" variant="outline" onClick={() => navigate(`/sales/quotations/${latest.id}`)}>Open latest</Button>
         </div>
@@ -218,81 +202,62 @@ export default function QuotationDetail() {
         </div>
       )}
 
-      {/* Summary */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Quotation Details</CardTitle></CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Quot No.</span>
-              <span className="font-mono font-medium">{quot?.quotNo}{quot?.revisionNo ? <Badge variant="outline" className="ml-2">R{quot.revisionNo}</Badge> : null}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Customer</span>
-              <span>{quot?.customer?.name || '-'}</span>
-            </div>
-            {quot?.rfqId && (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">RFQ</span>
-                <button className="text-primary hover:underline text-xs font-mono" onClick={() => navigate(`/sales/rfq/${quot.rfqId}`)}>
-                  View RFQ →
-                </button>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Valid Until</span>
-              <span className={isExpired ? 'text-destructive font-medium' : ''}>
-                {quot?.validUntil ? formatDate(quot.validUntil) : <span className="text-muted-foreground">—</span>}
-                {isDraft && (
-                  <button className="ml-2 text-xs text-primary hover:underline" onClick={() => setValidityOpen(true)}>change</button>
-                )}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Status</span>
-              <StatusBadge status={status || ''} />
-            </div>
-            {status === 'REJECTED' && quot?.lostReason && (
-              <div className="rounded-md bg-red-50 p-2 text-xs text-red-900">
-                <p><b>Lost:</b> {LOST_REASON_LABEL[quot.lostReason]}
-                  {quot.competitorPrice ? ` · competitor ${formatCurrency(Number(quot.competitorPrice))}` : ''}</p>
-                {quot.lostNote && <p className="mt-0.5">{quot.lostNote}</p>}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+      {/* Summary: status, customer, validity and the total at a glance */}
+      <StatTileRow>
+        <StatTile label="Status"><StatusBadge status={status || ''} /></StatTile>
+        <StatTile label="Customer">{quot?.customer?.name || '-'}</StatTile>
+        <StatTile label="Valid until" tone={isExpired ? 'danger' : 'default'}
+          hint={left === null ? undefined : left < 0 ? `Expired ${-left} day(s) ago` : `${left} day(s) left`}>
+          {quot?.validUntil ? formatDate(quot.validUntil) : <span className="text-muted-foreground">Not set</span>}
+        </StatTile>
+        <StatTile label="Grand total" hint={`${items.length} line(s), tax included`}>{formatCurrency(summary?.grandTotal)}</StatTile>
+      </StatTileRow>
 
-        <Card>
-          <CardHeader><CardTitle>Amount Summary</CardTitle></CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Subtotal</span>
-              <span>{formatCurrency(summary?.subtotal)}</span>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Section title="Quotation details" hint="Who it is for and where it came from">
+          <Facts>
+            <Fact label="Quotation no." mono>{quot?.quotNo}{quot?.revisionNo ? <Badge variant="outline" className="ml-2">R{quot.revisionNo}</Badge> : null}</Fact>
+            <Fact label="Customer">{quot?.customer?.name || '-'}</Fact>
+            {quot?.rfqId && (
+              <Fact label="Enquiry (RFQ)">
+                <button className="text-primary hover:underline" onClick={() => navigate(`/sales/rfq/${quot.rfqId}`)}>Open the enquiry</button>
+              </Fact>
+            )}
+            <Fact label="Valid until">
+              {quot?.validUntil ? formatDate(quot.validUntil) : '—'}
+              {isDraft && <button className="ml-2 text-xs font-normal text-primary hover:underline" onClick={() => setValidityOpen(true)}>change</button>}
+            </Fact>
+          </Facts>
+          {status === 'REJECTED' && quot?.lostReason && (
+            <div className="mt-3 rounded-md bg-red-50 p-2 text-xs text-red-900">
+              <p><b>Lost:</b> {LOST_REASON_LABEL[quot.lostReason]}
+                {quot.competitorPrice ? ` · competitor ${formatCurrency(Number(quot.competitorPrice))}` : ''}</p>
+              {quot.lostNote && <p className="mt-0.5">{quot.lostNote}</p>}
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Discount ({summary?.discountPct ?? 0}%)</span>
-              <span className="text-destructive">- {formatCurrency(summary?.discountAmount)}</span>
+          )}
+        </Section>
+
+        <Section title="Amount" hint="Worked out by the system from the lines below">
+          <Facts>
+            <Fact label="Subtotal">{formatCurrency(summary?.subtotal)}</Fact>
+            <Fact label={`Discount (${summary?.discountPct ?? 0}%)`}><span className="text-destructive">- {formatCurrency(summary?.discountAmount)}</span></Fact>
+            <Fact label={`Tax (${summary?.taxPct ?? 0}%)`}>{formatCurrency(summary?.taxAmount)}</Fact>
+            <div className="flex items-baseline justify-between gap-4 border-t pt-2.5">
+              <dt className="font-semibold">Grand total</dt>
+              <dd className="text-lg font-bold tabular-nums">{formatCurrency(summary?.grandTotal)}</dd>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Tax ({summary?.taxPct ?? 0}%)</span>
-              <span>{formatCurrency(summary?.taxAmount)}</span>
-            </div>
-            <div className="flex justify-between border-t pt-2">
-              <span className="font-semibold">Grand Total</span>
-              <span className="text-lg font-bold">{formatCurrency(summary?.grandTotal)}</span>
-            </div>
-          </CardContent>
-        </Card>
+          </Facts>
+        </Section>
       </div>
 
       {/* Line Items */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center justify-between">
-            <span>Line Items</span>
+          <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+            <span>Line items <span className="text-sm font-normal text-muted-foreground">({items.length})</span></span>
             {isDraft && (
               <Button size="sm" onClick={() => setLineEdit('new')}>
-                <Plus className="mr-1 h-3.5 w-3.5" />Add Item
+                <Plus className="mr-1 h-3.5 w-3.5" />Add item
               </Button>
             )}
           </CardTitle>
@@ -300,11 +265,11 @@ export default function QuotationDetail() {
         <CardContent>
           {items.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
-              <p>No line items yet.</p>
-              {isDraft && <p className="mt-1">Click "Add Item" to start building the quotation.</p>}
+              <p className="font-medium text-foreground">No lines on this quotation yet.</p>
+              {isDraft && <p className="mt-1">Press "Add item" above to price the first part.</p>}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="min-w-0">
               <><DataTable<NonNullable<typeof items>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-quotation-detail-detail-items" onRowClick={showCosts ? (item) => toggleLine(item.id) : undefined} data={items ?? []} columns={[
                   {
                       id: 'column0', header: () => <>{showCosts && items.length > 1 && (<Button variant="ghost" size="icon" className="h-6 w-6" title={openLines.size ? 'Close all' : 'Open all'} onClick={() => setOpenLines(openLines.size ? new Set() : new Set(items.map(i => i.id)))}>
@@ -337,7 +302,7 @@ export default function QuotationDetail() {
                   {
                       id: 'qty', header: "Qty", accessorFn: (item) => Number(item?.qty), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                           const item = tableRow.original;
-                          return <div className="py-2 text-right whitespace-nowrap">{Number(item.qty).toLocaleString()}pcs
+                          return <div className="py-2 text-right whitespace-nowrap">{Number(item.qty).toLocaleString()} pcs
                                         {item.lotSize && Number(item.lotSize) !== Number(item.qty) && (<p className="text-xs text-muted-foreground">lot {item.lotSize}</p>)}</div>;
                       }
                   },
@@ -384,9 +349,9 @@ export default function QuotationDetail() {
                       }
                   }
               ]} /><div>
-                  <div className="flex items-center justify-end gap-4 border-t font-semibold">
-                    <div className="pt-3 text-right">Subtotal</div>
-                    <div className="pt-3 text-right">{formatCurrency(summary?.subtotal)}</div>
+                  <div className="flex items-center justify-end gap-6 border-t pt-3 font-semibold tabular-nums">
+                    <div>Subtotal</div>
+                    <div>{formatCurrency(summary?.subtotal)}</div>
                   </div>
                 </div></>
             </div>

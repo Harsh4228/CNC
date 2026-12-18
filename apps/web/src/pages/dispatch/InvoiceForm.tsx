@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FormPage } from '@/components/shared/FormPage'
+import { Section } from '@/components/sales/DocBlocks'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -58,15 +59,18 @@ export default function InvoiceForm() {
 
   return (
     <FormPage
-      title="New Invoice"
+      title="New invoice"
+      description="Prices come from the sales order."
       breadcrumbs={[{ label: 'Dispatch' }, { label: 'Invoices', href: '/dispatch/invoices' }, { label: 'New' }]}
       backTo="/dispatch/invoices"
       onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate() }}
       saving={create.isPending}
-      submitLabel="Create"
+      submitLabel="Create invoice"
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Dispatch Note" required className="md:col-span-2" hint={notes && !notes.length ? 'Nothing to invoice: dispatch the goods first.' : 'Dispatched notes with no invoice yet'}>
+      <div className="space-y-6">
+      <Section title="1. What are you billing?" hint="Pick a dispatch note that has gone out and has no invoice yet.">
+      <div className="grid grid-cols-1 gap-4">
+        <FormField label="Dispatch note" required hint={notes && !notes.length ? 'Nothing to invoice: dispatch the goods first.' : undefined}>
           <Select value={dnId || undefined} onValueChange={setDnId}>
             <SelectTrigger aria-label="Dispatch Note"><SelectValue placeholder="Pick the dispatch note" /></SelectTrigger>
             <SelectContent>
@@ -75,7 +79,7 @@ export default function InvoiceForm() {
           </Select>
         </FormField>
         {!!note?.items?.length && (
-          <ul className="divide-y rounded-lg border text-sm md:col-span-2">
+          <ul className="divide-y rounded-lg border text-sm">
             {note.items.map((l, i) => (
               <li key={l.id ?? i} className="flex justify-between gap-3 px-3 py-2">
                 <span><span className="font-mono">{l.item?.code}</span> {l.item?.name}</span>
@@ -84,12 +88,18 @@ export default function InvoiceForm() {
             ))}
           </ul>
         )}
-        <FormField label="Invoice Date" required><Input type="date" value={form.invoiceDate} onChange={set('invoiceDate')} /></FormField>
-        <FormField label="Due Date" hint="Blank = the customer's credit terms"><Input type="date" value={form.dueDate} onChange={set('dueDate')} /></FormField>
-        <FormField label="Tax Rate (%)" hint="Blank = your company's default rate"><Input type="number" min="0" max="100" step="0.01" value={form.taxPct} onChange={set('taxPct')} placeholder="Company default" /></FormField>
+      </div>
+      </Section>
+      <Section title="2. Dates, tax and discount" hint="Leave a field blank to use your company default.">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <FormField label="Invoice date" required><Input type="date" value={form.invoiceDate} onChange={set('invoiceDate')} /></FormField>
+        <FormField label="Due date" hint="Blank = the customer's credit terms"><Input type="date" value={form.dueDate} onChange={set('dueDate')} /></FormField>
+        <FormField label="GST rate (%)" hint="Blank = your company's default rate"><Input type="number" min="0" max="100" step="0.01" value={form.taxPct} onChange={set('taxPct')} placeholder="Company default" /></FormField>
         <FormField label="Discount (₹)"><Input type="number" min="0" step="0.01" value={form.discountAmount} onChange={set('discountAmount')} placeholder="0" /></FormField>
-        <FormField label="Notes" className="md:col-span-2"><Input value={form.notes} onChange={set('notes')} /></FormField>
+        <FormField label="Notes" className="md:col-span-2" hint="Printed on the invoice"><Input value={form.notes} onChange={set('notes')} /></FormField>
         {error && <p role="alert" className="text-sm text-destructive md:col-span-2">{error}</p>}
+      </div>
+      </Section>
       </div>
     </FormPage>
   )

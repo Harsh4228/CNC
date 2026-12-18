@@ -83,7 +83,7 @@ export default function RFQList() {
     <div>
       <PageHeader
         title="RFQ"
-        description="Request for Quotations from customers"
+        description="Enquiries from customers: price them, then send a quotation"
         breadcrumbs={[{ label: 'Sales' }, { label: 'RFQ' }]}
         actions={
           <Button onClick={() => navigate('/sales/rfq/new')}>
@@ -100,7 +100,7 @@ export default function RFQList() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search RFQs..."
+        searchPlaceholder="Search by number or customer…"
         onRowClick={(row) => navigate(`/sales/rfq/${row.id}`)}
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}

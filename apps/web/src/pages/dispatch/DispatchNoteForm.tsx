@@ -114,7 +114,7 @@ export default function DispatchNoteForm() {
       <div className="space-y-6">
         {/* 1. Customer */}
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold">1. Customer</h2>
+          <div><h2 className="text-sm font-semibold">1. Customer</h2><p className="text-xs text-muted-foreground">Their finished goods then show below.</p></div>
           <FormField label="Who it goes to" required><CustomerCombobox value={customerId} onChange={setCustomerId} /></FormField>
         </section>
 
@@ -166,7 +166,7 @@ export default function DispatchNoteForm() {
                   <div className="flex flex-wrap items-center gap-3 border-t bg-muted/20 px-4 py-2 text-sm">
                     <span className="text-muted-foreground">Against order:</span>
                     <Select value={a} onValueChange={(v) => setAgainst((x) => ({ ...x, [item.itemId]: v }))}>
-                      <SelectTrigger className="h-9 w-80" aria-label={`Order for ${item.code}`}><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-9 w-full sm:w-80" aria-label={`Order for ${item.code}`}><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {lines.map((l) => <SelectItem key={l.soItemId} value={l.soItemId}>{l.soNo}{l.customerPoNo ? ` (PO ${l.customerPoNo})` : ''} — {l.pending} pending @ ₹{l.unitPrice}</SelectItem>)}
                         <SelectItem value={NO_ORDER}>No order — job work, make the order now</SelectItem>
@@ -195,18 +195,18 @@ export default function DispatchNoteForm() {
         {/* 3. Transport */}
         {customerId && byItem.length > 0 && (
           <section className="space-y-3">
-            <h2 className="text-sm font-semibold">3. Transport (printed on the dispatch challan)</h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div><h2 className="text-sm font-semibold">3. Transport</h2><p className="text-xs text-muted-foreground">Printed on the dispatch challan. Only date is needed; fill the rest if you have it.</p></div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <FormField label="Dispatch date" required><Input type="date" value={head.dispatchDate} onChange={set('dispatchDate')} /></FormField>
-              <FormField label="Transport name" hint="Who takes it"><Input value={head.transportName} maxLength={100} onChange={set('transportName')} /></FormField>
-              <FormField label="Transport" hint="e.g. Activa, tempo, courier"><Input value={head.transporter} maxLength={255} onChange={set('transporter')} /></FormField>
+              <FormField label="Driver / person taking it"><Input value={head.transportName} maxLength={100} onChange={set('transportName')} /></FormField>
+              <FormField label="Mode of transport" hint="e.g. Activa, tempo, courier"><Input value={head.transporter} maxLength={255} onChange={set('transporter')} /></FormField>
               <FormField label="Vehicle no."><Input value={head.vehicleNo} maxLength={50} onChange={set('vehicleNo')} placeholder="GJ-03-AB-1234" /></FormField>
               <FormField label="Loading name"><Input value={head.loadingName} maxLength={100} onChange={set('loadingName')} /></FormField>
               <FormField label="Time"><Input type="time" value={head.loadingTime} onChange={set('loadingTime')} /></FormField>
               <FormField label="LR no."><Input value={head.lrNo} maxLength={100} onChange={set('lrNo')} /></FormField>
               <FormField label="Transporter ID" hint="GSTIN / TRANSIN, for the e-way bill"><Input value={head.transporterId} maxLength={15} onChange={set('transporterId')} className="font-mono uppercase" /></FormField>
               <FormField label="Distance (km)" hint="For the e-way bill"><Input type="number" min={0} max={4000} value={head.distanceKm} onChange={set('distanceKm')} /></FormField>
-              <FormField label="Note" className="md:col-span-3"><Input value={head.notes} maxLength={5000} onChange={set('notes')} placeholder="e.g. 4 NOS FINISHED GOODS VMC SET UP" /></FormField>
+              <FormField label="Note" className="sm:col-span-2 lg:col-span-3"><Input value={head.notes} maxLength={5000} onChange={set('notes')} placeholder="e.g. 4 NOS FINISHED GOODS VMC SET UP" /></FormField>
             </div>
             <label className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
               <input type="checkbox" checked={dispatchNow} onChange={(e) => setDispatchNow(e.target.checked)} />

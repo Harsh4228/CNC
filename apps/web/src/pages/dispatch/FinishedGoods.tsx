@@ -80,7 +80,7 @@ export default function FinishedGoods() {
     <div className="space-y-6">
       <PageHeader
         title="Finished Goods"
-        description="Finished goods inventory ready for dispatch"
+        description="Finished pieces waiting to be sent to the customer"
         breadcrumbs={[{ label: 'Dispatch' }, { label: 'Finished Goods' }]}
       />
 
@@ -99,7 +99,7 @@ export default function FinishedGoods() {
         isLoading={isLoading}
         searchable
         onSearch={setSearch}
-        searchPlaceholder="Search by lot# or status..."
+        searchPlaceholder="Search by lot or status…"
       />
     </div>
   )

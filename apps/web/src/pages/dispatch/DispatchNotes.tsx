@@ -1,3 +1,4 @@
+import { MoreMenu } from '@/components/sales/DocBlocks'
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
@@ -50,24 +51,26 @@ export default function DispatchNotes() {
     { accessorKey: 'lrNo', header: 'LR#', cell: ({ getValue }) => <span className="font-mono">{(getValue() as string) || '-'}</span> },
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
-      id: 'actions', header: 'Actions',
+      id: 'actions', header: '',
       cell: ({ row }) => (
-        <div className="flex gap-2">
-          {/* The dispatch challan in the company layout (not a print of this screen) */}
-          <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/notes/${row.original.id}/print`)}>
-            <FileText className="mr-1 h-3 w-3" />Open / Print
-          </Button>
-          {['DISPATCHED', 'DELIVERED'].includes(row.original.status as string) && (
-            <Button variant="outline" size="sm" onClick={() => navigate(`/dispatch/invoices/new?dnId=${row.original.id}`)}>
-              <Receipt className="mr-1 h-3 w-3" />Invoice
-            </Button>
-          )}
-          {(row.original.status as string) === 'DRAFT' && (
-            <Button size="sm" onClick={() => setDispatchId(row.original.id)}>
-              <Truck className="mr-1 h-3 w-3" />Dispatch
-            </Button>
-          )}
-        </div>
+        (() => {
+          const r = row.original
+          const gone = ['DISPATCHED', 'DELIVERED'].includes(r.status as string)
+          const open = () => navigate(`/dispatch/notes/${r.id}/print`)
+          // One visible action by status: Dispatch (draft), Invoice (gone, to bill) — the challan is always in the menu
+          return (
+            <div className="flex items-center justify-end gap-2" onClick={(ev) => ev.stopPropagation()}>
+              {(r.status as string) === 'DRAFT'
+                ? <Button size="sm" onClick={() => setDispatchId(r.id)}><Truck className="mr-1 h-3 w-3" />Dispatch</Button>
+                : gone
+                  ? <Button size="sm" variant="outline" onClick={() => navigate(`/dispatch/invoices/new?dnId=${r.id}`)}><Receipt className="mr-1 h-3 w-3" />Invoice</Button>
+                  : <Button size="sm" variant="outline" onClick={open}><FileText className="mr-1 h-3 w-3" />Open</Button>}
+              <MoreMenu iconOnly actions={[
+                { label: 'Open / print the challan', icon: <FileText className="h-4 w-4" />, hidden: !((r.status as string) === 'DRAFT' || gone), onSelect: open },
+              ]} />
+            </div>
+          )
+        })()
       ),
     },
   ]
@@ -76,9 +79,9 @@ export default function DispatchNotes() {
     <div className="space-y-6">
       <PageHeader
         title="Dispatch Notes"
-        description="Manage goods dispatch and delivery notes"
+        description="Challans for goods leaving the shop"
         breadcrumbs={[{ label: 'Dispatch' }, { label: 'Dispatch Notes' }]}
-        actions={<Button onClick={() => navigate('/dispatch/notes/new')}><Plus className="mr-2 h-4 w-4" />New DN</Button>}
+        actions={<Button onClick={() => navigate('/dispatch/notes/new')}><Plus className="mr-2 h-4 w-4" />New dispatch note</Button>}
       />
 
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<DispatchNote>(params => dispatchApi.getDispatchNotes({ ...params }))}

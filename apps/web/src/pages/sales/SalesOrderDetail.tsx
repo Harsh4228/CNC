@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
+import { StatTile, StatTileRow } from '@/components/sales/DocBlocks'
 import { Plus, Trash2, XCircle, CheckCircle2, Package, Factory } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -127,54 +128,36 @@ export default function SalesOrderDetail() {
         ]}
         backHref="/sales/orders"
         actions={
-          <div className="flex gap-2">
-            {canClose && (
-              <Button variant="outline" onClick={() => setConfirmClose(true)}>
-                <CheckCircle2 className="mr-2 h-4 w-4" />Close Order
-              </Button>
-            )}
+          <>
             {canCancel && (
-              <Button variant="destructive" onClick={() => setConfirmCancel(true)}>
-                <XCircle className="mr-2 h-4 w-4" />Cancel
+              <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirmCancel(true)}>
+                <XCircle className="mr-2 h-4 w-4" />Cancel order
               </Button>
             )}
-          </div>
+            {canClose && (
+              <Button onClick={() => setConfirmClose(true)}>
+                <CheckCircle2 className="mr-2 h-4 w-4" />Close order
+              </Button>
+            )}
+          </>
         }
       />
 
-      {/* Summary KPI strip */}
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <p className="text-xs text-muted-foreground">Status</p>
-            <div className="mt-1"><StatusBadge status={so?.status || ''} /></div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <p className="text-xs text-muted-foreground">Order Value</p>
-            <p className="mt-1 text-xl font-bold">{formatCurrency(totalAmount)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <p className="text-xs text-muted-foreground">Dispatch Progress</p>
-            <div className="mt-1 flex items-center gap-2">
-              <Progress value={dispatchPct} className="h-2 flex-1" />
-              <span className="text-sm font-medium">{dispatchPct}%</span>
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">{totalDispatched} / {totalOrdered} pcs</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <p className="text-xs text-muted-foreground">Delivery Date</p>
-            <p className={`mt-1 text-sm font-medium ${so?.deliveryDate && new Date(so.deliveryDate) < new Date() && canCancel ? 'text-destructive' : ''}`}>
-              {so?.deliveryDate ? formatDate(so.deliveryDate) : <span className="text-muted-foreground">—</span>}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Summary: status, value, how much has gone, when it is due */}
+      <StatTileRow>
+        <StatTile label="Status"><StatusBadge status={so?.status || ''} /></StatTile>
+        <StatTile label="Order value" hint={`${items.length} line(s)`}>{formatCurrency(totalAmount)}</StatTile>
+        <StatTile label="Dispatched" hint={`${totalDispatched.toLocaleString()} of ${totalOrdered.toLocaleString()} pcs`}>
+          <div className="flex items-center gap-2">
+            <Progress value={dispatchPct} className="h-2 flex-1" />
+            <span className="text-sm">{dispatchPct}%</span>
+          </div>
+        </StatTile>
+        <StatTile label="Delivery date" tone={so?.deliveryDate && new Date(so.deliveryDate) < new Date() && canCancel ? 'danger' : 'default'}
+          hint={so?.deliveryDate && new Date(so.deliveryDate) < new Date() && canCancel ? 'Past the promised date' : undefined}>
+          {so?.deliveryDate ? formatDate(so.deliveryDate) : <span className="text-muted-foreground">Not set</span>}
+        </StatTile>
+      </StatTileRow>
 
       <Tabs defaultValue="items">
         <TabsList>
@@ -191,13 +174,13 @@ export default function SalesOrderDetail() {
         <TabsContent value="items" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center justify-between">
+              <CardTitle className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2">
                   <Package className="h-5 w-5" />Line Items
                 </span>
                 {isOpen && (
                   <Button size="sm" onClick={() => { resetAdd({ itemId: '', qty: '1', unitPrice: '', drawingRev: '', deliveryDate: '' }); setAddItemModal(true) }}>
-                    <Plus className="mr-1 h-3.5 w-3.5" />Add Item
+                    <Plus className="mr-1 h-3.5 w-3.5" />Add item
                   </Button>
                 )}
               </CardTitle>
@@ -207,10 +190,10 @@ export default function SalesOrderDetail() {
                 <div className="py-10 text-center text-sm text-muted-foreground">
                   <Package className="mx-auto mb-2 h-8 w-8 opacity-30" />
                   <p>No items on this order.</p>
-                  {isOpen && <p className="mt-1">Click "Add Item" to add line items.</p>}
+                  {isOpen && <p className="mt-1">Press "Add item" above to add the first line.</p>}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="min-w-0">
                   <><DataTable<NonNullable<typeof items>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-sales-order-detail-detail-items" data={items ?? []} columns={[
                       {
                           id: 'item', header: "Item", accessorFn: (item) => [item?.item?.name || item?.itemId, item?.item?.code, item?.drawingRev && <div className="text-xs text-muted-foreground">Rev: {item?.drawingRev}</div>, item?.drawingRev]?.filter(value => value !== null && value !== undefined)?.join(' '), cell: ({ row: tableRow }) => {
@@ -307,7 +290,7 @@ export default function SalesOrderDetail() {
                           }
                       }
                   ]} /><div>
-                      <div className="flex flex-wrap justify-end gap-4 border-t pt-3 font-semibold">
+                      <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 border-t pt-3 font-semibold tabular-nums">
                         <div>Ordered: {totalOrdered.toLocaleString()}</div>
                         <div className="text-green-600">Dispatched: {totalDispatched.toLocaleString()}</div>
                         <div className="text-muted-foreground">Remaining: {totalRemaining.toLocaleString()}</div>
