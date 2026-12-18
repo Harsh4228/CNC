@@ -2,6 +2,7 @@
 // G72 facing, G71 roughing, G70 finishing, plunge grooving and G76 threading. Setup coordinates: Z0 = finished
 // face, Z negative into the part.
 import { type Hole, type PartFeatures, type Piece, rAt, round3 } from './features'
+import { fillTemplate, needWords, planMill, planTap, type LiveMillSettings, type LiveTapSettings, type Radii } from './latheLive'
 
 export interface LatheSettings {
   /** null = largest diameter + 2 × stock */
@@ -33,6 +34,10 @@ export interface LatheSettings {
   partOff?: PartOffSettings
   /** Live tooling on the turned part (blocks LIVE_AXIAL, LIVE_RADIAL). Off unless switched on; the M-codes are the machine's, set by the person. */
   live?: LiveSettings
+  /** Flats and slots with the C axis (block LIVE_MILL), listed by the person. Uses the M-codes of `live`. Off unless switched on. */
+  liveMill?: LiveMillSettings
+  /** Live tool rigid tapping with the machine's own words (blocks LIVE_TAP_AXIAL, LIVE_TAP_RADIAL), listed by the person. Off unless switched on. */
+  liveTap?: LiveTapSettings
   /** Centre drill and drill on the turning centre line (blocks CENTRE_DRILL, DRILL). Off unless switched on. */
   drill?: DrillSettings
   /** Grooves cut into an end face (block FACE_GROOVE), listed by the person: the model does not carry them. Off unless switched on. */
@@ -1066,6 +1071,67 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
           drill('LIVE_RADIAL', 'LIVE TOOL RADIAL HOLES', out)
           notes.push(`Live tool radial holes: ${made} made from the outside at C angles, Z from the face of end A; each is fed in from the stock diameter. Check the C direction on the first part.`)
         }
+      }
+    }
+
+    // ── Live tooling, part two: flats and slots (C axis, plain moves) and rigid tapping with the machine's own words ──
+    const radiusAt = (spans: Span[]) => (z: number) => { const sp = spans.find(x => z <= x.near + EPS && z >= x.far - EPS); return sp ? sp.at(z) : null }
+    const radii: Radii = { outer: radiusAt(outer), inner: (z) => radiusAt(inner)(z) ?? 0 }
+    const lm = s.liveMill?.on ? s.liveMill : null
+    const myMill = lm ? lm.items.filter(i => i.end === end) : []
+    if (lm && myMill.length) {
+      needWords(end, 'milling flats and slots with the live tool', [['engage the live tool / C axis', live?.driveOn ?? ''], ['release the live tool / C axis', live?.driveOff ?? ''], ['turn the live tool on', live?.spindleOn ?? ''], ['stop the live tool', live?.spindleOff ?? '']], [live?.cClamp ?? '', live?.cUnclamp ?? ''])
+      const lv = live!
+      cur = 'LIVE_MILL'
+      const clearX = num(2 * (stockR + 5))
+      const out = [`(C AXIS ${myMill.length} FLATS AND SLOTS, END MILL D${num(lm.dia).replace(/\.$/, '')})`]
+      for (const it of [...myMill].sort((a, b) => a.c - b.c || a.z1 - b.z1)) {
+        const pl = planMill(it, lm, radii, part.length)
+        out.push(`(${pl.name.toUpperCase()}: ${it.kind === 'FLAT' ? 'FLAT' : 'SLOT'} FLOOR ${num(it.floor)} FROM THE AXIS, ${num(it.z1)} TO ${num(it.z2)} FROM THE FACE)`, `G00 X${clearX}`, ...(lv.cUnclamp ? [lv.cUnclamp] : []), `G00 C${num(it.c)}`, `G00 Z${zn(pl.from)}`, ...(lv.cClamp ? [lv.cClamp] : []), `G00 X${num(2 * (pl.R + 1))}`)
+        let at = pl.from
+        for (const x of pl.levels) {
+          const toZ = at === pl.from ? pl.to : pl.from
+          out.push(`G01 X${num(2 * x)} F${num(lm.plungeFeed)}`, `G01 Z${zn(toZ)} F${num(lm.feed)}`)
+          spend(Math.abs(toZ - at) / lm.feed + 0.01)
+          at = toZ
+        }
+        out.push(`G00 X${clearX}`)
+      }
+      blocks.push({ key: 'LIVE_MILL', title: 'LIVE TOOL FLATS AND SLOTS', kind: 'LIVE', internal: false,
+        lines: ['(LIVE TOOL FLATS AND SLOTS)', 'G21 G40 G99', home, lm.tool, 'M05', lv.driveOn, 'G98', `G97 S${Math.round(lm.rpm)} ${lv.spindleOn}`, 'M08', ...out, 'M09', lv.spindleOff, ...(lv.cUnclamp ? [lv.cUnclamp] : []), lv.driveOff, 'G99', home, 'M01'] })
+      spend(0.2)
+      notes.push(`Live tool flats and slots: ${myMill.length} made at the C values you typed (no offset or reverse applied), plain moves, in G98 (mm/min), the end mill's end face making the floor. Tool ${lm.tool} offset: the centre of the end face. The M-codes are yours: check them and the C direction on the control's graphics first.`)
+    }
+    const lt = s.liveTap?.on ? s.liveTap : null
+    const myTap = lt ? lt.items.filter(i => i.end === end) : []
+    if (lt && myTap.length) {
+      if (!lt.cancel.trim()) throw new Error(`End ${end}: live tool tapping needs the word that cancels the tapping cycle (your machine's manual gives it). It is not guessed: enter it in the lathe settings.`)
+      needWords(end, 'live tool tapping', [['engage the live tool / C axis', live?.driveOn ?? ''], ['release the live tool / C axis', live?.driveOff ?? ''], ['start the live tool for tapping', lt.spindleTap], ['stop the live tool', live?.spindleOff ?? '']], [lt.rigidOn, lt.rigidOff, live?.cClamp ?? '', live?.cUnclamp ?? ''])
+      if (!!lt.rigidOn !== !!lt.rigidOff) throw new Error(`End ${end}: give both the rigid tapping on and off M-codes, or neither.`)
+      const lv = live!
+      for (const face of ['AXIAL', 'RADIAL'] as const) {
+        const here = myTap.filter(i => i.face === face)
+        if (!here.length) continue
+        cur = face === 'AXIAL' ? 'LIVE_TAP_AXIAL' : 'LIVE_TAP_RADIAL'
+        const clearX = num(2 * (stockR + 5))
+        const out = [`(C AXIS ${here.length} TAPPED HOLES ${face === 'AXIAL' ? 'IN THE END FACE' : 'IN THE OUTSIDE'})`]
+        for (const it of [...here].sort((a, b) => a.c - b.c)) {
+          const pl = planTap(it, radii, part.length)
+          const f = lt.feedMode === 'PER_REV' ? it.pitch : it.pitch * lt.rpm
+          const fill = (x: number, z: number, r: number) => fillTemplate(face === 'AXIAL' ? lt.cycleAxial : lt.cycleRadial, face === 'AXIAL' ? 'end face' : 'outside', { X: num(x), C: num(it.c), Z: num(z), R: num(r), F: num(f), S: String(Math.round(lt.rpm)) })
+          out.push(`(${pl.name.toUpperCase()}, TAP DRILL ABOUT D${num(pl.minor).replace(/\.$/, '')}: DRILL IT FIRST)`)
+          if (face === 'AXIAL') {
+            out.push(`G00 Z${zn(5)}`, ...(lv.cUnclamp ? [lv.cUnclamp] : []), `G00 C${num(it.c)}`, `G00 X${num(2 * it.radius)}`, ...(lv.cClamp ? [lv.cClamp] : []), `G00 Z${zn(2)}`, fill(2 * it.radius, -it.depth + fz, 2 + fz), lt.cancel.trim().toUpperCase(), `G00 Z${zn(5)}`)
+          } else {
+            out.push(`G00 X${clearX}`, ...(lv.cUnclamp ? [lv.cUnclamp] : []), `G00 C${num(it.c)}`, `G00 Z${zn(-it.z)}`, ...(lv.cClamp ? [lv.cClamp] : []), `G00 X${num(2 * (pl.R + 2))}`, fill(2 * (pl.R - it.depth), -it.z + fz, 2 * (pl.R + 2)), lt.cancel.trim().toUpperCase(), `G00 X${clearX}`)
+          }
+          spend((it.depth * 2) / Math.max(f * (lt.feedMode === 'PER_REV' ? lt.rpm : 1), 1) + 0.03)
+        }
+        const key = face === 'AXIAL' ? 'LIVE_TAP_AXIAL' : 'LIVE_TAP_RADIAL'
+        blocks.push({ key, title: face === 'AXIAL' ? 'LIVE TOOL TAPPING, END FACE' : 'LIVE TOOL TAPPING, OUTSIDE', kind: 'LIVE', internal: false,
+          lines: [`(${face === 'AXIAL' ? 'LIVE TOOL TAPPING, END FACE' : 'LIVE TOOL TAPPING, OUTSIDE'})`, 'G21 G40 G99', home, lt.tool, 'M05', lv.driveOn, ...(lt.rigidOn ? [lt.rigidOn] : []), lt.feedMode === 'PER_REV' ? 'G99' : 'G98', `G97 S${Math.round(lt.rpm)} ${lt.spindleTap}`, 'M08', ...out, 'M09', lv.spindleOff, ...(lv.cUnclamp ? [lv.cUnclamp] : []), ...(lt.rigidOff ? [lt.rigidOff] : []), lv.driveOff, 'G99', home, 'M01'] })
+        spend(0.2)
+        notes.push(`Live tool tapping, ${face === 'AXIAL' ? 'end face' : 'outside'}: ${here.length} hole(s). The cycle line is the one you typed from your machine's manual (we filled in the positions, depth, feed ${lt.feedMode === 'PER_REV' ? 'as the pitch in mm per revolution' : 'as rpm x pitch in mm per minute'} and speed): confirm that its feed meaning, R plane (written absolute here) and spindle words match the machine. Drill the holes first. The tap offset is the tap's tip.`)
       }
     }
 

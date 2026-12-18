@@ -15,6 +15,15 @@ export interface CamLive {
   on: boolean; tool: string; drillDia: number | null; driveOn: string; driveOff: string; spindleOn: string; spindleOff: string
   cClamp: string; cUnclamp: string; rpm: number; feedRev: number; peck: number; cOffset: number; cReverse: boolean
 }
+/** Flats and slots with the C axis, listed by the person. Uses the M-codes of the live tooling settings. Off until switched on. */
+export interface CamLiveMillItem { kind: 'FLAT' | 'SLOT'; end: 'A' | 'B'; c: number; z1: number; z2: number; floor: number; width: number }
+export interface CamLiveMill { on: boolean; tool: string; dia: number; rpm: number; feed: number; plungeFeed: number; passDepth: number; reach: number; items: CamLiveMillItem[] }
+/** Live tool rigid tapping with the machine's own words: nothing is guessed, every word is typed from the machine's manual. */
+export interface CamLiveTapItem { face: 'AXIAL' | 'RADIAL'; end: 'A' | 'B'; c: number; radius: number; z: number; dia: number; pitch: number; depth: number }
+export interface CamLiveTap {
+  on: boolean; tool: string; rpm: number; feedMode: 'PER_REV' | 'PER_MIN'; spindleTap: string; rigidOn: string; rigidOff: string
+  cycleAxial: string; cycleRadial: string; cancel: string; items: CamLiveTapItem[]
+}
 /** The controls the code can be made for. Haas, Mitsubishi and Heidenhain (ISO mode only) are made from the Fanuc text on the server (docs/cam.md, "Other controls"). */
 export type CamDialect = 'FANUC' | 'SIEMENS' | 'HAAS' | 'MITSUBISHI' | 'HEIDENHAIN_ISO'
 export type CamLatheControl = 'FANUC' | 'HAAS' | 'MITSUBISHI'
@@ -50,6 +59,8 @@ export interface CamSettings {
     threadSpeed: number
     partOff: CamPartOff
     live: CamLive
+    liveMill: CamLiveMill
+    liveTap: CamLiveTap
     drill: CamDrill
     faceGroove: CamFaceGroove
     profileGroove: CamProfileGroove
@@ -76,6 +87,8 @@ export const DEFAULT_CAM_SETTINGS: CamSettings = {
     threadSpeed: 80,
     partOff: { on: false, end: 'B', tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' },
     live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
+    liveMill: { on: false, tool: 'T1515', dia: 8, rpm: 3000, feed: 200, plungeFeed: 60, passDepth: 1, reach: 10, items: [] },
+    liveTap: { on: false, tool: 'T1616', rpm: 500, feedMode: 'PER_REV', spindleTap: '', rigidOn: '', rigidOff: '', cycleAxial: '', cycleRadial: '', cancel: '', items: [] },
     drill: { centre: false, drill: false, tool: 'T1111', centreTool: 'T1212', dia: null, centreDia: 4, centreDepth: 3, speed: 40, feed: 0.12, centreFeed: 0.05, cycle: 'G74', peck: 5, retract: 0.5 },
     faceGroove: { on: false, tool: 'T1313', width: 3, minDia: 30, maxDia: 120, reach: 10, feed: 0.05, peck: 2, grooves: [] },
     profileGroove: { on: false, cornerR: 0.2, tolerance: 0.1 },
@@ -105,6 +118,8 @@ export function loadCamSettings(): CamSettings {
         groove: { ...DEFAULT_CAM_SETTINGS.lathe.groove, ...saved.lathe?.groove },
         partOff: { ...DEFAULT_CAM_SETTINGS.lathe.partOff, ...saved.lathe?.partOff },
         live: { ...DEFAULT_CAM_SETTINGS.lathe.live, ...saved.lathe?.live },
+        liveMill: { ...DEFAULT_CAM_SETTINGS.lathe.liveMill, ...saved.lathe?.liveMill },
+        liveTap: { ...DEFAULT_CAM_SETTINGS.lathe.liveTap, ...saved.lathe?.liveTap },
         drill: { ...DEFAULT_CAM_SETTINGS.lathe.drill, ...saved.lathe?.drill },
         faceGroove: { ...DEFAULT_CAM_SETTINGS.lathe.faceGroove, ...saved.lathe?.faceGroove },
         profileGroove: { ...DEFAULT_CAM_SETTINGS.lathe.profileGroove, ...saved.lathe?.profileGroove },
