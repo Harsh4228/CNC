@@ -6,8 +6,8 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { success } from '@/utils/response'
-import { createMachineSchema, idParams, machineListQuery, probingSchema, reviewSchema, updateMachineSchema } from './camMachines.validation'
-import { createMachine, listMachines, probe, reviewPrograms, updateMachine } from './camMachines.service'
+import { createMachineSchema, idParams, machineListQuery, probingSchema, releaseSchema, reviewSchema, updateMachineSchema } from './camMachines.validation'
+import { createMachine, listMachines, probe, releaseMultiAxis, releaseStatus, reviewPrograms, updateMachine } from './camMachines.service'
 
 const router = Router()
 const view = requirePermission('cam.view')
@@ -20,5 +20,7 @@ router.post('/', use, validate({ body: createMachineSchema }), run(req => create
 router.post('/probing', view, validate({ body: probingSchema }), run(req => probe(req.body)))
 router.put('/:id', use, validate({ params: idParams, body: updateMachineSchema }), run(req => updateMachine(req.params.id, req.body, req.user!.userId), 'Machine saved'))
 router.post('/:id/review', view, validate({ params: idParams, body: reviewSchema }), run(req => reviewPrograms(req.params.id, req.body)))
+router.get('/:id/multiaxis/status', view, validate({ params: idParams }), run(req => releaseStatus(req.params.id)))
+router.post('/:id/multiaxis/release', use, validate({ params: idParams, body: releaseSchema }), run(req => releaseMultiAxis(req.params.id, req.body), 'Program made'))
 
 export default router

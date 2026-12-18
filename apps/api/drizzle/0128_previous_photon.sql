@@ -1,0 +1,1 @@
+ALTER TABLE "cam_machines" ADD COLUMN "kinematics" jsonb;

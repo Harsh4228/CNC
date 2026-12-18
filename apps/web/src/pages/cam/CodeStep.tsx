@@ -7,6 +7,7 @@ import type { CamDialect } from '@/lib/camSettings'
 import { isMillTab } from '@/lib/camMachine'
 import { CamProgram } from './CamProgram'
 import { MachinePanel, ProbingPanel } from './CodeMachine'
+import { MachineSimPanel } from './MachineSimPanel'
 import { Hint } from './CamUi'
 
 export interface ProgramTab {
@@ -44,6 +45,7 @@ export function CodeStep({ programs, value, onValue, stale, steps }: { programs:
               <>
                 <ProbingPanel code={shown(p)} control={p.controller} onInsert={code => setProbed({ ...probed, [p.id]: { from: p.code, code } })} />
                 <MachinePanel label={p.label} code={shown(p)} />
+                <MachineSimPanel label={p.label} code={shown(p)} />
               </>
             )}
             <CamProgram key={shown(p)} code={shown(p)} notes={p.notes} steps={steps} controller={p.controller} fileName={p.fileName} programNo={p.programNo} />
