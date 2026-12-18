@@ -21,9 +21,7 @@ export function ZeroPanel({ zero, onChange, features, block, picking, onPick, po
 }) {
   const sides = (['A', 'B'] as const).filter(side => side === 'A' || features.some(f => f.side === 'B') || block)
   return (
-    <div className="rounded-md border p-3">
-      <p className="mb-1 text-sm font-semibold">Work zero (where X0 Y0 Z0 is)</p>
-      <p className="mb-2 text-xs text-muted-foreground">Normally the part axis and the outer face. Move it to where you touch off on the machine, and every position in the program follows. Set the work offset on the machine to the same point.</p>
+    <div>
       <div className="space-y-3">
         {sides.map((side) => {
           const c: CamZeroChoice = zero[side] ?? {}
@@ -33,7 +31,7 @@ export function ZeroPanel({ zero, onChange, features, block, picking, onPick, po
           return (
             <div key={side} className="rounded-md bg-muted/40 p-2">
               <p className="mb-2 text-sm"><b>Side {side}</b> · {zeroText(zero[side])}</p>
-              <div className="grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="grid items-end gap-3 sm:grid-cols-2">
                 <FormField label="X0 Y0 at">
                   <select aria-label={`X0 Y0 on side ${side}`} className={SELECT} value={kind}
                     onChange={(e) => {
@@ -72,9 +70,9 @@ export function ZeroPanel({ zero, onChange, features, block, picking, onPick, po
                 <FormField label="Z0 below the outer face (mm)">
                   <Input type="number" min={0} step="0.001" aria-label={`Z0 depth on side ${side}`} value={c.z ? -c.z : 0} onChange={e => set({ z: -Math.abs(Number(e.target.value) || 0) })} />
                 </FormField>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2 sm:col-span-2">
                   <Button size="sm" variant={picking === side ? 'default' : 'outline'} onClick={() => onPick(picking === side ? null : side)}>
-                    <Crosshair className="mr-1 h-3.5 w-3.5" />{picking === side ? 'Click the model…' : 'Pick on model'}
+                    <Crosshair className="mr-1 h-3.5 w-3.5" />{picking === side ? 'Click the model…' : 'Pick on the model'}
                   </Button>
                   {point && onUsePoint && <Button size="sm" variant="outline" onClick={() => onUsePoint(side)} title="Takes X, Y and Z0 from the point you picked on the model">Use the picked point</Button>}
                   {(zero[side]) && <Button size="sm" variant="ghost" onClick={() => onChange({ ...zero, [side]: undefined })}>Reset</Button>}

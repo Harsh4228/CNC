@@ -22,13 +22,30 @@ Permissions: `cam.view` (open models, make code), `cam.use` (upload, change the 
 
 Making code changes nothing.
 
+## The CAM job screen (guided workspace)
+
+The screen follows how a programmer works. The **step bar** (Model, Setup, Operations, Code, Check) shows one step at a time;
+nothing typed or picked is lost when you move between steps. **Make code** (top right) reads the model and writes the
+automatic programs from the settings.
+
+| Step | What is on it |
+|---|---|
+| **Model** | The 3D model, wide: click a face for its size, a second to measure, cut it open, see the drawing's diameters checked. |
+| **Setup** | Where zero is (per side: part axis, corner, hole, typed or picked on the model), the work offset, climb or conventional milling; then grouped, folded cards for stock, cutting values, the lathe control and tools, the milling machine and control, pockets and end mills, program style. **Lathe extras** (part off, live tooling, centre drill, face grooves, zero per end) are folded. The 3D model stays beside it for picking the zero. |
+| **Operations** | Left: the ordered operation cards (kind, tool, one-line summary, move, remove). Right: one editor that shows only the fields of the chosen kind, in groups Tool, Cutting values and Advanced (folded); the tool library picker is folded under Tool. Holes and pockets are clicked on the 3D model beside it (shown as chips). "More operations" in the kind list holds thread milling, deep-hole drilling, rest milling and engraving. **Saved lists** and **3D roughing and tilted planes (3+2)** are folded. On a turned part a switch chooses Lathe or Milling and drilling. |
+| **Code** | Every program made, as tabs (automatic lathe ends, VMC sides, by hand, lathe by hand). Notes are folded under a count, the ones that need action first and open. Copy, download (file extension follows the control: Siemens `.mpf`, Heidenhain `.i`, others `.nc`) and save to a route step. |
+| **Check** | Tool path pictures, the holes and which are tapped, lathe threads, tolerances, and saving the setups to the route. |
+
+Which fields show for which operation kind, what blocks adding one, how a saved lathe plan is put back on the steps and how
+notes are ordered are pure rules in `apps/web/src/lib/camWorkspace.ts` (tests in `camWorkspace.test.ts`). The shared state of
+the by-hand milling work is `useHandState.ts`; the lathe options are shared between Setup and the lathe steps.
+
 ## By hand (VMC)
 
-The **By hand** tab: click holes and pockets on the model, add an operation (face milling, milling, spot drill, drill,
+The **Operations** step (was the By hand tab): click holes and pockets on the model, add an operation (face milling, milling, spot drill, drill,
 tap) with a tool number and, if wanted, speed and feed, put them in order, make the code. One program per side. It uses
 the same cutting code as the automatic programs (`manual.ts` → `mill.ts`). A lower face counts as open only when
-nothing uncut in the model lies over it. The working list is kept in the browser; **Saved lists** (below) keeps it on the server. Lathe work by hand is not there yet.
-On a turned part the same tab starts with **Lathe**: per end, choose which tool steps to make (rough face, rough and finish
+nothing uncut in the model lies over it. The working list is kept in the browser; **Saved lists** (below) keeps it on the server. On a turned part the same tab starts with **Lathe**: per end, choose which tool steps to make (rough face, rough and finish
 outside, rough and finish bore, grooves, threads), their order, and each one's tool word and speed. The code refuses an
 order that would crash (`lathe.ts`: finishing needs its roughing first; grooves and threads need their side finished).
 
@@ -51,7 +68,7 @@ their steps are named by the turned shape; the report says to check each step.
 **Templates per part family**: a list marked as a template (with a free-text part family and an optional item category, as in
 Master → Items) is listed for every model (`GET /cam/operation-lists/templates`). Applying one is the same mapping as a copy.
 
-Not done: a screen for lathe lists (the API accepts them), matching by pocket shape beyond the outline's size, and
+Saved lists work for the lathe too: the lathe steps (in the Operations step) have their own Saved lists with the plan and the lathe options kept together; loading one puts the options back and the steps in the saved order. Not done: matching by pocket shape beyond the outline's size, and
 matching pockets whose outline is not the same shape but has the same box.
 
 ### Work zero (VMC by hand)

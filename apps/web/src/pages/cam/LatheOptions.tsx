@@ -53,11 +53,11 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
   const word = (v: string) => v.toUpperCase().replace(/\s/g, '')
   const applyPreset = (x: PresetPatch) => onChange({ ...extra, live: { ...l, ...x.live }, partOff: { ...p, ...x.partOff } })
   return (
-    <div className="space-y-3 rounded-md border p-3">
+    <div className="space-y-4">
       <div>
         <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={p.on} onChange={e => part({ on: e.target.checked })} />Part off (cut the finished part from the bar)</label>
         {p.on && (
-          <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <FormField label="Part off at end">
               <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={p.end} onChange={e => part({ end: e.target.value as 'A' | 'B' })}>
                 <option value="B">B (the last clamping)</option><option value="A">A</option>
@@ -87,7 +87,7 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
               The holes come from the model; the drill is the diameter you give (empty: the most common hole).
             </p>
             <div className="mt-2"><ControlPresets onApply={applyPreset} /></div>
-            <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               <FormField label="Live tool"><Input value={l.tool} maxLength={5} onChange={e => live({ tool: e.target.value.toUpperCase() })} /></FormField>
               <FormField label="Drill diameter (mm)"><Num label="Drill diameter" value={l.drillDia} onChange={n => live({ drillDia: n })} /></FormField>
               <FormField label="Live tool speed (rpm)"><Num label="Live tool speed" value={l.rpm} onChange={ln('rpm')} /></FormField>
@@ -108,7 +108,7 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
       <div>
         <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={dr.centre || dr.drill} onChange={e => drillSet({ centre: e.target.checked, drill: e.target.checked })} />Centre drill and drill on the centre line</label>
         {(dr.centre || dr.drill) && (
-          <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={dr.centre} onChange={e => drillSet({ centre: e.target.checked })} />Centre drill</label>
             <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={dr.drill} onChange={e => drillSet({ drill: e.target.checked })} />Drill</label>
             <FormField label="Centre drill tool"><Input value={dr.centreTool} maxLength={5} onChange={e => drillSet({ centreTool: e.target.value.toUpperCase() })} /></FormField>
@@ -132,7 +132,7 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
       <div>
         <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={pg.on} onChange={e => profSet({ on: e.target.checked })} />Recesses with angled or rounded walls (undercuts) with the grooving tool</label>
         {pg.on && (
-          <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <FormField label="Insert corner radius (mm)" hint="From the insert; 0 = sharp"><Num label="Insert corner radius" value={pg.cornerR} onChange={n => { if (n !== null) profSet({ cornerR: n }) }} /></FormField>
             <FormField label="Metal allowed to stay (mm)" hint="A recess the tool would leave more in is not cut"><Num label="Metal allowed to stay" value={pg.tolerance} onChange={n => { if (n !== null) profSet({ tolerance: n }) }} /></FormField>
           </div>
@@ -143,7 +143,7 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
         {fg.on && (
           <>
             <p className="mt-1 text-xs text-muted-foreground">The model does not say where face grooves are: list them. Z is the face, the blade&apos;s offset is on its OUTER diameter corner. Check the blade&apos;s curve against the groove diameter in its catalogue.</p>
-            <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               <FormField label="Face grooving tool"><Input value={fg.tool} maxLength={5} onChange={e => faceSet({ tool: e.target.value.toUpperCase() })} /></FormField>
               <FormField label="Blade width (mm)"><Num label="Face blade width" value={fg.width} onChange={fn('width')} /></FormField>
               <FormField label="Smallest groove Ø the blade fits"><Num label="Face smallest diameter" value={fg.minDia} onChange={fn('minDia')} /></FormField>
@@ -153,7 +153,7 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
               <FormField label="Peck depth (mm)"><Num label="Face peck" value={fg.peck} onChange={fn('peck')} /></FormField>
             </div>
             {fg.grooves.map((g, i) => (
-              <div key={i} className="mt-2 grid grid-cols-2 items-end gap-3 md:grid-cols-5">
+              <div key={i} className="mt-2 grid grid-cols-2 items-end gap-3 sm:grid-cols-3">
                 <FormField label="End"><select className={sel} value={g.end} onChange={e => faceSet({ grooves: fg.grooves.map((x, j) => j === i ? { ...x, end: e.target.value as 'A' | 'B' } : x) })}><option value="A">A</option><option value="B">B</option></select></FormField>
                 <FormField label="Outer diameter (mm)"><Num label={`Groove ${i + 1} outer diameter`} value={g.dia} onChange={n => { if (n !== null) faceSet({ grooves: fg.grooves.map((x, j) => j === i ? { ...x, dia: n } : x) }) }} /></FormField>
                 <FormField label="Width (mm)"><Num label={`Groove ${i + 1} width`} value={g.width} onChange={n => { if (n !== null) faceSet({ grooves: fg.grooves.map((x, j) => j === i ? { ...x, width: n } : x) }) }} /></FormField>

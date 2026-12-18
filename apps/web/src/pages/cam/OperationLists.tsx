@@ -1,5 +1,5 @@
 /**
- * Saved lists: By-hand operation lists kept on the server per model, copied to a similar model (holes matched by
+ * Saved lists (shown inside a folded section by the screens that mount it): By-hand operation lists kept on the server per model, copied to a similar model (holes matched by
  * diameter and place, pockets by size) and shared as templates per part family. What cannot be matched is listed;
  * nothing is dropped silently. The By-hand screen still keeps its working list in this browser as a fallback.
  */
@@ -14,7 +14,7 @@ import { FormField } from '@/components/shared/FormField'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { Modal } from '@/components/shared/Modal'
 import { usePermissions } from '@/hooks/usePermissions'
-import { camApi, camListApi, type CamCopyResult, type CamListKind, type CamListRow, type CamModelRow, type CamVmcPayload } from '@/lib/api'
+import { camApi, camListApi, type CamCopyResult, type CamListKind, type CamListRow, type CamModelRow } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 
 interface Props {
@@ -23,7 +23,7 @@ interface Props {
   /** What is on the screen now; null when there is nothing to save yet */
   current: unknown | null
   /** Put a loaded or copied list on the screen */
-  onLoad: (payload: CamVmcPayload) => void
+  onLoad: (payload: unknown) => void
 }
 
 type Source = { id: string; name: string; toThis?: boolean }
@@ -49,7 +49,7 @@ export function OperationLists({ revId, kind, current, onLoad }: Props) {
   })
   const load = useMutation({
     mutationFn: (id: string) => camListApi.get(id),
-    onSuccess: (full) => { onLoad(full.payload as CamVmcPayload); toast({ title: 'List loaded', description: `"${full.name}" is on the screen. Make the code again.` }) },
+    onSuccess: (full) => { onLoad(full.payload); toast({ title: 'List loaded', description: `"${full.name}" is on the screen. Make the code again.` }) },
     onError: fail('Could not load the list'),
   })
   const remove = useMutation({
@@ -60,9 +60,8 @@ export function OperationLists({ revId, kind, current, onLoad }: Props) {
 
   const mine = lists.data ?? []
   return (
-    <details className="rounded-md border p-3 text-sm">
-      <summary className="cursor-pointer font-medium">Saved lists (kept on the server for this model, copy to another model, templates)</summary>
-      <div className="mt-3 space-y-4">
+    <div className="text-sm">
+      <div className="space-y-4">
         {canUse && (
           <div className="flex flex-wrap items-end gap-2">
             <FormField label="Save the operations now on the screen as"><Input aria-label="List name" className="w-60" maxLength={150} placeholder="e.g. Flange, both ends" value={name} onChange={e => setName(e.target.value)} /></FormField>
@@ -114,12 +113,12 @@ export function OperationLists({ revId, kind, current, onLoad }: Props) {
       <ConfirmDialog open={!!removing} onOpenChange={o => { if (!o) setRemoving(null) }} title="Delete this saved list?"
         description={removing ? `"${removing.name}" will be deleted for good. The operations on the screen are not changed.` : ''}
         confirmLabel="Delete list" isLoading={remove.isPending} onConfirm={() => { if (removing) remove.mutate(removing.id) }} />
-    </details>
+    </div>
   )
 }
 
 /** Copy to another model, or apply a template to this one: first the mapping is shown, then it is saved or loaded */
-function CopyDialog({ source, revId, kind, onLoad, onClose, onSaved }: { source: Source; revId: string; kind: CamListKind; onLoad: (p: CamVmcPayload) => void; onClose: () => void; onSaved: () => void }) {
+function CopyDialog({ source, revId, kind, onLoad, onClose, onSaved }: { source: Source; revId: string; kind: CamListKind; onLoad: (p: unknown) => void; onClose: () => void; onSaved: () => void }) {
   const [search, setSearch] = useState('')
   const [target, setTarget] = useState<Pick<CamModelRow, 'revId' | 'drawingNo'> | null>(source.toThis ? { revId, drawingNo: 'this model' } : null)
   const [result, setResult] = useState<CamCopyResult | null>(null)

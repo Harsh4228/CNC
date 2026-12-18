@@ -1,25 +1,33 @@
 /**
- * Lathe by hand: per end, choose which tool steps to make, put them in order and give each its tool word and speed.
+ * Operations step, lathe: per end, choose which tool steps to make, put them in order and give each its tool word and speed.
  * The server refuses an order that would crash (finishing before roughing, grooving before the diameter is finished).
+ * Part-off, live tooling and the other lathe options are in the Setup step (the same `extra` is shared); the code made
+ * here is shown in the Code step. Saved lists work for the lathe too: the plan and the options are kept together.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Play } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
-import { camApi, type CamRouteStep, type CamStepPlan } from '@/lib/api'
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { camApi, type CamResult, type CamStepPlan } from '@/lib/api'
 import type { CamSettings } from '@/lib/camSettings'
+import { applyPlan, planOf } from '@/lib/camWorkspace'
 import { apiMessage } from '@/lib/errors'
-import { CamProgram } from './CamProgram'
-import { LatheOptions, loadLatheExtra, type LatheExtra } from './LatheOptions'
+import { Fold, Help, Hint, Panel } from './CamUi'
+import type { LatheExtra } from './LatheOptions'
+import { OperationLists } from './OperationLists'
 
 interface Row { key: string; title: string; on: boolean; tool: string; speed: string }
+type LathePayload = CamSettings & { plan: CamStepPlan }
 
-export function LatheByHand({ revId, fileName, settings: base, steps }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null }) {
-  // Parting off and live tooling are chosen here and kept in this browser; both start switched off
-  const [extra, setExtra] = useState<LatheExtra>(loadLatheExtra)
+export function LatheByHand({ revId, settings: base, extra, onExtra, onMade, onReset }: {
+  revId: string; settings: CamSettings; extra: LatheExtra; onExtra: (e: LatheExtra) => void
+  /** The code made, and "the code on screen is out of date" */
+  onMade: (r: CamResult) => void; onReset: () => void
+}) {
   const settings: CamSettings = { ...base, lathe: { ...base.lathe, ...extra } }
   // The steps each end can make, with the tool words of the settings
   const lathe = JSON.stringify(settings.lathe)
@@ -28,72 +36,85 @@ export function LatheByHand({ revId, fileName, settings: base, steps }: { revId:
     queryFn: () => camApi.latheByHand(revId, settings, {}),
   })
   const [rows, setRows] = useState<Record<'A' | 'B', Row[]>>({ A: [], B: [] })
+  const [end, setEnd] = useState<'A' | 'B'>('A')
+  // A loaded list whose options differ is applied once the steps are read again with those options
+  const pending = useRef<CamStepPlan | null>(null)
   useEffect(() => {
     if (!data) return
-    const of = (end: 'A' | 'B') => (data.setups.find(s => s.end === end)?.steps ?? []).map(s => ({ key: s.key, title: s.title, on: true, tool: s.tool, speed: '' }))
-    setRows({ A: of('A'), B: of('B') })
+    const of = (e: 'A' | 'B') => (data.setups.find(s => s.end === e)?.steps ?? []).map(s => ({ key: s.key, title: s.title, on: true, tool: s.tool, speed: '' }))
+    const plan = pending.current
+    pending.current = null
+    setRows({ A: applyPlan(of('A'), plan?.A), B: applyPlan(of('B'), plan?.B) })
   }, [data])
 
   const make = useMutation({
-    mutationFn: () => {
-      const plan: CamStepPlan = {}
-      for (const end of ['A', 'B'] as const) {
-        plan[end] = rows[end].filter(r => r.on).map(r => ({ key: r.key, tool: r.tool || undefined, speed: r.speed ? Number(r.speed) : undefined }))
-      }
-      return camApi.latheByHand(revId, settings, plan)
-    },
+    mutationFn: () => camApi.latheByHand(revId, settings, planOf(rows)),
+    onSuccess: onMade,
     onError: (e) => toast({ title: 'Could not make the code', description: apiMessage(e), variant: 'destructive' }),
   })
-
-  const update = (end: 'A' | 'B', i: number, patch: Partial<Row>) => { setRows(r => ({ ...r, [end]: r[end].map((x, j) => (j === i ? { ...x, ...patch } : x)) })); make.reset() }
-  const move = (end: 'A' | 'B', i: number, by: number) => {
+  const touched = () => { make.reset(); onReset() }
+  const update = (i: number, patch: Partial<Row>) => { setRows(r => ({ ...r, [end]: r[end].map((x, j) => (j === i ? { ...x, ...patch } : x)) })); touched() }
+  const move = (i: number, by: number) => {
     setRows((r) => { const list = [...r[end]]; list.splice(i + by, 0, ...list.splice(i, 1)); return { ...r, [end]: list } })
-    make.reset()
+    touched()
   }
 
-  // The options stay on screen while the model is read or a refusal is shown, so a refused value can be corrected
-  const options = <LatheOptions extra={extra} onChange={(e) => { setExtra(e); make.reset() }} />
-  if (isLoading) return <div className="space-y-4">{options}<p className="text-sm text-muted-foreground">Reading the model…</p></div>
-  if (error || !data) return <div className="space-y-4">{options}<Alert variant="destructive"><AlertDescription>{apiMessage(error)}</AlertDescription></Alert></div>
+  const load = (p: unknown) => {
+    const saved = p as Partial<LathePayload>
+    const next: LatheExtra = {
+      partOff: { ...extra.partOff, ...saved.lathe?.partOff }, live: { ...extra.live, ...saved.lathe?.live }, drill: { ...extra.drill, ...saved.lathe?.drill },
+      faceGroove: { ...extra.faceGroove, ...saved.lathe?.faceGroove }, profileGroove: { ...extra.profileGroove, ...saved.lathe?.profileGroove },
+      zero: { A: { ...extra.zero.A, ...saved.lathe?.zero?.A }, B: { ...extra.zero.B, ...saved.lathe?.zero?.B } },
+    }
+    const plan = saved.plan ?? {}
+    const changed = JSON.stringify({ ...base.lathe, ...next }) !== lathe
+    if (changed) pending.current = plan
+    setRows(r => ({ A: applyPlan(r.A, plan.A), B: applyPlan(r.B, plan.B) }))
+    if (changed) onExtra(next)
+    touched()
+  }
 
+  const lists = (
+    <OperationLists revId={revId} kind="LATHE" current={data && rows.A.concat(rows.B).some(r => r.on) ? { ...settings, plan: planOf(rows) } satisfies LathePayload : null} onLoad={load} />
+  )
+  if (isLoading) return <LoadingSpinner />
+  if (error || !data) return <Alert variant="destructive"><AlertDescription>{apiMessage(error)}</AlertDescription></Alert>
+
+  const list = rows[end]
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Lathe: choose which tool steps to make at each end, their order, and the tool and speed of each. The cutting values (depth, feed, stock) are the settings on the left.
-        Centre drill and drill come after the rough face and before the bore. Finishing must come after roughing, grooves, undercuts, face grooves, threads and live tool holes after the finishing of their side, and parting off is always last: the code refuses another order.
-      </p>
-      {options}
-      {(['A', 'B'] as const).map(end => (
-        <div key={end} className="rounded-md border p-3">
-          <p className="mb-2 text-sm font-semibold">End {end}</p>
-          {rows[end].length === 0 ? <p className="text-sm text-muted-foreground">Nothing to cut at this end.</p> : (
-            <ol className="divide-y">
-              {rows[end].map((r, i) => (
-                <li key={r.key} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                  <label className="flex min-w-48 flex-1 items-center gap-2"><input type="checkbox" checked={r.on} onChange={e => update(end, i, { on: e.target.checked })} />{r.title}</label>
-                  <Input aria-label={`${r.title} tool`} className="h-8 w-24" value={r.tool} maxLength={5} onChange={e => update(end, i, { tool: e.target.value.toUpperCase() })} />
-                  <Input aria-label={`${r.title} speed`} className="h-8 w-28" type="number" min={10} placeholder={r.key.startsWith('THREAD') || r.key.startsWith('LIVE') || r.key.endsWith('DRILL') ? 'rpm: auto' : 'm/min: auto'} value={r.speed} onChange={e => update(end, i, { speed: e.target.value })} />
-                  <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(end, i, -1)}><ArrowUp className="h-4 w-4" /></Button>
-                  <Button size="icon" variant="ghost" aria-label="Move down" disabled={i === rows[end].length - 1} onClick={() => move(end, i, 1)}><ArrowDown className="h-4 w-4" /></Button>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      ))}
-      <Button disabled={make.isPending} onClick={() => make.mutate()}><Play className="mr-2 h-4 w-4" />{make.isPending ? 'Making the code…' : 'Make lathe code from these steps'}</Button>
-
-      {make.data && (
-        <>
-          <Alert variant="destructive"><AlertDescription>Check this code on the control&apos;s graphics and dry run it before cutting metal.</AlertDescription></Alert>
-          {make.data.setups.map(s => (
-            <div key={s.end} className="space-y-2">
-              <p className="text-sm"><b>End {s.end}</b> · about {s.minutes} min</p>
-              <CamProgram key={s.code} code={s.code} notes={s.notes} steps={steps} controller="FANUC" fileName={`${fileName}-lathe-${s.end}.nc`} programNo={`${fileName}-L${s.end}`} />
-            </div>
+    <div className="min-w-0 space-y-4">
+      <Panel title="Lathe steps" help="Per end of the part: which cuts to make, in which order, with which tool and speed. Depth, feed and stock come from Setup."
+        aside={<div role="group" aria-label="End of the part" className="flex rounded-md border p-0.5">
+          {(['A', 'B'] as const).map(e => (
+            <button key={e} type="button" aria-pressed={end === e} onClick={() => setEnd(e)}
+              className={`min-h-9 rounded px-3 text-sm font-medium ${end === e ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>End {e} ({rows[e].filter(r => r.on).length})</button>
           ))}
-        </>
-      )}
+        </div>}>
+        {list.length === 0 ? <Hint>Nothing to cut at end {end}.</Hint> : (
+          <ol className="space-y-2">
+            {list.map((r, i) => (
+              <li key={r.key} className={`rounded-md border bg-background p-2 text-sm ${r.on ? '' : 'opacity-60'}`}>
+                <div className="flex items-center gap-2">
+                  <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 font-medium"><input type="checkbox" checked={r.on} onChange={e => update(i, { on: e.target.checked })} /><span className="truncate">{r.title}</span></label>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-4 w-4" /></Button>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Move down" disabled={i === list.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-4 w-4" /></Button>
+                </div>
+                {r.on && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 pl-6">
+                    <Input aria-label={`${r.title} tool`} title="Tool word, for example T0101" className="h-9 w-24" value={r.tool} maxLength={5} onChange={e => update(i, { tool: e.target.value.toUpperCase() })} />
+                    <Input aria-label={`${r.title} speed`} className="h-9 w-32" type="number" min={10} placeholder={r.key.startsWith('THREAD') || r.key.startsWith('LIVE') || r.key.endsWith('DRILL') ? 'rpm: auto' : 'm/min: auto'} value={r.speed} onChange={e => update(i, { speed: e.target.value })} />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button disabled={make.isPending} onClick={() => make.mutate()}><Play className="mr-2 h-4 w-4" />{make.isPending ? 'Making the code…' : 'Make lathe code from these steps'}</Button>
+          <Help text="Finishing must come after roughing. Grooves, undercuts, face grooves, threads and live tool holes come after the finishing of their side. Parting off is always last. The code is refused for any other order." />
+        </div>
+      </Panel>
+      <Fold title="Saved lists" summary="keep, copy to another model, templates">{lists}</Fold>
     </div>
   )
 }
