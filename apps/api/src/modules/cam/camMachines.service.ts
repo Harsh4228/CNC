@@ -6,6 +6,7 @@ import { writeAudit } from '@/services/auditLog'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { readCodeTime } from './codeTime'
 import { checkProgram, programCost, type MachineSpec, type WorkZeroAt } from './machineCheck'
+import { buildReleased, prepareKinematics, releaseBlockers, type ReleasePoint, type StoredKinematics } from './kinematics'
 import { insertProbing, ProbingError, type ProbeTemplate } from './probing'
 import { generateRoutine, insertRoutine, RoutineError, type RoutineInput } from './probeRoutine'
 import { PROBE_NOT_FOUND, PROBE_WORDS, sourceById } from './reference'
@@ -35,8 +36,9 @@ async function assertType(code: unknown) {
   if (!t) throw new AppError('That machine type is not in your machine types. Choose one from the list, or leave it empty.', 400)
 }
 
-const values = (b: Record<string, unknown>) => {
+const values = (b: Record<string, unknown>, before: StoredKinematics | null = null, userId = '') => {
   const out: Record<string, unknown> = { ...b }
+  if ('kinematics' in out) out.kinematics = prepareKinematics(out.kinematics as never, before, userId)
   for (const k of NUMS) if (k in out) out[k] = toText(out[k])
   return out
 }
@@ -57,7 +59,7 @@ export async function updateMachine(id: string, body: Record<string, unknown>, u
   if (typeof body.name === 'string' && body.name.toLowerCase() !== before.name.toLowerCase()) await assertNameFree(body.name, id)
   await assertType(body.machineType)
   return db.transaction(async (tx) => {
-    const [row] = await tx.update(camMachines).set({ ...values(body), updatedAt: new Date() } as never).where(eq(camMachines.id, id)).returning()
+    const [row] = await tx.update(camMachines).set({ ...values(body, before.kinematics as StoredKinematics | null, userId), updatedAt: new Date() } as never).where(eq(camMachines.id, id)).returning()
     await writeAudit(tx, { userId, action: body.isActive === false ? 'DEACTIVATE' : 'UPDATE', entityType: 'cam_machine', entityId: id, oldValues: before as never, newValues: row as never })
     return row
   })
@@ -117,4 +119,19 @@ export function probeRoutine(body: RoutineInput & { code?: string }) {
 export function probeWords() {
   const ids = [...new Set(PROBE_WORDS.map(w => w.source))]
   return { words: PROBE_WORDS, notFound: PROBE_NOT_FOUND, sources: ids.map(id => sourceById(id)).filter(Boolean) }
+/** A multi-axis path as a machine program. Refused, with plain reasons, unless the machine's kinematics and TCP word are typed and confirmed. */
+export async function releaseMultiAxis(id: string, body: { label: string; feed: number; points: ReleasePoint[] }) {
+  const [row] = await db.select().from(camMachines).where(eq(camMachines.id, id))
+  if (!row) throw new AppError('That machine was not found. Reload the list.', 404)
+  const r = buildReleased(row.kinematics as StoredKinematics | null, body)
+  if ('blocked' in r) throw new AppError(`Not released as a machine program. ${r.blocked.join(' ')}`, 422)
+  return { program: r.program, machine: row.name, warning: 'Experimental. Not proven on a machine. The words between the on and off lines are the ones typed by your shop.' }
+}
+
+/** What stops release for this machine (shown beside the multi-axis tools before anything is made) */
+export async function releaseStatus(id: string) {
+  const [row] = await db.select().from(camMachines).where(eq(camMachines.id, id))
+  if (!row) throw new AppError('That machine was not found. Reload the list.', 404)
+  const blockers = releaseBlockers(row.kinematics as StoredKinematics | null)
+  return { allowed: blockers.length === 0, blockers }
 }

@@ -2,7 +2,7 @@
 // axes), so a made program can be checked against the machine and its machining time priced. Typed in by the company; a
 // machine is switched off, never deleted. `machineType` is a code from the company's machine types (Master data): the hour
 // rate quotes use for that type (machine costs and the shop costs share) prices the program. Nothing here is guessed.
-import { boolean, integer, numeric, pgEnum, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
+import { boolean, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core'
 
 export const camMachineRotaryEnum = pgEnum('cam_machine_rotary', ['NONE', 'A', 'B', 'AB'])
 /** How the machine's own position display runs: 0 at the home end and minus to the far end (usual on Fanuc-type machines), or plus */
@@ -27,6 +27,8 @@ export const camMachines = pgTable('cam_machines', {
   rotary: camMachineRotaryEnum('rotary').notNull().default('NONE'),
   /** Code of the company's machine type whose hour rate prices a program on this machine; empty = no price */
   machineType: varchar('machine_type', { length: 30 }),
+  /** The kinematic chain the shop typed for simulation and multi-axis work (see modules/cam/kinematics.ts); null = not typed */
+  kinematics: jsonb('kinematics'),
   notes: text('notes'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
