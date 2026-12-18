@@ -19,7 +19,7 @@ import { PocketMap } from './CamViews'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
 
-const KINDS: Record<CamManualKind, string> = { FACE: 'Face milling', MILL: 'Milling (pocket / bore)', SPOT: 'Spot drill', DRILL: 'Drill', TAP: 'Tap', REAM: 'Ream', BORE: 'Fine bore (Fanuc)', CSINK: 'Countersink' }
+const KINDS: Record<CamManualKind, string> = { FACE: 'Face milling', MILL: 'Milling (pocket / bore)', SPOT: 'Spot drill', DRILL: 'Drill', TAP: 'Tap', REAM: 'Ream', BORE: 'Fine bore (Fanuc)', CSINK: 'Countersink', CHAMFER: 'Chamfer (edge of pocket / hole)' }
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm'
 const storeKey = (revId: string) => `cam-by-hand-${revId}`
 const load = (revId: string): CamManualOperation[] => {
@@ -32,12 +32,13 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   const features = shape?.features ?? []
   const [chosen, setChosen] = useState<string[]>([])
   const [ops, setOps] = useState<CamManualOperation[]>(() => load(revId))
-  const [form, setForm] = useState({ kind: 'DRILL' as CamManualKind, toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A' as 'A' | 'B', stock: '1', peck: '', dwell: '', shift: '0.5', csDia: '', left: false })
+  const [form, setForm] = useState({ kind: 'DRILL' as CamManualKind, toolNo: '', toolDia: '', rpm: '', feed: '', thread: '', side: 'A' as 'A' | 'B', stock: '1', peck: '', dwell: '', shift: '0.5', csDia: '', left: false, chamfer: '1', walls: false })
+  const [offset, setOffset] = useState(54)
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
   useEffect(() => { try { localStorage.setItem(storeKey(revId), JSON.stringify(ops)) } catch { /* not kept */ } }, [revId, ops])
 
   const make = useMutation({
-    mutationFn: () => camApi.manual(revId, { mill: settings.mill, operations: ops }),
+    mutationFn: () => camApi.manual(revId, { mill: { ...settings.mill, workOffset: offset }, operations: ops }),
     onError: (e) => toast({ title: 'Could not make the code', description: apiMessage(e), variant: 'destructive' }),
   })
   const change = (next: CamManualOperation[]) => { setOps(next); make.reset() }
@@ -47,7 +48,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
   const threads = threadsFor(picked.find(f => f.dia !== null)?.dia ?? 0)
   const thread = threads.find(t => t.name === form.thread)
   const nextTool = Math.max(0, ...ops.map(o => o.toolNo)) + 1
-  const needsDia = form.kind === 'MILL' || form.kind === 'FACE'
+  const needsDia = form.kind === 'MILL' || form.kind === 'FACE' || form.kind === 'CHAMFER'
   const missing = form.kind !== 'FACE' && !chosen.length ? 'Click a hole or pocket on the model first'
     : needsDia && !Number(form.toolDia) ? 'Give the cutter diameter'
       : form.kind === 'CSINK' && !Number(form.csDia) ? 'Give the countersink diameter'
@@ -59,6 +60,8 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
       toolDia: needsDia ? Number(form.toolDia) : undefined, rpm: optional(form.rpm), feed: optional(form.feed),
       ...(form.kind === 'TAP' && thread ? { thread: { name: thread.name, pitch: thread.pitch } } : {}),
       ...(form.kind === 'FACE' ? { side: form.side, stock: Number(form.stock) || 0 } : {}),
+      ...(form.kind === 'CHAMFER' ? { chamfer: Number(form.chamfer) || 1 } : {}),
+      ...(form.kind === 'MILL' && form.walls ? { walls: true } : {}),
       ...(form.kind === 'DRILL' ? { peck: optional(form.peck) } : {}),
       ...(form.kind === 'BORE' ? { shift: optional(form.shift), dwell: optional(form.dwell) } : {}),
       ...(form.kind === 'CSINK' ? { csDia: Number(form.csDia), dwell: optional(form.dwell) } : {}),
@@ -93,6 +96,14 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
         )}
       </div>
 
+      <div className="flex items-center gap-2 text-sm">
+        <label htmlFor="work-offset">Work offset</label>
+        <select id="work-offset" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={offset} onChange={e => { setOffset(Number(e.target.value)); make.reset() }}>
+          {[54, 55, 56, 57, 58, 59].map(n => <option key={n} value={n}>G{n}</option>)}
+        </select>
+        <span className="text-xs text-muted-foreground">X0 Y0 is the part axis, Z0 the outer face. Set the offset on the machine to that point.</span>
+      </div>
+
       <div className="rounded-md border p-3">
         <p className="mb-2 text-sm font-semibold">New operation</p>
         <div className="grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -102,7 +113,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
             </select>
           </FormField>
           <FormField label="Tool number"><Input type="number" min={1} max={99} placeholder={String(nextTool)} value={form.toolNo} onChange={e => set({ toolNo: e.target.value })} /></FormField>
-          {needsDia && <FormField label="Cutter Ø (mm)"><Input type="number" min={1} value={form.toolDia} onChange={e => set({ toolDia: e.target.value })} /></FormField>}
+          {needsDia && <FormField label={form.kind === 'CHAMFER' ? 'Tool tip Ø (mm)' : 'Cutter Ø (mm)'}><Input type="number" min={1} value={form.toolDia} onChange={e => set({ toolDia: e.target.value })} /></FormField>}
           {form.kind === 'TAP' && (
             <FormField label="Thread">
               <select aria-label="Thread" className={SELECT} value={form.thread} onChange={e => set({ thread: e.target.value })}>
@@ -117,6 +128,8 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
               <FormField label="Stock to remove (mm)"><Input type="number" min={0} value={form.stock} onChange={e => set({ stock: e.target.value })} /></FormField>
             </>
           )}
+          {form.kind === 'CHAMFER' && <FormField label="Chamfer width (mm)"><Input type="number" min={0.1} step="0.1" value={form.chamfer} onChange={e => set({ chamfer: e.target.value })} /></FormField>}
+          {form.kind === 'MILL' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.walls} onChange={e => set({ walls: e.target.checked })} />Contour only (finish the walls)</label>}
           {form.kind === 'DRILL' && <FormField label="Peck depth (mm)"><Input type="number" placeholder="auto" value={form.peck} onChange={e => set({ peck: e.target.value })} /></FormField>}
           {form.kind === 'CSINK' && <FormField label="Countersink Ø (90°)"><Input type="number" min={1} value={form.csDia} onChange={e => set({ csDia: e.target.value })} /></FormField>}
           {form.kind === 'BORE' && <FormField label="Shift at the bottom (mm)"><Input type="number" min={0} step="0.1" value={form.shift} onChange={e => set({ shift: e.target.value })} /></FormField>}
@@ -139,7 +152,7 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
               <li key={i} className="flex items-start gap-2 py-2 text-sm">
                 <span className="w-6 text-muted-foreground">{i + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{KINDS[o.kind]} · T{o.toolNo}{o.toolDia ? ` · Ø${o.toolDia}` : ''}{o.thread ? ` · ${o.thread.name}${o.leftHand ? ' (left hand)' : ''}` : ''}{o.csDia ? ` · Ø${o.csDia} countersink` : ''}{o.peck ? ` · peck ${o.peck}` : ''}{o.shift ? ` · shift ${o.shift}` : ''}{o.dwell ? ` · dwell ${o.dwell}s` : ''}{o.rpm ? ` · ${o.rpm} rpm` : ''}{o.feed ? ` · F${o.feed}` : ''}</p>
+                  <p className="font-medium">{KINDS[o.kind]} · T{o.toolNo}{o.toolDia ? ` · Ø${o.toolDia}` : ''}{o.walls ? ' · contour only' : ''}{o.chamfer ? ` · chamfer ${o.chamfer}` : ''}{o.thread ? ` · ${o.thread.name}${o.leftHand ? ' (left hand)' : ''}` : ''}{o.csDia ? ` · Ø${o.csDia} countersink` : ''}{o.peck ? ` · peck ${o.peck}` : ''}{o.shift ? ` · shift ${o.shift}` : ''}{o.dwell ? ` · dwell ${o.dwell}s` : ''}{o.rpm ? ` · ${o.rpm} rpm` : ''}{o.feed ? ` · F${o.feed}` : ''}</p>
                   <p className="text-xs text-muted-foreground">{o.kind === 'FACE' ? `Side ${o.side}, ${o.stock} mm stock` : o.features.map(nameOf).join('; ')}</p>
                 </div>
                 <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-4 w-4" /></Button>

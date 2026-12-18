@@ -4,11 +4,13 @@
 import type { Hole } from './features'
 import { round3 } from './features'
 import { rotaryProgram } from './rotary'
-import { type P2, type Pocket, type PocketPath, type Seg2, along, circleLoop, dist, inside, openPath, pocketPath, polygonOf } from './pockets'
+import { type P2, type Pocket, type PocketPath, type Seg2, along, circleLoop, dist, inside, offsetLoop, openPath, pocketPath, polygonOf } from './pockets'
 
 export interface Tap { holeDia: number; name: string; pitch: number; drillDia: number }
 export interface MillSettings {
   dialect: 'FANUC' | 'SIEMENS'
+  /** Work offset word: 54 for G54 (the default) … 59 */
+  workOffset?: number
   programNo: number
   spot: boolean
   drillSpeed: number
@@ -48,8 +50,13 @@ export interface DrillProgram {
 
 /** One operation chosen by hand (manual.ts): only that kind of cutting, with the person's tool and values */
 export interface ByHandOp {
-  kind: 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK'
+  kind: 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK' | 'CHAMFER'
   toolNo: number
+  /** Chamfer: its width at the face (mm) and the tool's flat tip diameter (a 90° chamfer mill) */
+  chamfer?: number
+  tip?: number
+  /** Milling: cut the finished walls only (the pocket is roughed by another operation) */
+  walls?: boolean
   /** Peck depth of a drill (mm); dwell at the bottom (s); fine boring shift (mm); countersink diameter (90°); tapping left hand */
   peck?: number
   dwell?: number
@@ -108,23 +115,24 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
     const counterbore = (h: Hole) => !!h.note?.startsWith('Counterbore')
     const big = (h: Hole) => !h.note && h.dia > s.maxDrill
     // By hand, every hole given to a milling operation is bored round with the end mill
-    const toMill = (h: Hole) => hand ? hand.kind === 'MILL' && (counterbore(h) || !h.note) : counterbore(h) || big(h)
+    const toMill = (h: Hole) => hand ? hand.kind === 'CHAMFER' ? !h.note : hand.kind === 'MILL' && (counterbore(h) || !h.note) : counterbore(h) || big(h)
     const round = onSide.filter(toMill).map(h => ({
       hole: h, pocket: { side, top: h.top, floor: h.bottom, through: h.through && (hand ? !counterbore(h) : big(h)), loops: [circleLoop([h.x, h.y], h.dia / 2)] } as Pocket,
     }))
     const here = hand ? (hand.kind === 'MILL' ? [] : onSide.filter(h => !h.note)) : onSide.filter(h => !h.note && !big(h))
 
     const milled: Milled[] = []
+    const chamfering = hand?.kind === 'CHAMFER'
     // Steps and open slots first, the highest first: a pocket may lie in the floor of one
     const inOrder = pockets.filter(p => p.side === side).sort((a, b) => Number(!a.open) - Number(!b.open) || (a.open ? b.floor - a.floor : b.top - a.top))
-    for (const [i, pocket] of inOrder.entries()) {
+    for (const [i, pocket] of (chamfering ? [] : inOrder).entries()) {
       const path = fit(pocket)
       const label = `${pocket.open ? 'Step / open slot' : 'Pocket'} ${i + 1} (${round3((pocket.open ? 0 : pocket.top) - pocket.floor)} deep${pocket.through ? ', through' : ''})`
       if (path) milled.push({ pocket, path, name: label })
       else notes.push(`${label} is NOT milled: none of the end mills fits it.`)
       if (path?.left) notes.push(`${label}: part of the floor is out of this cutter's reach (corners or narrow places). Check it.`)
     }
-    for (const { hole, pocket } of round) {
+    for (const { hole, pocket } of (chamfering ? [] : round)) {
       const path = fit(pocket)
       const where = `Ø${hole.dia} at X${hole.x} Y${hole.y}`
       if (path) {
@@ -136,7 +144,7 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
 
     const face = s.face.on && block && (hand ? side === hand.faceSide : side === 'A' || here.length || milled.length) ? s.face : null
     // With nothing to cut, the reasons are still handed back
-    if (!here.length && !milled.length && !face && !notes.length) return []
+    if (!here.length && !milled.length && !face && !notes.length && !chamfering) return []
     if (side === 'B') notes.push('Side B: the part is turned over about its X axis.')
 
     const fanuc = s.dialect === 'FANUC'
@@ -155,8 +163,8 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
       const rpm = hand?.rpm ?? Math.round(Math.min(6000, 1000 * s.millSpeed / (Math.PI * dia)))
       const feed = hand?.feed ?? Math.max(1, Math.round(rpm * s.flutes * s.feedPerTooth))
       code.push(note(`T${t} = ${title}`), fanuc ? `T${t} M06` : `T${t} M6`)
-      if (fanuc) code.push(`G54 G00 X0. Y0.`, `S${rpm} M03`, `G43 Z${num(s.safeZ)} H${t} M08`)
-      else code.push(`S${rpm} M3`, 'G54 G0 X0. Y0.', `Z${num(s.safeZ)} D1 M8`)
+      if (fanuc) code.push(`G${s.workOffset ?? 54} G00 X0. Y0.`, `S${rpm} M03`, `G43 Z${num(s.safeZ)} H${t} M08`)
+      else code.push(`S${rpm} M3`, `G${s.workOffset ?? 54} G0 X0. Y0.`, `Z${num(s.safeZ)} D1 M8`)
       body(feed)
       code.push(`G00 Z${num(s.safeZ)} M09`, 'M05', ...(fanuc ? ['G91 G28 Z0.', 'G90', 'M01'] : ['M1']))
       minutes += 0.2
@@ -217,6 +225,36 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
       || (!block && !hand!.above.some(p => p.side === side && p !== m.pocket && Math.abs(p.floor - m.pocket.top) < 0.01 && inside(m.pocket.loops[0][0].from, p.loops.map(polygonOf))))
       || [...(hand?.cut.filter(p => p.side === side) ?? []), ...milled.slice(0, k).map(o => o.pocket)]
         .some(p => Math.abs(p.floor - m.pocket.top) < 0.01 && inside(m.pocket.loops[0][0].from, p.loops.map(polygonOf)))
+    if (chamfering) {
+      const c = hand!.chamfer ?? 0, tip = hand!.tip ?? 0
+      const ready: { pocket: Pocket; loops: Seg2[][] }[] = []
+      const todo = [
+        ...inOrder.filter(p => !p.open).map((pocket, i) => ({ pocket, label: `Pocket ${i + 1}` })),
+        ...round.map(({ hole, pocket }) => ({ pocket, label: `Ø${hole.dia} at X${hole.x} Y${hole.y}` })),
+      ]
+      for (const { pocket, label } of todo) {
+        const loops = pocket.loops.map(l => offsetLoop(l, tip / 2))
+        if (!loops.every((l): l is Seg2[] => !!l && l.length > 0)) notes.push(`${label} is NOT chamfered: the tool tip Ø${tip} does not fit inside it.`)
+        else if (pocket.top - pocket.floor < c + 0.2) notes.push(`${label} is NOT chamfered: it is not deeper than the chamfer.`)
+        else if (!openedTo({ pocket } as Milled, 0)) notes.push(`${label} is NOT chamfered: its face is not open yet. Mill what covers it first.`)
+        else ready.push({ pocket, loops })
+      }
+      if (ready.length) {
+        millTool(`CHAMFER MILL ${round3(tip)}`, tip + 2 * c, (feed) => {
+          const plunge = Math.max(1, Math.round(feed / 3))
+          for (const { pocket, loops } of ready) {
+            for (const loop of loops) {
+              moveTo(loop[0].from, pocket.top)
+              line(loop[0].from, plunge, pocket.top - c)
+              follow(loop, feed)
+              paths.push(loop.flatMap(seg => along(seg, 1)))
+            }
+          }
+        })
+        notes.push(`Chamfer ${c} mm: a 90° chamfer mill with a flat tip of Ø${tip}, tip at ${c} mm below the face, centre ${tip / 2} mm from the wall. Set the tool length to the tip.`)
+      }
+    }
+
     for (const run of runs) {
       const dia = run[0].path.tool
       millTool(`END MILL ${round3(dia)}`, dia, (feed) => {
@@ -232,7 +270,7 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
           let above = top
           for (let k = 1; k <= levels; k++) {
             const level = k === levels ? bottom : top - depth * k / levels
-            for (const [from, to] of path.rows) {
+            for (const [from, to] of hand?.walls ? [] : path.rows) {
               moveTo(from, above)
               if (dist(from, to) >= dia) {
                 // Ramp down along the row, then clean the ramp on the way back and forward
@@ -242,13 +280,13 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
                 if (dist(from, to) > 0.01) line(to, feed)
               }
             }
-            for (const loop of path.semi) {
+            for (const loop of hand?.walls ? [] : path.semi) {
               moveTo(loop[0].from, above)
               line(loop[0].from, plunge, level)
               follow(loop, feed)
             }
             // A slot with no room to clear is cut by the wall pass at every depth
-            if (!pocket.open && !path.rows.length && !path.semi.length) for (const loop of path.finish) { moveTo(loop[0].from, above); line(loop[0].from, plunge, level); follow(loop, feed) }
+            if (!hand?.walls && !pocket.open && !path.rows.length && !path.semi.length) for (const loop of path.finish) { moveTo(loop[0].from, above); line(loop[0].from, plunge, level); follow(loop, feed) }
             above = level
           }
           // Walls on size, in steps no deeper than the cutter is wide
@@ -286,6 +324,7 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
         }
       })
     }
+    if (hand?.walls && milled.length) notes.push('Contour only: the walls are cut at full width of the cutter with nothing roughed by this operation. Rough the pocket first.')
     if (milled.length) notes.push('Pockets are cut with the cutter centre on the path: no G41 offset. The end mill must be centre cutting.')
     if (milled.some(m => m.pocket.open)) notes.push('Steps and open slots run off the edge of the part: keep vices and clamps below the floors and out of the cutter\'s way.')
 
@@ -350,11 +389,11 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
       const first = op.holes[0].h
       code.push(note(`T${t} = ${op.label}`), fanuc ? `T${t} M06` : `T${t} M6`)
       if (fanuc) {
-        code.push(`G54 G00 X${num(first.x)} Y${num(first.y)}`)
+        code.push(`G${s.workOffset ?? 54} G00 X${num(first.x)} Y${num(first.y)}`)
         if (op.kind !== 'TAP') code.push(`S${rpm} M03`)
         code.push(`G43 Z${num(s.safeZ)} H${t} M08`)
       } else {
-        code.push(`S${rpm} M3`, `G54 G0 X${num(first.x)} Y${num(first.y)}`, `Z${num(s.safeZ)} D1 M8`, `F${num(feed).replace(/\.$/, '')}`)
+        code.push(`S${rpm} M3`, `G${s.workOffset ?? 54} G0 X${num(first.x)} Y${num(first.y)}`, `Z${num(s.safeZ)} D1 M8`, `F${num(feed).replace(/\.$/, '')}`)
       }
       minutes += 0.2
       for (const { h, z: depthZ } of op.holes) {

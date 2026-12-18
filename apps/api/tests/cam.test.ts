@@ -501,4 +501,24 @@ describe('programming by hand', () => {
     expect(() => one({ kind: 'TAP', thread: { name: 'M8', pitch: 1.25 }, leftHand: true }, 'SIEMENS')).toThrow('Fanuc only')
     expect(() => one({ kind: 'CSINK' })).toThrow('countersink diameter')
   })
+
+  test('chamfer, contour only, and the work offset', () => {
+    const block = readStepSolid(blockPart([{ outline: rect(10, 5, 60, 55), floor: 14 }]))
+    const shape = findFeatures(block)
+    const id = modelFeatures(shape, block).find(f => f.kind === 'POCKET')!.id
+    const run = (ops: never[], extra = {}) => manualPrograms(shape, ops, { ...mill, ...extra }, 'Block')[0]
+    const cham = run([{ kind: 'CHAMFER', features: [id], toolNo: 4, toolDia: 4, chamfer: 1 }] as never)
+    expect(cham.tools).toEqual(['T4 CHAMFER MILL 4'])
+    // The tip goes 1 mm below the face
+    expect(cham.code).toMatch(/G01 .*Z-1\. F/)
+    expect(cham.notes.join(' ')).toContain('tip at 1 mm below the face')
+    const tooDeep = run([{ kind: 'CHAMFER', features: [id], toolNo: 4, toolDia: 4, chamfer: 14 }] as never)
+    expect(tooDeep.notes.join(' ')).toContain('not deeper than the chamfer')
+    // Contour only has no clearing rows: fewer cutting moves than the full pocket
+    const full = run([{ kind: 'MILL', features: [id], toolNo: 1, toolDia: 8 }] as never)
+    const walls = run([{ kind: 'MILL', features: [id], toolNo: 1, toolDia: 8, walls: true }] as never)
+    expect(walls.code.split('\n').length).toBeLessThan(full.code.split('\n').length)
+    expect(walls.notes.join(' ')).toContain('Rough the pocket first')
+    expect(run([{ kind: 'MILL', features: [id], toolNo: 1, toolDia: 8 }] as never, { workOffset: 56 }).code).toContain('G56 G00')
+  })
 })

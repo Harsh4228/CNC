@@ -53,11 +53,11 @@ export interface CamFrame { turned: boolean; o: [number, number, number]; d: [nu
 export interface CamShape { faces: CamFace[]; frame: CamFrame; freeform: number; unitNote: string; drawing: string | null; dimensions: CamDimension[]; features: CamFeature[] }
 /** A hole or pocket that can be picked on the model, with the faces that belong to it */
 export interface CamFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
-export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK'
+export type CamManualKind = 'FACE' | 'MILL' | 'SPOT' | 'DRILL' | 'TAP' | 'REAM' | 'BORE' | 'CSINK' | 'CHAMFER'
 export interface CamManualOperation {
   kind: CamManualKind; features: string[]; toolNo: number; toolDia?: number; rpm?: number; feed?: number
   thread?: { name: string; pitch: number }; side?: 'A' | 'B'; stock?: number
-  peck?: number; dwell?: number; shift?: number; csDia?: number; leftHand?: boolean
+  peck?: number; dwell?: number; shift?: number; csDia?: number; leftHand?: boolean; chamfer?: number; walls?: boolean
 }
 export type CamManualProgram = Omit<CamDrillProgram, 'side' | 'holes'> & { side: 'A' | 'B' }
 export interface CamRouteChange {
@@ -79,7 +79,7 @@ export const camApi = {
   generate: (revId: string, settings: CamSettings): Promise<CamResult> =>
     api.post(`/cam/models/${revId}/generate`, settings).then((r) => r.data),
   /** The programs for operations chosen by hand on the model; changes nothing */
-  manual: (revId: string, body: { mill: CamSettings['mill']; operations: CamManualOperation[] }): Promise<{ programs: CamManualProgram[] }> =>
+  manual: (revId: string, body: { mill: CamSettings['mill'] & { workOffset?: number }; operations: CamManualOperation[] }): Promise<{ programs: CamManualProgram[] }> =>
     api.post(`/cam/models/${revId}/manual`, body).then((r) => r.data),
   addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
     api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),

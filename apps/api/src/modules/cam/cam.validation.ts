@@ -45,6 +45,7 @@ export const generateSchema = z.object({
   }),
   mill: z.object({
     dialect: z.enum(['FANUC', 'SIEMENS']),
+    workOffset: z.number().int().min(54).max(59).optional(),
     programNo,
     spot: z.boolean(),
     drillSpeed: between(5, 300),
@@ -70,7 +71,7 @@ export type GenerateInput = z.infer<typeof generateSchema>
 export const manualSchema = z.object({
   mill: generateSchema.shape.mill,
   operations: z.array(z.object({
-    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK']),
+    kind: z.enum(['FACE', 'MILL', 'SPOT', 'DRILL', 'TAP', 'REAM', 'BORE', 'CSINK', 'CHAMFER']),
     features: z.array(z.string().regex(/^[HP]\d{1,4}$/)).max(300),
     toolNo: z.number().int().min(1).max(99),
     toolDia: between(1, 400).optional(),
@@ -82,6 +83,8 @@ export const manualSchema = z.object({
     shift: between(0, 5).optional(),
     csDia: between(1, 100).optional(),
     leftHand: z.boolean().optional(),
+    chamfer: between(0.1, 20).optional(),
+    walls: z.boolean().optional(),
     thread: z.object({ name: threadName, pitch: between(0.2, 8) }).optional(),
     side: z.enum(['A', 'B']).optional(),
     stock: between(0, 20).optional(),

@@ -21,6 +21,8 @@ export interface ManualOperation {
   shift?: number
   csDia?: number
   leftHand?: boolean
+  chamfer?: number
+  walls?: boolean
   thread?: { name: string; pitch: number }
   side?: 'A' | 'B'
   stock?: number
@@ -79,7 +81,7 @@ export function modelFeatures(part: PartFeatures, solid: Solid): ModelFeature[] 
 
 export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { side: 'A' | 'B' }
 
-const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping', REAM: 'reaming', BORE: 'fine boring', CSINK: 'countersinking' }
+const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping', CHAMFER: 'chamfering', REAM: 'reaming', BORE: 'fine boring', CSINK: 'countersinking' }
 
 export function manualPrograms(part: PartFeatures, operations: ManualOperation[], base: MillSettings, name: string): ManualProgram[] {
   const tools = new Map<number, string>()
@@ -111,9 +113,10 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
     tools.set(op.toolNo, key)
     if (op.kind === 'FACE' && part.turned) throw new Error(`${at}: this is a turned part; the lathe makes its end faces.`)
     if (op.kind === 'FACE' && done[op.side!]?.ops) throw new Error(`${at}: face milling must be the first operation of side ${op.side}.`)
+    if (op.kind === 'CHAMFER' && (!op.chamfer || !op.toolDia)) throw new Error(`${at}: give the chamfer width and the tool tip diameter.`)
     if (op.kind === 'CSINK' && !op.csDia) throw new Error(`${at}: give the countersink diameter.`)
     if (op.kind !== 'FACE' && !op.features.length) throw new Error(`${at}: nothing is chosen.`)
-    if (op.kind !== 'MILL' && op.kind !== 'FACE' && pockets.length) throw new Error(`${at}: a pocket can only be milled.`)
+    if (op.kind !== 'MILL' && op.kind !== 'FACE' && op.kind !== 'CHAMFER' && pockets.length) throw new Error(`${at}: a pocket can only be milled.`)
 
     const sides = op.kind === 'FACE' ? [op.side!] : (['A', 'B'] as const).filter(s => holes.some(h => h.hole.side === s) || pockets.some(p => p.side === s))
     for (const side of sides) {
@@ -129,7 +132,7 @@ export function manualPrograms(part: PartFeatures, operations: ManualOperation[]
       const state = done[side]
       const made = drillPrograms(
         mine.map(h => h.hole), settings, name, pockets.filter(p => p.side === side), part.turned ? undefined : part.extent, 0,
-        { kind: op.kind, toolNo: op.toolNo, rpm: op.rpm, feed: op.feed, peck: op.peck, dwell: op.dwell, shift: op.shift, csDia: op.csDia, leftHand: op.leftHand, cut: state?.cut ?? [], above, faceSide: op.side },
+        { kind: op.kind, toolNo: op.toolNo, rpm: op.rpm, feed: op.feed, peck: op.peck, dwell: op.dwell, shift: op.shift, csDia: op.csDia, leftHand: op.leftHand, chamfer: op.chamfer, tip: op.toolDia, walls: op.walls, cut: state?.cut ?? [], above, faceSide: op.side },
       ).find(p => p.side === side)
       if (!made) continue
 

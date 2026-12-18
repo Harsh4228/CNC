@@ -13,7 +13,7 @@ N IGES · N edit or draw the model · N draw stock or blank · N draw fixtures, 
 
 ## Setup
 P automatic setups (lathe ends, VMC sides) · P work zero (fixed rule, cannot be chosen) · P stock size (lathe) ·
-N choose work zero on the model · N choose machining direction · N safety planes per setup · N multiple work offsets ·
+N choose work zero on the model · N choose machining direction · N safety planes per setup · Y choose the work offset G54–G59 ·
 N tombstone / pallet
 
 ## Tools
@@ -32,7 +32,7 @@ P radial holes with 4th axis (automatic only) · N back bore · N deep-hole (gun
 
 ## Milling
 Y face mill · Y closed pockets with islands · Y slots · Y steps and open slots · Y finishing pass · P depth per pass ·
-N contour (profile) on picked edges · N chamfer milling · N corner rest milling · N engraving / text · N T-slot and
+Y contour (finish walls only) of picked pockets · Y chamfer of picked pockets and holes (90° chamfer mill) · N contour on free edges · N corner rest milling · N engraving / text · N T-slot and
 dovetail · N high-speed (trochoidal) paths · N helical entry · N lead in / lead out choice · N cutter compensation G41 /
 G42 · N climb / conventional choice
 
