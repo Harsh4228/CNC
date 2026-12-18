@@ -19,7 +19,7 @@ import { meshShape } from '@/lib/camMesh'
 import { loadCamSettings } from '@/lib/camSettings'
 import { errorMessage } from '@/lib/platformApi'
 import { detectMode, parseNc, type Mode, type V3 } from '@/lib/ncSim'
-import { MeshIndex, checkAgainstModel, checkCode, toWorld, type Checked, type Frame, type Issue } from '@/lib/ncSimWorld'
+import { MeshIndex, checkAgainstModel, checkCode, toWorld, zeroedFrame, type Checked, type Frame, type Issue } from '@/lib/ncSimWorld'
 import {
   StockGrid, StockRun, autoStock, buildFixtures, compareStock, defaultFixtureSettings, diameterFromLabel, exposedStock, fillModel, flaggedCells,
   fromLocal, partBounds, stockFromCode, toLocal, toolAxisLocal, voxelSize, type Comparison, type Fixture, type FixtureSettings, type SimIssue, type ToolDims,
@@ -50,7 +50,9 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
 
   const parsed = useMemo(() => parseNc(draft, mode), [draft, mode])
   const codeIssues = useMemo(() => checkCode(draft, parsed), [draft, parsed])
-  const world = useMemo(() => (shape ? parsed.segs.map(s => ({ a: toWorld(mode, s.a, s.angle, shape.frame, rot), b: toWorld(mode, s.b, s.angle, shape.frame, rot) })) : []), [parsed, shape, mode, rot])
+  // A lathe program whose Z0 is the stock face (or a plane in the part) is mapped with the finished face where the header puts it
+  const mapFrame = useMemo(() => (shape ? zeroedFrame(shape.frame, parsed) : null), [shape, parsed])
+  const world = useMemo(() => (shape && mapFrame ? parsed.segs.map(s => ({ a: toWorld(mode, s.a, s.angle, mapFrame, rot), b: toWorld(mode, s.b, s.angle, mapFrame, rot) })) : []), [parsed, shape, mapFrame, mode, rot])
 
   // The model's triangles, once; the checks run on demand (they take a few seconds on a big part)
   const meshes = useMemo(() => (shape ? meshShape(shape.faces) : []), [shape])
@@ -65,7 +67,7 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
     setTimeout(() => {
       try {
         indexRef.current ??= new MeshIndex(meshes.map(m => m.positions))
-        setModelChecks(checkAgainstModel(parsed, shape.frame, rot, indexRef.current))
+        setModelChecks(checkAgainstModel(parsed, mapFrame ?? shape.frame, rot, indexRef.current))
       } finally { setChecking(false) }
     }, 30)
   }
@@ -113,8 +115,8 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
   const toolView = useRef({ on: false, dimsFor: toolFor, mode, rot, bad: new Set<number>() })
   toolView.current = { on: showTool, dimsFor: toolFor, mode, rot, bad: new Set(simInfo.issues.map(i => i.line)) }
   const sim = useMemo(() => (grid && shape
-    ? new StockRun({ segs: parsed.segs, mode, rot, grid, fixtures, toolFor, toLocalPoint: (q, a) => toLocal(toWorld(mode, q, a, shape.frame, rot), shape.frame) })
-    : null), [grid, shape, parsed, mode, rot, fixtures, toolFor])
+    ? new StockRun({ segs: parsed.segs, mode, rot, grid, fixtures, toolFor, toLocalPoint: (q, a) => toLocal(toWorld(mode, q, a, mapFrame ?? shape.frame, rot), shape.frame) })
+    : null), [grid, shape, mapFrame, parsed, mode, rot, fixtures, toolFor])
   useEffect(() => { simRef.current = sim; setSimInfo({ done: 0, removedPct: 0, issues: [] }); setComparison(null) }, [sim])
 
   const buildIndex = () => { indexRef.current ??= new MeshIndex(meshes.map(m => m.positions)); return indexRef.current }

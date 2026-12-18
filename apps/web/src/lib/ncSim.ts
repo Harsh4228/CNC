@@ -23,10 +23,31 @@ export interface Parsed {
   notes: { line: number; text: string }[]
   mode: Mode
   lines: number
+  /** Where Z0 is, as the program header says: the finished face, the stock face, or a plane `depth` mm in (lathe) */
+  zero: { from: 'FACE' | 'STOCK' | 'SHOULDER'; depth: number } | null
+  /** Stock length from the header "(STOCK DIA .. - LENGTH ..)", for a stock-face zero */
+  stockLength: number | null
+  /** True when live tool moves (C axis) are in it: their seg.angle is the C angle */
+  live: boolean
+  /** Heidenhain ISO text: only G200 / G201 drilling is followed */
+  heidenhain: boolean
+}
+
+/** Heidenhain ISO text: "%NAME G71 *" at the start, or a G200 cycle definition with Q parameters */
+export const isHeidenhain = (code: string) => /^\s*%\S+\s+G7[01]\s*\*/.test(code) || /\bG20[01]\s+[A-Z]+\s*\n\s*Q\d+\s*=/i.test(code)
+
+/** Z0 as the program header says it ("(Z0 = STOCK FACE ON END A)", "(Z0 = PLANE 20 MM IN FROM THE FINISHED FACE ON END B)") */
+export function zeroFromCode(code: string): Parsed['zero'] {
+  const m = /\(Z0 = (STOCK FACE|PLANE\s+([\d.]+)\s+MM IN|FINISHED FACE)/i.exec(code)
+  if (!m) return null
+  if (/^STOCK/i.test(m[1])) return { from: 'STOCK', depth: 0 }
+  if (/^PLANE/i.test(m[1])) return { from: 'SHOULDER', depth: Number(m[2]) }
+  return { from: 'FACE', depth: 0 }
 }
 
 /** Which kind of program this is, from what the code says about itself (CAM's header, then its G-codes) */
 export function detectMode(code: string): Mode {
+  if (isHeidenhain(code)) return 'MILL_A'
   const head = code.split('\n').slice(0, 6).join(' ').toUpperCase()
   if (/4TH AXIS/.test(head)) return 'ROTARY'
   const side = /SIDE ([AB])\b/.exec(head), end = /END ([AB])\b/.exec(head)
@@ -74,12 +95,18 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
   let mcall = null as { name: string; args: number[] } | null
   // Lathe cycles
   let roughing: { kind: 71 | 72; depth: number; retract: number } | null = null
+  let cAng = 0, live = false, g74e = 0.5
+  const heid = isHeidenhain(code)
+  const q: Record<number, number> = {}               // Heidenhain Q parameters
+  let heidCycle: 'G200' | 'G201' | null = null
+  // Lathe live-tool drilling cycle (G81-G89 with C): modal until G80
+  let lfixed = null as { g: number; r: number; z: number; q: number } | null
 
   const unit = (v: number) => (inch ? v * 25.4 : v)
   const point = (x: number, y: number, z: number): V3 => [x, y, z]
   const add = (a: V3, b: V3, rapid: boolean, line: number, cycle?: string) => {
     if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9) return
-    segs.push({ a, b, rapid, tool, line, angle, ...(cycle && { cycle }) })
+    segs.push({ a, b, rapid, tool, line, angle: lathe ? cAng : angle, ...(cycle && { cycle }) })
   }
   // Where the tool starts is not in the program: the first move only sets the position
   let known = false
@@ -273,6 +300,32 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
     const has = (l: string) => w.some(x => x.letter === l)
     const get = (l: string) => w.find(x => x.letter === l)?.value
 
+    // Heidenhain ISO: Q parameters, G200 / G201 definitions, M99 calls them. Nothing else is followed.
+    if (heid) {
+      const qm = /^Q(\d+)\s*=\s*([-+]?\d*\.?\d+)/.exec(text)
+      if (qm) { q[Number(qm[1])] = Number(qm[2]); continue }
+      if (g.some(x => x === 200 || x === 201)) { heidCycle = g.includes(200) ? 'G200' : 'G201'; continue }
+      if (g.some(x => x === 207 || x === 2 || x === 3 || x === 41 || x === 42 || x === 73 || x === 76)) { note(line, 'Heidenhain ISO: only G200 / G201 drilling is simulated; this block (arc, tapping, compensation or other cycle) is not drawn') ; continue }
+      if (m.includes(99) && heidCycle && (has('X') || has('Y'))) {
+        const t = target(w)
+        moveTo([t[0], t[1], p[2]], true, line, 'drill')
+        initialZ = p[2]
+        const surface = unit(q[203] ?? 0), clear = unit(q[200] ?? 2), depth = unit(q[201] ?? 0)
+        drillAt(t[0], t[1], { g: heidCycle === 'G200' && (q[202] ?? Infinity) < Math.abs(depth) ? 83 : 81, r: surface + clear, z: surface + depth, q: unit(q[202] ?? 0) }, line)
+        continue
+      }
+    }
+
+    if (g.includes(10)) { note(line, 'G10 writes offset data: it is not a move, and the offset it sets is not applied to the path shown'); continue }
+    if (lathe && has('C')) { cAng = get('C')!; live = true }
+    // G50 X Z (Fanuc system A) / G92 X Y Z: the control is told where the tool is; nothing moves
+    if ((g.includes(50) && lathe) || g.includes(92)) {
+      if (has('X') || has('Z') || has('U') || has('W') || has('Y')) {
+        note(line, `G${g.includes(50) ? 50 : 92} with axis words sets the coordinate system (no move): the path before and after it is drawn in the program's own coordinates`)
+        const t = target(w); p = t; known = true
+      }
+      continue
+    }
     if (g.includes(20)) inch = true
     if (g.includes(21) || g.includes(71)) inch = false
     if (g.includes(90)) absolute = true
@@ -304,12 +357,13 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
         const prof = profileOf(get('P')!, get('Q')!, p)
         if (!prof) { note(line, `G${kind}: the profile blocks N${get('P')} to N${get('Q')} were not found`); continue }
         const allowX = Math.abs(get('U') ?? 0) / 2, allowZ = Math.abs(get('W') ?? 0)
-        const cyc = roughing ?? { kind: kind as 71 | 72, depth: 1, retract: 0.5 }
+        // Fanuc: depth and retract from the first line; Haas one block: D is the depth, no retract
+        const cyc = has('D') ? { kind: kind as 71 | 72, depth: unit(get('D')!), retract: 0.5 } : roughing ?? { kind: kind as 71 | 72, depth: 1, retract: 0.5 }
         rough({ ...cyc, kind: kind as 71 | 72 }, prof.pts, allowX, allowZ, line)
         // The control carries on after the profile's last block
         const stopAt = raw.findIndex((l, k) => k > i && new RegExp(`^\\s*N${get('Q')}(?!\\d)`).test(l.toUpperCase()))
         if (stopAt > i) i = stopAt
-      } else roughing = { kind: kind as 71 | 72, depth: unit(get('U') ?? get('D') ?? 1), retract: unit(get('R') ?? 0.5) }
+      } else roughing = { kind: kind as 71 | 72, depth: unit(get('U') ?? get('W') ?? get('D') ?? 1), retract: unit(get('R') ?? 0.5) }
       continue
     }
     if (lathe && g.includes(70) && has('P') && has('Q')) {
@@ -330,6 +384,47 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
         moveTo([start[0], 0, end[2]], true, line, 'thread')
         moveTo(start, true, line, 'thread')
       }
+      continue
+    }
+    if (lathe && g.includes(74)) {
+      // Peck drilling along Z: "G74 R<back off>" then "G74 Z<end> Q<peck, 0.001 mm if no point> F" (Haas: K = peck in mm)
+      if (!has('Z') && !has('W') && !has('X')) { if (has('R')) g74e = unit(get('R')!); continue }
+      const end = target(w), start: V3 = [...p]
+      const qm = /Q\s*(-?\d+\.?\d*)/.exec(text)?.[1]
+      const peck = has('K') ? unit(get('K')!) : qm === undefined ? 0 : qm.includes('.') ? unit(Number(qm)) : unit(Number(qm)) / 1000
+      if (has('X') && Math.abs(end[0] - start[0]) > 1e-6) { note(line, 'G74 with X is drawn as one straight cut (its X pecking is not followed)'); moveTo(end, false, line, 'groove'); moveTo(start, true, line, 'groove'); continue }
+      const dir = Math.sign(end[2] - start[2]) || -1
+      let z = start[2]
+      for (let guard = 0; guard < 500 && (end[2] - z) * dir > 1e-9; guard++) {
+        z = (end[2] - z) * dir > peck && peck > 0 ? z + dir * peck : end[2]
+        moveTo([start[0], 0, z], false, line, 'drill')
+        if ((end[2] - z) * dir > 1e-9) moveTo([start[0], 0, z - dir * g74e], true, line, 'drill')
+      }
+      moveTo(start, true, line, 'drill')
+      continue
+    }
+    // Live tool drilling cycles on a lathe (G81-G89 with the C axis): front = along Z (G81-G85), side = along X (G86-G89)
+    if (lathe && g.some(x => x >= 80 && x <= 89)) {
+      const cy = g.find(x => x >= 80 && x <= 89)!
+      if (cy === 80) { lfixed = null; continue }
+      const side = cy >= 86
+      const prev = lfixed
+      const zz = side ? (has('X') ? get('X')! / 2 : prev?.z) : (has('Z') ? get('Z')! : prev?.z)
+      const qm = /Q\s*(-?\d+\.?\d*)/.exec(text)?.[1]
+      lfixed = { g: cy, r: has('R') ? unit(get('R')!) : prev?.r ?? (side ? p[0] : p[2]), z: zz === undefined ? (side ? p[0] : p[2]) : unit(zz), q: qm === undefined ? prev?.q ?? 0 : unit(Number(qm)) / (qm.includes('.') ? 1 : 1000) }
+      note(line, `G${cy} on a lathe is read as the live tool drilling cycle (${side ? 'side, along X' : 'front, along Z'}), hole at the C angle: not used by our generators`)
+      const c = lfixed, here: V3 = [...p]
+      const at = (v: number): V3 => (side ? [v, 0, here[2]] : [here[0], 0, v])
+      const top = side ? here[0] : here[2]
+      moveTo(at(c.r), true, line, 'drill')
+      const dir = Math.sign(c.z - c.r) || -1
+      let d = c.r
+      for (let guard = 0; guard < 500 && (c.z - d) * dir > 1e-9; guard++) {
+        d = c.q > 0 && (c.z - d) * dir > c.q ? d + dir * c.q : c.z
+        moveTo(at(d), false, line, 'drill')
+        if ((c.z - d) * dir > 1e-9) moveTo(at(c.g === 83 || c.g === 87 ? c.r : d - dir), true, line, 'drill')
+      }
+      moveTo(at(top), true, line, 'drill')
       continue
     }
     if (lathe && g.includes(75)) {
@@ -411,7 +506,9 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
     }
   }
   if (!ended) note(raw.length, 'The program has no end (M30 / M02)')
-  return { segs, tools, notes, mode, lines: raw.length }
+  if (live) note(1, 'Live tool (C axis) moves: shown at their C angle round the axis, with C zero and direction as in the live tool settings (zero, not reversed). The live tool itself is drawn as a point, and the machine builder\'s M-codes are not read.')
+  if (heid) note(1, 'Heidenhain ISO: only G200 / G201 drilling called with M99 is drawn. Anything else is not simulated.')
+  return { segs, tools, notes, mode, lines: raw.length, zero: zeroFromCode(code), stockLength: /\(STOCK DIA\s+[\d.]+\s*-\s*LENGTH\s+([\d.]+)\)/i.exec(code)?.[1] ? Number(/\(STOCK DIA\s+[\d.]+\s*-\s*LENGTH\s+([\d.]+)\)/i.exec(code)![1]) : null, live, heidenhain: heid }
 }
 
 /** The extent of a path along each machine axis */

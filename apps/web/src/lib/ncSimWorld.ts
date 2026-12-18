@@ -12,12 +12,33 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const len = (a: V3) => Math.hypot(a[0], a[1], a[2])
 
+const radialAt = (f: Frame, r: number, deg: number): V3 => {
+  if (!deg) return mul(f.u, r)
+  const t = (deg * Math.PI) / 180
+  return add(mul(f.u, r * Math.cos(t)), mul(f.v, r * Math.sin(t)))
+}
+
+/**
+ * The frame to map a lathe program with: when the program's Z0 is the stock face, or a plane inside the part, the finished
+ * face is not at Z0 (header "(Z0 = ...)"). Z of the finished face is -(stock - part length) / 2 for a stock zero, +depth for a plane.
+ */
+export function zeroedFrame(f: Frame, parsed: Pick<Parsed, 'zero' | 'stockLength' | 'mode'>): Frame {
+  if (!f.turned || !parsed.zero || (parsed.mode !== 'LATHE_A' && parsed.mode !== 'LATHE_B')) return f
+  const part = f.zMax - f.zMin
+  const fz = parsed.zero.from === 'STOCK' ? (parsed.stockLength ? -(parsed.stockLength - part) / 2 : 0) : parsed.zero.from === 'SHOULDER' ? parsed.zero.depth : 0
+  if (!fz) return f
+  // world z = zMax + (z - fz) at end A, zMin - (z - fz) at end B
+  return { ...f, zMax: f.zMax - fz, zMin: f.zMin + fz }
+}
+
 /** A machine position (and A angle) as a point of the model */
 export function toWorld(mode: Mode, q: V3, angle: number, f: Frame, rot: RotaryAxis): V3 {
   const [x, y, z] = q
   switch (mode) {
-    case 'LATHE_A': return add(add(f.o, mul(f.d, f.zMax + z)), mul(f.u, x))
-    case 'LATHE_B': return add(add(f.o, mul(f.d, f.zMin - z)), mul(f.u, x))
+    // A lathe move is in the half section (X = radius). With the C axis (live tooling) `angle` is C: the point is turned
+    // round the axis, from the model's u towards v seen from end A (the other way seen from end B).
+    case 'LATHE_A': return add(add(f.o, mul(f.d, f.zMax + z)), radialAt(f, x, angle))
+    case 'LATHE_B': return add(add(f.o, mul(f.d, f.zMin - z)), radialAt(f, x, -angle))
     case 'MILL_A': return add(add(add(f.o, mul(f.u, x)), mul(f.v, y)), mul(f.d, f.zMax + z))
     case 'MILL_B': return add(add(add(f.o, mul(f.u, x)), mul(f.v, -y)), mul(f.d, f.zMin - z))
     case 'ROTARY': {
