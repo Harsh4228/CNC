@@ -38,7 +38,7 @@ export function latheTools(code: string): CamStepTool[] {
     const t = /^T(\d{4})$/.exec(line)
     if (!t) continue
     const upper = title.toUpperCase()
-    const type: CamStepTool['toolType'] = /THREAD/.test(upper) ? 'THREADING' : /GROOVE/.test(upper) ? 'GROOVING' : /BORE/.test(upper) ? 'BORING_BAR' : 'TURNING_INSERT'
+    const type: CamStepTool['toolType'] = /THREAD/.test(upper) ? 'THREADING' : /GROOVE|PART OFF/.test(upper) ? 'GROOVING' : /BORE/.test(upper) ? 'BORING_BAR' : 'TURNING_INSERT'
     const entry = found.get(`${line}${type}`) ?? { position: line, titles: [], type }
     if (title && !entry.titles.includes(title)) entry.titles.push(title)
     found.set(`${line}${type}`, entry)

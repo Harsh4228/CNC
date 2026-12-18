@@ -5,6 +5,16 @@
 export interface CamTap { holeDia: number; name: string; pitch: number; drillDia: number }
 /** A diameter that is a thread: `dia` as modelled, `major` the thread size */
 export interface CamThread { dia: number; major: number; pitch: number; internal: boolean }
+/** Parting off: the blade's offset is on its part side corner. Off until switched on. */
+export interface CamPartOff {
+  on: boolean; end: 'A' | 'B'; tool: string; width: number; reach: number; allowance: number; feed: number; slowFeed: number; slowRadius: number
+  peck: number; retract: number; chamfer: number; catcherOut: string; catcherIn: string
+}
+/** Live tooling: every M-code is the machine builder's and must be entered by the person. Off until switched on. */
+export interface CamLive {
+  on: boolean; tool: string; drillDia: number | null; driveOn: string; driveOff: string; spindleOn: string; spindleOff: string
+  cClamp: string; cUnclamp: string; rpm: number; feedRev: number; peck: number; cOffset: number; cReverse: boolean
+}
 export interface CamSettings {
   lathe: {
     stockDia: number | null; stockPerSide: number; preHoleDia: number | null
@@ -14,6 +24,8 @@ export interface CamSettings {
     groove: { cut: boolean; width: number; feed: number; peck: number; reach: number }
     threads: CamThread[]
     threadSpeed: number
+    partOff: CamPartOff
+    live: CamLive
   }
   mill: {
     dialect: 'FANUC' | 'SIEMENS'; programNo: number; spot: boolean; drillSpeed: number; tapSpeed: number; safeZ: number; taps: CamTap[]
@@ -32,6 +44,8 @@ export const DEFAULT_CAM_SETTINGS: CamSettings = {
     groove: { cut: true, width: 3, feed: 0.06, peck: 2, reach: 10 },
     threads: [],
     threadSpeed: 80,
+    partOff: { on: false, end: 'B', tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' },
+    live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
   },
   mill: {
     dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [],
@@ -54,6 +68,8 @@ export function loadCamSettings(): CamSettings {
         // Words added since the settings were saved keep their defaults
         tools: { ...DEFAULT_CAM_SETTINGS.lathe.tools, ...saved.lathe?.tools },
         groove: { ...DEFAULT_CAM_SETTINGS.lathe.groove, ...saved.lathe?.groove },
+        partOff: { ...DEFAULT_CAM_SETTINGS.lathe.partOff, ...saved.lathe?.partOff },
+        live: { ...DEFAULT_CAM_SETTINGS.lathe.live, ...saved.lathe?.live },
       },
       mill: { ...DEFAULT_CAM_SETTINGS.mill, ...saved.mill, taps: [] },
     }

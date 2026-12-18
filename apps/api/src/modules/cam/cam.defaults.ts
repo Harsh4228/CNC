@@ -11,6 +11,9 @@ export const defaultGenerateInput = (): GenerateInput => generateSchema.parse({
     groove: { cut: true, width: 3, feed: 0.06, peck: 2, reach: 10 },
     threads: [],
     threadSpeed: 80,
+    // Both off: nothing changes for a shop that does not switch them on. M-codes are the machine's, left empty on purpose.
+    partOff: { on: false, end: 'B', tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' },
+    live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
   },
   mill: {
     dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [],

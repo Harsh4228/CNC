@@ -13,10 +13,14 @@ import { camApi, type CamRouteStep, type CamStepPlan } from '@/lib/api'
 import type { CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
 import { CamProgram } from './CamProgram'
+import { LatheOptions, loadLatheExtra, type LatheExtra } from './LatheOptions'
 
 interface Row { key: string; title: string; on: boolean; tool: string; speed: string }
 
-export function LatheByHand({ revId, fileName, settings, steps }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null }) {
+export function LatheByHand({ revId, fileName, settings: base, steps }: { revId: string; fileName: string; settings: CamSettings; steps: CamRouteStep[] | null }) {
+  // Parting off and live tooling are chosen here and kept in this browser; both start switched off
+  const [extra, setExtra] = useState<LatheExtra>(loadLatheExtra)
+  const settings: CamSettings = { ...base, lathe: { ...base.lathe, ...extra } }
   // The steps each end can make, with the tool words of the settings
   const lathe = JSON.stringify(settings.lathe)
   const { data, isLoading, error } = useQuery({
@@ -47,15 +51,18 @@ export function LatheByHand({ revId, fileName, settings, steps }: { revId: strin
     make.reset()
   }
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Reading the model…</p>
-  if (error || !data) return <Alert variant="destructive"><AlertDescription>{apiMessage(error)}</AlertDescription></Alert>
+  // The options stay on screen while the model is read or a refusal is shown, so a refused value can be corrected
+  const options = <LatheOptions extra={extra} onChange={(e) => { setExtra(e); make.reset() }} />
+  if (isLoading) return <div className="space-y-4">{options}<p className="text-sm text-muted-foreground">Reading the model…</p></div>
+  if (error || !data) return <div className="space-y-4">{options}<Alert variant="destructive"><AlertDescription>{apiMessage(error)}</AlertDescription></Alert></div>
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         Lathe: choose which tool steps to make at each end, their order, and the tool and speed of each. The cutting values (depth, feed, stock) are the settings on the left.
-        Finishing must come after roughing, and grooves and threads after the finishing of their side: the code refuses another order.
+        Finishing must come after roughing, grooves, threads and live tool holes after the finishing of their side, and parting off is always last: the code refuses another order.
       </p>
+      {options}
       {(['A', 'B'] as const).map(end => (
         <div key={end} className="rounded-md border p-3">
           <p className="mb-2 text-sm font-semibold">End {end}</p>
@@ -65,7 +72,7 @@ export function LatheByHand({ revId, fileName, settings, steps }: { revId: strin
                 <li key={r.key} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                   <label className="flex min-w-48 flex-1 items-center gap-2"><input type="checkbox" checked={r.on} onChange={e => update(end, i, { on: e.target.checked })} />{r.title}</label>
                   <Input aria-label={`${r.title} tool`} className="h-8 w-24" value={r.tool} maxLength={5} onChange={e => update(end, i, { tool: e.target.value.toUpperCase() })} />
-                  <Input aria-label={`${r.title} speed`} className="h-8 w-28" type="number" min={10} placeholder={r.key.startsWith('THREAD') ? 'rpm: auto' : 'm/min: auto'} value={r.speed} onChange={e => update(end, i, { speed: e.target.value })} />
+                  <Input aria-label={`${r.title} speed`} className="h-8 w-28" type="number" min={10} placeholder={r.key.startsWith('THREAD') || r.key.startsWith('LIVE') ? 'rpm: auto' : 'm/min: auto'} value={r.speed} onChange={e => update(end, i, { speed: e.target.value })} />
                   <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(end, i, -1)}><ArrowUp className="h-4 w-4" /></Button>
                   <Button size="icon" variant="ghost" aria-label="Move down" disabled={i === rows[end].length - 1} onClick={() => move(end, i, 1)}><ArrowDown className="h-4 w-4" /></Button>
                 </li>
