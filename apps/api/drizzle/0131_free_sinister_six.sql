@@ -1,0 +1,1 @@
+ALTER TABLE "cam_model_edits" ADD COLUMN "assembly" jsonb;
