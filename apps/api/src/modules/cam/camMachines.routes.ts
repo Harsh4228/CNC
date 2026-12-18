@@ -6,8 +6,8 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import { success } from '@/utils/response'
-import { createMachineSchema, idParams, machineListQuery, probingSchema, reviewSchema, updateMachineSchema } from './camMachines.validation'
-import { createMachine, listMachines, probe, reviewPrograms, updateMachine } from './camMachines.service'
+import { createMachineSchema, idParams, machineListQuery, probeRoutineSchema, probingSchema, reviewSchema, updateMachineSchema } from './camMachines.validation'
+import { createMachine, listMachines, probe, probeRoutine, probeWords, reviewPrograms, updateMachine } from './camMachines.service'
 
 const router = Router()
 const view = requirePermission('cam.view')
@@ -17,6 +17,8 @@ const run = (fn: (req: Request) => Promise<unknown> | unknown, message?: string)
 
 router.get('/', view, validate({ query: machineListQuery }), run(req => listMachines(req.query as never)))
 router.post('/', use, validate({ body: createMachineSchema }), run(req => createMachine(req.body, req.user!.userId), 'Machine added'))
+router.get('/probe-words', view, run(() => probeWords()))
+router.post('/probe-routine', view, validate({ body: probeRoutineSchema }), run(req => probeRoutine(req.body)))
 router.post('/probing', view, validate({ body: probingSchema }), run(req => probe(req.body)))
 router.put('/:id', use, validate({ params: idParams, body: updateMachineSchema }), run(req => updateMachine(req.params.id, req.body, req.user!.userId), 'Machine saved'))
 router.post('/:id/review', view, validate({ params: idParams, body: reviewSchema }), run(req => reviewPrograms(req.params.id, req.body)))
