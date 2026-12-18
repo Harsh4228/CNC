@@ -70,6 +70,20 @@ export interface RoughResult {
   checked: { points: number; minGap: number }
   /** The lowest Z the program cuts to (0 = top of part) */
   floorZ: number
+  /** Every cutting pass as it was cut: its level and points (the tool's tip), for rest roughing and drawing */
+  cuts: { z: number; pts: P2[] }[]
+  /** The stock box the program assumed (X0, Y0, X1, Y1) */
+  stock: [number, number, number, number]
+  /** Rest roughing only: the cutting length kept and the length of the first tool's passes that was skipped, mm */
+  rest?: { kept: number; skipped: number }
+}
+
+/** What is left of the stock after earlier tools: lets a smaller tool cut only where stock remains (see surface.rest.ts) */
+export interface RestStock {
+  /** Is there stock above height z within reach `r` of (x, y)? */
+  remains(x: number, y: number, r: number, z: number): boolean
+  /** The tool tip went along `pts` at height z with radius r */
+  cut(pts: P2[], z: number, r: number): void
 }
 
 const num = (n: number) => {
@@ -104,7 +118,8 @@ function polygonDistance(px: number, py: number, poly: P2[]): number {
       if (c > 1e-12) pos = true
       else if (c < -1e-12) neg = true
     }
-    if (!(pos && neg)) return 0
+    // Inside when every corner turns the same way. A flat polygon (a vertical wall seen from above: all on one line) has no inside
+    if (pos !== neg) return 0
   }
   let best = Infinity
   for (let i = 0; i < (n === 2 ? 1 : n); i++) {
@@ -254,7 +269,7 @@ function edt1d(f: Float64Array, n: number, out: Float64Array, v: Int32Array, z: 
   }
 }
 
-class Grid {
+export class Grid {
   readonly nx: number
   readonly ny: number
   readonly seed: Uint8Array
@@ -331,7 +346,7 @@ class Grid {
 }
 
 /** Contour lines of the field at `level`, as chains of points (closed ones repeat their first point at the end) */
-function contours(g: Grid, level: number): { pts: P2[]; closed: boolean }[] {
+export function contours(g: Grid, level: number): { pts: P2[]; closed: boolean }[] {
   const { nx, ny, f } = g
   const hi = (i: number, j: number) => f[i + j * nx] >= level
   // A crossing is named by the grid edge it lies on: horizontal edge from node (i, j), or vertical
@@ -525,13 +540,54 @@ function clipToBox(pts: P2[], box: [number, number, number, number]): P2[][] {
 
 interface Pass { j: number; pts: P2[]; closed: boolean }
 
+/**
+ * A pass cut down to the stretches where stock remains under the cutter. Each stretch starts a little before the stock, where
+ * the cutter is in the air (nothing above the level within its reach), so it can go down there; a pass that has no such place
+ * is kept whole.
+ */
+function restPieces(pass: Pass, rest: RestStock, r: number, z: number): Pass[] {
+  // Points along the pass at most 0.5 mm apart
+  const sp: P2[] = [pass.pts[0]]
+  for (let i = 1; i < pass.pts.length; i++) {
+    const a = pass.pts[i - 1], b = pass.pts[i]
+    const n = Math.max(1, Math.ceil(dist(a, b) / 0.5))
+    for (let k = 1; k <= n; k++) sp.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n])
+  }
+  const need = sp.map(p => rest.remains(p[0], p[1], r - 0.05, z))
+  if (need.every(Boolean)) return [pass]
+  if (!need.some(Boolean)) return []
+  const air = sp.map(p => !rest.remains(p[0], p[1], r + 0.1, z))
+  let seq = sp, flags = need, free = air
+  if (pass.closed) {
+    // A ring: start it where the cutter is in the air, so no stretch runs over the start
+    const start = air.findIndex(Boolean)
+    if (start < 0) return [pass]
+    const rot = <T>(a: T[]) => [...a.slice(start, -1), ...a.slice(0, start), a[start]]
+    seq = rot(sp); flags = rot(need); free = rot(air)
+  }
+  const out: Pass[] = []
+  for (let i = 0; i < seq.length;) {
+    if (!flags[i]) { i++; continue }
+    let e = i
+    while (e + 1 < seq.length && flags[e + 1]) e++
+    // Back up to a place in the air; on to one point past the stock
+    let s0 = i - 1
+    while (s0 > 0 && !free[s0]) s0--
+    if (s0 < 0 || !free[s0]) return [pass]
+    const e0 = Math.min(seq.length - 1, e + 1)
+    out.push({ j: pass.j, pts: seq.slice(s0, e0 + 1), closed: false })
+    i = e + 1
+  }
+  return out.filter(o => o.pts.length >= 2)
+}
+
 /* ── The program ──────────────────────────────────────────────────────────────────────────────────────── */
 
 const CHECK_STEP = 0.4
 /** Most levels one program may have */
 const MAX_LEVELS = 400
 
-export function roughing(mesh: Mesh, frame: MachFrame, name: string, s: RoughSettings): RoughResult {
+export function roughing(mesh: Mesh, frame: MachFrame, name: string, s: RoughSettings, rest?: RestStock): RoughResult {
   const tris = toMachining(mesh, frame, s.side)
   if (tris.length < 9) throw new Error('The model has no triangles to rough.')
   const r = s.tool.dia / 2
@@ -639,6 +695,9 @@ export function roughing(mesh: Mesh, frame: MachFrame, name: string, s: RoughSet
   const tolS = 0.01
   const sw = s.stepOver * s.tool.dia
   const failures: string[] = []
+  const cuts: { z: number; pts: P2[] }[] = []
+  let restKept = 0, restSkipped = 0
+  const length = (pts: P2[]) => pts.reduce((sum, p, i) => (i ? sum + dist(pts[i - 1], p) : 0), 0)
 
   for (const [li, zl] of levels.entries()) {
     const top = li === 0 ? 0 : levels[li - 1]
@@ -673,6 +732,18 @@ export function roughing(mesh: Mesh, frame: MachFrame, name: string, s: RoughSet
         }
         for (const run of clipToBox(line, clipBox)) if (run.length >= 2 && run.reduce((l, p, i) => i ? l + dist(run[i - 1], p) : 0, 0) > 0.3) todo.push({ j: k, pts: run, closed: false })
       }
+    }
+    if (rest) {
+      // Rest roughing: keep only the stretches where stock remains under this cutter, starting each where the cutter is in the air
+      const kept: Pass[] = []
+      for (const pass of todo) {
+        const pieces = restPieces(pass, rest, r, zl)
+        const before = length(pass.pts), after = pieces.reduce((sum, q) => sum + length(q.pts), 0)
+        restKept += after; restSkipped += Math.max(0, before - after)
+        kept.push(...pieces)
+      }
+      todo.length = 0
+      todo.push(...kept)
     }
     if (!todo.length) continue
     // Largest distance from the part first, then the next ring in; the nearest start first within a ring
@@ -775,6 +846,8 @@ export function roughing(mesh: Mesh, frame: MachFrame, name: string, s: RoughSet
         lineTo(pass.pts[k])
       }
       levelPts.push(...pass.pts)
+      cuts.push({ z: zl, pts: pass.pts })
+      rest?.cut(pass.pts, zl, r)
       passes++
     }
     code.push(`G00 Z${num(safe)}`)
@@ -795,6 +868,7 @@ export function roughing(mesh: Mesh, frame: MachFrame, name: string, s: RoughSet
   )
   return {
     code: code.join('\n'), minutes: Math.round((minutes + 0.3) * 100) / 100, levels: levels.length, passes, cutLength: Math.round(cutLength),
-    notes, paths, checked: { points, minGap: Math.round(minGap * 1000) / 1000 }, floorZ,
+    notes, paths, checked: { points, minGap: Math.round(minGap * 1000) / 1000 }, floorZ, cuts, stock,
+    ...(rest && { rest: { kept: Math.round(restKept), skipped: Math.round(restSkipped) } }),
   }
 }

@@ -16,6 +16,7 @@ import { findFeatures, rAt, round3, type PartFeatures } from './features'
 import { diaKey, lathePrograms, levelDiameters, type LathePlan, type Targets } from './lathe'
 import { drillPrograms } from './mill'
 import { manualPrograms, modelFeatures } from './manual'
+import { meshFaceWhy } from './mesh'
 import { readStepSolid } from './step'
 import { readParasolidSolid } from './parasolid'
 import type { GenerateInput, ManualInput, RouteInput } from './cam.validation'
@@ -141,11 +142,17 @@ export async function modelShape(revId: string) {
   const { model, solid } = await readModel(revId)
   const round = (n: number) => Math.round(n * 10_000) / 10_000
   const xyz = (v: number[]) => v.map(round)
-  const faces = solid.faces.map(f => ({
-    kind: f.kind, o: xyz(f.o), d: xyz(f.d), R: round(f.R), r2: round(f.r2), semi: f.semi, same: f.same,
-    // Each loop as one ring of points; an edge's last point is the next one's first
-    loops: f.bounds.map(loop => loop.flatMap(edge => edge.pts.slice(0, -1).map(xyz))),
-  }))
+  const faces = solid.faces.map((f) => {
+    // A free-form face is drawn from triangles made here, where its surface is known (coarser than for cutting); one that cannot
+    // be trimmed safely says why
+    const free = f.kind === 'NURBS' ? meshFaceWhy(f, 0.1) : null
+    return {
+      kind: f.kind, o: xyz(f.o), d: xyz(f.d), R: round(f.R), r2: round(f.r2), semi: f.semi, same: f.same,
+      // Each loop as one ring of points; an edge's last point is the next one's first
+      loops: f.bounds.map(loop => loop.flatMap(edge => edge.pts.slice(0, -1).map(xyz))),
+      ...(free && { tris: free.tris.map(round), ...(free.why && { refused: free.why }) }),
+    }
+  })
   const rev = model.itemId ? await findPrimaryRevision(db, model.itemId) : null
   const dimensions = !rev ? [] : (await db.select({
     balloonNo: drawingDimensions.balloonNo, name: drawingDimensions.dimensionName, type: drawingDimensions.dimensionType,

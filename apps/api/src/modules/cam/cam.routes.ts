@@ -8,7 +8,7 @@ import { drawingController as drawing } from '../engineering/controllers/drawing
 import { emptyQuery } from '../engineering/engineering.validation'
 import { camController as cam } from './cam.controller'
 import { surfaceController as surface } from './surface.controller'
-import { roughingSchema, stlSchema, tiltedSchema } from './surface.validation'
+import { finishingSchema, restSchema, roughingSchema, stlFinishSchema, stlRestSchema, stlSchema, tiltedSchema } from './surface.validation'
 import { generateSchema, latheHandSchema, listQuery, manualSchema, modelParams, routeSchema, uploadSchema } from './cam.validation'
 
 const router = Router()
@@ -24,6 +24,10 @@ router.post('/models/:revId/lathe', view, validate({ params: modelParams, body: 
 router.post('/models/:revId/manual', view, validate({ params: modelParams, body: manualSchema }), cam.manual)
 router.post('/models/:revId/tilted', view, validate({ params: modelParams, body: tiltedSchema }), surface.tilted)
 router.post('/models/:revId/roughing', view, validate({ params: modelParams, body: roughingSchema }), surface.roughing)
+router.post('/models/:revId/finishing', view, validate({ params: modelParams, body: finishingSchema }), surface.finishing)
+router.post('/models/:revId/rest-roughing', view, validate({ params: modelParams, body: restSchema }), surface.rest)
+router.post('/finishing-stl', use, ...uploadFile, surface.onlyStl, validate({ body: stlFinishSchema }), surface.finishingStl)
+router.post('/rest-roughing-stl', use, ...uploadFile, surface.onlyStl, validate({ body: stlRestSchema }), surface.restStl)
 router.post('/roughing-stl', use, ...uploadFile, surface.onlyStl, validate({ body: stlSchema }), surface.roughingStl)
 router.post('/models/:revId/route', use, requirePermission('routings.edit'), validate({ params: modelParams, body: routeSchema }), cam.addToRoute)
 

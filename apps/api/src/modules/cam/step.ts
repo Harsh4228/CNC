@@ -1,6 +1,8 @@
 // STEP (ISO 10303-21) → the solid's faces with their exact surfaces and boundary points, in mm.
-// Only what CAM needs: plane, cylinder, cone, torus and sphere. Free-form faces are counted, not read.
+// Only what CAM needs: plane, cylinder, cone, torus and sphere, and free-form B-spline / NURBS surfaces (surface.nurbs.ts).
+// Other free-form faces (surfaces of revolution or extrusion, offset and swept surfaces) are counted, not read.
 import { stepUnitToMm } from '@/services/model3d'
+import { type NurbsCurve, type NurbsSurface, expandKnots, evalCurve, curveDomain, standardKnots } from './surface.nurbs'
 
 export type V = [number, number, number]
 export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -13,7 +15,8 @@ export const unit = (a: V): V => { const l = len(a); return l ? mul(a, 1 / l) : 
 
 class Ref { constructor(readonly id: number) {} }
 type Val = number | string | boolean | null | Ref | Val[]
-interface Entity { type: string; args: Val[] }
+/** `parts` is set for a complex instance, like a rational B-spline: each of its parts with its own arguments */
+interface Entity { type: string; args: Val[]; parts?: Record<string, Val[]> }
 
 function parseEntities(text: string): Map<number, Entity> {
   const out = new Map<number, Entity>()
@@ -88,7 +91,20 @@ function parseEntities(text: string): Map<number, Entity> {
     if (text[i] !== '=') continue
     i++
     space()
-    if (text[i] === '(') list(0)   // a complex instance (units, contexts): not part of the shape
+    if (text[i] === '(') {
+      // A complex instance: units and contexts (not part of the shape), and rational B-splines (kept, part by part)
+      i++
+      const parts: Record<string, Val[]> = {}
+      while (i < n) {
+        space()
+        if (text[i] === ')') { i++; break }
+        const w = word()
+        if (!w) { i++; continue }
+        space()
+        if (text[i] === '(') parts[w] = list(0)
+      }
+      if (parts.B_SPLINE_SURFACE || parts.B_SPLINE_CURVE) out.set(id, { type: 'COMPLEX', args: [], parts })
+    }
     else {
       const type = word()
       space()
@@ -104,7 +120,7 @@ export interface Circle { c: V; n: V; r: number; sweep: number }
 /** One edge as a loop walks it: from → to, with points along its curve. `id` is shared by the two faces that meet there. */
 export interface EdgeUse { id: number; pts: V[]; circle?: Circle }
 export interface Face {
-  kind: 'PLANE' | 'CYL' | 'CONE' | 'TORUS' | 'SPHERE'
+  kind: 'PLANE' | 'CYL' | 'CONE' | 'TORUS' | 'SPHERE' | 'NURBS'
   /** Surface origin and axis */
   o: V; d: V
   /** Cylinder / cone / sphere radius, torus major radius */
@@ -121,9 +137,11 @@ export interface Face {
   loops: number
   /** The loops themselves, edge by edge in order */
   bounds: EdgeUse[][]
+  /** The free-form surface of a 'NURBS' face (its o, d, R, r2 and semi mean nothing) */
+  nurbs?: NurbsSurface
 }
 
-export interface Solid { faces: Face[]; solids: number; freeform: number; unitNote: string }
+export interface Solid { faces: Face[]; solids: number; freeform: number; unitNote: string; /** Free-form faces that were read (they are in `faces`) */ nurbs?: number }
 
 export function readStepSolid(text: string): Solid {
   if (!/ISO-10303-21/.test(text.slice(0, 2000))) throw new Error('This is not a STEP file')
@@ -176,7 +194,7 @@ export function readStepSolid(text: string): Solid {
       pts[0] = p1
       pts[steps] = closed ? p1 : p2
       out = { pts, ...(curve.type === 'CIRCLE' && { circle: { c: at.o, n: at.d, r: a, sweep: Math.abs(turn) } }) }
-    } else if (curve?.type === 'B_SPLINE_CURVE_WITH_KNOTS') {
+    } else if (curve && curveOf(curve)) {
       const pts = spline(curve)
       if (pts.length > 1) {
         if (len(sub(pts[0], p1)) > len(sub(pts[0], p2))) pts.reverse()
@@ -187,28 +205,58 @@ export function readStepSolid(text: string): Solid {
     return out
   }
 
-  /** Points along a (non-rational) B-spline, by de Boor's rule */
+  /** The B-spline curve of an entity (plain, Bezier / uniform forms, or the rational complex instance), poles in mm */
+  const curveOf = (e: Entity): NurbsCurve | null => {
+    let deg: number, polesV: Val | undefined, mults: Val | undefined, knotsV: Val | undefined, weights: Val | undefined, form: string
+    if (e.type === 'COMPLEX' && e.parts?.B_SPLINE_CURVE) {
+      const b = e.parts.B_SPLINE_CURVE, k = e.parts.B_SPLINE_CURVE_WITH_KNOTS
+      deg = num(b[0]); polesV = b[1]; mults = k?.[0]; knotsV = k?.[1]; weights = e.parts.RATIONAL_B_SPLINE_CURVE?.[0]
+      form = k ? 'KNOTS' : e.parts.BEZIER_CURVE ? 'BEZIER' : e.parts.UNIFORM_CURVE ? 'UNIFORM' : 'QUASI'
+    } else if (e.type === 'B_SPLINE_CURVE_WITH_KNOTS') {
+      deg = num(e.args[1]); polesV = e.args[2]; mults = e.args[6]; knotsV = e.args[7]; form = 'KNOTS'
+    } else if (e.type === 'BEZIER_CURVE' || e.type === 'UNIFORM_CURVE' || e.type === 'QUASI_UNIFORM_CURVE') {
+      deg = num(e.args[1]); polesV = e.args[2]; form = e.type === 'BEZIER_CURVE' ? 'BEZIER' : e.type === 'UNIFORM_CURVE' ? 'UNIFORM' : 'QUASI'
+    } else return null
+    const poles = (Array.isArray(polesV) ? polesV : []).map(point)
+    let knots: number[]
+    if (form === 'KNOTS') {
+      const m = Array.isArray(mults) ? mults.map(num) : []
+      knots = expandKnots((Array.isArray(knotsV) ? knotsV : []).map(num), m)
+    } else knots = standardKnots(poles.length, deg, form !== 'UNIFORM')
+    const w = Array.isArray(weights) ? weights.map(num) : undefined
+    if (deg < 1 || poles.length <= deg || knots.length !== poles.length + deg + 1 || (w && w.length !== poles.length)) return null
+    return { deg, poles, knots, ...(w && { w }) }
+  }
+
+  /** Points along a B-spline (rational or not) */
   const spline = (curve: Entity): V[] => {
-    const degree = num(curve.args[1])
-    const poles = (Array.isArray(curve.args[2]) ? curve.args[2] : []).map(point)
-    const mults = Array.isArray(curve.args[6]) ? curve.args[6].map(num) : []
-    const knots = (Array.isArray(curve.args[7]) ? curve.args[7] : []).flatMap((k, i) => Array<number>(Math.min(mults[i] ?? 0, 100)).fill(num(k)))
-    if (degree < 1 || poles.length <= degree || knots.length !== poles.length + degree + 1) return []
-    const from = knots[degree], to = knots[poles.length]
-    return Array.from({ length: 33 }, (_, i): V => {
-      const t = from + (to - from) * i / 32
-      let k = degree
-      while (k < poles.length - 1 && t >= knots[k + 1]) k++
-      const d = Array.from({ length: degree + 1 }, (_, j) => poles[j + k - degree])
-      for (let r = 1; r <= degree; r++) {
-        for (let j = degree; j >= r; j--) {
-          const span = knots[j + 1 + k - r] - knots[j + k - degree]
-          const w = span ? (t - knots[j + k - degree]) / span : 0
-          d[j] = add(mul(d[j - 1], 1 - w), mul(d[j], w))
-        }
-      }
-      return d[degree]
-    })
+    const c = curveOf(curve)
+    if (!c) return []
+    const [from, to] = curveDomain(c)
+    return Array.from({ length: 33 }, (_, i): V => evalCurve(c, from + (to - from) * i / 32))
+  }
+
+  /** A B-spline surface from its entity (plain, Bezier / uniform forms, or the rational complex instance), poles in mm */
+  const surfaceOfEntity = (e: Entity): NurbsSurface | null => {
+    let degU: number, degV: number, grid: Val | undefined, mu: Val | undefined, mv: Val | undefined, ku: Val | undefined, kv: Val | undefined, wGrid: Val | undefined, form: string
+    if (e.type === 'COMPLEX' && e.parts?.B_SPLINE_SURFACE) {
+      const b = e.parts.B_SPLINE_SURFACE, k = e.parts.B_SPLINE_SURFACE_WITH_KNOTS
+      degU = num(b[0]); degV = num(b[1]); grid = b[2]; mu = k?.[0]; mv = k?.[1]; ku = k?.[2]; kv = k?.[3]; wGrid = e.parts.RATIONAL_B_SPLINE_SURFACE?.[0]
+      form = k ? 'KNOTS' : e.parts.UNIFORM_SURFACE ? 'UNIFORM' : 'QUASI'
+    } else if (e.type === 'B_SPLINE_SURFACE_WITH_KNOTS') {
+      degU = num(e.args[1]); degV = num(e.args[2]); grid = e.args[3]; mu = e.args[8]; mv = e.args[9]; ku = e.args[10]; kv = e.args[11]; form = 'KNOTS'
+    } else if (e.type === 'BEZIER_SURFACE' || e.type === 'UNIFORM_SURFACE' || e.type === 'QUASI_UNIFORM_SURFACE') {
+      degU = num(e.args[1]); degV = num(e.args[2]); grid = e.args[3]; form = e.type === 'UNIFORM_SURFACE' ? 'UNIFORM' : 'QUASI'
+    } else return null
+    const rows = Array.isArray(grid) ? grid.filter(Array.isArray) as Val[][] : []
+    const nu = rows.length, nv = rows[0]?.length ?? 0
+    if (!nu || !nv || rows.some(r => r.length !== nv)) return null
+    const poles = rows.flatMap(r => r.map(point))
+    const w = Array.isArray(wGrid) ? (wGrid as Val[]).flatMap(r => (Array.isArray(r) ? r.map(num) : [])) : undefined
+    const list = (v: Val | undefined) => (Array.isArray(v) ? v.map(num) : [])
+    const knotsU = form === 'KNOTS' ? expandKnots(list(ku), list(mu)) : standardKnots(nu, degU, form !== 'UNIFORM')
+    const knotsV = form === 'KNOTS' ? expandKnots(list(kv), list(mv)) : standardKnots(nv, degV, form !== 'UNIFORM')
+    return { degU, degV, nu, nv, poles, ku: knotsU, kv: knotsV, ...(w && { w }) }
   }
 
   const kinds: Record<string, Face['kind']> = {
@@ -217,19 +265,22 @@ export function readStepSolid(text: string): Solid {
   }
 
   const faces: Face[] = []
-  let freeform = 0, solids = 0
+  let freeform = 0, solids = 0, nurbsFaces = 0
   for (const e of ents.values()) {
     if (e.type === 'MANIFOLD_SOLID_BREP' || e.type === 'BREP_WITH_VOIDS') solids++
     if (e.type !== 'ADVANCED_FACE' && e.type !== 'FACE_SURFACE') continue
     const surf = get(e.args[2])
-    const kind = surf && kinds[surf.type]
+    let kind = surf && kinds[surf.type]
+    const nurbs = surf && !kind ? surfaceOfEntity(surf) : null
+    if (nurbs) { kind = 'NURBS'; nurbsFaces++ }
     if (!surf || !kind) { freeform++; continue }
-    const { o, d } = placement(surf.args[1])
+    const { o, d } = nurbs ? { o: [0, 0, 0] as V, d: [0, 0, 1] as V } : placement(surf.args[1])
     const face: Face = {
       kind, o, d, same: e.args[3] !== false, pts: [], circles: [], loops: 0, bounds: [],
-      R: kind === 'PLANE' ? 0 : num(surf.args[2]) * factor,
+      R: kind === 'PLANE' || nurbs ? 0 : num(surf.args[2]) * factor,
       r2: kind === 'TORUS' ? num(surf.args[3]) * factor : 0,
       semi: kind === 'CONE' ? num(surf.args[3]) * (degrees ? Math.PI / 180 : 1) : 0,
+      ...(nurbs && { nurbs }),
     }
     for (const boundRef of Array.isArray(e.args[1]) ? e.args[1] : []) {
       const bound = get(boundRef)
@@ -254,5 +305,5 @@ export function readStepSolid(text: string): Solid {
     }
     faces.push(face)
   }
-  return { faces, solids, freeform, unitNote: note }
+  return { faces, solids, freeform, unitNote: note, nurbs: nurbsFaces }
 }

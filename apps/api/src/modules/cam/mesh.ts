@@ -1,9 +1,11 @@
 // The solid's faces (step.ts) → a closed triangle mesh, on the server, for 3D work (surface.ts, indexed.ts).
-// Planes, cylinders, cones, tori and spheres only: they are the faces the file readers read. A model with free-form
-// faces has no complete mesh, and `meshSolid` says so instead of making one with holes in it.
+// Planes, cylinders, cones, tori and spheres, and free-form B-spline / NURBS faces (surface.nurbs.ts: trimmed by their
+// outline, or refused with a reason when they cannot be trimmed safely). A model with a face that gives no triangles has no
+// complete mesh, and `meshSolid` says so (`skipped`, `refusals`) instead of making one with holes in it.
 // The method follows the 3D view in the web app (apps/web/src/lib/camMesh.ts): each face is laid flat in its own
 // (u, v) coordinates, cut into triangles there, and the triangles are put back on the exact surface.
 import { type Face, type Solid, type V, add, cross, dot, len, mul, sub } from './step'
+import { tessellateNurbs } from './surface.nurbs'
 
 /** Flat list: nine numbers (ax ay az bx by bz cx cy cz) per triangle, outward facing */
 export interface Mesh { tris: number[] }
@@ -200,8 +202,30 @@ function zip(first: UV[], second: UV[]): [UV, UV, UV][] {
   return out
 }
 
+/** A free-form face: its outline as rings of 3D points (a straight edge is looked along, so one off the surface is found) */
+function nurbsFace(f: Face, tol?: number): { tris: number[]; why?: string } {
+  if (!f.nurbs) return { tris: [], why: 'a free-form face has no surface' }
+  const rings = f.bounds.map(loop => loop.flatMap((e) => {
+    const pts = e.pts.slice(0, -1)
+    if (e.pts.length !== 2) return pts
+    const [a, b] = e.pts
+    return Array.from({ length: 8 }, (_, k): V => add(a, mul(sub(b, a), k / 8)))
+  })).filter(r => r.length >= 3)
+  const out = tessellateNurbs(f.nurbs, rings, f.same, tol)
+  return 'refused' in out ? { tris: [], why: out.refused } : { tris: out.tris }
+}
+
+/** Triangles of one face (outward facing) and, when there are none, why */
+/** `tol` (mm) is the chordal tolerance of a free-form face: a coarser one for drawing, the default for cutting */
+export function meshFaceWhy(f: Face, tol?: number): { tris: number[]; why?: string } {
+  if (f.kind === 'NURBS') return nurbsFace(f, tol)
+  const tris = meshFace(f)
+  return tris.length ? { tris } : { tris, why: `a ${f.kind.toLowerCase()} face could not be laid out flat` }
+}
+
 /** Triangles of one face (outward facing); an empty list when the face cannot be laid out flat */
 export function meshFace(f: Face): number[] {
+  if (f.kind === 'NURBS') return nurbsFace(f).tris
   const { params, point, normal } = surfaceOf(f)
   const rings = f.bounds.map(loop => loop.flatMap(e => e.pts.slice(0, -1))).filter(l => l.length >= 2)
   const loops = rings.map(l => unwrap(f, l, params))
@@ -249,18 +273,19 @@ export function meshFace(f: Face): number[] {
   return out
 }
 
-export interface MeshResult { mesh: Mesh; skipped: number }
+export interface MeshResult { mesh: Mesh; skipped: number; /** Why faces gave no triangles (each reason once) */ refusals: string[] }
 
 /** Every face meshed. `skipped` counts the faces that gave no triangles (they leave holes in the mesh). */
 export function meshSolid(solid: Solid): MeshResult {
   const tris: number[] = []
   let skipped = 0
+  const refusals = new Set<string>()
   for (const f of solid.faces) {
-    const t = meshFace(f)
-    if (!t.length) skipped++
+    const { tris: t, why } = meshFaceWhy(f)
+    if (!t.length) { skipped++; if (why && f.kind === 'NURBS') refusals.add(why) }
     for (let i = 0; i < t.length; i++) tris.push(t[i])
   }
-  return { mesh: { tris }, skipped }
+  return { mesh: { tris }, skipped, refusals: [...refusals] }
 }
 
 /** Volume the mesh closes, mm³ (positive for a mesh that faces outward): used to prove a mesh is closed and right */

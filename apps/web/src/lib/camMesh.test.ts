@@ -76,3 +76,27 @@ describe('picking and measuring', () => {
     expect(checkDrawing([tube], [dim('20.2', '20.3', '20.1')])[0]).toMatchObject({ face: 0, model: 20, inside: false })
   })
 })
+
+describe('free-form faces', () => {
+  const tris = [0, 0, 5, 10, 0, 5, 10, 10, 5, 0, 0, 5, 10, 10, 5, 0, 10, 5]
+  const patch = face({ kind: 'NURBS', loops: [], tris })
+
+  test('the triangles the server cut are drawn as they are, with flat normals facing the way the triangle runs', () => {
+    const m = meshFace(patch, 3)
+    expect(m.face).toBe(3)
+    expect(m.positions).toEqual(tris)
+    near(area(m.positions), 100)
+    for (let i = 2; i < m.normals.length; i += 3) expect(m.normals[i]).toBeCloseTo(1, 9)
+  })
+
+  test('a face that could not be trimmed has no triangles and says why', () => {
+    const refused = face({ kind: 'NURBS', loops: [], refused: 'wraps round' })
+    expect(meshFace(refused, 0).positions).toEqual([])
+    expect(describeFace(refused).rows.find(r => r[0] === 'Not drawn')?.[1]).toBe('wraps round')
+  })
+
+  test('picking one says what it is, and takes no part in drawing checks', () => {
+    expect(describeFace(patch).title).toBe('Free-form surface')
+    expect(describeFace(patch).sizes).toEqual([])
+  })
+})

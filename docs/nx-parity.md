@@ -40,9 +40,11 @@ G42 · Y climb / conventional choice for pocket, contour and chamfer loops (glob
 ## 3D surfaces, 4th and 5th axis
 P 4th axis indexing for radial holes · P 3+2 axis (indexed) positioning: angles for table-table or head-table, then holes and
 closed pockets of that plane made with the usual 3-axis code · P 3D roughing by Z-level with a flat or bull-nose end mill,
-on a model of planes / cylinders / cones / spheres / tori or on an STL · N 4th axis wrapping · N Z-level finishing ·
-N scallop finishing · N rest roughing · N **simultaneous 5-axis (not done)** · N free-form (spline) surfaces in STEP · N blade /
-impeller · N probing
+on a model of planes / cylinders / cones / spheres / tori / B-spline surfaces or on an STL · N 4th axis wrapping ·
+P Z-level finishing (3-axis, ball or bull-nose, gouge-checked, synthetic proof only) · P scallop (raster) finishing, same limits ·
+P rest roughing (height-field stock, synthetic proof only) · N **simultaneous 5-axis (not done: needs machine kinematics, RTCP and a
+collision model, unprovable without the machine)** · P free-form STEP surfaces (B-spline / NURBS read and trimmed or refused; revolution,
+extrusion, offset, swept and Parasolid free-form not read; hairline T-junctions at shared edges) · N blade / impeller · N probing
 
 What the P marks mean (details in `docs/cam.md`, "Beyond 2.5D"):
 - **3+2.** Proven by tests on synthetic parts: the angle maths for both layouts (the tool direction comes out exactly), every
@@ -81,7 +83,7 @@ times from the program
    above is proven on a machine yet.
 2. Real fixture, chuck and holder shapes from your tool room for the collision check; lathe tool holder shapes.
 3. Fanuc milling program style (needs a real Fanuc VMC program of yours); Siemens tapping and drilling in the shop's form.
-4. Z-level finishing, rest roughing, free-form (spline) STEP surfaces and simultaneous 5-axis, only with real parts to prove them on.
+4. Prove Z-level and scallop finishing, rest roughing and free-form STEP surfaces on real CAD files and a real machine (they are proven on synthetic models only); simultaneous 5-axis needs the machine's kinematics first.
 5. Real holder outlines (from tool-room data) instead of cone and cylinder, lathe work zero, saving operation lists on the server.
 
 5. Edge and vertex picking, tool shapes in the 3D view, saving operation lists on the server.

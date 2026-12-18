@@ -44,9 +44,12 @@ export interface CamResult {
 }
 export type Point3 = [number, number, number]
 export interface CamFace {
-  kind: 'PLANE' | 'CYL' | 'CONE' | 'TORUS' | 'SPHERE'
+  kind: 'PLANE' | 'CYL' | 'CONE' | 'TORUS' | 'SPHERE' | 'NURBS'
   o: Point3; d: Point3; R: number; r2: number; semi: number; same: boolean
   loops: Point3[][]
+  /** Free-form (B-spline) faces only: triangles made on the server (nine numbers each), or why it could not be trimmed */
+  tris?: number[]
+  refused?: string
 }
 export interface CamDimension {
   balloonNo: string | null; name: string; type: string; nominal: string | null; upper: string | null; lower: string | null

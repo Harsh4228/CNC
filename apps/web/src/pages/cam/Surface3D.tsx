@@ -5,13 +5,13 @@
  */
 import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Box, Play, RotateCw, Upload } from 'lucide-react'
+import { Box, Layers, Play, RotateCw, Upload, Waves } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { FormField } from '@/components/shared/FormField'
-import { camSurfaceApi, type CamKinematics, type CamRoughingBody } from '@/lib/api/camSurface'
+import { camSurfaceApi, type CamFinishingBody, type CamKinematics, type CamRoughingBody } from '@/lib/api/camSurface'
 import type { CamRouteStep } from '@/lib/api'
 import type { CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
@@ -32,6 +32,10 @@ export function Surface3D({ revId, fileName, settings, steps }: Props) {
   const [holder, setHolder] = useState({ dia: '50', stickOut: '60' })
   const [rough, setRough] = useState({ dia: '10', corner: '0', stickOut: '60', holder: '', stepDown: '2', stepOver: '50', radial: '0.5', axial: '0.3', margin: '5', toolNo: '5', side: 'A' as 'A' | 'B' })
   const file = useRef<HTMLInputElement>(null)
+  const [fin, setFin] = useState({ dia: '6', corner: '3', stickOut: '60', holder: '', strategy: 'BOTH' as CamFinishingBody['strategy'], slope: '45', stepDown: '1', scallop: '0.02', angle: '0', leave: '0', tol: '0.01', toolNo: '7' })
+  const [rest, setRest] = useState({ dia: '16', toolNo: '4' })
+  const finFile = useRef<HTMLInputElement>(null)
+  const restFile = useRef<HTMLInputElement>(null)
   const setK = (patch: Partial<CamKinematics>) => setKin((k) => { const next = { ...k, ...patch }; try { localStorage.setItem(KIN_KEY, JSON.stringify(next)) } catch { /* not kept */ } return next })
 
   const tilted = useMutation({
@@ -64,6 +68,38 @@ export function Surface3D({ revId, fileName, settings, steps }: Props) {
   })
   const result = stl.data ?? roughing.data
   const r = (patch: Partial<typeof rough>) => setRough(x => ({ ...x, ...patch }))
+  const f = (patch: Partial<typeof fin>) => setFin(x => ({ ...x, ...patch }))
+
+  const finBody = (): CamFinishingBody => {
+    if (settings.mill.dialect !== 'FANUC' && settings.mill.dialect !== 'SIEMENS') throw new Error('3D finishing is written for Fanuc and Siemens only. Choose one of them under CAM settings, then make the code.')
+    return {
+      dialect: settings.mill.dialect, programNo: 4000,
+      tool: { toolNo: Number(fin.toolNo), dia: Number(fin.dia), cornerRadius: Number(fin.corner), stickOut: Number(fin.stickOut), ...(Number(fin.holder) > 0 ? { holderDia: Number(fin.holder) } : {}) },
+      strategy: fin.strategy, slopeAngle: Number(fin.slope), stepDown: Number(fin.stepDown), scallop: Number(fin.scallop), rasterAngle: Number(fin.angle),
+      stockToLeave: Number(fin.leave), tolerance: Number(fin.tol), safeZ: settings.mill.safeZ, cuttingSpeed: settings.mill.millSpeed,
+      feedPerTooth: settings.mill.feedPerTooth, flutes: Math.min(settings.mill.flutes, 4), side: rough.side,
+    }
+  }
+  const finishing = useMutation({
+    mutationFn: () => camSurfaceApi.finishing(revId, finBody()),
+    onError: (e) => toast({ title: 'Finishing was not made', description: apiMessage(e), variant: 'destructive' }),
+  })
+  const finStl = useMutation({
+    mutationFn: (file: File) => camSurfaceApi.finishingStl(file, finBody()),
+    onError: (e) => toast({ title: 'Finishing was not made', description: apiMessage(e), variant: 'destructive' }),
+  })
+  const finResult = finStl.data ?? finishing.data
+
+  const restBody = () => ({ first: { ...roughBody(), programNo: 3000, tool: { ...roughBody().tool, toolNo: Number(rest.toolNo), dia: Number(rest.dia), cornerRadius: 0 } }, second: { ...roughBody(), programNo: 3001 } })
+  const restMut = useMutation({
+    mutationFn: () => camSurfaceApi.rest(revId, restBody()),
+    onError: (e) => toast({ title: 'Rest roughing was not made', description: apiMessage(e), variant: 'destructive' }),
+  })
+  const restStl = useMutation({
+    mutationFn: (file: File) => camSurfaceApi.restStl(file, restBody()),
+    onError: (e) => toast({ title: 'Rest roughing was not made', description: apiMessage(e), variant: 'destructive' }),
+  })
+  const restResult = restStl.data ?? restMut.data
 
   return (
     <div className="space-y-6">
@@ -171,6 +207,88 @@ export function Surface3D({ revId, fileName, settings, steps }: Props) {
             </div>
             <CamProgram key={result.code} code={result.code} notes={result.notes} steps={steps} controller={settings.mill.dialect}
               fileName={`${fileName}-rough.${settings.mill.dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${fileName}-R`} />
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3 rounded-md border p-3">
+        <p className="flex items-center gap-2 text-sm font-semibold"><Layers className="h-4 w-4" />Rest roughing (a smaller cutter after a bigger one)</p>
+        <p className="text-sm text-muted-foreground">
+          After the big cutter has roughed the part, a smaller one cuts only where stock is still left: corners, narrow places and gaps between passes. It uses the
+          cutter, allowances and layer depth set in <b>3D roughing</b> above as the smaller cutter. Here you only say what the first, bigger cutter was.
+        </p>
+        <div className="grid items-end gap-3 sm:grid-cols-3">
+          <FormField label="First (bigger) cutter Ø (mm)"><Input type="number" min={2} value={rest.dia} onChange={e => setRest(x => ({ ...x, dia: e.target.value }))} /></FormField>
+          <FormField label="First cutter tool number"><Input type="number" min={1} max={99} value={rest.toolNo} onChange={e => setRest(x => ({ ...x, toolNo: e.target.value }))} /></FormField>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" disabled={restMut.isPending} onClick={() => { restStl.reset(); restMut.mutate() }}><Play className="mr-2 h-4 w-4" />{restMut.isPending ? 'Making the code…' : 'Rest-rough this model'}</Button>
+          <input ref={restFile} type="file" accept=".stl" className="hidden" aria-label="STL file for rest roughing"
+            onChange={(e) => { const file0 = e.target.files?.[0]; e.target.value = ''; if (file0) { restMut.reset(); restStl.mutate(file0) } }} />
+          <Button size="sm" variant="outline" disabled={restStl.isPending} onClick={() => restFile.current?.click()}><Upload className="mr-2 h-4 w-4" />{restStl.isPending ? 'Reading the STL…' : 'Use an STL file instead'}</Button>
+        </div>
+        {restResult && (
+          <div className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-4">
+              {([['First cutter passes', restResult.first.passes], ['Passes now', restResult.passes], ['Cut now (mm)', restResult.rest.kept], ['Skipped (mm)', restResult.rest.skipped]] as const).map(([label, value]) => (
+                <div key={label} className="rounded-md border p-2 text-center"><p className="text-xs text-muted-foreground">{label}</p><p className="text-2xl font-semibold">{value}</p></div>
+              ))}
+            </div>
+            <CamProgram key={restResult.code} code={restResult.code} notes={restResult.notes} steps={steps} controller={settings.mill.dialect}
+              fileName={`${fileName}-rest.${settings.mill.dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${fileName}-RR`} />
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3 rounded-md border p-3">
+        <p className="flex items-center gap-2 text-sm font-semibold"><Waves className="h-4 w-4" />3D finishing</p>
+        <p className="text-sm text-muted-foreground">
+          A ball-nose or bull-nose cutter finishes the roughed part. <b>Steep</b> parts are cut by Z level (the cutter goes round at a fixed height, one layer
+          at a time). <b>Gentle</b> parts are cut in straight passes side by side, set apart so the ridge left between them is the height you choose.
+          You say from what slope on a part counts as steep. The cutter never goes into the part: every point is measured against the model.
+        </p>
+        <div className="grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <FormField label="Cutter Ø (mm)"><Input type="number" min={1} value={fin.dia} onChange={e => f({ dia: e.target.value })} /></FormField>
+          <FormField label="Corner radius (half Ø = ball)"><Input type="number" min={0.1} step="0.1" value={fin.corner} onChange={e => f({ corner: e.target.value })} /></FormField>
+          <FormField label="Tool number"><Input type="number" min={1} max={99} value={fin.toolNo} onChange={e => f({ toolNo: e.target.value })} /></FormField>
+          <FormField label="Steep from (° slope)"><Input type="number" min={5} max={85} value={fin.slope} onChange={e => f({ slope: e.target.value })} /></FormField>
+          <FormField label="Layer depth on steep parts (mm)"><Input type="number" min={0.05} step="0.1" value={fin.stepDown} onChange={e => f({ stepDown: e.target.value })} /></FormField>
+          <FormField label="Ridge height on gentle parts (mm)"><Input type="number" min={0.002} step="0.005" value={fin.scallop} onChange={e => f({ scallop: e.target.value })} /></FormField>
+        </div>
+        <details className="rounded-md border bg-muted/20 p-2">
+          <summary className="cursor-pointer text-sm font-medium">More settings</summary>
+          <div className="mt-3 grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <FormField label="What to finish">
+              <select aria-label="What to finish" className={SELECT} value={fin.strategy} onChange={e => f({ strategy: e.target.value as CamFinishingBody['strategy'] })}>
+                <option value="BOTH">Steep by level, gentle by passes</option>
+                <option value="ZLEVEL">By level only</option>
+                <option value="SCALLOP">By passes only</option>
+              </select>
+            </FormField>
+            <FormField label="Direction of passes (°)"><Input type="number" min={-90} max={90} value={fin.angle} onChange={e => f({ angle: e.target.value })} /></FormField>
+            <FormField label="Leave on the part (mm)"><Input type="number" min={0} step="0.05" value={fin.leave} onChange={e => f({ leave: e.target.value })} /></FormField>
+            <FormField label="Path tolerance (mm)"><Input type="number" min={0.002} step="0.005" value={fin.tol} onChange={e => f({ tol: e.target.value })} /></FormField>
+            <FormField label="Tool length out of holder (mm)"><Input type="number" min={5} value={fin.stickOut} onChange={e => f({ stickOut: e.target.value })} /></FormField>
+            <FormField label="Holder Ø (mm, to check)"><Input type="number" min={5} placeholder="skip" value={fin.holder} onChange={e => f({ holder: e.target.value })} /></FormField>
+          </div>
+        </details>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" disabled={finishing.isPending} onClick={() => { finStl.reset(); finishing.mutate() }}><Play className="mr-2 h-4 w-4" />{finishing.isPending ? 'Making the code…' : 'Finish this model'}</Button>
+          <input ref={finFile} type="file" accept=".stl" className="hidden" aria-label="STL file for finishing"
+            onChange={(e) => { const file0 = e.target.files?.[0]; e.target.value = ''; if (file0) { finishing.reset(); finStl.mutate(file0) } }} />
+          <Button size="sm" variant="outline" disabled={finStl.isPending} onClick={() => finFile.current?.click()}><Upload className="mr-2 h-4 w-4" />{finStl.isPending ? 'Reading the STL…' : 'Use an STL file instead'}</Button>
+          <span className="text-xs text-muted-foreground">Finishing can take a minute on a big model.</span>
+        </div>
+        {finResult && (
+          <div className="space-y-3">
+            <Alert variant="destructive"><AlertDescription>Check this code on the control&apos;s graphics and dry run it before cutting metal.</AlertDescription></Alert>
+            <div className="grid gap-2 sm:grid-cols-5">
+              {([['Steep part (%)', finResult.steepShare], ['Layers', finResult.levels], ['Passes', finResult.rasterPasses], ['Time (min)', finResult.minutes], ['Closest to the part (mm)', finResult.checked.minGap]] as const).map(([label, value]) => (
+                <div key={label} className="rounded-md border p-2 text-center"><p className="text-xs text-muted-foreground">{label}</p><p className="text-2xl font-semibold">{value}</p></div>
+              ))}
+            </div>
+            <CamProgram key={finResult.code} code={finResult.code} notes={finResult.notes} steps={steps} controller={settings.mill.dialect}
+              fileName={`${fileName}-finish.${settings.mill.dialect === 'SIEMENS' ? 'mpf' : 'nc'}`} programNo={`${fileName}-F`} />
           </div>
         )}
       </section>
