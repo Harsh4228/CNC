@@ -34,6 +34,8 @@ export interface ManualOperation extends ExtraParams, MillOptionInput {
   /** Pattern and / or mirror of the chosen features (transform.ts), and the order they are cut in */
   transform?: TransformSpec
   order?: 'PICKED' | 'NEAREST'
+  /** Switched off: stays in the saved list but is left out of the program */
+  suppressed?: boolean
 }
 
 export interface ModelFeature { id: string; kind: 'HOLE' | 'POCKET'; side: 'A' | 'B'; label: string; dia: number | null; faces: number[] }
@@ -92,7 +94,8 @@ export type ManualProgram = Omit<DrillProgram, 'milled' | 'holes' | 'side'> & { 
 const NAMES = { FACE: 'face milling', MILL: 'milling', SPOT: 'spot drilling', DRILL: 'drilling', TAP: 'tapping', CHAMFER: 'chamfering', REAM: 'reaming', BORE: 'fine boring', CSINK: 'countersinking' }
 
 /** `zero`: where X0 Y0 Z0 is, per side; left out it is the part axis and the outermost face (zero.ts) */
-export function manualPrograms(model: PartFeatures, listed: ManualOperation[], base: MillSettings, name: string, zero: Partial<Record<Side, ZeroChoice>> = {}): ManualProgram[] {
+export function manualPrograms(model: PartFeatures, all: ManualOperation[], base: MillSettings, name: string, zero: Partial<Record<Side, ZeroChoice>> = {}): ManualProgram[] {
+  const listed = all.filter(o => !o.suppressed)
   const zeros = { A: resolveZero(model, 'A', zero.A), B: resolveZero(model, 'B', zero.B) }
   const zeroNotes = { A: [] as string[], B: [] as string[] }
   for (const side of ['A', 'B'] as const) zeroNotes[side] = checkZero(model, side, zeros[side], forSide(base, side), listed.some(o => o.kind === 'FACE' && o.side === side)).notes
