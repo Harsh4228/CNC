@@ -32,7 +32,20 @@ export interface AiPrice {
  */
 const std = (model: string, input: number, output: number, note?: string): AiPrice =>
   ({ model, provider: 'claude', inputPerMtok: input, outputPerMtok: output, cacheReadPerMtok: round(input * 0.1, 4), cacheWritePerMtok: round(input * 1.25, 4), adjustPct: 0, note })
+/**
+ * Other providers (OpenAI, Azure, Gemini), so their calls are priced and not shown as 0. Prices are the usual list prices
+ * as remembered, NOT checked against today's price pages: the super admin must confirm them. They carry a 25% margin for
+ * the platform owner (Super admin → AI billing can change it); Claude models stay at 0% as before.
+ */
+const other = (model: string, provider: string, input: number, output: number, cacheRead: number): AiPrice =>
+  ({ model, provider, inputPerMtok: input, outputPerMtok: output, cacheReadPerMtok: cacheRead, cacheWritePerMtok: input, adjustPct: 25, note: 'List price, not yet checked: confirm it. 25% margin.' })
 export const DEFAULT_AI_PRICES: AiPrice[] = [
+  other('gpt-4.1', 'openai', 2, 8, 0.5),
+  other('gpt-4.1-mini', 'openai', 0.4, 1.6, 0.1),
+  other('gpt-4o', 'openai', 2.5, 10, 1.25),
+  other('gpt-4o-mini', 'openai', 0.15, 0.6, 0.075),
+  other('gemini-2.5-pro', 'gemini', 1.25, 10, 0.31),
+  other('gemini-2.5-flash', 'gemini', 0.3, 2.5, 0.075),
   { ...std('claude-fable-5-2', 8, 40), cacheReadPerMtok: 0.2 },
   std('claude-fable-5-1', 10, 50),
   std('claude-fable-5', 10, 50),
