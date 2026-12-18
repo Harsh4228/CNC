@@ -39,7 +39,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: 'Master',
+    label: 'Setup',
     items: [
       {
         label: 'Master Data', icon: Settings2, module: 'master',
@@ -58,9 +58,14 @@ const navGroups: NavGroup[] = [
       // Quick rough quotations for leads: one click, right under the masters
       { label: 'Quick Quote', href: '/sales/quick-quotes', icon: Calculator, module: 'sales' },
       { label: 'Ballooning', href: '/ballooning', icon: CircleDot, module: 'ballooning' },
-      { label: 'CAM', href: '/cam', icon: Axis3d, module: 'cam' },
-      { label: 'CAM tool library', href: '/cam/tool-library', icon: Wrench, module: 'cam' },
-      { label: 'CAM fixtures', href: '/cam/fixtures', icon: Grip, module: 'cam' },
+      {
+        label: 'CAM', icon: Axis3d, module: 'cam',
+        children: [
+          { label: 'CAM workspace', href: '/cam',               icon: Axis3d, module: 'cam' },
+          { label: 'Tool library',  href: '/cam/tool-library',  icon: Wrench, module: 'cam' },
+          { label: 'Fixtures',      href: '/cam/fixtures',      icon: Grip,   module: 'cam' },
+        ],
+      },
     ],
   },
   {
@@ -132,7 +137,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: 'Quality & Tools',
+    label: 'Quality & Shop',
     items: [
       {
         label: 'Quality', icon: CheckSquare, module: 'quality',
@@ -171,7 +176,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: 'Finance & HR',
+    label: 'Dispatch, Finance & HR',
     items: [
       {
         label: 'Dispatch', icon: Send, module: 'dispatch',
@@ -214,7 +219,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: 'Reports & Admin',
+    label: 'Insights & Settings',
     items: [
       {
         label: 'Reports', icon: BarChart3, module: 'reports',
@@ -315,7 +320,7 @@ function NavItemComponent({
           <item.icon className="h-[19px] w-[19px] shrink-0" />
           {!collapsed && (
             <>
-              <span className="flex-1 text-left">{item.label}</span>
+              <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
               <ChevronDown className={cn(
                 'h-4 w-4 text-white/80 transition-transform duration-200',
                 expanded && '-rotate-180',
@@ -356,7 +361,7 @@ function NavItemComponent({
         )}
       >
         <item.icon className="h-[19px] w-[19px] shrink-0" />
-        {!collapsed && <span>{item.label}</span>}
+        {!collapsed && <span className="min-w-0 truncate">{item.label}</span>}
       </Link>
     )
   }
@@ -373,7 +378,7 @@ function NavItemComponent({
       )}
     >
       <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'opacity-100' : 'opacity-80')} />
-      <span className="flex-1">{item.label}</span>
+      <span className="min-w-0 flex-1 truncate" title={item.label}>{item.label}</span>
       {item.badge === 'material-requests' && <PendingRequestsBadge />}
     </Link>
   )
@@ -479,7 +484,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
       {/* Nav scroll area — no scrollbar */}
       <div
         ref={navRef}
-        className="sidebar-nav flex-1 overflow-y-auto overscroll-contain py-3 space-y-4"
+        className="sidebar-nav flex-1 overflow-y-auto overscroll-contain py-3 space-y-5"
         style={{ scrollbarWidth: 'none' }}
       >
         <style>{`.sidebar-nav::-webkit-scrollbar { display: none; }`}</style>
@@ -488,7 +493,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
           return (
             <div key={group.label}>
               {group.label && !collapsed && (
-                <p className="px-3 mb-1.5 text-xs font-semibold text-white/75 uppercase tracking-widest">
+                <p className="mb-1.5 truncate px-3 text-2xs font-semibold uppercase tracking-widest text-white/60">
                   {group.label}
                 </p>
               )}

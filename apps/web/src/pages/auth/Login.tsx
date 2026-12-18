@@ -55,6 +55,7 @@ export default function Login() {
   const [params] = useSearchParams()
   const reason = REASONS[params.get('reason') ?? '']
   const [isLoading, setIsLoading] = useState(false)
+  const [loginError, setLoginError] = useState<string | null>(null)
   const [sharedDevice, setSharedDevice] = useState(readSharedDevice)
 
   const {
@@ -97,6 +98,7 @@ export default function Login() {
 
   const onSubmit = async (data: FormData) => {
     setIsLoading(true)
+    setLoginError(null)
     try {
       setCompanyCode(data.company)
       const response = await authApi.login(data.username, data.password, sharedDevice)
@@ -110,6 +112,7 @@ export default function Login() {
         navigate('/t/login')
         return
       }
+      setLoginError(msg)
       toast({
         title: 'Login failed',
         description: msg,
@@ -122,7 +125,7 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center p-4">
-      <div className="w-full max-w-3xl mx-auto my-auto shadow-2xl rounded-xl flex min-h-[520px]">
+      <div className="w-full max-w-4xl mx-auto my-auto shadow-xl rounded-xl flex min-h-[560px]">
 
         {/* Left brand panel — hidden on mobile */}
         <div className="hidden md:flex bg-sidebar rounded-l-xl flex-col justify-between p-8 w-[42%] shrink-0">
@@ -162,7 +165,7 @@ export default function Login() {
         </div>
 
         {/* Right form panel */}
-        <div className="flex-1 bg-card rounded-r-xl rounded-l-xl md:rounded-l-none p-8 md:p-10 flex flex-col justify-center">
+        <div className="flex-1 bg-card rounded-r-xl rounded-l-xl md:rounded-l-none p-8 md:p-12 flex flex-col justify-center min-w-0">
           <BrandLogo
             src={brandLogo} scope={known ? 'company' : 'platform'}
             name={displayName}
@@ -170,6 +173,12 @@ export default function Login() {
           />
           <h1 className="text-xl font-semibold text-foreground">Welcome back</h1>
           <p className="text-sm text-muted-foreground mt-1 mb-6">Sign in to continue</p>
+
+          {loginError && !mfaToken && (
+            <Alert variant="destructive" className="mb-4" role="alert">
+              <AlertDescription>{loginError}</AlertDescription>
+            </Alert>
+          )}
 
           {reason && (
             <Alert className="mb-4">

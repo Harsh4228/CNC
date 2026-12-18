@@ -49,7 +49,7 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
       'fixed right-0 top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-md px-4 left-0 transition-all shadow-sm',
       sidebarOpen ? 'md:left-64' : 'md:left-16',
     )}>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <Button
           variant="ghost"
           size="icon"
@@ -61,14 +61,14 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
         >
           <Menu className="h-5 w-5" />
         </Button>
-        <GlobalSearch />
+        <div className="min-w-0 flex-1"><GlobalSearch /></div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1">
         {/* Notifications */}
         <DropdownMenu open={notifOpen} onOpenChange={setNotifOpen}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="relative">
+            <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
               <Bell className="h-5 w-5" />
               {unreadCount > 0 && (
                 <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-2xs font-bold text-destructive-foreground">
@@ -120,9 +120,9 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
                 <AvatarImage src={getFileUrl(user?.photoUrl ?? null) || undefined} className="object-cover" />
                 <AvatarFallback className="text-xs">{getInitials(user?.name ?? user?.email ?? '')}</AvatarFallback>
               </Avatar>
-              <div className="hidden text-left md:block">
-                <p className="text-sm font-medium">{user?.name ?? user?.email}</p>
-                <p className="text-xs text-muted-foreground">{user?.role}</p>
+              <div className="hidden min-w-0 max-w-[10rem] text-left md:block">
+                <p className="truncate text-sm font-medium leading-tight">{user?.name ?? user?.email}</p>
+                <p className="truncate text-xs capitalize text-muted-foreground">{user?.role?.toLowerCase().replace(/_/g, ' ')}</p>
               </div>
             </Button>
           </DropdownMenuTrigger>
