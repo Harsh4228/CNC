@@ -62,7 +62,7 @@ export function LatheByHand({ revId, settings: base, extra, onExtra, onMade, onR
   const load = (p: unknown) => {
     const saved = p as Partial<LathePayload>
     const next: LatheExtra = {
-      partOff: { ...extra.partOff, ...saved.lathe?.partOff }, live: { ...extra.live, ...saved.lathe?.live }, liveMill: { ...extra.liveMill, ...saved.lathe?.liveMill }, liveTap: { ...extra.liveTap, ...saved.lathe?.liveTap }, drill: { ...extra.drill, ...saved.lathe?.drill },
+      partOff: { ...extra.partOff, ...saved.lathe?.partOff }, live: { ...extra.live, ...saved.lathe?.live }, liveMill: { ...extra.liveMill, ...saved.lathe?.liveMill }, liveTap: { ...extra.liveTap, ...saved.lathe?.liveTap }, barFeed: { ...extra.barFeed, ...saved.lathe?.barFeed }, subSpindle: { ...extra.subSpindle, ...saved.lathe?.subSpindle }, drill: { ...extra.drill, ...saved.lathe?.drill },
       faceGroove: { ...extra.faceGroove, ...saved.lathe?.faceGroove }, profileGroove: { ...extra.profileGroove, ...saved.lathe?.profileGroove },
       zero: { A: { ...extra.zero.A, ...saved.lathe?.zero?.A }, B: { ...extra.zero.B, ...saved.lathe?.zero?.B } },
     }
