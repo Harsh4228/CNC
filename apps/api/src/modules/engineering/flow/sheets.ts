@@ -1,7 +1,7 @@
 // Setup sheet and tool offset sheet data.
 import { and, asc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { drawingDimensions, items, machines, operations, routingOperations, gauges, tools, ncPrograms, ncProgramVersions, operationTools, operationGauges } from '@/db/schema'
+import { camToolSpecs, drawingDimensions, items, machines, operations, routingOperations, gauges, tools, ncPrograms, ncProgramVersions, operationTools, operationGauges } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { type SetupPlan } from '@/services/ai.service'
 import { balloonOrder, dimensionColumns } from './shared'
@@ -46,7 +46,7 @@ export const generateSetupSheetData = async (ncProgramId: string, ncVersionId: s
     fixtureCode: string | null; workInstructions: string | null; notes: string | null
     fixturePhotoFile: string | null; dncProgramNo: string | null
   } = null
-  let opTools: Array<{ toolId: string; toolName: string | null; toolType: string | null; specification: string | null; insertGrade: string | null; toolPosition: string | null; quantity: number }> = []
+  let opTools: Array<{ toolId: string; toolName: string | null; toolType: string | null; specification: string | null; insertGrade: string | null; toolPosition: string | null; quantity: number; camLifeMin?: number | null; camUsedMin?: string | null }> = []
   let opGauges: Array<{ gaugeId: string | null; gaugeName: string | null; gaugeCode: string | null; parameter: string; nominalMm: string | null; unit: string }> = []
   let opDims: typeof dims = []
 
@@ -77,9 +77,11 @@ export const generateSetupSheetData = async (ncProgramId: string, ncVersionId: s
           toolId: operationTools.toolId, toolName: tools.name, toolType: tools.toolType,
           specification: tools.specification, insertGrade: operationTools.insertGrade,
           toolPosition: operationTools.toolPosition, quantity: operationTools.quantity,
+          camLifeMin: camToolSpecs.lifeMinutes, camUsedMin: camToolSpecs.usedMinutes,
         })
           .from(operationTools)
           .leftJoin(tools, eq(operationTools.toolId, tools.id))
+          .leftJoin(camToolSpecs, eq(camToolSpecs.toolId, operationTools.toolId))
           .where(eq(operationTools.routingOperationId, prog.routingOperationId!)),
         db.select({
           gaugeId: operationGauges.gaugeId, gaugeName: gauges.name, gaugeCode: gauges.code,

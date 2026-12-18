@@ -13,7 +13,7 @@ const like = (v: string) => `%${v.replace(/[\\%_]/g, '\\$&')}%`
 const specColumns = {
   id: camToolSpecs.id, toolId: camToolSpecs.toolId, kind: camToolSpecs.kind, diameterMm: camToolSpecs.diameterMm,
   flutes: camToolSpecs.flutes, cornerRadiusMm: camToolSpecs.cornerRadiusMm, tipDiameterMm: camToolSpecs.tipDiameterMm,
-  stickOutMm: camToolSpecs.stickOutMm, holderId: camToolSpecs.holderId, toolNumber: camToolSpecs.toolNumber, lifeMinutes: camToolSpecs.lifeMinutes,
+  stickOutMm: camToolSpecs.stickOutMm, holderId: camToolSpecs.holderId, toolNumber: camToolSpecs.toolNumber, lifeMinutes: camToolSpecs.lifeMinutes, usedMinutes: camToolSpecs.usedMinutes, usedResetAt: camToolSpecs.usedResetAt,
   offsetNumber: camToolSpecs.offsetNumber, cuttingData: camToolSpecs.cuttingData, notes: camToolSpecs.notes,
   isActive: camToolSpecs.isActive, code: tools.code, name: tools.name, holderName: camHolders.name,
   holderMaxRpm: camHolders.maxRpm,
@@ -131,4 +131,34 @@ export async function suggestFor(id: string, input: SuggestInput) {
     materialGroup: input.materialGroup, deepestCutMm: input.deepestCutMm ?? undefined,
     featureMm: input.featureMm ?? undefined, featureKind: input.featureKind,
   }, input.partDiameterMm ?? undefined)
+}
+
+/** The user starts a tool's life count again (a new tool or a new edge was fitted). Audited. */
+export async function resetToolUsed(id: string, userId: string) {
+  const [before] = await db.select({ usedMinutes: camToolSpecs.usedMinutes }).from(camToolSpecs).where(eq(camToolSpecs.id, id))
+  if (!before) throw new AppError('That library tool was not found. Reload the list.', 404)
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(camToolSpecs).set({ usedMinutes: '0', usedResetAt: new Date(), updatedAt: new Date() }).where(eq(camToolSpecs.id, id)).returning()
+    await writeAudit(tx, { userId, action: 'RESET_TOOL_LIFE', entityType: 'cam_tool_spec', entityId: id, oldValues: { usedMinutes: before.usedMinutes }, newValues: { usedMinutes: '0' } })
+    return row
+  })
+}
+
+/**
+ * Adds the cutting minutes of a released program to the library tools it uses. A tool number counts only when exactly one
+ * active library tool has that number (otherwise it is not known which tool it is). Returns what was added.
+ */
+export async function addUsedMinutes(perTool: { toolNo: number; cutMin: number }[], userId: string) {
+  const added: { toolNo: number; minutes: number }[] = []
+  for (const t of perTool) {
+    if (!(t.cutMin > 0)) continue
+    const rows = await db.select({ id: camToolSpecs.id }).from(camToolSpecs).where(and(eq(camToolSpecs.toolNumber, t.toolNo), eq(camToolSpecs.isActive, true)))
+    if (rows.length !== 1) continue
+    await db.transaction(async (tx) => {
+      await tx.update(camToolSpecs).set({ usedMinutes: sql`${camToolSpecs.usedMinutes} + ${t.cutMin.toFixed(2)}`, updatedAt: new Date() }).where(eq(camToolSpecs.id, rows[0].id))
+      await writeAudit(tx, { userId, action: 'ADD_TOOL_LIFE_USED', entityType: 'cam_tool_spec', entityId: rows[0].id, newValues: { addedMinutes: t.cutMin, toolNo: t.toolNo } })
+    })
+    added.push({ toolNo: t.toolNo, minutes: t.cutMin })
+  }
+  return added
 }

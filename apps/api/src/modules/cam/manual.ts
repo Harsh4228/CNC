@@ -6,7 +6,7 @@ import { round3 } from './features'
 import { type ByHandOp, type DrillProgram, type MillSettings, drillPrograms } from './mill'
 import { type MillOptionInput, millOptionsOf } from './millOptions'
 import { type ExtraKind, type ExtraParams, EXTRA_NAMES, extraOperation, isExtraKind, sideHeader } from './extra'
-import { type P2, type Pocket, circleLoop, inside, polygonOf } from './pockets'
+import { type P2, type Pocket, along as alongSeg, circleLoop, inside, polygonOf } from './pockets'
 import { type PlanarParams, edgeList } from './planar'
 import { type Solid, type V, dot, sub } from './step'
 import { type TransformSpec, prepareOperations, sidesUsed } from './transform'
@@ -89,9 +89,23 @@ export function modelFeatures(part: PartFeatures, solid: Solid): ModelFeature[] 
     })
     return { id: `P${i}`, kind: 'POCKET', side: pocket.side, dia: null, faces, label: `${pocket.open ? 'Step / open slot' : 'Pocket'} ${i + 1}, ${round3((pocket.open ? 0 : pocket.top) - pocket.floor)} deep` }
   })
-  // Free edges (step walls, bosses, the block outline) for planar contouring: picked from the list, no faces to click
+  // Free edges (step walls, bosses, the block outline) for planar contouring. A wall, a boss side or a boss top whose every
+  // point lies on the edge and between its foot and top is clicked to pick the edge; the block outline has no face of its own.
   const edges = edgeList(part.pockets, part.turned ? null : { A: part.extent, B: sideExtent(part.extent, 'B') })
-    .map((e): ModelFeature => ({ id: e.id, kind: 'EDGE', side: e.side, label: e.label, dia: null, faces: [] }))
+    .map((e): ModelFeature => {
+      let faces: number[] = []
+      if (e.floor !== null && e.top !== null) {
+        const path = e.segs.flatMap(sg => { const pts = alongSeg(sg, 0.5); return pts.slice(1).map((p, k) => [pts[k], p] as const) })
+        faces = facesWhere((n) => {
+          const f = solid.faces[n]
+          if (!f.pts.length) return false
+          const pts = f.pts.map(p => seen(p, e.side))
+          if (pts.some(p => p.h > e.top! + 0.05 || p.h < e.floor! - 0.05)) return false
+          return pts.every(p => path.some(([a, b]) => segmentDistance(p.at, a, b) < 0.05))
+        })
+      }
+      return { id: e.id, kind: 'EDGE', side: e.side, label: e.label, dia: null, faces }
+    })
   return [...holes, ...pockets, ...edges]
 }
 

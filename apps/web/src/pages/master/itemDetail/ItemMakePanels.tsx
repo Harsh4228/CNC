@@ -3,7 +3,7 @@
  * screens that already exist (3D viewer, manufacturability report, routing editor, NC workflow, CAM workspace).
  * Heavy ones are loaded only when their step is opened.
  */
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Check, CircleDashed, TriangleAlert } from 'lucide-react'
@@ -79,10 +79,14 @@ export function ModelPanel({ itemId, revisionId, hasModel, material, warnings, c
 }
 
 export function DrawingPanel({ itemId, onGoToDrawings, view, onView }: { itemId: string; onGoToDrawings: () => void; view: 'files' | 'dims'; onView: (v: 'files' | 'dims') => void }) {
+  const [dimsSeen, setDimsSeen] = useState(view === 'dims')
+  useEffect(() => { if (view === 'dims') setDimsSeen(true) }, [view])
   return (
     <div className="space-y-3">
       <Switch label="Drawing or dimensions" value={view} onChange={onView} options={[['files', 'Drawings'], ['dims', 'Dimensions']] as const} />
-      <Wait>{view === 'files' ? <ItemDrawingFiles itemId={itemId} /> : <ItemDimensionsPanel itemId={itemId} onGoToDrawings={onGoToDrawings} />}</Wait>
+      {/* Both stay mounted once opened: switching between them must not drop dimension edits that are not saved yet */}
+      <div hidden={view !== 'files'}><Wait><ItemDrawingFiles itemId={itemId} /></Wait></div>
+      {(view === 'dims' || dimsSeen) && <div hidden={view !== 'dims'}><Wait><ItemDimensionsPanel itemId={itemId} onGoToDrawings={onGoToDrawings} /></Wait></div>}
     </div>
   )
 }

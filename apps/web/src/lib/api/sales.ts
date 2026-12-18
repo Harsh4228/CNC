@@ -6,7 +6,7 @@ import type { PieceCost, QuotationDocument, QuoteTerms } from '@/types'
 
 export const salesApi = {
   /** Quote items: quick rough quotations for leads */
-  getQuickQuotes: (search?: string) => api.get('/sales/quick-quotes', { params: { search } }).then((r) => r.data),
+  getQuickQuotes: (search?: string, page = 1, pageSize = 25) => api.get('/sales/quick-quotes', { params: { search, page, pageSize } }).then((r) => r.data),
   getQuickQuote: (id: string) => api.get(`/sales/quick-quotes/${id}`).then((r) => r.data),
   getQuickQuoteMachines: (): Promise<{ machines: { id: string; code: string; name: string; machineType: string; typeName: string; rate: number | null; setupRate: number | null }[]; marginPct: number; gstPct?: number; labourRate: number | null }> =>
     api.get('/sales/quick-quotes/machines').then((r) => r.data),

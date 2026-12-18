@@ -19,8 +19,11 @@ export default function QuickQuotes() {
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
   useEffect(() => { const t = setTimeout(() => setSearch(text.trim()), 300); return () => clearTimeout(t) }, [text])
-  const { data, isLoading, error } = useQuery<Row[]>({ queryKey: ['quick-quotes', search], queryFn: () => salesApi.getQuickQuotes(search || undefined) })
-  const rows = data ?? []
+  const [page, setPage] = useState(1)
+  useEffect(() => setPage(1), [search])
+  const { data, isLoading, error, refetch } = useQuery<{ rows: Row[]; total: number; page: number; pageSize: number }>({ queryKey: ['quick-quotes', search, page], queryFn: () => salesApi.getQuickQuotes(search || undefined, page), placeholderData: (prev) => prev })
+  const rows = data?.rows ?? []
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 25)))
   return (
     <div className="space-y-4">
       <PageHeader title="Quick Quote" description="Rough quotations for leads in minutes: a temporary part, its steps on machines, the price from the machine rates"
@@ -30,7 +33,7 @@ export default function QuickQuotes() {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Quote no., lead, part…" className="pl-9" aria-label="Search quote items" />
       </div>
-      {isLoading ? <MachineLoader label="Loading…" /> : error ? <p className="text-sm text-destructive">Could not load the quote items.</p> : !rows.length ? (
+      {isLoading ? <MachineLoader label="Loading…" /> : error ? <p className="text-sm text-destructive">Could not load the quote items. <Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></p> : !rows.length ? (
         <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">No quote item yet. A lead asks for a price? Press New quote item.</p>
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
@@ -53,6 +56,13 @@ export default function QuickQuotes() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {pages > 1 && (
+        <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
+          <span className="text-muted-foreground">Page {page} of {pages} ({data?.total} quote items)</span>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       )}
     </div>

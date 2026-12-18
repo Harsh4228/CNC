@@ -16,7 +16,7 @@ export interface CamLibraryTool {
   id: string; toolId: string; code: string; name: string; kind: CamToolKind
   diameterMm: string | null; flutes: number | null; cornerRadiusMm: string | null; tipDiameterMm: string | null
   stickOutMm: string | null; holderId: string | null; holderName: string | null; holderMaxRpm: number | null
-  toolNumber: number | null; offsetNumber: number | null; lifeMinutes: number | null; cuttingData: CamCuttingRow[]; notes: string | null; isActive: boolean
+  toolNumber: number | null; offsetNumber: number | null; lifeMinutes: number | null; usedMinutes?: string | null; usedResetAt?: string | null; cuttingData: CamCuttingRow[]; notes: string | null; isActive: boolean
 }
 export interface CamHolder {
   id: string; name: string; holderType: string | null; gaugeLengthMm: string | null; diameterMm: string | null
@@ -51,6 +51,7 @@ export const camToolApi = {
   holders: (): Promise<CamHolder[]> => api.get('/cam/tool-library/holders').then((r) => r.data),
   createHolder: (body: CamHolderBody & { name: string }) => api.post('/cam/tool-library/holders', body).then((r) => r.data),
   updateHolder: (id: string, body: CamHolderBody) => api.put(`/cam/tool-library/holders/${id}`, body).then((r) => r.data),
+  resetLife: (id: string) => api.post(`/cam/tool-library/${id}/reset-life`, {}).then((r) => r.data),
   suggest: (id: string, body: CamToolSuggestInput): Promise<CamToolSuggestion> =>
     api.post(`/cam/tool-library/${id}/suggest`, body).then((r) => r.data),
 }

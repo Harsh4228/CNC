@@ -3,7 +3,7 @@
  * only the fields of the chosen kind (Tool, Cutting values, Advanced). Holes and pockets are clicked on the 3D model, which
  * stays beside this panel. Rare work (more operations, saved lists, 3D roughing and tilted planes) is folded away.
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Play, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -37,12 +37,15 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
   const [form, setForm] = useState<OperationForm>(EMPTY_OPERATION)
   const [material, setMaterial] = useState<CamMaterialGroup>('P')
   const [tf, setTf] = useState<TransformForm>(EMPTY_TRANSFORM)
-  const [pickedLife, setPickedLife] = useState<number | null>(null)
+  const [pickedLife, setPickedLife] = useState<{ life: number; used: number } | null>(null)
   const built = buildTransform(tf)
   const set = (patch: Partial<OperationForm>) => setForm(f => ({ ...f, ...patch }))
   const nextTool = Math.max(0, ...ops.map(o => o.toolNo)) + 1
   const nameOf = (id: string) => features.find(f => f.id === id)?.label ?? id
 
+  // Planar milling picks free edges on the model; the other operations pick holes and pockets
+  const { setPickEdges } = hand
+  useEffect(() => { setPickEdges(isPlanar(kind) && kind !== 'FLOOR_CLEAN'); return () => setPickEdges(false) }, [kind, setPickEdges])
   const common = isExtra(kind) || isPlanar(kind) ? null : kind
   const f = { ...form, kind: common ?? form.kind }
   const threads = threadsFor(picked.find(x => x.dia !== null)?.dia ?? 0)
@@ -52,7 +55,7 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
     if (!common) return
     if ('error' in built) return
     const op = { ...buildOperation(f, chosen, nextTool, thread), ...built.fields }
-    if (pickedLife) hand.setLife(op.toolNo, pickedLife)
+    if (pickedLife) hand.setLife(op.toolNo, pickedLife.life, pickedLife.used)
     change([...ops, op])
     setChosen([])
     set({ toolNo: '' })
@@ -155,7 +158,7 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
                       <ToolPicker kinds={[LIBRARY_KIND[f.kind]]} materialGroup={material}
                         featureKind={picked.some(x => x.kind === 'POCKET') ? 'POCKET' : 'HOLE'} featureMm={picked.find(x => x.dia !== null)?.dia ?? undefined}
                         onPick={(tool, hint) => {
-                          setPickedLife(tool?.lifeMinutes ?? null)
+                          setPickedLife(tool?.lifeMinutes ? { life: tool.lifeMinutes, used: Number(tool.usedMinutes ?? 0) } : null)
                           if (!tool) return
                           const dia = f.kind === 'CHAMFER' ? tool.tipDiameterMm : tool.diameterMm
                           set({

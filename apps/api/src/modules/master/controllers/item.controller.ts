@@ -155,6 +155,12 @@ export const itemController = {
           // The item's first photo (an image among its documents) for the list's picture column
           photoPath: sql<string | null>`(select d.file_path from item_documents d where d.item_id = ${items.id}
             and d.file_path ~* '\\.(jpe?g|png|webp|gif)$' order by d.is_main desc, d.created_at desc limit 1)`,
+          // Ready to make: a 3D model on a current drawing revision, a routing with steps, and an approved (released) NC program
+          readyToMake: sql<boolean>`(exists (select 1 from drawings dr join drawing_revisions rv on rv.drawing_id = dr.id and rv.is_current = true
+            where dr.item_id = ${items.id} and rv.model_file_path is not null)
+            and exists (select 1 from item_routings ir join routing_operations ro on ro.routing_id = ir.id where ir.item_id = ${items.id} and ir.is_active = true)
+            and exists (select 1 from nc_programs np join nc_program_versions nv on nv.nc_program_id = np.id
+              where np.item_id = ${items.id} and nv.status = 'RELEASED' and nv.is_current = true))`,
           photoCount: sql<number>`(select count(*)::int from item_documents d where d.item_id = ${items.id}
             and d.file_path ~* '\\.(jpe?g|png|webp|gif)$')`,
         })

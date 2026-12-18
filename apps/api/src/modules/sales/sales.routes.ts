@@ -43,7 +43,7 @@ router.delete('/rfq/:id/items/:itemId', SALES_WRITE, validate({ params: rfqItemP
 
 // QUOTATIONS
 // Quote items: quick rough quotations for leads (temporary parts, not in the item master)
-router.get('/quick-quotes', SALES_READ, validate({ query: quickQuoteListQuery }), (req, res, next) => { listQuickQuotes(req.query.search as string | undefined).then(r => success(res, r)).catch(next) })
+router.get('/quick-quotes', SALES_READ, validate({ query: quickQuoteListQuery }), (req, res, next) => { listQuickQuotes(req.query.search as string | undefined, Number(req.query.page ?? 1), Number(req.query.pageSize ?? 25)).then(r => success(res, r)).catch(next) })
 router.get('/quick-quotes/machines', SALES_READ, validate({ query: emptyObject }), (req, res, next) => { Promise.all([quoteMachines(), quickQuoteDefaults()]).then(([m, d]) => success(res, canSeeCosts(req.user?.role) ? { machines: m, ...d } : { machines: m.map(x => ({ ...x, rate: null, setupRate: null })), marginPct: d.marginPct, gstPct: d.gstPct, labourRate: null })).catch(next) })
 router.get('/quick-quotes/charge-names', SALES_READ, validate({ query: emptyObject }), (_req, res, next) => { chargeNames().then(r => success(res, r)).catch(next) })
 router.post('/quick-quotes/price', SALES_READ, validate({ body: quickQuoteSchema }), (req, res, next) => { priceQuote(req.body, req.body.steps).then(r => success(res, canSeeCosts(req.user?.role) ? r : priceOnly({ priced: r }).priced)).catch(next) })
@@ -55,7 +55,7 @@ router.put('/quick-quotes/:id', SALES_WRITE, validate({ params: idParams, body: 
 router.post('/quick-quotes/:id/convert', SALES_WRITE, requirePermission('items.edit'), validate({ params: idParams, body: convertQuickQuoteSchema }), (req, res, next) => {
   convertQuickQuote(req.params.id, req.body, req.user?.userId ?? null).then(r => success(res, r, `Item ${r.itemCode} made`, 201)).catch(next)
 })
-router.delete('/quick-quotes/:id', SALES_WRITE, validate({ params: idParams }), (req, res, next) => { deleteQuickQuote(req.params.id).then(() => success(res, null, 'Deleted')).catch(next) })
+router.delete('/quick-quotes/:id', SALES_WRITE, validate({ params: idParams }), (req, res, next) => { deleteQuickQuote(req.params.id, req.user?.userId ?? null).then(() => success(res, null, 'Deleted')).catch(next) })
 router.get('/quotations', SALES_READ, validate({ query: quotationListQuery }), quotation.list)
 router.post('/quotations', SALES_WRITE, validate({ body: createQuotationSchema }), quotation.create)
 router.post('/quotations/calculate', SALES_WRITE, validate({ body: calculateQuotationItemSchema }), quotationItem.calculate)

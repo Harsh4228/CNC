@@ -7,7 +7,7 @@ import { eq, count, desc, asc, sql, inArray, ne, and } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemRoutings, routingOperations, operations, operationTools, operationGauges, tools, gauges, cuttingInserts, machines,
-  drawings, drawingRevisions, drawingDimensions, routingSnapshots, users, employees,
+  drawings, drawingRevisions, drawingDimensions, routingSnapshots, users, employees, camToolSpecs,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -74,12 +74,14 @@ export const findRouting = async (id: string) => {
         toolPrice: operationTools.toolPrice, insertPrice: operationTools.insertPrice,
         toolCode: tools.code, toolName: tools.name, toolType: tools.toolType, toolSpec: tools.specification,
         toolLife: tools.totalLife, toolIsConsumable: tools.isConsumable,
+        camLifeMin: camToolSpecs.lifeMinutes, camUsedMin: camToolSpecs.usedMinutes,
         insertId: operationTools.insertId, insertCode: cuttingInserts.code, insertName: cuttingInserts.name,
         insertSpec: cuttingInserts.grade, insertMake: cuttingInserts.make, insertEdges: cuttingInserts.cuttingEdges,
       })
         .from(operationTools)
         .leftJoin(tools, eq(operationTools.toolId, tools.id))
         .leftJoin(cuttingInserts, eq(operationTools.insertId, cuttingInserts.id))
+        .leftJoin(camToolSpecs, eq(camToolSpecs.toolId, operationTools.toolId))
         .where(inArray(operationTools.routingOperationId, opIds)),
       db.select({
         id: operationGauges.id, routingOperationId: operationGauges.routingOperationId, gaugeId: operationGauges.gaugeId,

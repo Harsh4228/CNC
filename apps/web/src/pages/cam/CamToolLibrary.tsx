@@ -16,6 +16,8 @@ import {
   CAM_MATERIAL_GROUPS, CAM_TOOL_KINDS, camToolApi, type CamCuttingRow, type CamHolder, type CamLibraryTool, type CamToolKind,
 } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
+import { toolLifeState } from '@/lib/toolLife'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm'
 const kindLabel = (k: CamToolKind) => CAM_TOOL_KINDS.find(x => x[0] === k)?.[1] ?? k
@@ -88,6 +90,13 @@ function ToolDialog({ tool, holders, onClose }: { tool: CamLibraryTool | null; h
     return { group: g, vc: txt(r?.vcMPerMin), ft: txt(r?.feedPerToothMm), fr: txt(r?.feedPerRevMm) }
   }))
   const set = (p: Partial<typeof f>) => setF(s => ({ ...s, ...p }))
+  const [askReset, setAskReset] = useState(false)
+  const reset = useMutation({
+    mutationFn: () => camToolApi.resetLife(tool!.id),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['cam-tool-library'] }); toast({ title: 'Life count started again' }); onClose() },
+    onError: e => toast({ title: 'Could not reset the count', description: apiMessage(e), variant: 'destructive' }),
+  })
+  const lifeNow = tool ? toolLifeState(tool.lifeMinutes, tool.usedMinutes) : null
 
   const save = useMutation({
     mutationFn: () => {
@@ -140,6 +149,16 @@ function ToolDialog({ tool, holders, onClose }: { tool: CamLibraryTool | null; h
           <FormField label="Offset number"><Input inputMode="numeric" value={f.ono} onChange={e => set({ ono: e.target.value })} /></FormField>
           <FormField label="Tool life (cutting minutes)" hint="CAM warns when a program cuts longer than this"><Input inputMode="numeric" value={f.life} onChange={e => set({ life: e.target.value })} /></FormField>
         </div>
+        {tool && tool.lifeMinutes ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+            <p className={`min-w-0 flex-1 break-words text-sm ${lifeNow?.level === 'over' ? 'text-red-700' : lifeNow?.level === 'near' ? 'text-amber-700' : 'text-muted-foreground'}`}>
+              Already cut: {Number(tool.usedMinutes ?? 0)} min. {lifeNow?.text}
+            </p>
+            <Button variant="outline" size="sm" className="whitespace-nowrap" onClick={() => setAskReset(true)} disabled={reset.isPending}>Start count again</Button>
+            <ConfirmDialog open={askReset} onOpenChange={setAskReset} title="Start the life count again?"
+              description="Do this when a new tool or a new edge is fitted. The minutes already cut are set to zero (kept in the audit log)." onConfirm={() => reset.mutate()} />
+          </div>
+        ) : null}
         <div>
           <p className="mb-1 text-sm font-medium">Speed and feed for each material</p>
           <p className="mb-2 text-xs text-muted-foreground">Surface speed in m/min. Give feed per tooth for cutters, or per revolution for drills, taps and turning tools.</p>

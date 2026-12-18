@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { engineeringApi } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { ZERO_METHODS } from '@/lib/ncVerification'
+import { toolLifeState } from '@/lib/toolLife'
 
 // ─── Types (engineeringFlow.generateSetupSheetData) ──────────────────────────
 
@@ -48,7 +49,7 @@ interface SetupSheetData {
   program: { programNo: string; machineType: string | null; controller: string | null }
   item: { name: string; code: string; materialSpec: string | null; drawingNo: string | null } | null
   operation: { sequence: number; name: string | null; machineType: string | null; fixtureCode: string | null; workInstructions: string | null; fixturePhotoFile: string | null; dncProgramNo: string | null } | null
-  tools: Array<{ toolName: string | null; toolType: string | null; specification: string | null; insertGrade: string | null; toolPosition: string | null }>
+  tools: Array<{ toolName: string | null; toolType: string | null; specification: string | null; insertGrade: string | null; toolPosition: string | null; camLifeMin?: number | null; camUsedMin?: string | null }>
   dimensions: SheetDimension[]
   machine: { name: string; code: string } | null
 }
@@ -206,7 +207,7 @@ export function SetupSheetView({ programId, versionId }: { programId: string; ve
                       <td className="px-3 py-2 font-mono">{t.toolPosition ?? '—'}</td>
                       <td className="px-3 py-2">{t.toolName ?? '—'}{t.specification ? ` · ${t.specification}` : ''}</td>
                       <td className="px-3 py-2 text-muted-foreground">{t.toolType ?? '—'}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{t.insertGrade ?? '—'}</td>
+                      <td className="px-3 py-2 text-muted-foreground">{t.insertGrade ?? '—'}{(() => { const l = toolLifeState(t.camLifeMin, t.camUsedMin); return l && l.level !== 'ok' ? <span className={"mt-1 block break-words text-xs " + (l.level === 'over' ? 'text-red-700' : 'text-amber-700')}>{l.text}</span> : null })()}</td>
                     </tr>
                   ))}
                 </tbody>

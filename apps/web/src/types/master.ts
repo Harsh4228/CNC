@@ -259,6 +259,8 @@ export interface Item {
   photoPath?: string | null
   /** How many photos the item has */
   photoCount?: number
+  /** Has a 3D model, a routing with steps and a released NC program */
+  readyToMake?: boolean
   /** IN_HOUSE (GJ-1001…) or JOB_WORK (GJ-101…, customer-supplied material). Fixed at creation. */
   itemType?: ItemType
   /** JOB_WORK only: ₹ per piece charged instead of material */
@@ -390,6 +392,9 @@ export interface OperationTool {
   /** ₹ per tool / per insert on this step; blank = the master price */
   toolPrice?: string | number | null
   insertPrice?: string | number | null
+  /** CAM tool library: cutting minutes this tool lasts and has already cut (read only, from the server) */
+  camLifeMin?: number | null
+  camUsedMin?: string | number | null
 }
 
 export type RoutingFileKind = 'drawing' | 'setup-sheet' | 'fixture-photo'

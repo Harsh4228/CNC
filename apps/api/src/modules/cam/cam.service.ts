@@ -1,5 +1,7 @@
 // CAM: machining code from an item's STEP model. Reading and code making change nothing; only addToRoute writes,
 // and only the steps the person chose (a new step, or the time of one they picked).
+import { readLatheTime } from './codeTimeLathe'
+import { readCodeTime } from './codeTime'
 import * as fs from 'fs'
 import { and, asc, count, desc, eq, gte, ilike, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -224,8 +226,8 @@ export async function generate(revId: string, input: GenerateInput, plan?: Lathe
       // The diameters a thread can be chosen for
       diameters: part.turned ? levelDiameters(part).map(d => ({ dia: d.dia, internal: d.internal, length: round3(d.z2 - d.z1) })) : [],
     },
-    setups: explain(() => styledPrograms(setups, input.style, { drawingNo: model.drawingNo, lathe: input.lathe.controller })),
-    drill: explain(() => styledPrograms(drill, input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect })),
+    setups: explain(() => styledPrograms(setups.map(p => ({ ...p, time: readLatheTime(p.code) })), input.style, { drawingNo: model.drawingNo, lathe: input.lathe.controller })),
+    drill: explain(() => styledPrograms(drill.map(p => ({ ...p, time: readCodeTime(p.code, mill.safeZ) })), input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect })),
     tolerance: drawing && { drawing: drawing.drawing, matched: drawing.matched, unmatched: drawing.unmatched },
   }
 }

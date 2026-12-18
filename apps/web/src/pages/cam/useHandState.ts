@@ -23,12 +23,14 @@ export function useHandState(revId: string, settings: CamSettings, onMade: (r: {
   const { data: shape } = useQuery({ queryKey: ['cam-shape', revId], queryFn: () => camApi.shape(revId) })
   const features = shape?.features ?? []
   const [chosen, setChosen] = useState<string[]>([])
+  /** Planar milling: a click on the model picks the free edge (step wall, boss) instead of a hole or pocket */
+  const [pickEdges, setPickEdges] = useState(false)
   const [ops, setOps] = useState<CamManualOperation[]>(() => load(revId))
   const [offset, setOffset] = useState(54)
   const [conventional, setConventional] = useState(false)
   const [more, setMore] = useState<MoreForm>(EMPTY_MORE)
   // Life in minutes of the library tool in each tool pocket, when one was picked from the library
-  const [lives, setLives] = useState<Record<string, { lifeMin: number | null }>>({})
+  const [lives, setLives] = useState<Record<string, { lifeMin: number | null; usedMin?: number }>>({})
   const [zero, setZero] = useState<CamZero>({})
   const [zeroPick, setZeroPick] = useState<ZeroPick>(null)
   const [pickedPoint, setPickedPoint] = useState<Point3 | null>(null)
@@ -48,7 +50,7 @@ export function useHandState(revId: string, settings: CamSettings, onMade: (r: {
   const change = (next: CamManualOperation[]) => { setOps(next); make.reset() }
   const changeZero = (z: CamZero) => { setZero(z); make.reset() }
   const changeMore = (f: MoreForm) => { setMore(f); make.reset() }
-  const setLife = (toolNo: number, lifeMin: number | null) => setLives(l => ({ ...l, [toolNo]: { lifeMin } }))
+  const setLife = (toolNo: number, lifeMin: number | null, usedMin?: number) => setLives(l => ({ ...l, [toolNo]: { lifeMin, ...(usedMin ? { usedMin } : {}) } }))
   const changeOffset = (n: number) => { setOffset(n); make.reset() }
   const changeConventional = (v: boolean) => { setConventional(v); make.reset() }
   const toggle = (id: string) => setChosen(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]))
@@ -76,6 +78,12 @@ export function useHandState(revId: string, settings: CamSettings, onMade: (r: {
         setZeroPick(null)
         return
       }
+      if (pickEdges) {
+        const edge = features.find(f => f.kind === 'EDGE' && f.faces.includes(face))
+        if (edge) toggle(edge.id)
+        else toast({ title: 'No free edge on that face', description: 'Click a step wall, the side or top of a boss. The block outline is ticked in the list under the model.' })
+        return
+      }
       const hit = features.find(f => f.faces.includes(face))
       if (hit) toggle(hit.id)
       else toast({ title: 'No hole or pocket on that face' })
@@ -84,7 +92,7 @@ export function useHandState(revId: string, settings: CamSettings, onMade: (r: {
 
   return {
     shape, features, chosen, setChosen, toggle, ops, change, move, offset, changeOffset, more, changeMore, setLife, conventional, changeConventional,
-    zero, changeZero, zeroPick, setZeroPick, pickedPoint, usePoint, make, select,
+    zero, changeZero, zeroPick, setZeroPick, pickEdges, setPickEdges, pickedPoint, usePoint, make, select,
     picked: features.filter(f => chosen.includes(f.id)),
   }
 }

@@ -142,6 +142,7 @@ exports[`routes of every module stay the same 1`] = `
     "PUT /holders/:id  handlers=3",
     "POST /  handlers=3",
     "PUT /:id  handlers=3",
+    "POST /:id/reset-life  handlers=3",
     "POST /:id/suggest  handlers=3",
   ],
   "dashboard/dashboard.routes.ts": [

@@ -2,7 +2,8 @@
 // machine each runs on and its times — priced like the item costing: time per piece (cycle + load + unload) × the
 // machine's hour rate (its own, else its type's; hand work at the labour rate), plus the step's other cost; setup is
 // not in the piece price (the shop's rule) and is shown for reference. + material and other cost per piece, + margin.
-import { desc, eq, ilike, or, sql } from 'drizzle-orm'
+import { desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
+import { writeAudit } from '@/services/auditLog'
 import { db } from '@/config/database'
 import { machines, operations, quickQuoteSteps, quickQuotes, routingOperations, vendors } from '@/db/schema'
 import { insertVendor } from '@/modules/master/vendorCode'
@@ -104,18 +105,20 @@ export const getQuickQuote = async (id: string) => {
   return { ...q, steps, priced }
 }
 
-export const listQuickQuotes = async (search?: string) => {
+/** One page of quote items (newest first) with the price of each. Steps of the whole page are read in one query. */
+export const listQuickQuotes = async (search?: string, page = 1, pageSize = 25) => {
+  const where = search ? or(ilike(quickQuotes.quoteNo, `%${search}%`), ilike(quickQuotes.leadName, `%${search}%`), ilike(quickQuotes.itemName, `%${search}%`), ilike(quickQuotes.partNo, `%${search}%`)) : undefined
+  const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(quickQuotes).where(where)
   const rows = await db.select(head).from(quickQuotes).leftJoin(vendors, eq(quickQuotes.customerId, vendors.id))
-    .where(search ? or(ilike(quickQuotes.quoteNo, `%${search}%`), ilike(quickQuotes.leadName, `%${search}%`), ilike(quickQuotes.itemName, `%${search}%`), ilike(quickQuotes.partNo, `%${search}%`)) : undefined)
-    .orderBy(desc(quickQuotes.createdAt)).limit(300)
-  // The price of each, for the list
+    .where(where).orderBy(desc(quickQuotes.createdAt)).limit(pageSize).offset((page - 1) * pageSize)
+  const allSteps = rows.length ? await db.select().from(quickQuoteSteps).where(inArray(quickQuoteSteps.quoteId, rows.map(r => r.id))).orderBy(quickQuoteSteps.sequence) : []
   const out = []
   for (const q of rows) {
-    const steps = await db.select().from(quickQuoteSteps).where(eq(quickQuoteSteps.quoteId, q.id)).orderBy(quickQuoteSteps.sequence)
+    const steps = allSteps.filter(s => s.quoteId === q.id)
     const p = await priceQuote(q, steps.map(s => ({ ...s, setupMin: n(s.setupMin), cycleMin: n(s.cycleMin), loadMin: n(s.loadMin), unloadMin: n(s.unloadMin), otherCost: n(s.otherCost), machinePrice: s.machinePrice == null ? null : n(s.machinePrice) })))
     out.push({ ...q, price: p.price, total: p.total, steps: steps.length })
   }
-  return out
+  return { rows: out, total, page, pageSize }
 }
 
 const values = (d: QuickQuoteInput) => ({
@@ -153,8 +156,13 @@ export const saveQuickQuote = async (id: string | null, d: QuickQuoteInput, user
   return getQuickQuote(qid)
 }
 
-export const deleteQuickQuote = async (id: string) => {
-  await db.delete(quickQuotes).where(eq(quickQuotes.id, id))
+export const deleteQuickQuote = async (id: string, userId: string | null) => {
+  await db.transaction(async (tx) => {
+    const [q] = await tx.select({ quoteNo: quickQuotes.quoteNo, leadName: quickQuotes.leadName, itemName: quickQuotes.itemName, status: quickQuotes.status }).from(quickQuotes).where(eq(quickQuotes.id, id))
+    if (!q) throw new AppError('Quote item not found', 404)
+    await tx.delete(quickQuotes).where(eq(quickQuotes.id, id))
+    await writeAudit(tx, { userId, action: 'DELETE', entityType: 'quick_quote', entityId: id, oldValues: q })
+  })
 }
 
 /**
@@ -212,6 +220,10 @@ export const priceOnly = <T extends { priced?: Awaited<ReturnType<typeof priceQu
   ...q, priced: { ...q.priced, lines: q.priced.lines.map(l => ({ sequence: l.sequence, name: l.name, machineId: l.machineId, machineCode: l.machineCode, pieceMin: l.pieceMin })), material: null, machining: null, other: null, cost: null, margin: null, setupInfo: null },
 } : q
 
+/** The operation type of a step done by hand, from its name; hand work that is not deburring, inspection or assembly is filed as assembly (the generic hand type), never as deburring. */
+export const handOperationType = (name: string): 'DEBURRING' | 'INSPECTION' | 'ASSEMBLY' =>
+  /deburr|burr|edge break/i.test(name) ? 'DEBURRING' : /inspect|check|measure/i.test(name) ? 'INSPECTION' : 'ASSEMBLY'
+
 export interface ConvertInput {
   itemType: 'JOB_WORK' | 'IN_HOUSE'
   /** The customer the item is for: the quote's, picked now, or a new one made from the lead */
@@ -228,6 +240,10 @@ export const convertQuickQuote = async (id: string, input: ConvertInput, userId:
   const q = await getQuickQuote(id)
   if (q.convertedItemId) throw new AppError('This quote item is already an item', 409)
   const result = await db.transaction(async (tx) => {
+    // Two people pressing Convert at once: the second waits here and then sees the quote already converted
+    const [lock] = await tx.select({ converted: quickQuotes.convertedItemId }).from(quickQuotes).where(eq(quickQuotes.id, id)).for('update')
+    if (!lock) throw new AppError('Quote item not found', 404)
+    if (lock.converted) throw new AppError('This quote item is already an item', 409)
     let customerId = input.customerId ?? q.customerId ?? null
     if (!customerId && input.newCustomer) {
       const made = await insertVendor(tx, {
@@ -244,13 +260,13 @@ export const convertQuickQuote = async (id: string, input: ConvertInput, userId:
     for (const st of q.steps) {
       // The operation by its name, made when the shop has none yet
       const byHand = !st.machineId
-      const [found] = await tx.select({ id: operations.id }).from(operations).where(ilike(operations.name, st.name)).limit(1)
+      const [found] = await tx.select({ id: operations.id }).from(operations).where(sql`lower(${operations.name}) = lower(${st.name.trim()})`).limit(1)
       let operationId = found?.id
       if (!operationId) {
         const base = st.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'OP'
         let code = base
         for (let i = 2; (await tx.select({ id: operations.id }).from(operations).where(eq(operations.code, code)).limit(1)).length; i++) code = `${base}-${i}`
-        const [op] = await tx.insert(operations).values({ code, name: st.name, operationType: byHand ? 'DEBURRING' : 'MACHINING' }).returning({ id: operations.id })
+        const [op] = await tx.insert(operations).values({ code, name: st.name, operationType: byHand ? handOperationType(st.name) : 'MACHINING' }).returning({ id: operations.id })
         operationId = op.id
       }
       await tx.insert(routingOperations).values({

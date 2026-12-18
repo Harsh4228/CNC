@@ -9,7 +9,7 @@ import {
   createHolderSchema, createToolSchema, idParams, masterToolQuery, suggestSchema, toolListQuery, updateHolderSchema, updateToolSchema,
 } from './camTools.validation'
 import {
-  createHolder, createTool, listHolders, listTools, masterToolsNotInLibrary, suggestFor, updateHolder, updateTool,
+  createHolder, createTool, listHolders, listTools, masterToolsNotInLibrary, resetToolUsed, suggestFor, updateHolder, updateTool,
 } from './camTools.service'
 
 const router = Router()
@@ -25,6 +25,7 @@ router.post('/holders', use, validate({ body: createHolderSchema }), run(req => 
 router.put('/holders/:id', use, validate({ params: idParams, body: updateHolderSchema }), run(req => updateHolder(req.params.id, req.body, req.user!.userId), 'Holder saved'))
 router.post('/', use, validate({ body: createToolSchema }), run(req => createTool(req.body, req.user!.userId), 'Tool added to the library'))
 router.put('/:id', use, validate({ params: idParams, body: updateToolSchema }), run(req => updateTool(req.params.id, req.body, req.user!.userId), 'Tool saved'))
+router.post('/:id/reset-life', use, validate({ params: idParams, body: emptyObject }), run(req => resetToolUsed(req.params.id, req.user!.userId), 'Tool life count started again'))
 router.post('/:id/suggest', view, validate({ params: idParams, body: suggestSchema }), run(req => suggestFor(req.params.id, req.body)))
 
 export default router
