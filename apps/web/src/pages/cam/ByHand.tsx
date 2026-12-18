@@ -17,6 +17,7 @@ import { threadsFor, type CamSettings } from '@/lib/camSettings'
 import { apiMessage } from '@/lib/errors'
 import { CamProgram } from './CamProgram'
 import { PocketMap } from './CamViews'
+import { OperationLists } from './OperationLists'
 import { LatheByHand } from './LatheByHand'
 import { Surface3D } from './Surface3D'
 import { ToolPicker } from './ToolPicker'
@@ -116,6 +117,8 @@ export function ByHand({ revId, fileName, settings, steps }: { revId: string; fi
         )}
       </div>
 
+      <OperationLists revId={revId} kind="VMC" current={ops.length ? { style: settings.style, mill: { ...settings.mill, workOffset: offset }, operations: ops, zero } : null}
+        onLoad={(p) => { change(p.operations); changeZero(p.zero ?? {}); if (p.mill.workOffset) setOffset(p.mill.workOffset) }} />
       <ZeroPanel zero={zero} onChange={changeZero} features={features} block={!shape?.frame.turned} picking={zeroPick} onPick={setZeroPick} />
 
       <div className="flex items-center gap-2 text-sm">

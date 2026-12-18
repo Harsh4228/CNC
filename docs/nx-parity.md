@@ -23,8 +23,8 @@ Y library tool picker on the By hand screen (takes size, tool number, speed and 
 
 ## Operations: how you work
 Y automatic programs · Y by hand: pick on the model, add operation, order them (VMC) · Y own speed and feed (VMC) ·
-Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · N save operation lists on the server · N copy an operation list to a similar part ·
-N templates per part family · N pattern / mirror / transform of tool paths · N re-order inside one operation
+Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · P save operation lists on the server (VMC lists on screen; the lathe list is stored by the API but has no screen yet) · P copy an operation list to a similar part (VMC: holes by diameter and place, pockets by size; the lathe list is copied as it is) ·
+P templates per part family (free-text family and item category) · N pattern / mirror / transform of tool paths · N re-order inside one operation
 
 ## Holes
 Y spot drill · Y drill · Y peck drill with own peck depth · Y tap right and left hand (left: Fanuc) · Y bore round with end mill ·

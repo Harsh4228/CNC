@@ -70,3 +70,4 @@ export * from './jobWork.schema'
 // Machine state periods (from the connector's reports) and the rules on them
 export * from './machineState.schema'
 export * from './camTools.schema'
+export * from './camLists.schema'

@@ -9,6 +9,7 @@ import engineeringRoutes from './engineering/engineering.routes'
 import ballooningRoutes from './ballooning/ballooning.routes'
 import camRoutes from './cam/cam.routes'
 import camToolRoutes from './cam/camTools.routes'
+import camListRoutes from './cam/camLists.routes'
 import salesRoutes from './sales/sales.routes'
 import procurementRoutes from './procurement/procurement.routes'
 import storesRoutes from './stores/stores.routes'
@@ -69,6 +70,7 @@ router.use('/master', ...staff, masterRoutes)
 router.use('/engineering', ...staff, engineeringRoutes)
 router.use('/ballooning', ...staff, ballooningRoutes)
 router.use('/cam/tool-library', ...staff, camToolRoutes)
+router.use('/cam/operation-lists', ...staff, camListRoutes)
 router.use('/cam', ...staff, camRoutes)
 router.use('/sales', ...staff, salesRoutes)
 router.use('/procurement', ...staff, procurementRoutes)
