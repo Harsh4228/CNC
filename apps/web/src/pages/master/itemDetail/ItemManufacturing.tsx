@@ -45,8 +45,13 @@ export function ItemManufacturing({ itemId, itemCode, onOpenTab }: { itemId: str
     queryFn: () => api.get<Manufacturing>(`/master/items/${itemId}/manufacturing`).then(r => r.data),
   })
 
+  // Dimensions and Routing hold edits that are not saved yet: once opened they stay mounted (hidden) while another step is open,
+  // so moving between steps does not lose what was typed
+  const [kept, setKept] = useState<string[]>([])
   const step = useMemo(() => pickStep(params.get('step'), data?.steps ?? []), [params, data])
   const op = useMemo(() => pickOp(params.get('op'), data?.ops ?? []), [params, data])
+  const openPanel = PANEL_OF[step]
+  useEffect(() => { if (openPanel === 'drawing' || openPanel === 'routing') setKept(k => (k.includes(openPanel) ? k : [...k, openPanel])) }, [openPanel])
 
   // Write the first step into the URL, so the link is exact from the start (and the item page knows which editor is inline)
   const hasStepInUrl = !!params.get('step')
@@ -129,8 +134,8 @@ export function ItemManufacturing({ itemId, itemCode, onOpenTab }: { itemId: str
         )}
         <div className="min-w-0">
           {panel === 'model' && <ModelPanel itemId={itemId} revisionId={model.revisionId} hasModel={model.hasModel} canCam={canCam} material={material} warnings={warnings} onUploaded={refresh} />}
-          {panel === 'drawing' && <DrawingPanel itemId={itemId} view={drawingView} onView={setDrawingView} onGoToDrawings={() => setDrawingView('files')} />}
-          {panel === 'routing' && <RoutingPanel itemId={itemId} itemCode={itemCode} />}
+          {(panel === 'drawing' || kept.includes('drawing')) && <div hidden={panel !== 'drawing'}><DrawingPanel itemId={itemId} view={drawingView} onView={setDrawingView} onGoToDrawings={() => setDrawingView('files')} /></div>}
+          {(panel === 'routing' || kept.includes('routing')) && <div hidden={panel !== 'routing'}><RoutingPanel itemId={itemId} itemCode={itemCode} /></div>}
           {panel === 'ncStage' && <NcStagePanel step={step} op={op} itemCode={itemCode} canEng={canEng} />}
           {panel === 'programs' && <ProgramsPanel op={op} itemCode={itemCode} canEng={canEng} canCam={canCam} revisionId={model.revisionId} />}
           {panel === 'release' && <ReleasePanel itemId={itemId} steps={steps} warnings={warnings} />}

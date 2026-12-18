@@ -42,6 +42,9 @@ export const camToolSpecs = pgTable('cam_tool_specs', {
   holderId: uuid('holder_id').references(() => camHolders.id),
   /** Cutting minutes the tool lasts, for the CAM tool-life warning (the tool master keeps its own life for costing) */
   lifeMinutes: integer('life_minutes'),
+  /** Cutting minutes the tool has already cut (added when a program is released, reset by the user) */
+  usedMinutes: numeric('used_minutes', { precision: 10, scale: 2 }).notNull().default('0'),
+  usedResetAt: timestamp('used_reset_at'),
   toolNumber: integer('tool_number'),
   offsetNumber: integer('offset_number'),
   /** [{ group: 'P'|'M'|'K'|'N'|'S'|'H', vcMPerMin, feedPerToothMm?, feedPerRevMm? }] */

@@ -88,7 +88,7 @@ export function ByHandPlanar({ kind, chosen, features, nextTool, onAdd }: {
       {kind !== 'FLOOR_CLEAN' && (
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Edges</p>
-          {edges.length ? <p className="text-xs text-muted-foreground">Tick them in the list under the model: {edges.map(e => e.id).join(', ')}.</p> : <p className="text-xs text-muted-foreground">This model has no free edge to pick.</p>}
+          {edges.length ? <p className="text-xs text-muted-foreground">Click a step wall or a boss on the 3D model, or tick them in the list under the model: {edges.map(e => e.id).join(', ')}.</p> : <p className="text-xs text-muted-foreground">This model has no free edge to pick.</p>}
         </div>
       )}
       <Fold title="Non-cutting moves" summary="engage, retract, clearance">

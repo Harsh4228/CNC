@@ -284,7 +284,7 @@ export default function QuickQuoteForm() {
 
           {/* Costs: material, charges on every piece, charges once, margin */}
           <section className="space-y-4 rounded-lg border bg-card p-4">
-            <h2 className="text-sm font-semibold">4. Charges, margin and GST</h2>
+            <h2 className="text-sm font-semibold">4. Charges, markup and GST</h2>
             <div className="grid gap-4 lg:grid-cols-2">
               <ChargeList title="Every-piece charges" hint="₹ on each piece — material, packing, coating, freight… (in the price per piece)" unit="₹ / pc" names={chargeNames?.perPiece ?? []}
                 rows={head.perPieceCharges} onChange={(rows) => setHead({ ...head, perPieceCharges: rows })} />
@@ -293,7 +293,7 @@ export default function QuickQuoteForm() {
             </div>
             {/* Below the charges: margin, GST, validity, status */}
             <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-4">
-              <FormField label="Margin %" hint="On the cost per piece"><Input type="number" min={0} step="0.5" value={head.marginPct} onChange={set('marginPct')} /></FormField>
+              <FormField label="Markup %" hint="Added on top of the cost per piece (price = cost x (1 + markup %))"><Input type="number" min={0} step="0.5" value={head.marginPct} onChange={set('marginPct')} /></FormField>
               <FormField label="GST %" hint="On the total"><Input type="number" min={0} max={100} step="0.5" value={head.gstPct} onChange={set('gstPct')} /></FormField>
               <FormField label="Valid for (days)"><Input type="number" min={1} value={head.validityDays} onChange={set('validityDays')} /></FormField>
               <FormField label="Status">
@@ -325,7 +325,7 @@ export default function QuickQuoteForm() {
                   <p className="flex justify-between"><span className="text-muted-foreground">Other</span><span>{money((priced.other ?? 0) - (priced.perPieceCharges ?? []).reduce((t, c) => t + c.amount, 0))}</span></p>
                 )}
                 <p className="flex justify-between border-t pt-1 font-semibold"><span>Cost / pc</span><span>{money(priced.cost)}</span></p>
-                <p className="flex justify-between"><span className="text-muted-foreground">Margin {priced.marginPct}%</span><span>{money(priced.margin)}</span></p>
+                <p className="flex justify-between"><span className="text-muted-foreground">Markup {priced.marginPct}%</span><span>{money(priced.margin)}</span></p>
               </div>
             )}
             <div className="rounded-md bg-primary/10 p-3">

@@ -13,6 +13,8 @@ import type { Db } from './drawingLinks'
 import { writeAudit } from '@/services/auditLog'
 import { deleteTrackedFile } from '@/platform/uploads'
 import { ncFileHash } from './ncVerification'
+import { programToolMinutes } from '@/modules/cam/codeTimeLathe'
+import { addUsedMinutes } from '@/modules/cam/camTools.service'
 
 export type NcVersionStatus = 'DRAFT' | 'PROVEN' | 'RELEASED' | 'OBSOLETE'
 
@@ -291,16 +293,18 @@ export const releaseNcVersion = async (ncProgramId: string, versionId: string, u
   const version = await findVersion(ncProgramId, versionId)
   if (version.status === 'RELEASED') throw new AppError(`Version ${version.version} is already released`, 400)
   if (version.status !== 'PROVEN') throw new AppError(`Prove out version ${version.version} on the machine before releasing it`, 422)
-  return db.transaction(async tx => {
+  const released = await db.transaction(async tx => {
     await tx.update(ncProgramVersions)
       .set({ status: 'OBSOLETE', isCurrent: false })
       .where(and(eq(ncProgramVersions.ncProgramId, ncProgramId), eq(ncProgramVersions.status, 'RELEASED')))
     await tx.update(ncProgramVersions).set({ isCurrent: false }).where(eq(ncProgramVersions.ncProgramId, ncProgramId))
-    const [released] = await tx.update(ncProgramVersions)
+    const [row] = await tx.update(ncProgramVersions)
       .set({ status: 'RELEASED', isCurrent: true, releasedAt: new Date(), releasedBy: userId })
       .where(eq(ncProgramVersions.id, versionId)).returning()
-    return released
+    return row
   })
+  await countToolLife(version.filePath, ncProgramId, userId)
+  return released
 }
 
 /**
@@ -320,4 +324,19 @@ export const revertNcRelease = async (ncProgramId: string, versionId: string, us
     })
     return reverted
   })
+}
+
+/**
+ * A released program adds its cutting minutes (one run of the program) to the library tools it uses, for the tool life
+ * warning. Never stops the release: a program that cannot be read just adds nothing.
+ */
+const countToolLife = async (filePath: string | null, ncProgramId: string, userId: string) => {
+  if (!filePath) return
+  try {
+    const [prog] = await db.select({ machineType: ncPrograms.machineType }).from(ncPrograms).where(eq(ncPrograms.id, ncProgramId))
+    const code = await fs.promises.readFile(filePath, 'utf8')
+    await addUsedMinutes(programToolMinutes(code, prog?.machineType), userId)
+  } catch (e) {
+    console.warn('[nc] tool life not counted for released program:', (e as Error).message)
+  }
 }

@@ -48,6 +48,11 @@ export default function Items() {
       accessorKey: 'status', header: 'Status',
       // Only RELEASED items can be quoted / produced
       cell: ({ getValue }) => <StatusBadge status={(getValue() as string) === 'RELEASED' ? 'RELEASED' : 'DRAFT'} />, meta: { filterType: 'select' }},
+    {
+      id: 'readyToMake', header: 'Ready to make', enableSorting: false,
+      cell: ({ row }) => row.original.readyToMake
+        ? <Badge variant="success" title="Has a 3D model, a routing and an approved NC program" className="whitespace-nowrap">Ready to make</Badge>
+        : <span className="text-muted-foreground" title="Needs a 3D model, a routing and an approved NC program">-</span> },
     { id: 'customer', header: 'Customer', cell: ({ row }) => row.original.customer?.name || '-' , accessorFn: (record) => record?.customer?.name},
     { accessorKey: 'isActive', header: 'Active', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
     {

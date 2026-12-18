@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Mode } from '@/lib/ncSim'
 import NcToolLibraryFill from './NcToolLibraryFill'
+import NcFixtureFill from './NcFixtureFill'
 import { LATHE_HOLDERS, holderById } from '@/lib/latheHolders'
 import { cm3, type Comparison, type FixtureSettings } from '@/lib/ncSimStock'
 
@@ -105,6 +106,7 @@ export default function NcStockPanel(p: Props) {
             <label className="flex items-center gap-2 text-xs font-medium">
               <input type="checkbox" checked={f.on} onChange={e => setF({ on: e.target.checked })} />{lathelike ? 'Chuck and jaws' : 'Vice'}
             </label>
+            {f.on && <NcFixtureFill lathelike={lathelike} fixtures={f} onFixtures={p.onFixtures} tool={p.tool} onTool={p.onTool} />}
             {f.on && (lathelike ? (
               <>
                 <Num label="Jaw outside diameter" value={f.jawOD} onChange={v => setF({ jawOD: v })} />

@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { pocketNumber, pocketPosition } from '@/lib/stepTime'
 import { insertCostPerPiece, insertLabel, masterLifePcs, toolCostPerPiece, toolLineCostPerPiece } from '@/lib/toolCost'
 import { cn, formatCurrency } from '@/lib/utils'
+import { toolLifeState } from '@/lib/toolLife'
 import type { CuttingInsert, OperationTool, RoutingOperation, Tool } from '@/types'
 import { SearchPicker } from './SearchPicker'
 import { useActiveMachines } from '@/components/production/board/pickers'
@@ -246,6 +247,7 @@ export function StepToolsTab({ op, tools, allTools, allInserts, showCost, readOn
                           disabled={readOnly} editClass={editClass} onChange={(v) => update(i, { toolPrice: v })} />
                       )}
                       </div>
+                      {!line.insertId && toolLifeState(line.camLifeMin, line.camUsedMin)?.level !== undefined && toolLifeState(line.camLifeMin, line.camUsedMin)!.level !== 'ok' && (<p className={cn('mt-1 break-words text-xs', toolLifeState(line.camLifeMin, line.camUsedMin)!.level === 'over' ? 'text-red-700' : 'text-amber-700')}>{toolLifeState(line.camLifeMin, line.camUsedMin)!.text}</p>)}
                     </td>
                     <td className="px-2 py-2">
                       <div className="flex items-center gap-2"><div className="min-w-0 flex-1">

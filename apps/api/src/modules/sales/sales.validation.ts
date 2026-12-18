@@ -275,5 +275,5 @@ export const quickQuoteSchema = z.object({
     otherCost: optRs, otherCostNote: optText(255), machinePrice: optRs,
   })).max(50),
 })
-export const quickQuoteListQuery = z.object({ search: optText(100) })
+export const quickQuoteListQuery = z.object({ search: optText(100), page: z.coerce.number().int().min(1).max(10000).optional(), pageSize: z.coerce.number().int().min(1).max(100).optional() })
 export const convertQuickQuoteSchema = z.object({ itemType: z.enum(['JOB_WORK', 'IN_HOUSE']), customerId: optUuid, newCustomer: z.boolean().optional() })
