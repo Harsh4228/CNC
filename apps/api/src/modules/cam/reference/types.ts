@@ -41,4 +41,8 @@ export interface FixturePreset extends Sourced {
   flangeDiaMm: number | null
   maxRpm: number | null
   taper: string | null
+  /** Steep taper / HSK: length of the taper shank behind the flange face (not stored in the fixture library; the simulator's outline uses it) */
+  taperLengthMm: number | null
+  /** Pull-stud or clamping thread */
+  threadNote: string | null
 }

@@ -49,3 +49,13 @@ test('a fixture is created from a reference id or typed, not neither', () => {
   expect(createFixtureSchema.safeParse({ name: 'x' }).success).toBe(false)
   expect(createFixtureSchema.safeParse({ name: 'x', kind: 'TRUCK' }).success).toBe(false)
 })
+
+test('steep taper and HSK rows carry the flange and taper length read from the maker tables', () => {
+  const by = (id: string) => ALL_FIXTURE_PRESETS.find(p => p.id === id)!
+  expect([by('bt30-taper').taperLengthMm, by('bt40-taper').taperLengthMm, by('bt50-taper').taperLengthMm]).toEqual([48.4, 65.4, 101.8])
+  expect(by('sk40-taper').threadNote).toBe('M16')
+  for (const n of [40, 50, 63, 100]) expect(by(`hsk-a${n}`).flangeDiaMm).toBe(n)
+  for (const p of ALL_FIXTURE_PRESETS.filter(x => x.kind === 'HOLDER' && x.id.endsWith('-taper'))) expect(p.flangeDiaMm!).toBeGreaterThan(p.outerDiaMm!)
+  expect(by('lang-48305-125').lengthMm).toBe(310)
+  expect(by('kitagawa-b210').maxRpm).toBe(4200)
+})

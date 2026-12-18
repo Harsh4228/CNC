@@ -3,6 +3,7 @@
 // drawn tool that touches the part is always also reported by the check; the check itself is not repeated here.
 import type { CamHolder, CamLibraryTool } from '@/lib/api/camTools'
 import type { ToolDims } from '@/lib/ncSimStock'
+import { taperParts, taperSpec } from '@/lib/holderTaper'
 
 export interface ToolPart {
   part: 'cut' | 'shank' | 'holder'
@@ -33,6 +34,9 @@ export function toolProfile(t: ToolDims): ToolPart[] {
       out.push({ part: 'holder', h0: base, h1: base + coneLen, r0: startR, r1: holderR })
       out.push({ part: 'holder', h0: base + coneLen, h1: base + t.holderLen, r0: holderR, r1: holderR })
     } else out.push({ part: 'holder', h0: base, h1: base + t.holderLen, r0: holderR, r1: holderR })
+    // The spindle end of a BT / CAT / ISO / HSK holder: flange and taper above the gauge length. Drawn only, never checked.
+    const spec = taperSpec(t.holderTaper)
+    if (spec) for (const p of taperParts(spec)) out.push({ part: 'holder', h0: base + t.holderLen + p.h0, h1: base + t.holderLen + p.h1, r0: p.r0, r1: p.r1 })
   }
   return out
 }
@@ -41,7 +45,7 @@ export function toolProfile(t: ToolDims): ToolPart[] {
 export const toolReach = (t: ToolDims) => (t.nose ? t.cutDia : t.cutLen + t.shankLen + t.holderLen)
 
 /** A key that changes when the drawn shape would: used to rebuild the geometry only then */
-export const toolKey = (t: ToolDims) => [t.nose ? 1 : 0, t.cutDia, t.cutLen, t.shankDia, t.shankLen, t.holderDia, t.holderLen].map(n => Math.round(n * 1000)).join('/')
+export const toolKey = (t: ToolDims) => [t.nose ? 1 : 0, t.cutDia, t.cutLen, t.shankDia, t.shankLen, t.holderDia, t.holderLen].map(n => Math.round(n * 1000)).join('/') + `/${taperSpec(t.holderTaper) ? t.holderTaper : ''}`
 
 export interface ToolSizes { cutDia: number; cutLen: number; shankDia: number; shankLen: number; holderDia: number; holderLen: number }
 

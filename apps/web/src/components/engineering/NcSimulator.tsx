@@ -112,7 +112,7 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
     if (lathe) return latheToolDims(toolSet.noseDia, toolSet.latheHolder, mode === 'LATHE_B' ? 'B' : 'A')
     const label = parsed.tools.find(t => t.n === n)?.label ?? ''
     const d = diameterFromLabel(label) ?? toolSet.cutDia
-    return { cutDia: d, cutLen: toolSet.cutLen, shankDia: toolSet.shankDia || d, shankLen: toolSet.shankLen, holderDia: toolSet.holderDia, holderLen: toolSet.holderLen }
+    return { cutDia: d, cutLen: toolSet.cutLen, shankDia: toolSet.shankDia || d, shankLen: toolSet.shankLen, holderDia: toolSet.holderDia, holderLen: toolSet.holderLen, holderTaper: toolSet.holderTaper }
   }, [lathe, parsed, toolSet, mode])
   // 'Show tool and holder': the tool drawn at the current line, red where the clearance check found a problem on that line
   const [showTool, setShowTool] = useState(false)

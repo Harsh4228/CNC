@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { camFixtureApi, type CamFixture } from '@/lib/api'
+import { taperSpec } from '@/lib/holderTaper'
 import { fixtureToSettings, holderToToolDims } from '@/lib/fixturePresets'
 import type { FixtureSettings, ToolDims } from '@/lib/ncSimStock'
 import type { ToolSettings } from './NcStockPanel'
@@ -37,8 +38,9 @@ export default function NcFixtureFill({ lathelike, fixtures, onFixtures, tool, o
     const base = { holderDia: tool.holderDia, holderLen: tool.holderLen } as unknown as ToolDims
     const r = holderToToolDims(fx, base)
     const v = r.value as unknown as { holderDia: number; holderLen: number }
-    onTool({ ...tool, holderDia: v.holderDia, holderLen: v.holderLen })
-    setNotes(r.notes)
+    const spec = taperSpec(fx.taper)
+    onTool({ ...tool, holderDia: v.holderDia, holderLen: v.holderLen, holderTaper: spec ? (fx.taper ?? undefined) : undefined })
+    setNotes(spec ? [...r.notes, `Drawn with a ${spec.family === 'ISO' ? 'DIN 69871' : spec.family}${spec.size} flange and taper above the holder. The flange thickness is a drawing aid; the clearance check uses the holder body only.`] : r.notes)
   }
   const sel = 'mt-1 h-8 w-full rounded-md border bg-background px-2 text-xs'
   return (

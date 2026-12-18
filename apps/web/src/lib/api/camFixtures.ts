@@ -31,6 +31,8 @@ export interface CamFixtureBody extends Partial<Record<CamFixtureSizeKey | 'maxR
 export interface CamReferenceSource { id: string; maker: string; title: string; url: string | null; checked: string }
 export interface CamReferencePreset extends Record<CamFixtureSizeKey, number | null> {
   id: string; kind: CamFixtureKind; maker: string; model: string; maxRpm: number | null; taper: string | null
+  /** Steep taper / HSK: shank length behind the flange face, and the pull-stud or clamping thread (reference only) */
+  taperLengthMm?: number | null; threadNote?: string | null
   source: string; confidence: CamConfidence; note?: string
 }
 export interface CamReferenceMCode { code: string; meaning: string; source: string; confidence: CamConfidence; note?: string }

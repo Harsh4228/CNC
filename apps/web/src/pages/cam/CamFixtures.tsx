@@ -21,7 +21,7 @@ import { apiMessage } from '@/lib/errors'
 
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm'
 const kindLabel = (k: string) => CAM_FIXTURE_KINDS.find(x => x[0] === k)?.[1] ?? k
-const CONFIDENCE: Record<string, string> = { high: 'Checked at the maker', medium: 'Fairly sure', low: 'Check before use' }
+const CONFIDENCE: Record<string, string> = { high: 'From the maker\'s catalog', medium: 'Catalog, fairly sure', low: 'Typical value, check before use' }
 const txt = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(Number(v)))
 const num = (s: string) => (s.trim() === '' ? null : Number(s))
 const SHOWN: Record<CamFixtureKind, CamFixtureSizeKey[]> = {
@@ -42,7 +42,7 @@ export default function CamFixtures() {
     { id: 'od', header: 'Diameter / width (mm)', accessorFn: r => (r.outerDiaMm ? Number(r.outerDiaMm) : r.jawWidthMm ? Number(r.jawWidthMm) : '') },
     { id: 'len', header: 'Length (mm)', accessorFn: r => (r.lengthMm ? Number(r.lengthMm) : '') },
     { id: 'rpm', header: 'Max rpm', accessorFn: r => r.maxRpm ?? '' },
-    { id: 'src', header: 'Numbers from', accessorFn: r => (r.referenceId ? `Reference list${r.confidence ? ` (${CONFIDENCE[r.confidence] ?? r.confidence})` : ''}` : r.source === 'edited' ? 'Edited by you' : r.source === 'measured' ? 'Measured by you' : 'Typed by you') },
+    { id: 'src', header: 'Numbers from', accessorFn: r => (r.referenceId ? `Maker's catalog list${r.confidence ? ` (${CONFIDENCE[r.confidence] ?? r.confidence})` : ''}` : r.source === 'edited' ? 'Edited by you' : r.source === 'measured' ? 'Measured by you' : 'Typed by you') },
     { id: 'active', header: 'Status', accessorFn: r => (r.isActive ? 'In use' : 'Switched off') },
   ]
   return (
@@ -141,7 +141,8 @@ function PresetInfo({ preset, sources }: { preset: CamReferencePreset; sources: 
     <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm">
       <p className="font-medium">{CONFIDENCE[preset.confidence]}: {preset.maker} {preset.model}</p>
       <p>{sizes.length ? sizes.map(k => `${CAM_FIXTURE_SIZE_LABEL[k].replace(/ \(mm\)/, '')} ${preset[k]} mm`).join(', ') : 'No sizes published.'}{preset.maxRpm ? `, up to ${preset.maxRpm} rpm` : ''}</p>
-      {preset.note && <p className="text-muted-foreground">{preset.note}</p>}
+      {(preset.taperLengthMm || preset.threadNote) && <p className="break-words text-muted-foreground">{preset.taperLengthMm ? `Taper length ${preset.taperLengthMm} mm. ` : ''}{preset.threadNote ? `Thread ${preset.threadNote}.` : ''}</p>}
+      {preset.note && <p className="break-words text-muted-foreground">{preset.note}</p>}
       {src && <p className="text-xs text-muted-foreground">Source: {src.maker}, {src.title}. {src.url ? <a className="underline" href={src.url} target="_blank" rel="noreferrer noopener">Open page</a> : 'No public page.'}</p>}
       <p className="text-xs text-muted-foreground">Sizes not published stay empty, and the simulator keeps its own assumption for them. Measure your own fixture when it matters.</p>
     </div>

@@ -9,7 +9,7 @@ import { LATHE_HOLDERS, holderById } from '@/lib/latheHolders'
 import { cm3, type Comparison, type FixtureSettings } from '@/lib/ncSimStock'
 
 export type StockView = 'off' | 'stock' | 'compare'
-export interface ToolSettings { cutDia: number; cutLen: number; shankDia: number; shankLen: number; holderDia: number; holderLen: number; noseDia: number; latheHolder?: string }
+export interface ToolSettings { cutDia: number; cutLen: number; shankDia: number; shankLen: number; holderDia: number; holderLen: number; noseDia: number; latheHolder?: string; /** Taper of the chosen library holder (BT40, HSK-A63...): drawn only */ holderTaper?: string }
 export const DEFAULT_TOOL: ToolSettings = { cutDia: 10, cutLen: 25, shankDia: 0, shankLen: 40, holderDia: 50, holderLen: 50, noseDia: 1.6 }
 export const RESOLUTIONS: [number, string][] = [[60_000, 'Coarse (fast)'], [150_000, 'Normal'], [400_000, 'Fine (slow)']]
 

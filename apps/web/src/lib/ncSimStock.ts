@@ -38,6 +38,8 @@ export interface ToolDims {
   cutDia: number; cutLen: number
   shankDia: number; shankLen: number
   holderDia: number; holderLen: number
+  /** Taper of the holder's spindle end ("BT40", "HSK-A63"...): only the 3D drawing uses it (flange and taper above the holder); the check does not */
+  holderTaper?: string | null
   /** A lathe insert: only the nose is modelled, plus the holder's outline when one is chosen (latheHolders.ts) */
   nose?: boolean
   lathe?: { outline: [number, number][]; backZ: 1 | -1 }
