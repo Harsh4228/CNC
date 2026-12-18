@@ -132,7 +132,7 @@ export default function PieceWiseInspection() {
         </Select>
       </div>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<InspectionItem>(params => qualityApi.getInspections({ ...(typeFilter !== 'all' && { type: typeFilter }), ...(statusFilter !== 'all' && { status: statusFilter }), ...params }))}
+      <DataTable emptyMessage="No piece-wise inspections yet. Click the add button above to start one." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<InspectionItem>(params => qualityApi.getInspections({ ...(typeFilter !== 'all' && { type: typeFilter }), ...(statusFilter !== 'all' && { status: statusFilter }), ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

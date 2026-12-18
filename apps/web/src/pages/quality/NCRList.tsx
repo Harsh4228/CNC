@@ -86,7 +86,7 @@ export default function NCRList() {
         breadcrumbs={[{ label: 'Quality' }, { label: 'NCR' }]}
         actions={<Button onClick={() => navigate('/quality/ncr/new')}><Plus className="mr-2 h-4 w-4" />New NCR</Button>}
       />
-      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getNCRs({ ...params }))}
+      <DataTable<any, unknown> emptyMessage="No non-conformance reports yet. Raise one when a part fails." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => qualityApi.getNCRs({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

@@ -101,7 +101,7 @@ export default function MaintenanceTickets() {
         <KPICard title="Critical Priority" value={critical} icon={AlertTriangle} color="red" />
       </div>
 
-      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => maintenanceApi.getTickets({ ...params }))}
+      <DataTable<any, unknown> emptyMessage="No maintenance tickets. Raise one when a machine needs attention." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => maintenanceApi.getTickets({ ...params }))}
         columns={columns}
         data={allTickets}
         isLoading={isLoading}

@@ -127,7 +127,7 @@ export default function PMSchedule() {
         <KPICard title="Total Schedules" value={totalSchedules} icon={Wrench} color="blue" />
       </div>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => maintenanceApi.getPMSchedules({ ...params }))}
+      <DataTable emptyMessage="No preventive maintenance planned yet. Add a schedule for a machine." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => maintenanceApi.getPMSchedules({ ...params }))}
         columns={columns}
         data={allPMs}
         isLoading={isLoading}

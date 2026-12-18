@@ -162,7 +162,7 @@ export function PiecePicker({ pieces, selected, onChange, firstOffPieceId, runni
                 <>
                   <div className="flex flex-wrap gap-2">{shown.map(chip)}</div>
                   {list.length > shown.length && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll((s) => ({ ...s, [g.key]: true }))}>
+                    <Button type="button" variant="ghost" className="h-12" onClick={() => setShowAll((s) => ({ ...s, [g.key]: true }))}>
                       Show all {list.length}
                     </Button>
                   )}

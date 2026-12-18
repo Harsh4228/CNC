@@ -159,7 +159,7 @@ export default function SafetyDocuments() {
         </Select>
       </div>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SafetyDoc>(params => safetyApi.getDocuments({ type: typeFilter !== 'ALL' ? typeFilter : undefined, ...params }))}
+      <DataTable emptyMessage="No safety documents yet. Add the first one." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SafetyDoc>(params => safetyApi.getDocuments({ type: typeFilter !== 'ALL' ? typeFilter : undefined, ...params }))}
         columns={columns}
         data={docs}
         isLoading={isLoading}

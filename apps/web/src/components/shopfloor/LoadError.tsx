@@ -22,7 +22,7 @@ export function LoadError({ what, onRetry, retrying, className }: {
         type="button"
         disabled={retrying}
         onClick={onRetry}
-        className="flex h-9 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
+        className="flex h-12 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
       >
         <RefreshCw className={cn('h-3.5 w-3.5', retrying && 'animate-spin')} />Try again
       </button>

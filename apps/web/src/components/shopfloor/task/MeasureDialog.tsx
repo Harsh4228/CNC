@@ -270,7 +270,7 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
                   const st = judge(d, values[d.id] ?? '')
                   return (
                     <button key={d.id} type="button" onClick={() => setDimIdx(i)} title={d.name}
-                      className={cn('h-9 min-w-9 rounded-lg border px-2 text-xs font-bold tabular-nums',
+                      className={cn('h-12 min-w-12 rounded-lg border px-2 text-xs font-bold tabular-nums',
                         i === dimIdx && 'ring-2 ring-primary',
                         st === 'OK' ? 'border-emerald-300 bg-emerald-100 text-emerald-800' : st === 'NG' ? 'border-red-300 bg-red-100 text-red-700' : 'bg-background text-muted-foreground')}>
                       {d.balloonNo ?? i + 1}
@@ -294,7 +294,7 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
                       <div className="flex flex-wrap gap-1.5">
                         {[...(result?.result === 'NG' ? [reason] : []), ...BAD_REASONS].map((r) => (
                           <button key={r} type="button" onClick={() => setBadReason(r)}
-                            className={cn('h-9 max-w-full truncate rounded-lg border px-3 text-sm font-semibold', badReason === r ? 'border-red-600 bg-red-600 text-white' : 'bg-background hover:bg-muted')}>{r}</button>
+                            className={cn('h-12 max-w-full truncate rounded-lg border px-3 text-sm font-semibold', badReason === r ? 'border-red-600 bg-red-600 text-white' : 'bg-background hover:bg-muted')}>{r}</button>
                         ))}
                       </div>
                       <button type="button" disabled={!badReason} onClick={() => { onChangeResult(piece.id, 'REJECTED', badReason.slice(0, 100)); setBadReason('') }}
@@ -341,7 +341,7 @@ export function MeasureDialog({ taskId, open, onOpenChange, pieceId: startPiece,
                       <div className="flex flex-wrap gap-1.5">
                         {BAD_REASONS.map((r) => (
                           <button key={r} type="button" onClick={() => setBadReason(r)}
-                            className={cn('h-9 rounded-lg border px-3 text-sm font-semibold', badReason === r ? 'border-red-600 bg-red-600 text-white' : 'bg-background hover:bg-muted')}>{r}</button>
+                            className={cn('h-12 rounded-lg border px-3 text-sm font-semibold', badReason === r ? 'border-red-600 bg-red-600 text-white' : 'bg-background hover:bg-muted')}>{r}</button>
                         ))}
                       </div>
                       <div className="grid grid-cols-2 gap-2">

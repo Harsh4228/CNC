@@ -304,7 +304,7 @@ export default function OperatorHome() {
             <p className="font-semibold text-red-700">{t('home.loadFailed')}</p>
             <p className="text-red-700">{errMsg(queueError)}</p>
           </div>
-          <Button variant="outline" className="h-9 shrink-0 border-red-200 text-xs text-red-700 hover:bg-red-50" onClick={() => refetchQueue()}>{t('common.retry')}</Button>
+          <Button variant="outline" className="h-12 shrink-0 px-4 text-sm border-red-200 text-red-700 hover:bg-red-50" onClick={() => refetchQueue()}>{t('common.retry')}</Button>
         </div>
       )}
 
@@ -413,7 +413,7 @@ export default function OperatorHome() {
               />
               {search && (
                 <button type="button" aria-label={t('common.clear')} onClick={() => setSearch('')}
-                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
+                  className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
                   <X className="h-4 w-4" />
                 </button>
               )}
