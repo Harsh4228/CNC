@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { TEMPLATE_OK, liveMillDefault, liveTapDefault } from './latheLive'
+import { barFeedDefault, subSpindleDefault } from './latheSub'
 import { STYLE_NAMES, MILL_DIALECTS, LATHE_CONTROLLERS } from './post'
 import { hasMillOptions } from './millOptions'
 import { MATERIAL_GROUPS } from './toolLibrary'
@@ -41,6 +42,17 @@ const liveTapSchema = z.object({
   cycleAxial: cycleLine, cycleRadial: cycleLine, cancel: gWord,
   items: z.array(z.object({ face: z.enum(['AXIAL', 'RADIAL']), end: z.enum(['A', 'B']), c: between(0, 360), radius: between(0, 1000), z: between(0, 2000), dia: between(1.5, 60), pitch: between(0.2, 6), depth: between(0.5, 200) })).max(20),
 })
+const tWordOrEmpty = z.union([z.literal(''), toolWord])
+const barFeedSchema = z.object({
+  on: z.boolean(), mode: z.enum(['FEEDER', 'PULL']), feedCode: mCode, chuckOpen: mCode, chuckClose: mCode, stopTool: tWordOrEmpty, pullTool: tWordOrEmpty, grabCode: mCode, releaseCode: mCode,
+  pullFeed: between(10, 20000), maxAdvance: between(0, 5000), barLength: between(0, 20000), remnant: between(0, 5000),
+})
+const subSpindleSchema = z.object({
+  on: z.boolean(), axis: z.enum(['B', 'V']), axisAtZ0: between(-10000, 10000), axisDir: z.union([z.literal(1), z.literal(-1)]), gripLength: between(0, 500), gripMin: between(0, 1000), gripMax: between(0, 1000),
+  approach: between(0, 1000), gripFeed: between(10, 20000), workAxis: between(-10000, 10000), axisMin: between(-10000, 10000), axisMax: between(-10000, 10000), syncRpm: between(0, 8000),
+  syncOn: mCode, syncOff: mCode, subChuckClose: mCode, subChuckOpen: mCode, subStart: mCode, subStop: mCode, orientCode: mCode, cAngle: between(0, 360).nullable(),
+  speedLimit: z.union([z.literal(''), z.string().max(60).refine(v => TEMPLATE_OK.test(v.trim().toUpperCase()), 'A G-word then S{S}, for example G50 S{S}')]),
+})
 const programNo = z.number().int().min(1).max(9990)
 
 export const generateSchema = z.object({
@@ -80,6 +92,8 @@ export const generateSchema = z.object({
     }).default(liveDefault),
     liveMill: liveMillSchema.default(liveMillDefault),
     liveTap: liveTapSchema.default(liveTapDefault),
+    barFeed: barFeedSchema.default(barFeedDefault),
+    subSpindle: subSpindleSchema.default(subSpindleDefault),
     drill: z.object({
       centre: z.boolean(), drill: z.boolean(), tool: toolWord, centreTool: toolWord, dia: between(1, 200).nullable(), centreDia: between(0.5, 30), centreDepth: between(0.5, 30),
       speed: between(10, 200), feed: between(0.02, 1), centreFeed: between(0.01, 0.5), cycle: z.enum(['G74', 'G83', 'MOVES']), peck: between(0, 50), retract: between(0.1, 5),

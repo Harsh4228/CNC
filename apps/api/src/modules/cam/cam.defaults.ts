@@ -2,6 +2,7 @@
 // CAM screen offers (apps/web/src/lib/camSettings.ts). Threads and taps are the engineer's choice and start empty.
 import { generateSchema, type GenerateInput } from './cam.validation'
 import { liveMillDefault, liveTapDefault } from './latheLive'
+import { barFeedDefault, subSpindleDefault } from './latheSub'
 
 export const defaultGenerateInput = (): GenerateInput => generateSchema.parse({
   lathe: {
@@ -17,6 +18,8 @@ export const defaultGenerateInput = (): GenerateInput => generateSchema.parse({
     live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
     liveMill: liveMillDefault,
     liveTap: liveTapDefault,
+    barFeed: barFeedDefault,
+    subSpindle: subSpindleDefault,
   },
   mill: {
     dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [],
