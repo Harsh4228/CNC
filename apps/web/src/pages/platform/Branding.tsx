@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -51,7 +52,7 @@ export default function Branding() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold">Branding</h1>
+      <PageHeader title="Branding" description="Name and logo shown on the sign-in pages" />
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Your product</CardTitle>

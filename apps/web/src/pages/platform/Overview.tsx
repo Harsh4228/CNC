@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
+import { PageHeader } from '@/components/shared/PageHeader'
 import { platformApi } from '@/lib/platformApi'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -20,8 +21,8 @@ export default function Overview() {
   ]
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-semibold">Overview</h1>
+    <div className="space-y-4">
+      <PageHeader title="Overview" description="Companies, plans and AI income at a glance" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {tiles.map((t) => (
           <Link key={t.label} to={t.to} className="rounded-xl border bg-card p-4 transition-colors hover:border-primary/40">

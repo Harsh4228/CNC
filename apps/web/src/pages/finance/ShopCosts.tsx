@@ -226,7 +226,7 @@ export function OverheadSummary({ s }: { s: ShopOverhead }) {
   )
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
         {tile('Per year', formatCurrency(s.yearly))}
         {tile('Per month', formatCurrency(s.monthly))}
         {tile('Per day', formatCurrency(s.perDay), `${s.workingDaysPerMonth} working days / month`)}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
+import { ReportFilterBar, FilterField } from './ReportFilterBar'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { KPICard } from '@/components/shared/KPICard'
@@ -129,8 +130,8 @@ export default function OrderProgress() {
         <KPICard title="High Risk / Late" value={summary.highRisk || 0} icon={AlertTriangle} color="red" />
       </div>
 
-      <div className="flex gap-3 flex-wrap">
-        <Select value={customerFilter} onValueChange={setCustomerFilter}>
+      <ReportFilterBar>
+        <FilterField label="Customer"><Select value={customerFilter} onValueChange={setCustomerFilter}>
           <SelectTrigger className="w-48">
             <SelectValue placeholder="Filter by customer" />
           </SelectTrigger>
@@ -140,8 +141,8 @@ export default function OrderProgress() {
               <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
             ))}
           </SelectContent>
-        </Select>
-        <Select value={riskFilter} onValueChange={setRiskFilter}>
+        </Select></FilterField>
+        <FilterField label="Risk level"><Select value={riskFilter} onValueChange={setRiskFilter}>
           <SelectTrigger className="w-40">
             <SelectValue placeholder="Risk level" />
           </SelectTrigger>
@@ -151,8 +152,8 @@ export default function OrderProgress() {
             <SelectItem value="MEDIUM">At Risk</SelectItem>
             <SelectItem value="LOW">On Track</SelectItem>
           </SelectContent>
-        </Select>
-      </div>
+        </Select></FilterField>
+      </ReportFilterBar>
 
       <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-reports-order-progress"
         columns={columns}

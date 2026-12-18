@@ -129,12 +129,12 @@ function MonthRun() {
           </div>
           <Card>
             <CardContent className="overflow-x-auto p-0">
-              <table className="w-full min-w-[1100px] text-sm">
+              <table className="w-full min-w-[900px] text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="p-2">Employee</th><th className="p-2 text-right">Paid days</th><th className="p-2 text-right">Earned</th><th className="p-2 text-right">OT</th>
-                    <th className="p-2 text-right">Incentive</th><th className="p-2">Other +</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">PF</th>
-                    <th className="p-2 text-right">ESI</th><th className="p-2">Advance</th><th className="p-2">Other −</th><th className="p-2 text-right">Net pay</th><th className="p-2" />
+                    <th className="p-2">Employee</th><th className="p-2 text-right">Paid days</th><th className="p-2 text-right">Earnings</th>
+                    <th className="p-2">Other +</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">PF / ESI</th>
+                    <th className="p-2">Advance</th><th className="p-2">Other −</th><th className="p-2 text-right">Net pay</th><th className="p-2" />
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -142,19 +142,18 @@ function MonthRun() {
                     const e = editOf(l)
                     const dirty = !!edits[l.id]
                     const cell = (k: 'otherAddition' | 'advance' | 'otherDeduction', label: string) => draft && editable
-                      ? <Input type="number" min={0} step="1" className="h-8 w-24" value={e[k]} placeholder="0" onChange={(ev) => setEdit(l, { [k]: ev.target.value })} aria-label={`${label} of ${l.employee.name}`} />
+                      ? <Input type="number" min={0} step="1" className="h-8 w-20" value={e[k]} placeholder="0" onChange={(ev) => setEdit(l, { [k]: ev.target.value })} aria-label={`${label} of ${l.employee.name}`} />
                       : <span className="tabular-nums">{formatCurrency(n(l[k]))}</span>
                     return (
                       <tr key={l.id} className={dirty ? 'bg-amber-50/60 dark:bg-amber-950/20' : undefined}>
                         <td className="p-2"><p className="font-medium">{l.employee.name}</p><p className="text-xs text-muted-foreground">{l.employee.code} · {l.wageType === 'MONTHLY' ? `${formatCurrency(n(l.wageAmount))}/month` : `${formatCurrency(n(l.wageAmount))}/day`}</p></td>
                         <td className="p-2 text-right tabular-nums">{n(l.paidDays)}<span className="block text-xs text-muted-foreground">of {l.daysInMonth}{n(l.absentDays) ? ` · ${n(l.absentDays)} absent` : ''}</span></td>
-                        <td className="p-2 text-right tabular-nums">{formatCurrency(n(l.basicEarned))}</td>
-                        <td className="p-2 text-right tabular-nums">{n(l.otAmount) ? <>{formatCurrency(n(l.otAmount))}<span className="block text-xs text-muted-foreground">{n(l.otHours)} h</span></> : '—'}</td>
-                        <td className="p-2 text-right tabular-nums">{n(l.incentive) ? formatCurrency(n(l.incentive)) : '—'}</td>
+                        <td className="p-2 text-right tabular-nums">{formatCurrency(n(l.basicEarned))}
+                          {n(l.otAmount) > 0 && <span className="block text-xs text-muted-foreground">+ OT {formatCurrency(n(l.otAmount))} ({n(l.otHours)} h)</span>}
+                          {n(l.incentive) > 0 && <span className="block text-xs text-muted-foreground">+ incentive {formatCurrency(n(l.incentive))}</span>}</td>
                         <td className="p-2">{cell('otherAddition', 'Other addition')}</td>
                         <td className="p-2 text-right font-medium tabular-nums">{formatCurrency(n(l.gross))}</td>
-                        <td className="p-2 text-right tabular-nums">{n(l.pf) ? formatCurrency(n(l.pf)) : '—'}</td>
-                        <td className="p-2 text-right tabular-nums">{n(l.esi) ? formatCurrency(n(l.esi)) : '—'}</td>
+                        <td className="p-2 text-right tabular-nums">{n(l.pf) ? <>PF {formatCurrency(n(l.pf))}</> : '—'}{n(l.esi) > 0 && <span className="block text-xs text-muted-foreground">ESI {formatCurrency(n(l.esi))}</span>}</td>
                         <td className="p-2">{cell('advance', 'Advance')}</td>
                         <td className="p-2">{cell('otherDeduction', 'Other deduction')}</td>
                         <td className="p-2 text-right font-semibold tabular-nums">{formatCurrency(n(l.netPay))}</td>

@@ -146,7 +146,7 @@ export default function AccountsReceivable() {
       </div>
 
       {summary?.ageing?.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 rounded-md border p-3 text-sm">
+        <div className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3 text-sm md:grid-cols-5">
           {summary.ageing.map((b: { bucket: string; label: string; amount: number }) => (
             <div key={b.bucket}>
               <p className="text-xs text-muted-foreground">{b.label}</p>

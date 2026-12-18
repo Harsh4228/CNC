@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useEffect, useRef, useState } from 'react'
-import { Save, Building2, Upload, X, HardDrive } from 'lucide-react'
+import { Building2, Upload, X, HardDrive, FileText, Globe2, LayoutGrid, Tablet, SlidersHorizontal, MessageCircle } from 'lucide-react'
 import { LogoCropper } from '@/components/shared/LogoCropper'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { FormField } from '@/components/shared/FormField'
@@ -12,11 +12,11 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { toast } from '@/components/ui/use-toast'
 import { adminApi } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
+import { SettingsLayout, SettingsGroup, StickySaveBar, type SettingsSectionDef } from './SettingsLayout'
 import { WhatsAppCard } from './WhatsAppCard'
 import { CompanyRulesCard } from './CompanyRulesCard'
 import { CountersCard } from './CountersCard'
@@ -46,6 +46,19 @@ const ALL_MODULES = [
   { key: 'portal', label: 'Customer Portal' },
 ]
 
+const SECTIONS: SettingsSectionDef[] = [
+  { key: 'profile', label: 'Company profile', hint: 'Name, GST, address, contact', icon: Building2 },
+  { key: 'documents', label: 'Logos & documents', hint: 'Logos and tax codes printed on documents', icon: FileText },
+  { key: 'preferences', label: 'Language & format', hint: 'Currency, date format, timezone', icon: Globe2 },
+  { key: 'modules', label: 'Modules', hint: 'Switch parts of the software on or off', icon: LayoutGrid },
+  { key: 'operator', label: 'Operator tablet', hint: 'Avatars, NC check', icon: Tablet },
+  { key: 'rules', label: 'Numbering & rules', hint: 'Document numbers, salary, attendance, invoicing', icon: SlidersHorizontal },
+  { key: 'whatsapp', label: 'WhatsApp', hint: 'Messages to customers and staff', icon: MessageCircle },
+  { key: 'storage', label: 'Storage & machines', hint: 'Space used, machine connection', icon: HardDrive },
+]
+/** Sections whose fields are saved together by the bottom Save bar */
+const FORM_SECTIONS = ['profile', 'documents', 'preferences']
+
 const schema = z.object({
   company_name: z.string().min(1, 'Required'),
   currency: z.string().default('INR'),
@@ -71,6 +84,7 @@ export default function TenantSettings() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [logoPreview, setLogoPreview] = useState<string>('')
   const [cropSrc, setCropSrc] = useState<string | null>(null)
+  const [section, setSection] = useState('profile')
 
   const { data: settings, isLoading: settingsLoading } = useQuery({
     queryKey: ['tenant-settings'],
@@ -86,7 +100,7 @@ export default function TenantSettings() {
 
   const isLoading = settingsLoading || modulesLoading
 
-  const { register, handleSubmit, setValue, reset, watch, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, setValue, reset, watch, formState: { errors, isDirty } } = useForm<FormData>({
     resolver: zodResolver(schema),
   })
 
@@ -143,13 +157,13 @@ export default function TenantSettings() {
 
   const handleCropConfirm = (dataUrl: string) => {
     setLogoPreview(dataUrl)
-    setValue('logo_url', dataUrl)
+    setValue('logo_url', dataUrl, { shouldDirty: true })
     setCropSrc(null)
   }
 
   const clearLogo = () => {
     setLogoPreview('')
-    setValue('logo_url', '')
+    setValue('logo_url', '', { shouldDirty: true })
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
@@ -183,65 +197,57 @@ export default function TenantSettings() {
 
   if (isLoading) return <MachineLoader label="Loading settings..." />
 
+  const showBar = FORM_SECTIONS.includes(section)
+  const discard = () => {
+    if (!settings) return
+    reset(); setLogoPreview(settings.logo_url || '')
+  }
+
   return (
     <>
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Company settings"
-        description="Configure company profile, modules and system preferences"
+        description="Your company details, modules and rules"
         breadcrumbs={[{ label: 'Admin' }, { label: 'Settings' }]}
-        actions={
-          <Button onClick={handleSubmit((d) => saveMutation.mutate(d))} disabled={saveMutation.isPending}>
-            <Save className="mr-2 h-4 w-4" />
-            {saveMutation.isPending ? 'Saving...' : 'Save Settings'}
-          </Button>
-        }
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Building2 className="h-5 w-5" />
-              <CardTitle>Company Profile</CardTitle>
-            </div>
-            <CardDescription>Basic information about your company</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="space-y-4">
-              <FormField label="Company Name" required error={errors.company_name?.message}>
+      <SettingsLayout sections={SECTIONS} active={section} onChange={setSection}>
+        {section === 'profile' && (
+          <SettingsGroup title="Company profile" hint="Printed on invoices, e-invoices and e-way bills.">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="Company name" required error={errors.company_name?.message}>
                 <Input {...register('company_name')} />
               </FormField>
-              <FormField label="GST Number" error={errors.gst_number?.message}>
+              <FormField label="GST number" error={errors.gst_number?.message}>
                 <Input {...register('gst_number')} placeholder="e.g. 24AAAAA0000A1Z5" />
               </FormField>
+              <div className="sm:col-span-2">
+                <FormField label="Address" error={errors.address?.message}>
+                  <Input {...register('address')} />
+                </FormField>
+              </div>
               <FormField label="City / town" error={errors.city?.message} hint="Printed on e-invoices and e-way bills">
                 <Input {...register('city')} placeholder="Ahmedabad" />
               </FormField>
               <FormField label="PIN code" error={errors.pincode?.message}>
                 <Input {...register('pincode')} inputMode="numeric" maxLength={6} placeholder="382445" />
               </FormField>
-              <FormField label="Address" error={errors.address?.message}>
-                <Input {...register('address')} />
+              <FormField label="Phone" error={errors.phone?.message}>
+                <Input {...register('phone')} />
               </FormField>
-              {/* Printed on every tax invoice line (an older item with its own code keeps it) */}
-              <div className="grid grid-cols-2 gap-3">
-                <FormField label="HSN for your parts" hint="Invoices of in-house items" error={errors.default_hsn?.message}>
-                  <Input {...register('default_hsn')} inputMode="numeric" maxLength={8} className="font-mono" placeholder="e.g. 8483" />
-                </FormField>
-                <FormField label="SAC for job work" hint="Invoices of job-work items" error={errors.job_work_sac?.message}>
-                  <Input {...register('job_work_sac')} inputMode="numeric" maxLength={8} className="font-mono" placeholder="e.g. 998898" />
-                </FormField>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <FormField label="Phone" error={errors.phone?.message}>
-                  <Input {...register('phone')} />
-                </FormField>
-                <FormField label="Email" error={errors.email?.message}>
-                  <Input {...register('email')} type="email" />
-                </FormField>
-              </div>
-              <div className="space-y-1.5">
+              <FormField label="Email" error={errors.email?.message}>
+                <Input {...register('email')} type="email" />
+              </FormField>
+            </div>
+          </SettingsGroup>
+        )}
+
+        {section === 'documents' && (
+          <>
+            <SettingsGroup title="Logos" hint="The company logo shows in the sidebar and on sign-in. The document logo is printed on paperwork.">
+              <div className="grid gap-5 md:grid-cols-2">
+                <div className="space-y-1.5">
                 <label className="text-sm font-medium">Company Logo</label>
                 <input type="hidden" {...register('logo_url')} />
                 <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoFile} />
@@ -265,7 +271,7 @@ export default function TenantSettings() {
                 )}
                 {errors.logo_url && <p className="text-xs text-destructive">{errors.logo_url.message}</p>}
               </div>
-              <div className="space-y-1.5">
+                <div className="space-y-1.5">
                 <label className="text-sm font-medium">Document logo</label>
                 <p className="text-xs text-muted-foreground">Printed on challans, purchase orders, goods receipts and other documents. White margins are cut away when you upload. Blank = the company logo.</p>
                 <input type="hidden" {...register('print_logo_url')} />
@@ -285,18 +291,26 @@ export default function TenantSettings() {
                   </button>
                 )}
               </div>
-            </form>
-          </CardContent>
-        </Card>
+              </div>
+            </SettingsGroup>
+            <SettingsGroup title="Tax codes" hint="Printed on every tax invoice line. An older item with its own code keeps it.">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="HSN for your parts" hint="Invoices of in-house items" error={errors.default_hsn?.message}>
+                  <Input {...register('default_hsn')} inputMode="numeric" maxLength={8} className="font-mono" placeholder="e.g. 8483" />
+                </FormField>
+                <FormField label="SAC for job work" hint="Invoices of job-work items" error={errors.job_work_sac?.message}>
+                  <Input {...register('job_work_sac')} inputMode="numeric" maxLength={8} className="font-mono" placeholder="e.g. 998898" />
+                </FormField>
+              </div>
+            </SettingsGroup>
+          </>
+        )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>System Preferences</CardTitle>
-            <CardDescription>Localization and format settings</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <FormField label="Currency">
-              <Select onValueChange={(v) => setValue('currency', v)} defaultValue={settings?.currency || 'INR'}>
+        {section === 'preferences' && (
+          <SettingsGroup title="Language & format" hint="How money, dates and times are shown.">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="Currency">
+              <Select onValueChange={(v) => setValue('currency', v, { shouldDirty: true })} defaultValue={settings?.currency || 'INR'}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="INR">INR — Indian Rupee (₹)</SelectItem>
@@ -307,7 +321,7 @@ export default function TenantSettings() {
               </Select>
             </FormField>
             <FormField label="Date Format">
-              <Select onValueChange={(v) => setValue('date_format', v)} defaultValue={settings?.date_format || 'DD MMM YYYY'}>
+              <Select onValueChange={(v) => setValue('date_format', v, { shouldDirty: true })} defaultValue={settings?.date_format || 'DD MMM YYYY'}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="DD MMM YYYY">DD MMM YYYY (01 Jan 2025)</SelectItem>
@@ -318,7 +332,7 @@ export default function TenantSettings() {
               </Select>
             </FormField>
             <FormField label="Timezone" hint="Every day, shift and month in reports, attendance and salary starts on this clock">
-              <Select onValueChange={(v) => setValue('timezone', v)} defaultValue={settings?.timezone || 'Asia/Kolkata'}>
+              <Select onValueChange={(v) => setValue('timezone', v, { shouldDirty: true })} defaultValue={settings?.timezone || 'Asia/Kolkata'}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Asia/Kolkata">Asia/Kolkata (IST +5:30)</SelectItem>
@@ -329,12 +343,52 @@ export default function TenantSettings() {
                 </SelectContent>
               </Select>
             </FormField>
-          </CardContent>
-        </Card>
-      </div>
+            </div>
+          </SettingsGroup>
+        )}
 
-      {/* Storage usage card */}
-      {storage?.storageUsedBytes != null && (() => {
+        {section === 'modules' && (
+          <SettingsGroup title="Modules" hint="Switch parts of the software on or off for your company. Changes apply at once.">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {ALL_MODULES.map((mod) => {
+                const isEnabled = enabledModules.includes(mod.key)
+                return (
+                  <div key={mod.key} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                    <Label htmlFor={`mod-${mod.key}`} className="min-w-0 cursor-pointer break-words text-sm font-medium">
+                      {mod.label}
+                    </Label>
+                    <Switch
+                      id={`mod-${mod.key}`}
+                      checked={isEnabled}
+                      onCheckedChange={(checked) => handleModuleToggle(mod.key, checked)}
+                      disabled={toggleModuleMutation.isPending}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          </SettingsGroup>
+        )}
+
+        {section === 'operator' && (
+          <>
+            <OperatorAvatarCard />
+            <NcVerificationCard />
+          </>
+        )}
+
+        {section === 'rules' && (
+          <>
+            <CompanyRulesCard />
+            <CountersCard />
+          </>
+        )}
+
+        {section === 'whatsapp' && <WhatsAppCard />}
+
+        {section === 'storage' && (
+          <>
+            {storage?.storageUsedBytes != null && (() => {
         const usedBytes = storage.storageUsedBytes
         const limitGb = storage.storageLimitGb ?? null
         const usedGb = usedBytes / (1024 * 1024 * 1024)
@@ -343,14 +397,8 @@ export default function TenantSettings() {
         const barPct = pct == null ? null : usedBytes > 0 ? Math.max(pct, 1) : 0
         const color = pct == null ? '' : pct >= 95 ? 'bg-destructive' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
         return (
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-2">
-                <HardDrive className="h-5 w-5" />
-                <CardTitle>Storage</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2">
+          <SettingsGroup title="Storage" hint="Space your company uses. The plan sets the limit.">
+            <div className="space-y-2">
               <p className="text-sm text-muted-foreground">
                 {limitGb && pct != null
                   ? <><span className="font-semibold text-foreground">{formatBytes(usedBytes)}</span> used of {limitGb} GB ({pct < 0.1 && usedBytes > 0 ? '<0.1' : pct.toFixed(1)}%)</>
@@ -361,46 +409,18 @@ export default function TenantSettings() {
                   <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${barPct}%` }} />
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </SettingsGroup>
         )
       })()}
+            {user?.company?.modules.includes('machine_connect') && <MachineConnectionCard />}
+          </>
+        )}
 
-      <OperatorAvatarCard />
-
-      <NcVerificationCard />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Module Access</CardTitle>
-          <CardDescription>Enable or disable modules for your organization</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-            {ALL_MODULES.map((mod) => {
-              const isEnabled = enabledModules.includes(mod.key)
-              return (
-                <div key={mod.key} className="flex items-center justify-between p-3 border rounded-lg">
-                  <Label htmlFor={`mod-${mod.key}`} className="text-sm font-medium cursor-pointer">
-                    {mod.label}
-                  </Label>
-                  <Switch
-                    id={`mod-${mod.key}`}
-                    checked={isEnabled}
-                    onCheckedChange={(checked) => handleModuleToggle(mod.key, checked)}
-                    disabled={toggleModuleMutation.isPending}
-                  />
-                </div>
-              )
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      <CompanyRulesCard />
-      <CountersCard />
-      <WhatsAppCard />
-      {user?.company?.modules.includes('machine_connect') && <MachineConnectionCard />}
+        {showBar && (
+          <StickySaveBar dirty={isDirty} saving={saveMutation.isPending} onSave={handleSubmit((d) => saveMutation.mutate(d))} onDiscard={discard} label="Save settings" />
+        )}
+      </SettingsLayout>
     </div>
 
     {cropSrc && (
