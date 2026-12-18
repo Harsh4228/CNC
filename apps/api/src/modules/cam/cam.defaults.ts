@@ -1,6 +1,7 @@
 // The CAM settings the Routing planner uses when nobody has opened CAM to choose them: the same starting values the
 // CAM screen offers (apps/web/src/lib/camSettings.ts). Threads and taps are the engineer's choice and start empty.
 import { generateSchema, type GenerateInput } from './cam.validation'
+import { liveMillDefault, liveTapDefault } from './latheLive'
 
 export const defaultGenerateInput = (): GenerateInput => generateSchema.parse({
   lathe: {
@@ -14,6 +15,8 @@ export const defaultGenerateInput = (): GenerateInput => generateSchema.parse({
     // Both off: nothing changes for a shop that does not switch them on. M-codes are the machine's, left empty on purpose.
     partOff: { on: false, end: 'B', tool: 'T1010', width: 3, reach: 30, allowance: 0, feed: 0.08, slowFeed: 0.04, slowRadius: 4, peck: 0, retract: 0.5, chamfer: 0, catcherOut: '', catcherIn: '' },
     live: { on: false, tool: 'T1414', drillDia: null, driveOn: '', driveOff: '', spindleOn: '', spindleOff: '', cClamp: '', cUnclamp: '', rpm: 2000, feedRev: 0.05, peck: 0, cOffset: 0, cReverse: false },
+    liveMill: liveMillDefault,
+    liveTap: liveTapDefault,
   },
   mill: {
     dialect: 'SIEMENS', programNo: 2000, spot: true, drillSpeed: 25, tapSpeed: 8, safeZ: 50, taps: [],

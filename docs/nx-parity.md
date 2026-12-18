@@ -23,7 +23,7 @@ Y library tool picker on the By hand screen (takes size, tool number, speed and 
 
 ## Operations: how you work
 Y automatic programs · Y by hand: pick on the model, add operation, order them (VMC) · Y own speed and feed (VMC) ·
-Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · P save operation lists on the server (VMC lists on screen; the lathe list is stored by the API but has no screen yet) · P copy an operation list to a similar part (VMC: holes by diameter and place, pockets by size; the lathe list is copied as it is) ·
+Y by hand on the lathe (choose steps, order, tool and speed; unsafe orders refused) · Y save operation lists on the server (VMC and lathe, each in the Saved lists panel of its Operations step; the lathe list keeps plan and options together) · P copy an operation list to a similar part (VMC: holes by diameter and place, pockets by size; the lathe list is copied as it is) ·
 P templates per part family (free-text family and item category) · N pattern / mirror / transform of tool paths · N re-order inside one operation
 
 ## Holes
@@ -63,13 +63,15 @@ What the P marks mean (details in `docs/cam.md`, "Beyond 2.5D"):
 Y facing · Y OD roughing and finishing · Y bore roughing and finishing · Y straight grooves · Y threads (G76) ·
 Y nose compensation option · Y parting off (width, reach check, slow near centre, pecking, chamfer, part catcher words; last step enforced) · P face grooves (you list them; plain moves; blade width, curve range and reach checked) · P undercuts and angled / rounded grooves (footprint and insert corner radius checked, refused when the tool would leave metal; no clearance angle) · P centre drill and drill on the centre line (G74 two-line or plain pecks; N G83: on a lathe it is the live-tool front drilling cycle, confirmed only from secondary excerpts, so still refused) · P live tooling (axial off-centre and radial holes at C angles, plain moves, your M-codes; N G12.1 polar milling, N flats / slots, N tapping) · N bar feed · N sub-spindle
 
+Y flats and slots with the C axis (you list them; plain moves; at most as wide as the tool; M-codes yours) · P live tool rigid tapping on the end face and the outside (the machine's own cycle line, cancel and M-words typed by you from its manual; refused while empty; holes drilled first) · N G12.1 polar milling (Fanuc text for it could not be read, so it is not written; wide flats refused) · N Y axis milling
+
 ## Verify
 Y tool path on the model · Y play and step through code · Y edit code and see it again · P check for cuts into the part ·
 P NC simulator reads what our generators write now (tested on generated programs: thread milling helix, G73 / G83 and written-out pecks, engraving, lathe G74 peck, face grooves, parting off, live tool holes drawn at their C angle round the axis, stock-face / plane zero shifts, Haas one-block G71 with D, Heidenhain ISO G200 / G201 drilling; N live tool body, N Heidenhain beyond drilling, N tapping cycles drawn as drilling) · P material removal view (grid of cells, flat cutter or lathe nose, feed moves; no compensation) · P holder, shank, chuck, jaw and
-vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder not modelled) ·
+vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder only as a typical outline you pick, see docs/cam.md) ·
 
 P material removal view (grid of cells, flat cutter or lathe nose, feed moves; no compensation) · P holder, shank, chuck, jaw and
-vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder not modelled) · P fixture library (CAM fixtures screen: your chucks, vices and holders, picked from a sourced public reference list or typed; the mapping to the simulator's sizes is tested but not yet wired into the simulator panel; sizes not found stay your own assumption) ·
+vice collision (simple shapes with assumed sizes; rapids and feeds, with line numbers; lathe tool holder only as a typical outline you pick, see docs/cam.md) · P fixture library (CAM fixtures screen: your chucks, vices and holders, picked from a sourced public reference list or typed; the mapping to the simulator's sizes is tested but not yet wired into the simulator panel; sizes not found stay your own assumption) ·
 N machine simulation (no machine travels or kinematics) · P compare left-over material and over-cut with the model (to one cell,
 shown in volume and colour) · N cycle time from machine limits
 
@@ -84,9 +86,9 @@ times from the program
 ## Order of work (what is left)
 1. Prove one real job on the machine: the 3D model, our code and your shop's own program side by side (PI-1729). Nothing
    above is proven on a machine yet.
-2. Wire the fixture library into the simulator panel; your own measured chuck, jaw, vice and holder sizes (the public reference has no chuck thickness, soft-jaw height or most vice makes); lathe tool holder shapes. The lathe live tool / C axis / part catcher M-codes can be preset from published lists of Haas, Okuma and Mazak, but your machine's own list is still the truth.
+2. Wire the fixture library into the simulator panel; your own measured chuck, jaw, vice and holder sizes (the public reference has no chuck thickness, soft-jaw height or most vice makes); a typical lathe holder library is in (confirm sizes); your own measured holders are still wanted. The lathe live tool / C axis / part catcher M-codes can be preset from published lists of Haas, Okuma and Mazak, but your machine's own list is still the truth.
 3. Fanuc milling program style (needs a real Fanuc VMC program of yours); Siemens tapping and drilling in the shop's form.
 4. Prove Z-level and scallop finishing, rest roughing and free-form STEP surfaces on real CAD files and a real machine (they are proven on synthetic models only); simultaneous 5-axis needs the machine's kinematics first.
-5. Real holder outlines (from tool-room data) instead of cone and cylinder, lathe work zero, saving operation lists on the server.
+5. Real holder outlines (from tool-room data) instead of cone and cylinder, lathe work zero, (saving operation lists on the server is done).
 
 5. Edge and vertex picking, tool shapes in the 3D view, saving operation lists on the server.

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TEMPLATE_OK, liveMillDefault, liveTapDefault } from './latheLive'
 import { STYLE_NAMES, MILL_DIALECTS, LATHE_CONTROLLERS } from './post'
 import { listQueryWith, optText, reqText, uuid, uuidParams } from '@/utils/validation'
 
@@ -27,6 +28,17 @@ const faceGrooveDefault = { on: false, tool: 'T1313', width: 3, minDia: 30, maxD
 const profileGrooveDefault = { on: false, cornerR: 0.2, tolerance: 0.1 }
 const zeroOne = z.object({ from: z.enum(['FACE', 'STOCK', 'SHOULDER']), depth: between(0, 2000), word: z.enum(['NONE', 'G54', 'G55', 'G56', 'G57', 'G58', 'G59', 'G50']) })
 const zeroDefault = { A: { from: 'FACE' as const, depth: 0, word: 'NONE' as const }, B: { from: 'FACE' as const, depth: 0, word: 'NONE' as const } }
+const gWord = z.union([z.literal(''), z.string().regex(/^G\d{1,3}(\.\d)?$/, 'A G-word such as G80')])
+const cycleLine = z.union([z.literal(''), z.string().max(80).refine(v => TEMPLATE_OK.test(v.trim().toUpperCase()), 'A G-word then words such as Z{Z} R{R} F{F}; names we fill: X C Z R F S')])
+const liveMillSchema = z.object({
+  on: z.boolean(), tool: toolWord, dia: between(1, 50), rpm: between(100, 8000), feed: between(1, 5000), plungeFeed: between(1, 2000), passDepth: between(0.05, 20), reach: between(0.5, 60),
+  items: z.array(z.object({ kind: z.enum(['FLAT', 'SLOT']), end: z.enum(['A', 'B']), c: between(0, 360), z1: between(0, 2000), z2: between(0, 2000), floor: between(0, 1000), width: between(0, 100) })).max(20),
+})
+const liveTapSchema = z.object({
+  on: z.boolean(), tool: toolWord, rpm: between(20, 4000), feedMode: z.enum(['PER_REV', 'PER_MIN']), spindleTap: mCode, rigidOn: mCode, rigidOff: mCode,
+  cycleAxial: cycleLine, cycleRadial: cycleLine, cancel: gWord,
+  items: z.array(z.object({ face: z.enum(['AXIAL', 'RADIAL']), end: z.enum(['A', 'B']), c: between(0, 360), radius: between(0, 1000), z: between(0, 2000), dia: between(1.5, 60), pitch: between(0.2, 6), depth: between(0.5, 200) })).max(20),
+})
 const programNo = z.number().int().min(1).max(9990)
 
 export const generateSchema = z.object({
@@ -64,6 +76,8 @@ export const generateSchema = z.object({
       on: z.boolean(), tool: toolWord, drillDia: between(0.5, 50).nullable(), driveOn: mCode, driveOff: mCode, spindleOn: mCode, spindleOff: mCode, cClamp: mCode, cUnclamp: mCode,
       rpm: between(100, 8000), feedRev: between(0.005, 0.5), peck: between(0, 20), cOffset: between(-360, 360), cReverse: z.boolean(),
     }).default(liveDefault),
+    liveMill: liveMillSchema.default(liveMillDefault),
+    liveTap: liveTapSchema.default(liveTapDefault),
     drill: z.object({
       centre: z.boolean(), drill: z.boolean(), tool: toolWord, centreTool: toolWord, dia: between(1, 200).nullable(), centreDia: between(0.5, 30), centreDepth: between(0.5, 30),
       speed: between(10, 200), feed: between(0.02, 1), centreFeed: between(0.01, 0.5), cycle: z.enum(['G74', 'G83', 'MOVES']), peck: between(0, 50), retract: between(0.1, 5),

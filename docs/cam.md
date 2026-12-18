@@ -374,7 +374,7 @@ any part of the tool into uncut stock; a feed that rubs the shank or holder on u
 into the chuck, jaws or vice; and, after "Check now", a cutter body, shank or holder that goes into the finished part.
 
 Not covered: the real machine and its travels; the real chuck, jaws, clamps and holders (only the boxes you set); a lathe's tool
-holder and insert body (only the nose point); cutter and nose compensation; tool deflection; anything smaller than one cell;
+holder and insert body (only the nose point, unless a typical holder outline is chosen: see "Lathe tool holder shapes"); cutter and nose compensation; tool deflection; anything smaller than one cell;
 the stock left by an earlier setup (each program starts from plain stock); tilted 5-axis tools. A clear result does not prove the
 program: prove it out on the machine.
 
@@ -576,3 +576,42 @@ Web: `pages/cam/DfmReport.tsx` has `DfmReport` (grouped by severity, top 5 shown
 Sources read: hubs.com/knowledge-base/how-design-parts-cnc-machining (numeric rules above); a web search for turning L/D guidance (lathe tutorial, DMG MORI and Kennametal rules of thumb quoted in trade articles). The Protolabs guideline page and Sandvik's formula page could not be read (404 / no content), so no Protolabs or Sandvik number is claimed. Machinery's Handbook was not available to read: rules marked "shop rule" are common practice, not a quotation.
 
 Not done: undercuts and T-slots in milled parts are not detected (the feature finder does not read them); thread depth is inferred from the hole size only (the model has no thread data); thin-wall checks for non-turned parts cover pocket-to-pocket and pocket-to-edge only, not wall height between arbitrary faces; free-form faces are not reviewed; the 1 to 5 difficulty is a simple weighted score, not a time estimate.
+
+### Lathe live tooling, part two: flats, slots and tapping (by hand)
+Code: `latheLive.ts` (checks and templates), blocks in `lathe.ts` (`LIVE_MILL`, `LIVE_TAP_AXIAL`, `LIVE_TAP_RADIAL`, all kind LIVE, so they must come
+after finish outside and before parting off). UI: `LiveMillTap.tsx` (Setup, Lathe extras). Tests: `apps/api/tests/lathe-live2.test.ts`,
+`apps/web/tests/camLiveMillTap.test.tsx`. Both are **off** until switched on; off, the programs are byte for byte what they were (test).
+Not proven on a machine.
+
+- **Flats and slots (C axis).** You list them (end, C value, from and to in mm from the finished face, floor distance from the axis, slot width);
+  the model does not carry them. A radial end mill's end face makes the floor, plain G00 / G01 in G98, stepped in by the pass depth, at the C you
+  typed (machine C as typed: no offset or reverse is applied). The M-codes are the live tooling words (engage, release, live tool on, stop; clamp
+  optional): none has a default and the code is refused while one is empty. Refused with the numbers: a flat wider than the tool (chord across the
+  part must be at least 0.5 mm narrower than the tool: a true wide flat needs a Y axis or polar interpolation, not made); a slot whose width is not the
+  tool diameter (within 0.05 mm); shorter than the tool; past the part length; an outside diameter that changes along it; less than 0.3 mm deep, deeper
+  than the tool's cutting reach, past the axis; a floor within 0.5 mm of a bore.
+- **Live tool tapping (axial and radial face).** You list the holes (face, end, C, distance from axis or from the face, thread diameter and pitch, depth).
+  We do **not** know the form of a lathe live-tool tapping cycle on every control, so the cycle line is a template you type from your machine's manual,
+  with `{X} {C} {Z} {R} {F} {S}` where our numbers go (for example `G84 X{X} C{C} Z{Z} R{R} F{F}`), plus the cancel word, the M-code that starts the live
+  tool for tapping, and optionally rigid tapping on / off M-codes. Only a G-word line with those names is accepted. Refused while any needed word is
+  empty. Feed `{F}` is the pitch (G99) or rpm times pitch (G98), your choice; R is written as an absolute position; for an outside hole `{X}` is the floor
+  diameter, `{Z}` the position along the part and `{R}` the retract diameter; for an end face hole `{X}` is the hole's position diameter and `{Z}` the depth.
+  Confirm each against your manual: that is why they are yours. Refused: the thread not in solid metal (less than 0.5 mm of wall to the outside or the bore),
+  a hole too near the axis or an end, a hole where the outside is not one plain diameter, thread shallower than one diameter or past the axis. The holes
+  must be drilled first (the tap drill about D - 1.0825 P is in the program comment).
+- Saved lists keep these options with the plan; an old list without them loads with both off.
+
+### Polar milling G12.1: not done
+Not made. The Fanuc programming manuals list G12.1 / G13.1 (polar coordinate interpolation) but no text of their format, plane rules or tool offset
+conditions could be read here (a search returned only tables of contents; Scribd and similar copies were not readable). It is not written from memory.
+Flats wider than the tool and slots wider than the tool are therefore refused, not made by G12.1.
+
+### Lathe tool holder shapes in the collision check
+`apps/web/src/lib/latheHolders.ts`, used by `ncSimStock.ts` (`ToolDims.lathe`) and chosen in the simulator's Material and clearance panel ("Tool holder").
+A library of **typical** sizes, marked so in code and on screen, to be confirmed against your own holders: PCLNR 2020 K12 and 2525 M12, MCLNN 2525 M12,
+SDJCR 2020 K11 and 2525 M11 (external), S16Q-SCLCR, S20R-PCLNR, S25T-SDQCR (boring bars). The sizes follow the ISO-style codes (shank section, length letter K = 125,
+M = 150, Q = 180, R = 200, T = 250 mm) from general knowledge, not from a maker's catalogue. The outline is flat, in the half section, behind the nose away from
+the chuck (flipped at end B): an external holder is its shank section wide outward from the nose, its front face leaning back by the approach angle beyond 90 degrees;
+a boring bar is its diameter towards the axis. The check reports the holder against uncut stock, the chuck and jaws and the finished part, like a milling
+holder. With no holder chosen the nose alone is checked, as before. Not modelled: the turret and other tools, the insert's own length and the leading edge of
+tools below 90 degrees approach, the width of the shank across the half section (the half section is the worst case for a round part), and the holder is not drawn in the 3D view.
