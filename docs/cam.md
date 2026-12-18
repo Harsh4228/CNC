@@ -257,3 +257,28 @@ What was read: the lathe programs O1729 / O1730 (Fanuc) and the Siemens VMC prog
 Guessed or machine-dependent, check on the first program: M07 vs M7, spindle direction, the Siemens start-up words, the O number rule
 (drawing number digits), and that block numbers every line on Siemens suit the control. The shop's program text files are not
 in the repository; the tests use small programs written for them.
+
+## Setup sheet with pictures
+
+On the NC program page, tab **Sheets & Release**, the button **Setup sheet** opens the paper the setter works from, full page,
+A4, one page per setup of the approved setup plan (one page when there is no plan). **Print / Save as PDF** uses the browser's
+print dialog (the print style hides everything but the sheet and breaks the page per setup); nothing is made on the server.
+
+Contents: item, drawing (item's, else the model's), program and version, machine, controller, material, stock size, work offset,
+work zero position and how it is measured, clamping, locating surfaces and clamp points (all from the setup plan and setup sheet
+data that already existed); two pictures; the tool list; notes and warnings; four sign-off boxes.
+
+- **Pictures** are drawn in the browser by three.js into an off-screen canvas (1200 x 800, white background, PNG data), from the
+  model's 3D data and the program's own code: the model from a chosen view (isometric, top, front, right, taken from the work
+  frame) with the work zero marked (red dot, X red, Y green, Z blue) and the stock outline (orange box; round stock is shown as the
+  box round the bar); and the tool path overview (rapids grey, cuts coloured by tool). The pictures are of the whole program,
+  so on a plan with several setups they are the same on every page. No model for the program: the pictures are left out and say so.
+- **Tool list**: tool number, description, diameter, stick-out, holder, cutting time and time with rapids per tool. The plan wins;
+  the CAM tool library fills holder, stick-out and diameter by tool number; tools the program uses but the plan lacks (and the
+  other way round) are marked. The total is the program's cycle time estimate (`lib/gcodeTime`), which includes tool changes.
+- **Warnings** are what the program reader noted, the code checks, and the cycle-time warnings, errors first.
+- Logic is in `apps/web/src/lib/setupSheet.ts` (unit-tested); pictures in `lib/setupSheetPictures.ts`; the page in
+  `components/engineering/SetupSheetPictures.tsx`.
+
+Not done: the drawing revision is not on the sheet (the setup sheet data does not carry it; the box is left to fill in by hand);
+per-setup pictures from a different program side; fixtures and jaws are not drawn; nothing here has been looked at in a browser.

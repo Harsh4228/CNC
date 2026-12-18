@@ -26,6 +26,7 @@ import { useNcFile } from '@/components/engineering/useNcFile'
 import { NcCodeSource } from '@/components/engineering/NcCodeSource'
 import { NeedsModelBox, isNoModel } from '@/components/engineering/NeedsModelBox'
 import { SetupSheetView } from '@/components/engineering/SetupSheetView'
+import { SetupSheetPictures } from '@/components/engineering/SetupSheetPictures'
 import { ToolOffsetSheetView } from '@/components/engineering/ToolOffsetSheetView'
 import { RevertButton } from '@/components/shared/EditMode'
 import { Button } from '@/components/ui/button'
@@ -522,7 +523,10 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
           </Card>
 
           <div>
-            <h3 className="text-sm font-semibold mb-3">Setup Sheet</h3>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Setup Sheet</h3>
+              <SetupSheetPictures programId={programId} versionId={versionId} code={currentCode} />
+            </div>
             <SetupSheetView programId={programId} versionId={versionId} />
           </div>
 
