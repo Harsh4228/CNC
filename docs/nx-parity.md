@@ -83,6 +83,6 @@ times from the program
 1. Prove one real job on the machine: the 3D model, our code and your shop's own program side by side (PI-1729). Nothing
    above is proven on a machine yet.
 2. Wire the fixture library into the simulator panel; your own measured chuck, jaw, vice and holder sizes (the public reference has no chuck thickness, soft-jaw height or most vice makes); a typical lathe holder library is in (confirm sizes); your own measured holders are still wanted. The lathe live tool / C axis / part catcher M-codes can be preset from published lists of Haas, Okuma and Mazak, but your machine's own list is still the truth.
-3. Fanuc milling program style (needs a real Fanuc VMC program of yours); Siemens tapping and drilling in the shop's form.
+3. Fanuc milling program style: an optional "Fanuc standard (from public sources)" style exists (layout and safety lines only, no Fanuc manual read, see `docs/cam-fanuc-style.md`); your own shop style still needs a real Fanuc VMC program; Siemens tapping and drilling in the shop's form.
 4. Prove Z-level and scallop finishing, rest roughing and free-form STEP surfaces on real CAD files and a real machine (they are proven on synthetic models only); simultaneous 5-axis needs the machine's kinematics first.
-5. Real holder outlines (from tool-room data) instead of cone and cylinder, lathe work zero, (saving operation lists on the server is done).
+5. Holder flange and taper are drawn for BT / CAT / SK / HSK holders from public tables (`docs/cam-reference-sizes.md`); your own holders' real outlines still need your tool-room data; lathe work zero, (saving operation lists on the server is done).
