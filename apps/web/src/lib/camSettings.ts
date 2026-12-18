@@ -18,6 +18,12 @@ export interface CamLive {
 /** Flats and slots with the C axis, listed by the person. Uses the M-codes of the live tooling settings. Off until switched on. */
 export interface CamLiveMillItem { kind: 'FLAT' | 'SLOT'; end: 'A' | 'B'; c: number; z1: number; z2: number; floor: number; width: number }
 export interface CamLiveMill { on: boolean; tool: string; dia: number; rpm: number; feed: number; plungeFeed: number; passDepth: number; reach: number; items: CamLiveMillItem[] }
+/** Pockets wider than the tool, off the axis: Y axis moves or polar interpolation. Off until switched on. */
+export interface CamFaceMillItem { face: 'END' | 'OD'; end: 'A' | 'B'; cx: number; cy: number; c: number; zc: number; length: number; width: number; depth: number }
+export interface CamFaceMill {
+  on: boolean; mode: 'Y_AXIS' | 'POLAR'; tool: string; dia: number; rpm: number; feed: number; plungeFeed: number; passDepth: number; stepover: number
+  reach: number; yTravel: number; xBelow: number; polarXDiameter: boolean; items: CamFaceMillItem[]
+}
 /** Live tool rigid tapping with the machine's own words: nothing is guessed, every word is typed from the machine's manual. */
 export interface CamLiveTapItem { face: 'AXIAL' | 'RADIAL'; end: 'A' | 'B'; c: number; radius: number; z: number; dia: number; pitch: number; depth: number }
 export interface CamLiveTap {

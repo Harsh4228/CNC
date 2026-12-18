@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react'
 import { FormField } from '@/components/shared/FormField'
 import { Input } from '@/components/ui/input'
 import { LiveMillTap } from './LiveMillTap'
+import { LiveFaceMill } from './LiveFaceMill'
 import { ControlPresets } from './ControlPresets'
 import type { PresetPatch } from '@/lib/controlPresets'
-import { DEFAULT_CAM_SETTINGS, type CamDrill, type CamFaceGroove, type CamLive, type CamLiveMill, type CamLiveTap, type CamPartOff, type CamProfileGroove, type CamZeroEnd } from '@/lib/camSettings'
+import { DEFAULT_CAM_SETTINGS, type CamDrill, type CamFaceGroove, type CamFaceMill, type CamLive, type CamLiveMill, type CamLiveTap, type CamPartOff, type CamProfileGroove, type CamZeroEnd } from '@/lib/camSettings'
 
-export interface LatheExtra { partOff: CamPartOff; live: CamLive; liveMill: CamLiveMill; liveTap: CamLiveTap; drill: CamDrill; faceGroove: CamFaceGroove; profileGroove: CamProfileGroove; zero: { A: CamZeroEnd; B: CamZeroEnd } }
+export interface LatheExtra { partOff: CamPartOff; live: CamLive; liveMill: CamLiveMill; faceMill: CamFaceMill; liveTap: CamLiveTap; drill: CamDrill; faceGroove: CamFaceGroove; profileGroove: CamProfileGroove; zero: { A: CamZeroEnd; B: CamZeroEnd } }
 const KEY = 'cam-lathe-extra'
 
 export function loadLatheExtra(): LatheExtra {
@@ -15,12 +16,12 @@ export function loadLatheExtra(): LatheExtra {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<LatheExtra> | null
     return {
-      partOff: { ...d.partOff, ...saved?.partOff }, live: { ...d.live, ...saved?.live }, liveMill: { ...d.liveMill, ...saved?.liveMill }, liveTap: { ...d.liveTap, ...saved?.liveTap }, drill: { ...d.drill, ...saved?.drill },
+      partOff: { ...d.partOff, ...saved?.partOff }, live: { ...d.live, ...saved?.live }, liveMill: { ...d.liveMill, ...saved?.liveMill }, faceMill: { ...d.faceMill, ...saved?.faceMill }, liveTap: { ...d.liveTap, ...saved?.liveTap }, drill: { ...d.drill, ...saved?.drill },
       faceGroove: { ...d.faceGroove, ...saved?.faceGroove }, profileGroove: { ...d.profileGroove, ...saved?.profileGroove },
       zero: { A: { ...d.zero.A, ...saved?.zero?.A }, B: { ...d.zero.B, ...saved?.zero?.B } },
     }
   } catch {
-    return { partOff: d.partOff, live: d.live, liveMill: d.liveMill, liveTap: d.liveTap, drill: d.drill, faceGroove: d.faceGroove, profileGroove: d.profileGroove, zero: d.zero }
+    return { partOff: d.partOff, live: d.live, liveMill: d.liveMill, faceMill: d.faceMill, liveTap: d.liveTap, drill: d.drill, faceGroove: d.faceGroove, profileGroove: d.profileGroove, zero: d.zero }
   }
 }
 export const saveLatheExtra = (extra: LatheExtra) => { try { localStorage.setItem(KEY, JSON.stringify(extra)) } catch { /* private mode: the values stay on screen */ } }
@@ -100,12 +101,14 @@ export function LatheOptions({ extra, onChange }: { extra: LatheExtra; onChange:
               <FormField label="C axis clamp (M-code)" hint="Optional"><Input value={l.cClamp} maxLength={4} onChange={e => live({ cClamp: word(e.target.value) })} /></FormField>
               <FormField label="C axis release (M-code)" hint="Optional"><Input value={l.cUnclamp} maxLength={4} onChange={e => live({ cUnclamp: word(e.target.value) })} /></FormField>
               <FormField label="Peck depth (mm)" hint="0 = straight in"><Num label="Live peck" value={l.peck} onChange={ln('peck')} /></FormField>
+              <FormField label="Axial holes" hint="G83 only for Haas"><select aria-label="Axial hole cycle" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={l.axialCycle ?? 'MOVES'} onChange={e => live({ axialCycle: e.target.value as 'MOVES' | 'G83' })}><option value="MOVES">Plain pecks</option><option value="G83">G83 front drilling (Haas)</option></select></FormField>
               <FormField label="C zero offset (deg)"><Num label="C offset" value={l.cOffset} onChange={ln('cOffset')} /></FormField>
               <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={l.cReverse} onChange={e => live({ cReverse: e.target.checked })} />C turns the other way</label>
             </div>
           </>
         )}
       </div>
+      <LiveFaceMill value={extra.faceMill} onChange={faceMill => onChange({ ...extra, faceMill })} />
       <LiveMillTap mill={extra.liveMill} tap={extra.liveTap} onMill={liveMill => onChange({ ...extra, liveMill })} onTap={liveTap => onChange({ ...extra, liveTap })} />
       <div>
         <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={dr.centre || dr.drill} onChange={e => drillSet({ centre: e.target.checked, drill: e.target.checked })} />Centre drill and drill on the centre line</label>

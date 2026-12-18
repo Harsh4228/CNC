@@ -102,10 +102,31 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
   // Lathe live-tool drilling cycle (G81-G89 with C): modal until G80
   let lfixed = null as { g: number; r: number; z: number; q: number } | null
 
+  // Lathe with a Y axis, or polar interpolation (G12.1 / G112): X and Y (or X and the hypothetical axis) are a flat plane on the
+  // face or the outside. They are drawn as radius and C angle round the axis, in small pieces.
+  const stripped = code.replace(/\([^)]*\)/g, ' ').toUpperCase()
+  const cart = lathe && (/\bY-?[.\d]/.test(stripped) || /\bG(12\.1|112)\b/.test(stripped))
+  let polar = null as null | { axis: 'C' | 'Y'; xScale: number } | null     // set between G12.1 / G13.1 or G112 / G113
+  const polarUnit = /\(\s*POLAR X IN (RADIUS|DIAMETER)\s*\)/i.exec(code)?.[1]?.toUpperCase()
   const unit = (v: number) => (inch ? v * 25.4 : v)
   const point = (x: number, y: number, z: number): V3 => [x, y, z]
+  const toPolar = (q: V3, base: number): [V3, number] => {
+    const r = Math.hypot(q[0], q[1])
+    return [[r, 0, q[2]], base + (r > 1e-9 ? (Math.atan2(q[1], q[0]) * 180) / Math.PI : 0)]
+  }
   const add = (a: V3, b: V3, rapid: boolean, line: number, cycle?: string) => {
     if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9) return
+    if (cart && (a[1] !== 0 || b[1] !== 0 || a[0] < 0 || b[0] < 0)) {
+      const len = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+      const n = Math.max(1, Math.ceil(len / 0.5))
+      for (let k = 0; k < n; k++) {
+        const q0: V3 = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, a[2] + (b[2] - a[2]) * k / n]
+        const q1: V3 = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n, a[2] + (b[2] - a[2]) * (k + 1) / n]
+        const [p0] = toPolar(q0, cAng), [p1, ang] = toPolar(q1, cAng)
+        segs.push({ a: p0, b: p1, rapid, tool, line, angle: ang, ...(cycle && { cycle }) })
+      }
+      return
+    }
     segs.push({ a, b, rapid, tool, line, angle: lathe ? cAng : angle, ...(cycle && { cycle }) })
   }
   // Where the tool starts is not in the program: the first move only sets the position
@@ -143,7 +164,10 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
       if (abs !== undefined) next[k] = absolute ? unit(abs) * scale : p[k] + unit(abs) * scale
       else if (inc !== undefined) next[k] = p[k] + unit(inc) * scale
     }
-    if (lathe) { set(0, get('X'), get('U'), 0.5); set(2, get('Z'), get('W'), 1) }
+    if (lathe) {
+      set(0, get('X'), get('U'), polar ? polar.xScale : 0.5); set(2, get('Z'), get('W'), 1)
+      if (cart) set(1, get(polar ? polar.axis : 'Y'), undefined, 1)
+    }
     else { set(0, get('X'), undefined, 1); set(1, get('Y'), undefined, 1); set(2, get('Z'), undefined, 1) }
     return next
   }
@@ -317,7 +341,21 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
     }
 
     if (g.includes(10)) { note(line, 'G10 writes offset data: it is not a move, and the offset it sets is not applied to the path shown'); continue }
-    if (lathe && has('C')) { cAng = get('C')!; live = true }
+    // Polar interpolation (Fanuc / Mitsubishi G12.1 ... G13.1, Haas G112 ... G113): the hypothetical axis is zero where it starts
+    if (lathe && g.some(x => x === 12.1 || x === 112 || x === 13.1 || x === 113)) {
+      if (g.some(x => x === 12.1 || x === 112)) {
+        const haas = g.includes(112)
+        polar = { axis: haas ? 'Y' : 'C', xScale: (polarUnit ? polarUnit === 'RADIUS' : haas) ? 1 : 0.5 }
+        p = [p[0], 0, p[2]]; live = true
+        note(line, `${haas ? 'G112' : 'G12.1'}: polar interpolation. X and ${polar.axis} are read as a flat plane (X ${polar.xScale === 1 ? 'radius' : 'diameter'}), drawn as radius and C angle round the axis`)
+      } else if (polar) {
+        const [pp, ang] = toPolar(p, cAng)
+        p = pp; cAng = ang; polar = null
+      }
+      continue
+    }
+    if (lathe && has('C') && !(polar && polar.axis === 'C')) { cAng = get('C')!; live = true }
+    if (lathe && cart && has('Y')) live = true
     // G50 X Z (Fanuc system A) / G92 X Y Z: the control is told where the tool is; nothing moves
     if ((g.includes(50) && lathe) || g.includes(92)) {
       if (has('X') || has('Z') || has('U') || has('W') || has('Y')) {
@@ -412,7 +450,8 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
       const zz = side ? (has('X') ? get('X')! / 2 : prev?.z) : (has('Z') ? get('Z')! : prev?.z)
       const qm = /Q\s*(-?\d+\.?\d*)/.exec(text)?.[1]
       lfixed = { g: cy, r: has('R') ? unit(get('R')!) : prev?.r ?? (side ? p[0] : p[2]), z: zz === undefined ? (side ? p[0] : p[2]) : unit(zz), q: qm === undefined ? prev?.q ?? 0 : unit(Number(qm)) / (qm.includes('.') ? 1 : 1000) }
-      note(line, `G${cy} on a lathe is read as the live tool drilling cycle (${side ? 'side, along X' : 'front, along Z'}), hole at the C angle: not used by our generators`)
+      note(line, `G${cy} on a lathe is read as the live tool drilling cycle (${side ? 'side, along X' : 'front, along Z'}), hole at the C angle (Haas form G83 X C Q R Z F is written by our generator when asked)`)
+      if (!side && has('X')) p = [unit(get('X')!) / 2, p[1], p[2]]
       const c = lfixed, here: V3 = [...p]
       const at = (v: number): V3 => (side ? [v, 0, here[2]] : [here[0], 0, v])
       const top = side ? here[0] : here[2]
@@ -477,7 +516,7 @@ export function parseNc(code: string, modeIn?: Mode): Parsed {
 
     // Plain moves
     for (const x of g) if ([0, 1, 2, 3].includes(x)) group = x
-    if (!(has('X') || has('Y') || has('Z') || has('U') || has('W') || has('A'))) continue
+    if (!(has('X') || has('Y') || has('Z') || has('U') || has('W') || has('A') || (polar?.axis === 'C' && has('C')))) continue
     const end = target(w)
     if (group === 1 && !feedSet) note(line, 'A cutting move is made before any feed (F) is set')
     if (group === 0 || (group === 1 && false)) moveTo(end, true, line)

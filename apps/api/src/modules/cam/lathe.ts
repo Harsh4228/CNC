@@ -2,6 +2,7 @@
 // G72 facing, G71 roughing, G70 finishing, plunge grooving and G76 threading. Setup coordinates: Z0 = finished
 // face, Z negative into the part.
 import { type Hole, type PartFeatures, type Piece, rAt, round3 } from './features'
+import { faceLines, planFace, polarWords, type FaceController, type FaceMillSettings } from './latheFace'
 import { fillTemplate, needWords, planMill, planTap, type LiveMillSettings, type LiveTapSettings, type Radii } from './latheLive'
 
 export interface LatheSettings {
@@ -36,6 +37,10 @@ export interface LatheSettings {
   live?: LiveSettings
   /** Flats and slots with the C axis (block LIVE_MILL), listed by the person. Uses the M-codes of `live`. Off unless switched on. */
   liveMill?: LiveMillSettings
+  /** Pockets and slots wider than the tool, off the axis: Y axis moves or polar interpolation (block LIVE_FACE). Off unless switched on. */
+  faceMill?: FaceMillSettings
+  /** The control the code is written for. Only decides the words of the polar mode and whether G83 may be written (Haas only). Default Fanuc. */
+  controller?: FaceController
   /** Live tool rigid tapping with the machine's own words (blocks LIVE_TAP_AXIAL, LIVE_TAP_RADIAL), listed by the person. Off unless switched on. */
   liveTap?: LiveTapSettings
   /** Centre drill and drill on the turning centre line (blocks CENTRE_DRILL, DRILL). Off unless switched on. */
@@ -152,6 +157,8 @@ export interface LiveSettings {
   /** C zero and direction, as the rotary's A in the 4th axis settings */
   cOffset: number
   cReverse: boolean
+  /** Axial holes: plain pecks (MOVES, default) or the G83 front drilling cycle. G83 is written for a Haas control only (maker manual); Fanuc / Mitsubishi are refused. */
+  axialCycle?: 'MOVES' | 'G83'
 }
 
 interface Span { near: number; far: number; at: (z: number) => number; arc?: { zc: number; rc: number; R: number } }
@@ -195,6 +202,7 @@ export interface Targets { outer: Map<number, number>; inner: Map<number, number
 export const diaKey = (dia: number) => Math.round(dia * 1000)
 
 const EPS = 0.002
+const controllerPolarUnit = (c: FaceController, m: FaceMillSettings) => polarWords(c, m).unit
 const num = (n: number) => {
   const s = (Math.round(n * 1000) / 1000).toFixed(3).replace(/0+$/, '')
   return s === '-0.' ? '0.' : s
@@ -1040,13 +1048,21 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         out.push(`G01 ${axis}${w(to)} F${f}`)
         spend(Math.abs(to - from) / f + 0.02)
       }
+      if (live.axialCycle === 'G83' && (s.controller ?? 'FANUC') !== 'HAAS') throw new Error(`End ${end}: the live tool G83 front drilling cycle is written for a Haas control only. For Fanuc its form (and for Mitsubishi the meaning of R and Z, which differ) was not confirmed from a maker manual in this project, so it is not made. Use plain pecks (the default) instead.`)
       if (axial.length && dia !== undefined) {
         cur = 'LIVE_AXIAL'
         const out = [`(C AXIS ${axial.length} HOLES D${num(dia).replace(/\.$/, '')} FROM THE FACE OF END ${end})`]
         for (const { h, c, r } of axial) {
           const z = tip(h)
           out.push(`G00 Z${zn(clearZ)}`, ...(live.cUnclamp ? [live.cUnclamp] : []), `G00 C${num(c)}`, `G00 X${num(2 * r)}`, ...(live.cClamp ? [live.cClamp] : []), `G00 Z${zn(h.top + 2)}`)
-          peckTo(out, 'Z', h.top + 2, z, -1, dia)
+          if (live.axialCycle === 'G83') {
+            // Haas live tool axial cycle: G83 X C Q R Z F, Z and R absolute (Haas Y-axis lathe training manual, live tool G83 example). Q only for a deep hole.
+            const q = live.peck > 0 && Math.abs(z - (h.top + 2)) > 3 * dia ? ` Q${num(live.peck)}` : ''
+            out.push(`${q ? 'G83' : 'G81'} X${num(2 * r)} C${num(c)}${q} R${zn(h.top + 2)} Z${zn(z)} F${f}`, 'G80')
+            spend(Math.abs(z - (h.top + 2)) / f + 0.02)
+          } else {
+            peckTo(out, 'Z', h.top + 2, z, -1, dia)
+          }
           out.push(`G00 Z${zn(h.top + 2)}`)
         }
         out.push(`G00 Z${zn(clearZ)}`)
@@ -1101,6 +1117,32 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
         lines: ['(LIVE TOOL FLATS AND SLOTS)', 'G21 G40 G99', home, lm.tool, 'M05', lv.driveOn, 'G98', `G97 S${Math.round(lm.rpm)} ${lv.spindleOn}`, 'M08', ...out, 'M09', lv.spindleOff, ...(lv.cUnclamp ? [lv.cUnclamp] : []), lv.driveOff, 'G99', home, 'M01'] })
       spend(0.2)
       notes.push(`Live tool flats and slots: ${myMill.length} made at the C values you typed (no offset or reverse applied), plain moves, in G98 (mm/min), the end mill's end face making the floor. Tool ${lm.tool} offset: the centre of the end face. The M-codes are yours: check them and the C direction on the control's graphics first.`)
+    }
+    const fm = s.faceMill?.on ? s.faceMill : null
+    const myFace = fm ? fm.items.filter(i => i.end === end) : []
+    if (fm && myFace.length) {
+      const ctl = s.controller ?? 'FANUC'
+      needWords(end, 'milling pockets with the live tool', [['engage the live tool / C axis', live?.driveOn ?? ''], ['release the live tool / C axis', live?.driveOff ?? ''], ['turn the live tool on', live?.spindleOn ?? ''], ['stop the live tool', live?.spindleOff ?? '']], [live?.cClamp ?? '', live?.cUnclamp ?? ''])
+      const lv = live!
+      cur = 'LIVE_FACE'
+      const clearX = 2 * (stockR + 5)
+      const out = [`(${myFace.length} POCKETS, END MILL D${num(fm.dia).replace(/\.$/, '')}, ${fm.mode === 'POLAR' ? 'POLAR INTERPOLATION' : 'Y AXIS'}, TOOL CENTRE PATH, NO G41 G42)`]
+      if (fm.mode === 'POLAR') out.push(`(POLAR X IN ${controllerPolarUnit(ctl, fm)})`)
+      let cutLen = 0
+      for (const it of [...myFace].sort((a, b) => a.face.localeCompare(b.face) || a.c - b.c)) {
+        const pl = planFace(it, fm, radii, part.length)
+        out.push(`(${pl.name.toUpperCase()})`)
+        const r = faceLines(pl, fm, ctl, { num, zn }, clearX, { unclamp: lv.cUnclamp, clamp: lv.cClamp, cAt: it.c })
+        out.push(...r.lines)
+        cutLen += r.length
+      }
+      spend(cutLen / fm.feed + 0.05 * myFace.length)
+      blocks.push({ key: 'LIVE_FACE', title: 'LIVE TOOL POCKETS', kind: 'LIVE', internal: false,
+        lines: ['(LIVE TOOL POCKETS)', 'G21 G40 G99', home, fm.tool, 'M05', lv.driveOn, 'G98', `G97 S${Math.round(fm.rpm)} ${lv.spindleOn}`, 'M08', ...out, 'M09', lv.spindleOff, ...(lv.cUnclamp ? [lv.cUnclamp] : []), lv.driveOff, 'G99', home, 'M01'] })
+      spend(0.2)
+      notes.push(fm.mode === 'POLAR'
+        ? `Live tool pockets by polar interpolation (${polarWords(ctl, fm).on} ... ${polarWords(ctl, fm).off}): ${myFace.length} made as plain G01 moves of the tool centre, no G41 / G42. The mode starts with the tool at C0, X on the C0 side; a Z move is written inside the mode (the Haas example does the same; the Fanuc / Mitsubishi texts read did not forbid it): check on the control's graphics. The M-codes are yours.`
+        : `Live tool pockets with the Y axis: ${myFace.length} made as plain G01 moves of the tool centre (plane G17 for the face, G19 for the outside, G18 again after). Y is the machine's Y (on a Haas lathe plus is towards the operator). Home Y before X as the maker asks. The M-codes are yours.`)
     }
     const lt = s.liveTap?.on ? s.liveTap : null
     const myTap = lt ? lt.items.filter(i => i.end === end) : []
