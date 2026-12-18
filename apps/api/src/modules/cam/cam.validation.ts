@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { STYLE_NAMES } from './post'
+import { STYLE_NAMES, MILL_DIALECTS, LATHE_CONTROLLERS } from './post'
 import { listQueryWith, optText, reqText, uuid, uuidParams } from '@/utils/validation'
 
 export const modelParams = uuidParams('revId')
@@ -38,6 +38,8 @@ export const generateSchema = z.object({
     maxRpm: z.number().int().min(50).max(10_000),
     maxSpeedCode: z.enum(['G50', 'G92']),
     home: z.enum(['G28', 'G30']),
+    /** The control the lathe code is made for (post.ts / dialects.ts): Fanuc unless chosen */
+    controller: z.enum(LATHE_CONTROLLERS).optional(),
     noseComp: z.boolean(),
     programNo,
     tools: z.object({
@@ -58,7 +60,7 @@ export const generateSchema = z.object({
     }).default(liveDefault),
   }),
   mill: z.object({
-    dialect: z.enum(['FANUC', 'SIEMENS']),
+    dialect: z.enum(MILL_DIALECTS),
     workOffset: z.number().int().min(54).max(59).optional(),
     programNo,
     spot: z.boolean(),

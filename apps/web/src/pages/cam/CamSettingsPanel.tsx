@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import type { CamSettings } from '@/lib/camSettings'
+import { CAM_DIALECTS, type CamSettings } from '@/lib/camSettings'
 
 type Lathe = CamSettings['lathe']
 type Mill = CamSettings['mill']
@@ -62,6 +62,11 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
                   <option value="G92">G92</option><option value="G50">G50</option>
                 </select>
               </FormField>
+              <FormField label="Control" hint="Haas and Mitsubishi are made from the Fanuc code">
+                <select className={selectClass} value={l.controller ?? 'FANUC'} onChange={e => lathe({ controller: e.target.value as NonNullable<Lathe['controller']> })}>
+                  <option value="FANUC">Fanuc</option><option value="HAAS">Haas</option><option value="MITSUBISHI">Mitsubishi</option>
+                </select>
+              </FormField>
               <FormField label="Home position">
                 <select className={selectClass} value={l.home} onChange={e => lathe({ home: e.target.value as Lathe['home'] })}>
                   <option value="G30">G30</option><option value="G28">G28</option>
@@ -90,7 +95,7 @@ export function CamSettingsPanel({ settings, turned, onChange }: { settings: Cam
         <Group title="Milling and drilling (VMC)">
           <FormField label="Control">
             <select className={selectClass} value={m.dialect} onChange={e => mill({ dialect: e.target.value as Mill['dialect'] })}>
-              <option value="SIEMENS">Siemens</option><option value="FANUC">Fanuc</option>
+              {CAM_DIALECTS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
             </select>
           </FormField>
           <FormField label="Drill speed (m/min)"><Num value={m.drillSpeed} onChange={n => { if (n !== null) mill({ drillSpeed: n }) }} /></FormField>

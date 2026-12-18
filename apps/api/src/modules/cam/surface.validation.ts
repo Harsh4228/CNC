@@ -22,7 +22,8 @@ export const kinematicsSchema = z.object({
 /** 3+2 positioning: the machine's rotary layout, the milling settings, the tool holder */
 export const tiltedSchema = z.object({
   kinematics: kinematicsSchema,
-  mill: generateSchema.shape.mill,
+  // Tilted planes are written for Fanuc / Siemens text only (not for the Haas, Mitsubishi or Heidenhain forms)
+  mill: generateSchema.shape.mill.extend({ dialect: z.enum(['FANUC', 'SIEMENS']) }),
   holderDia: between(5, 400),
   stickOut: between(10, 600),
   firstWorkOffset: z.number().int().min(55).max(59),

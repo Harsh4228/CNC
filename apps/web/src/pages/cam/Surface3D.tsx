@@ -43,13 +43,17 @@ export function Surface3D({ revId, fileName, settings, steps }: Props) {
     onError: (e) => toast({ title: 'Could not find tilted planes', description: apiMessage(e), variant: 'destructive' }),
   })
 
-  const roughBody = (): CamRoughingBody => ({
+  const roughBody = (): CamRoughingBody => {
+    // 3D roughing is written as Fanuc or Siemens text only; the other controls are made from the drilling and milling programs
+    if (settings.mill.dialect !== 'FANUC' && settings.mill.dialect !== 'SIEMENS') throw new Error('3D roughing is written for Fanuc and Siemens only. Choose one of them under CAM settings, then make the code.')
+    return {
     dialect: settings.mill.dialect, programNo: 3000,
     tool: { toolNo: Number(rough.toolNo), dia: Number(rough.dia), cornerRadius: Number(rough.corner) || 0, stickOut: Number(rough.stickOut), ...(Number(rough.holder) > 0 ? { holderDia: Number(rough.holder) } : {}) },
     stepDown: Number(rough.stepDown), stepOver: Number(rough.stepOver) / 100, radialAllowance: Number(rough.radial), axialAllowance: Number(rough.axial),
     stockMargin: Number(rough.margin), safeZ: settings.mill.safeZ, cuttingSpeed: settings.mill.millSpeed, feedPerTooth: settings.mill.feedPerTooth,
     flutes: settings.mill.flutes, rampAngle: 3, side: rough.side,
-  })
+    }
+  }
   const roughing = useMutation({
     mutationFn: () => camSurfaceApi.roughing(revId, roughBody()),
     onError: (e) => toast({ title: 'Roughing was not made', description: apiMessage(e), variant: 'destructive' }),

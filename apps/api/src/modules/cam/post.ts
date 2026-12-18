@@ -5,6 +5,9 @@
 // Words it does not understand (CYCLE81(...), MCALL, CR=.5, "text") and all comments are passed through whole.
 // The style "DEFAULT" changes nothing, byte for byte.
 
+import { translateProgram, needsTranslation, type MillDialect, type LatheController } from './dialects'
+export { MILL_DIALECTS, LATHE_CONTROLLERS, DialectError, generationDialect, programExtension, translateProgram, type MillDialect, type LatheController } from './dialects'
+
 export const STYLE_NAMES = ['DEFAULT', 'SHOP'] as const
 export type StyleName = (typeof STYLE_NAMES)[number]
 
@@ -382,9 +385,11 @@ export function restyleProgram(code: string, post: PostStyle, ctx: PostContext =
  * Returns copies with the `code` restyled; with the default style the very same array comes back.
  * Everything else about a program (notes, minutes, tools, tool path) is untouched.
  */
-export function styledPrograms<T extends { code: string }>(programs: T[], style: StyleName | undefined, ctx: { drawingNo?: string } = {}): T[] {
+export function styledPrograms<T extends { code: string }>(programs: T[], style: StyleName | undefined, ctx: { drawingNo?: string; dialect?: MillDialect; lathe?: LatheController } = {}): T[] {
   const post = STYLES[style ?? 'DEFAULT']
-  if (post.name === 'DEFAULT') return programs
+  const targets = { mill: ctx.dialect, lathe: ctx.lathe }
+  const translate = needsTranslation(targets)
+  if (post.name === 'DEFAULT' && !translate) return programs
   const base = (ctx.drawingNo ?? 'PROGRAM').replace(/[^A-Za-z0-9_-]/g, '_')
   // Lathe setups and milling sides are numbered separately, so a list of both would count end A and side A alike
   const seen: Record<string, number> = {}
@@ -392,6 +397,9 @@ export function styledPrograms<T extends { code: string }>(programs: T[], style:
     const kind = detectKind(p.code.split(/\r?\n/))
     const index = seen[kind] ?? 0
     seen[kind] = index + 1
-    return { ...p, code: restyleProgram(p.code, post, { drawingNo: ctx.drawingNo, index, kind, fileName: `${base}-${index + 1}` }) }
+    // First the control's own forms (Haas, Mitsubishi, Heidenhain); the shop style then only restyles the words (Heidenhain ISO keeps its own layout)
+    const code = translate ? translateProgram(p.code, kind, targets) : p.code
+    if (post.name === 'DEFAULT' || (ctx.dialect === 'HEIDENHAIN_ISO' && kind !== 'LATHE')) return { ...p, code }
+    return { ...p, code: restyleProgram(code, post, { drawingNo: ctx.drawingNo, index, kind, fileName: `${base}-${index + 1}` }) }
   })
 }
