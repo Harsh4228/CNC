@@ -9,6 +9,7 @@ import { emptyQuery } from '../engineering/engineering.validation'
 import { camController as cam } from './cam.controller'
 import { surfaceController as surface } from './surface.controller'
 import { dfmController as dfm } from './dfm.controller'
+import { saveEditsSchema } from './camModelEdits.validation'
 import { finishingSchema, restSchema, roughingSchema, stlFinishSchema, stlRestSchema, stlSchema, tiltedSchema } from './surface.validation'
 import { generateSchema, latheHandSchema, listQuery, manualSchema, modelParams, proposeSchema, routeSchema, uploadSchema } from './cam.validation'
 
@@ -20,6 +21,10 @@ router.get('/models', view, validate({ query: listQuery }), cam.list)
 router.post('/models', use, ...uploadFile, cam.onlyStepFiles, validate({ body: uploadSchema }), drawing.upload)
 router.get('/models/:revId', view, validate({ params: modelParams, query: emptyQuery }), cam.get)
 router.get('/models/:revId/shape', view, validate({ params: modelParams, query: emptyQuery }), cam.shape)
+// The model editor's overlay (stock, added features, fixtures): read with cam.view, saved with cam.use
+router.get('/models/:revId/edits', view, validate({ params: modelParams, query: emptyQuery }), cam.getEdits)
+router.put('/models/:revId/edits', use, validate({ params: modelParams, body: saveEditsSchema }), cam.saveEdits)
+router.delete('/models/:revId/edits', use, validate({ params: modelParams, query: emptyQuery }), cam.clearEdits)
 router.get('/models/:revId/dfm', view, validate({ params: modelParams, query: emptyQuery }), dfm.get)
 router.post('/models/:revId/generate', view, validate({ params: modelParams, body: generateSchema }), cam.generate)
 router.post('/models/:revId/lathe', view, validate({ params: modelParams, body: latheHandSchema }), cam.lathe)

@@ -3,7 +3,7 @@
  * of tool changes. Switching an operation off keeps it in the list but leaves it out of the program.
  */
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Box, CircleDot, Circle, Cylinder, Drill, Eye, EyeOff, Hash, Layers, Ruler, Scan, Square, Trash2, Type } from 'lucide-react'
+import { ArrowDown, ArrowUp, Box, CircleDot, Circle, Cylinder, Drill, Eye, EyeOff, Hash, Layers, Pencil, Ruler, Scan, Square, Trash2, Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { CamManualOperation } from '@/lib/api'
 import { fewestToolChanges, isOff, NAV_VIEWS, navigate, toolChanges, type NavItem, type NavView } from '@/lib/camNavigator'
@@ -19,9 +19,11 @@ interface Props {
   ops: CamManualOperation[]
   nameOf: (id: string) => string
   onChange: (next: CamManualOperation[]) => void
+  /** Open the editor for the operation at this place in the list */
+  onEdit?: (index: number) => void
 }
 
-export function OperationNavigator({ ops, nameOf, onChange }: Props) {
+export function OperationNavigator({ ops, nameOf, onChange, onEdit }: Props) {
   const [view, setView] = useState<NavView>('order')
   const groups = navigate(ops, view, nameOf)
   const now = toolChanges(ops), fewest = fewestToolChanges(ops)
@@ -44,6 +46,7 @@ export function OperationNavigator({ ops, nameOf, onChange }: Props) {
           </div>
         </div>
         <div className="mt-1 flex justify-end">
+          {onEdit && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Change operation ${i + 1}`} title="Change the tool, the values or the holes and pockets of this operation" onClick={() => onEdit(i)}><Pencil className="h-4 w-4" /></Button>}
           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={dim ? `Switch operation ${i + 1} on` : `Switch operation ${i + 1} off`} aria-pressed={!dim} title={dim ? 'Off: left out of the program. Press to switch on.' : 'On. Press to leave it out of the program but keep it here.'} onClick={() => toggle(i)}>
             {dim ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </Button>

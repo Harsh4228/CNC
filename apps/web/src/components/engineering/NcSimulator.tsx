@@ -21,7 +21,7 @@ import { errorMessage } from '@/lib/platformApi'
 import { detectMode, parseNc, type Mode, type V3 } from '@/lib/ncSim'
 import { MeshIndex, checkAgainstModel, checkCode, toWorld, zeroedFrame, type Checked, type Frame, type Issue } from '@/lib/ncSimWorld'
 import {
-  StockGrid, StockRun, autoStock, buildFixtures, compareStock, defaultFixtureSettings, diameterFromLabel, exposedStock, fillModel, flaggedCells,
+  StockGrid, StockRun, autoStock, buildFixtures, fixturesFromEdits, stockFromEdits, compareStock, defaultFixtureSettings, diameterFromLabel, exposedStock, fillModel, flaggedCells,
   fromLocal, partBounds, stockFromCode, toLocal, toolAxisLocal, voxelSize, type Comparison, type Fixture, type FixtureSettings, type SimIssue, type ToolDims,
 } from '@/lib/ncSimStock'
 import { latheToolDims } from '@/lib/latheHolders'
@@ -93,17 +93,20 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
   const round = mode === 'LATHE_A' || mode === 'LATHE_B' || !!shape?.frame.turned
   const bounds = useMemo(() => (shape ? partBounds(meshes.map(m => m.positions), shape.frame) : null), [shape, meshes])
   const programStock = useMemo(() => (round ? stockFromCode(draft) : null), [round, draft])
-  const stockSpec = useMemo(() => (bounds ? autoStock(bounds, round, margin, programStock) : null), [bounds, round, margin, programStock])
-  const stockNote = programStock && round
+  // The stock and fixtures drawn in the CAM model editor win over the automatic ones
+  const editedStock = useMemo(() => stockFromEdits(shape?.edits), [shape])
+  const editedFixtures = useMemo(() => fixturesFromEdits(shape?.edits), [shape])
+  const stockSpec = useMemo(() => (editedStock ? editedStock.spec : bounds ? autoStock(bounds, round, margin, programStock) : null), [editedStock, bounds, round, margin, programStock])
+  const stockNote = (editedFixtures.length ? `Fixtures: ${editedFixtures.length} placed in the CAM model editor are used; the vice and chuck sizes below do not apply. ` : '') + (editedStock ? editedStock.note : programStock && round
     ? `Stock from the program's own header: Ø${programStock.dia} × ${programStock.length} mm.`
-    : 'The program does not state its stock, so the stock is the part\'s box (or bar) plus the margin below.'
+    : 'The program does not state its stock, so the stock is the part\'s box (or bar) plus the margin below.')
   useEffect(() => {
     if (stockSpec && bounds) setFixtureSet(defaultFixtureSettings(stockSpec, bounds.hi[2] - bounds.lo[2]))
     // The fixtures follow the stock size only when the part or kind of setup changes, so typed values are kept
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bounds, mode, round])
   const grid = useMemo(() => (stockOpen && stockSpec ? new StockGrid(stockSpec.lo, stockSpec.hi, voxelSize(stockSpec.lo, stockSpec.hi, cells), stockSpec.round, stockSpec.R) : null), [stockOpen, stockSpec, cells])
-  const fixtures: Fixture[] = useMemo(() => (stockSpec && bounds && fixtureSet ? buildFixtures(mode, stockSpec, bounds, fixtureSet) : []), [stockSpec, bounds, fixtureSet, mode])
+  const fixtures: Fixture[] = useMemo(() => (editedFixtures.length ? editedFixtures : stockSpec && bounds && fixtureSet ? buildFixtures(mode, stockSpec, bounds, fixtureSet) : []), [editedFixtures, stockSpec, bounds, fixtureSet, mode])
   const lathe = mode === 'LATHE_A' || mode === 'LATHE_B'
   const toolFor = useMemo(() => (n: number): ToolDims => {
     if (lathe) return latheToolDims(toolSet.noseDia, toolSet.latheHolder, mode === 'LATHE_B' ? 'B' : 'A')

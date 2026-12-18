@@ -25,6 +25,8 @@ import { PocketMap, ToolPathView } from './CamViews'
 import { CheckStep } from './CheckStep'
 import { CodeStep, type ProgramTab } from './CodeStep'
 import { LatheByHand } from './LatheByHand'
+import { FeaturesPanel } from './ModelEditor'
+import { useModelEdits, type Placer } from './useModelEdits'
 import { loadLatheExtra, saveLatheExtra, type LatheExtra } from './LatheOptions'
 import { SetupStep } from './SetupStep'
 import { useHandState } from './useHandState'
@@ -54,6 +56,9 @@ export function CamWorkspace({ revId, embedded = false }: { revId: string; embed
   const [latheMade, setLatheMade] = useState<CamResult | null>(null)
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['cam-model', revId], queryFn: () => camApi.open(revId) })
 
+  // The model editor: stock, added features and fixtures saved with this revision; `placer` turns the next click on the model into a position
+  const edits = useModelEdits(revId)
+  const [placer, setPlacer] = useState<Placer | null>(null)
   const hand = useHandState(revId, settings, (r) => { setProgramTab(`hand-${r.programs[0]?.side ?? 'A'}`); setStep('code') })
   const generate = useMutation({
     mutationFn: (s: CamSettings) => camApi.generate(revId, s).then(d => ({ data: d, settings: s })),
@@ -140,7 +145,7 @@ export function CamWorkspace({ revId, embedded = false }: { revId: string; embed
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {/* The one 3D view: wide in Model, beside the panel in Setup and Operations, hidden in Code and Check */}
         <div className={cn('min-w-0', !showViewer && 'hidden', beside ? 'lg:col-start-2 lg:row-start-1 lg:sticky lg:top-2' : 'lg:col-span-2')}>
-          <Suspense fallback={<LoadingSpinner />}><ModelViewer revId={revId} select={picking ? hand.select : undefined} /></Suspense>
+          <Suspense fallback={<LoadingSpinner />}><ModelViewer revId={revId} select={placer ? { faces: [], hint: placer.hint, onFace: (_f, at) => placer.onPoint(at), onPoint: placer.onPoint } : picking ? hand.select : undefined} /></Suspense>
         </div>
 
         <div className={cn('min-w-0', beside ? 'lg:col-start-1 lg:row-start-1' : 'lg:col-span-2')}>
@@ -155,10 +160,11 @@ export function CamWorkspace({ revId, embedded = false }: { revId: string; embed
                 <p className="text-sm text-muted-foreground">Look at the model, then open <b>Setup</b> to give the stock and where zero is. Nothing is saved or changed by making code.</p>
               )}
             </Panel>
+            <FeaturesPanel edits={edits} frame={hand.shape?.frame} setPlacer={setPlacer} />
           </div>
 
           <div hidden={step !== 'setup'}>
-            <SetupStep settings={settings} turned={turned || (made?.part.turned ?? false)} onChange={setSettings} hand={hand} extra={extra} onExtra={setExtra} />
+            <SetupStep settings={settings} turned={turned || (made?.part.turned ?? false)} onChange={setSettings} hand={hand} extra={extra} onExtra={setExtra} edits={edits} setPlacer={setPlacer} />
           </div>
 
           <div hidden={step !== 'operations'} className="space-y-4">

@@ -21,6 +21,7 @@ import { FeatureOrder, MoreSetup, ToolUseList, TransformFields } from './ByHandM
 import { ByHandMillOptions } from './ByHandMillOptions'
 import { Fold, Help, Hint, Panel, SELECT } from './CamUi'
 import { ByHandPropose } from './ByHandPropose'
+import { OperationEditor } from './OperationEditor'
 import { OperationLists } from './OperationLists'
 import { OperationNavigator } from './OperationNavigator'
 import { Surface3D } from './Surface3D'
@@ -38,6 +39,8 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
   const [material, setMaterial] = useState<CamMaterialGroup>('P')
   const [tf, setTf] = useState<TransformForm>(EMPTY_TRANSFORM)
   const [pickedLife, setPickedLife] = useState<number | null>(null)
+  // The operation being changed (index in the list), or none
+  const [editing, setEditing] = useState<number | null>(null)
   const built = buildTransform(tf)
   const set = (patch: Partial<OperationForm>) => setForm(f => ({ ...f, ...patch }))
   const nextTool = Math.max(0, ...ops.map(o => o.toolNo)) + 1
@@ -93,9 +96,13 @@ export function ByHand({ revId, fileName, settings, steps, hand }: { revId: stri
 
   return (
     <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(13rem,16rem)_minmax(0,1fr)]">
+      {editing !== null && ops[editing] && (
+        <OperationEditor key={editing} op={ops[editing]} index={editing} features={features} picked={chosen}
+          onSave={(next) => { change(ops.map((o, j) => (j === editing ? next : o))); setEditing(null); setChosen([]) }} onClose={() => setEditing(null)} />
+      )}
       <Panel title={`Operations (${ops.length})`} help="Cut in this order, top to bottom." className="self-start">
         {ops.length === 0 ? <Hint>Nothing yet. Click a hole or pocket on the model, then press <b>Add operation</b>.</Hint> : (
-          <OperationNavigator ops={ops} nameOf={nameOf} onChange={change} />
+          <OperationNavigator ops={ops} nameOf={nameOf} onChange={change} onEdit={setEditing} />
         )}
         {ops.length > 0 && (
           <div className="mt-3 space-y-1">

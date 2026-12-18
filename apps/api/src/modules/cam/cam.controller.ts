@@ -7,6 +7,8 @@ import { drawings } from '@/db/schema'
 import { tableQueryFor } from '@/utils/tableQuery'
 import { addToRoute, generate, generateByHand, proposeByLibrary, listColumns, listModels, modelShape, openModel } from './cam.service'
 
+import { clearEdits, getEdits, saveEdits } from './camModelEdits.service'
+
 export const camController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -36,6 +38,18 @@ export const camController = {
 
   propose: async (req: Request, res: Response, next: NextFunction) => {
     try { success(res, await proposeByLibrary(req.params.revId, req.body)) } catch (err) { next(err) }
+  },
+
+  getEdits: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await getEdits(req.params.revId)) } catch (err) { next(err) }
+  },
+
+  saveEdits: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await saveEdits(req.params.revId, req.body, req.user!.userId), 'Model edits saved') } catch (err) { next(err) }
+  },
+
+  clearEdits: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await clearEdits(req.params.revId, req.user!.userId), 'Model edits removed') } catch (err) { next(err) }
   },
 
   addToRoute: async (req: Request, res: Response, next: NextFunction) => {

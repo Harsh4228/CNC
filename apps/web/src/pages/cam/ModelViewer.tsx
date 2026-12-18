@@ -12,6 +12,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { camApi, type CamShape, type Point3 } from '@/lib/api'
 import { balloonMatches, checkDrawing, describeFace, measure, meshShape } from '@/lib/camMesh'
 import { apiMessage } from '@/lib/errors'
+import { buildEditsGroup } from './modelEditScene'
 import { SNAP_LABEL, between as pointGap, buildEdges, describeEdge, inFrame, snapAt, type Edge, type Snap } from '@/lib/camSnap'
 
 interface Pick { face: number; at: Point3 }
@@ -21,7 +22,7 @@ const VIEWS: [string, Point3][] = [['3D', [1, 0.8, 1]], ['Front', [0, 0, 1]], ['
 
 /** Picking for programming by hand: a click hands the face to the caller instead of measuring it */
 /** `at` is the clicked point in the model's own coordinates */
-export interface FaceSelect { faces: number[]; onFace: (face: number, at: Point3) => void; /** 'Use this point' on a picked corner, centre, midpoint or edge point (model coordinates) */ onPoint?: (at: Point3) => void }
+export interface FaceSelect { faces: number[]; /** Replaces the line of help under the view */ hint?: string; onFace: (face: number, at: Point3) => void; /** 'Use this point' on a picked corner, centre, midpoint or edge point (model coordinates) */ onPoint?: (at: Point3) => void }
 
 export default function ModelViewer({ revId, select }: { revId: string; select?: FaceSelect }) {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['cam-shape', revId], queryFn: () => camApi.shape(revId) })
@@ -105,6 +106,9 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
     const reach = Math.max(bounds.getSize(new THREE.Vector3()).length(), 1)
     part.position.copy(centre).negate()
     world.add(part)
+    // The model editor's overlay (stock, fixtures, added features) sits on the model in the machining frame
+    const editsScene = shape.edits ? buildEditsGroup(shape.edits, shape.frame) : null
+    if (editsScene) part.add(editsScene.group)
 
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, reach * 20)
     const controls = new OrbitControls(camera, renderer.domElement)
@@ -237,6 +241,7 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
       cancelAnimationFrame(frame)
       cancelAnimationFrame(moveFrame)
       renderer.domElement.removeEventListener('pointermove', onMove)
+      editsScene?.dispose()
       markerGeo.dispose(); hoverMat.dispose(); chosenMat.dispose(); lineMat.dispose(); hoverLine.geometry.dispose()
       ro.disconnect()
       controls.dispose()
@@ -285,7 +290,7 @@ function Viewer({ shape, select }: { shape: CamShape; select?: FaceSelect }) {
           {points.length === 2 && (() => { const g = pointGap(points[0].point, points[1].point, shape.frame); return <p>Between the points: <b className="text-lg">{g.distance} mm</b> (X {g.dx}, Y {g.dy}, Z {g.dz})</p> })()}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">{select ? 'Click a hole or pocket to choose it, click again to drop it.' : 'Click a face for its size. Click a second face to measure between them.'} Drag to turn, scroll to zoom, right-drag to move.</p>
+      <p className="text-xs text-muted-foreground">{select?.hint ?? (select ? 'Click a hole or pocket to choose it, click again to drop it.' : 'Click a face for its size. Click a second face to measure between them.')} Drag to turn, scroll to zoom, right-drag to move.</p>
       {(shape.freeform > 0 || empty > 0) && (
         <Alert><AlertDescription>{shape.freeform + empty} face(s) of this model are free-form or could not be drawn, so they show as gaps.</AlertDescription></Alert>
       )}

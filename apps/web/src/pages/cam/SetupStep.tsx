@@ -7,11 +7,14 @@ import type { CamSettings } from '@/lib/camSettings'
 import { CamSettingsPanel } from './CamSettingsPanel'
 import { Fold, Panel, SELECT } from './CamUi'
 import { LatheOptions, type LatheExtra } from './LatheOptions'
+import { FixturesPanel, StockPanel } from './ModelEditor'
+import type { ModelEdits, SetPlacer } from './useModelEdits'
 import type { HandState } from './useHandState'
 import { ZeroPanel } from './ZeroPanel'
 
-export function SetupStep({ settings, turned, onChange, hand, extra, onExtra }: {
+export function SetupStep({ settings, turned, onChange, hand, extra, onExtra, edits, setPlacer }: {
   settings: CamSettings; turned: boolean; onChange: (s: CamSettings) => void; hand: HandState; extra: LatheExtra; onExtra: (e: LatheExtra) => void
+  edits: ModelEdits; setPlacer: SetPlacer
 }) {
   return (
     <div className="min-w-0 space-y-4">
@@ -33,6 +36,8 @@ export function SetupStep({ settings, turned, onChange, hand, extra, onExtra }: 
           <p className="text-xs text-muted-foreground">Climb milling (the default) cuts counter clockwise round a pocket and leaves the better finish on a rigid machine.</p>
         </div>
       </Panel>
+      <StockPanel edits={edits} />
+      <Fold title="Fixtures" summary="vice, chuck, jaws, clamps: drawn on the model and checked"><FixturesPanel edits={edits} frame={hand.shape?.frame} setPlacer={setPlacer} /></Fold>
       <CamSettingsPanel settings={settings} turned={turned} onChange={onChange} />
       {turned && (
         <Fold title="Lathe extras" summary="part off, live tooling, centre drill, face grooves, zero per end">

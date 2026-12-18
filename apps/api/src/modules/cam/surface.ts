@@ -41,6 +41,8 @@ export interface RoughSettings {
   axialAllowance: number
   /** The stock is the part's outline box plus this much on every side, and its top is the top of the part */
   stockMargin: number
+  /** The stock drawn in the model editor: X0, Y0, X1, Y1 as seen from this side. Replaces the box above (set by the server, never by the client) */
+  stockBox?: [number, number, number, number]
   /** Rapid height above the top of the part */
   safeZ: number
   cuttingSpeed: number
@@ -605,7 +607,8 @@ export function roughing(mesh: Mesh, frame: MachFrame, name: string, s: RoughSet
   if (Math.abs(lift) > 1e-9) for (let i = 2; i < tris.length; i += 3) tris[i] += lift
   minZ += lift; maxZ += lift
   const m = s.stockMargin
-  const stock: [number, number, number, number] = [minX - m, minY - m, maxX + m, maxY + m]
+  // The stock drawn in the model editor (its box as seen from this side) replaces the part's box plus the margin
+  const stock: [number, number, number, number] = s.stockBox ?? [minX - m, minY - m, maxX + m, maxY + m]
   const floorZ = minZ + a
   const depth = -floorZ
   if (depth <= 0.01) throw new Error('The part is too shallow to rough with this axial allowance.')
@@ -862,7 +865,9 @@ export function roughing(mesh: Mesh, frame: MachFrame, name: string, s: RoughSet
   if (uncut) notes.push(`${uncut} ring(s) are NOT cut: there is no room for the helical entry (small pockets and the middle of large ones). Pre-drill them or open them with another tool.`)
   notes.push(
     'Cuts only what a flat end mill can reach from above: under an overhang the stock stays. A bull-nose cutter is treated as a flat one of the same diameter.',
-    `Left on: ${num(ar)} mm on the walls, ${num(a)} mm above floors. The stock is taken as the model's outline box plus ${num(m)} mm, top at the top of the part: face the top first if the real stock is higher.`,
+    `Left on: ${num(ar)} mm on the walls, ${num(a)} mm above floors. ${s.stockBox
+      ? `The stock is the box of the stock drawn in the model editor (${stock.map(num).join(', ')} as X0 Y0 X1 Y1), top at the top of the part: face the top first if the real stock is higher.`
+      : `The stock is taken as the model's outline box plus ${num(m)} mm, top at the top of the part: face the top first if the real stock is higher.`}`,
     `Every cutting move was measured against the model's triangles: the smallest gap between the cutter and the model is ${num(minGap)} mm. The model's surface is made of flat triangles; curved faces lie up to about 0.1 mm inside the true surface, which the allowance must cover.`,
     'Every program must be checked on the control\'s graphics and dry run before cutting.',
   )
