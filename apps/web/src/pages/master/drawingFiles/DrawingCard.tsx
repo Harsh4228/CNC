@@ -190,7 +190,7 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
 export const FINISH_TYPES = ['PART', 'ASSEMBLY']
 export const LEGACY_DOC_TYPES = ['PROCESS', 'INSPECTION', 'MODEL_3D']
 export type PackageDrawing = DrawingRow & { drawingType?: string | null }
-export type ItemDocument = { id: string; name: string; refNo: string | null; filePath: string; fileName: string | null; notes: string | null; createdAt: string }
+export type ItemDocument = { id: string; name: string; refNo: string | null; filePath: string; fileName: string | null; notes: string | null; createdAt: string; isMain?: boolean }
 export type Revision = {
   id: string; revision: string; filePath: string | null; modelFilePath: string | null; castingRevisionId: string | null
   changeNotes: string | null; approvedAt: string | null; isCurrent: boolean; createdAt: string

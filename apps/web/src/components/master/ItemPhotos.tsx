@@ -4,8 +4,9 @@
 // added, removed and made main right there.
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Camera, ImageOff, ImagePlus, Star, Trash2 } from 'lucide-react'
+import { Camera, ExternalLink, ImageOff, ImagePlus, Star, Trash2 } from 'lucide-react'
 import { Modal } from '@/components/shared/Modal'
+import { PhotoThumb, PreviewImage } from '@/components/shared/ImageLightbox'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
@@ -100,11 +101,15 @@ export function ItemPhotoGallery({ itemId, open, onOpenChange, canEdit, title = 
       footer={canEdit ? <AddPhotosButton itemId={itemId} /> : undefined}>
       {shown ? (
         <div className="space-y-3">
-          <a href={getFileUrl(shown.filePath) ?? undefined} target="_blank" rel="noreferrer" title="Open full size">
-            <img src={getFileUrl(shown.filePath) ?? undefined} alt={shown.name} className="mx-auto max-h-[60vh] w-auto rounded-md border object-contain" />
-          </a>
+          {/* The whole picture, fitted (never cropped); a file that cannot load says so and can be tried again */}
+          <div className="h-[55vh] w-full overflow-hidden rounded-md border bg-muted/40">
+            <PreviewImage src={getFileUrl(shown.filePath) ?? ''} alt={shown.name} />
+          </div>
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
             <span className="text-muted-foreground">{shown.name}</span>
+            <a href={getFileUrl(shown.filePath) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              <ExternalLink className="h-3 w-3" />Open full size
+            </a>
             {isMain(shown, photos.indexOf(shown)) && <Badge variant="success" className="text-2xs"><Star className="mr-1 h-3 w-3" />Main photo</Badge>}
             {canEdit && !isMain(shown, photos.indexOf(shown)) && (
               <Button size="sm" variant="outline" className="h-7" disabled={makeMain.isPending} onClick={() => makeMain.mutate(shown.id)}>
@@ -122,8 +127,8 @@ export function ItemPhotoGallery({ itemId, open, onOpenChange, canEdit, title = 
             <div className="flex gap-2 overflow-x-auto pb-1">
               {photos.map((p, i) => (
                 <button key={p.id} type="button" onClick={() => setIndex(i)} title={isMain(p, i) ? `${p.name} (main)` : p.name}
-                  className={`relative h-16 w-16 shrink-0 overflow-hidden rounded border-2 ${p.id === shown.id ? 'border-primary' : 'border-transparent'}`}>
-                  <img src={getFileUrl(p.filePath) ?? undefined} alt={p.name} className="h-full w-full object-cover" loading="lazy" />
+                  className={`relative h-16 w-16 shrink-0 overflow-hidden rounded border-2 bg-muted/40 ${p.id === shown.id ? 'border-primary' : 'border-transparent'}`}>
+                  <PhotoThumb src={getFileUrl(p.filePath) ?? ''} alt={p.name} />
                   {isMain(p, i) && <Star className="absolute right-0.5 top-0.5 h-3.5 w-3.5 fill-yellow-400 text-yellow-500" />}
                 </button>
               ))}

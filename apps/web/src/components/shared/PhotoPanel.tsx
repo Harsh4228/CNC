@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, ImagePlus, Loader2, Maximize2, Star, Trash2 } from 'lucide-react'
+import { ImageLightbox, PhotoThumb, PreviewImage, type LightboxImage } from '@/components/shared/ImageLightbox'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from '@/components/ui/use-toast'
@@ -32,6 +33,8 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  // The viewer on the page (index into `photos`), opened by a click on the big picture
+  const [viewing, setViewing] = useState<number | null>(null)
   const shown = photos.find(p => p.id === selectedId) ?? photos.find(p => p.isMain) ?? photos[0]
   // A removed / replaced photo: fall back to the main one
   useEffect(() => { if (selectedId && !photos.some(p => p.id === selectedId)) setSelectedId(null) }, [photos, selectedId])
@@ -56,6 +59,10 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
     if (files.length) add.mutate(files)
   }
   const url = shown ? photoSrc(shown.filePath) ?? undefined : undefined
+  const lightboxImages: LightboxImage[] = photos.flatMap(p => {
+    const u = photoSrc(p.filePath)
+    return u ? [{ id: p.id, url: u, name: p.name, isMain: p.isMain }] : []
+  })
 
   return (
     <Card className={className}>
@@ -80,16 +87,18 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
           {isLoading ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             : url ? (
               <>
-                <img src={url} alt={shown!.name} className="h-full w-full object-contain" />
+                {/* The whole picture is shown (never cropped); a failed file says so and can be tried again */}
+                {/* The picture itself opens the viewer (the corner mark only hints at it) */}
+                <PreviewImage src={url} alt={shown!.name}
+                  onOpen={() => setViewing(Math.max(0, lightboxImages.findIndex(p => p.id === shown!.id)))} />
                 {shown!.isMain && (
-                  <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-2xs font-medium text-white">
+                  <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-2xs font-medium text-white">
                     <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" />Main
                   </span>
                 )}
-                <a href={url} target="_blank" rel="noreferrer" title="Open full size" aria-label="Open full size"
-                  className="absolute right-2 top-2 rounded bg-black/60 p-1.5 text-white opacity-80 hover:opacity-100">
+                <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/60 p-1.5 text-white opacity-80 group-hover:opacity-100">
                   <Maximize2 className="h-3.5 w-3.5" />
-                </a>
+                </span>
               </>
             ) : canEdit ? (
               <button type="button" onClick={() => input.current?.click()} disabled={busy}
@@ -131,8 +140,8 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
             {photos.map((p) => (
               <button key={p.id} type="button" onClick={() => setSelectedId(p.id)} title={p.isMain ? `${p.name} (main)` : p.name}
                 aria-label={`Show ${p.name}`} aria-pressed={p.id === shown?.id}
-                className={cn('relative h-16 w-16 shrink-0 overflow-hidden rounded-md border-2', p.id === shown?.id ? 'border-primary' : 'border-transparent hover:border-muted-foreground/40')}>
-                <img src={photoSrc(p.filePath) ?? undefined} alt="" className="h-full w-full object-cover" loading="lazy" />
+                className={cn('relative h-16 w-16 shrink-0 overflow-hidden rounded-md border-2 bg-muted/40', p.id === shown?.id ? 'border-primary' : 'border-transparent hover:border-muted-foreground/40')}>
+                <PhotoThumb src={photoSrc(p.filePath) ?? ''} alt="" />
                 {p.isMain && <Star className="absolute right-0.5 top-0.5 h-3.5 w-3.5 fill-yellow-400 text-yellow-500" />}
               </button>
             ))}
@@ -140,6 +149,7 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
         )}
         <input ref={input} type="file" accept={ACCEPT} multiple className="hidden"
           onChange={(e) => { const files = e.target.files; addFiles(files ? [...files] : []); e.target.value = '' }} />
+        <ImageLightbox images={lightboxImages} index={viewing} onIndexChange={setViewing} onClose={() => setViewing(null)} />
       </CardContent>
     </Card>
   )

@@ -23,6 +23,7 @@ import { FileViewer, ViewFileLink, type ViewSource } from '@/components/shared/F
 import { type Dialog, DrawingCard, FINISH_TYPES, type ItemDocument, LEGACY_DOC_TYPES, type PackageDrawing, type Revision, errMsg } from './drawingFiles/DrawingCard'
 import { AddDocumentForm, CastingCheckPanel, CastingForRevision } from './drawingFiles/CastingParts'
 import { AddPhotosButton, isImageFile } from '@/components/master/ItemPhotos'
+import { ImageLightbox, PhotoThumb, type LightboxImage } from '@/components/shared/ImageLightbox'
 
 /**
  * Drawings tab = the item's drawing PACKAGE, one row per finish-drawing revision: the finish drawing, its 3D model and
@@ -68,6 +69,12 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
     queryKey: ['item-documents', itemId],
     queryFn: () => masterApi.getItemDocuments(itemId),
   })
+  // Photos of the part (image files among the documents), main first as the API orders them; shown in the viewer on this page
+  const photoImages: LightboxImage[] = documents.flatMap(d => {
+    const url = isImageFile(d.filePath) ? getFileUrl(d.filePath) : null
+    return url ? [{ id: d.id, url, name: d.name, isMain: !!d.isMain }] : []
+  })
+  const [photoIndex, setPhotoIndex] = useState<number | null>(null)
   const revisions: Revision[] = finishDetail?.revisions ?? []
   const castingRevs: Revision[] = castingDetail?.revisions ?? []
   const castingRevById = new Map(castingRevs.map(r => [r.id, r]))
@@ -284,16 +291,17 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
           {editing && <AddPhotosButton itemId={itemId} />}
         </div>
         {/* Photos of the part, as pictures (they are also listed below) */}
-        {documents.some(d => isImageFile(d.filePath)) && (
+        {photoImages.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {documents.filter(d => isImageFile(d.filePath)).map(d => (
-              <a key={d.id} href={getFileUrl(d.filePath) ?? undefined} target="_blank" rel="noreferrer" title={d.name}
-                className="h-24 w-24 overflow-hidden rounded-md border hover:ring-2 hover:ring-primary/40">
-                <img src={getFileUrl(d.filePath) ?? undefined} alt={d.name} className="h-full w-full object-cover" loading="lazy" />
-              </a>
+            {photoImages.map((p, i) => (
+              <button key={p.id} type="button" onClick={() => setPhotoIndex(i)} title={`${p.name} — click to see it large`} aria-label={`View ${p.name} large`}
+                className="h-28 w-28 cursor-zoom-in overflow-hidden rounded-md border bg-muted/40 hover:ring-2 hover:ring-primary/40">
+                <PhotoThumb src={p.url} alt={p.name} />
+              </button>
             ))}
           </div>
         )}
+        <ImageLightbox images={photoImages} index={photoIndex} onIndexChange={setPhotoIndex} onClose={() => setPhotoIndex(null)} />
         {documents.length === 0 && legacyDocs.length === 0 && <p className="text-sm text-muted-foreground">No documents.</p>}
         {documents.length > 0 && (
           <div className="overflow-x-auto rounded-md border">
