@@ -10,6 +10,8 @@ import { camController as cam } from './cam.controller'
 import { surfaceController as surface } from './surface.controller'
 import { dfmController as dfm } from './dfm.controller'
 import { camDraftController as draft } from './camDraft.service'
+import { cadModelController as cad } from './cadModel.service'
+import { cadListQuery, cadModelSchema, cadParams, cadQuery, cadStepSchema } from './cadModel.validation'
 import { draftParams, draftQuery, workspaceDraftSchema } from './camDraft.validation'
 import { assemblyChoiceSchema, assemblyQuery, saveEditsSchema } from './camModelEdits.validation'
 import { finishingSchema, restSchema, roughingSchema, stlFinishSchema, stlRestSchema, stlSchema, tiltedSchema } from './surface.validation'
@@ -18,6 +20,14 @@ import { generateSchema, latheHandSchema, listQuery, manualSchema, modelParams, 
 const router = Router()
 const view = requirePermission('cam.view')
 const use = requirePermission('cam.use')
+
+// The CAD modeller's saved parts (feature trees). The STEP file they make is uploaded through POST /models
+router.get('/cad', view, validate({ query: cadListQuery }), cad.list)
+router.post('/cad', use, validate({ body: cadModelSchema }), cad.create)
+router.get('/cad/:id', view, validate({ params: cadParams, query: cadQuery }), cad.get)
+router.put('/cad/:id', use, validate({ params: cadParams, body: cadModelSchema }), cad.save)
+router.put('/cad/:id/step', use, validate({ params: cadParams, body: cadStepSchema }), cad.stepMade)
+router.delete('/cad/:id', use, validate({ params: cadParams, query: cadQuery }), cad.remove)
 
 router.get('/models', view, validate({ query: listQuery }), cam.list)
 router.post('/models', use, ...uploadFile, cam.onlyStepFiles, validate({ body: uploadSchema }), drawing.upload)

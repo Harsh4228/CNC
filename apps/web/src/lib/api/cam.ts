@@ -174,6 +174,20 @@ export interface CamDraft {
 }
 export type CamDraftSave = Pick<CamDraft, 'mode' | 'revisionId' | 'step' | 'state' | 'notes'>
 
+export interface CadModelRow { id: string; name: string; itemId: string | null; stepRevisionId: string | null; stepMadeAt: string | null; updatedAt: string }
+export interface CadModel extends CadModelRow { doc: import('../cad/cadDoc').CadDoc }
+export interface CadModelSave { name: string; itemId?: string | null; doc: import('../cad/cadDoc').CadDoc }
+
+export const cadApi = {
+  list: (itemId?: string): Promise<CadModelRow[]> => api.get('/cam/cad', { params: itemId ? { itemId } : {} }).then((r) => r.data),
+  get: (id: string): Promise<CadModel> => api.get(`/cam/cad/${id}`).then((r) => r.data),
+  create: (body: CadModelSave): Promise<CadModel> => api.post('/cam/cad', body, NO_RETRY).then((r) => r.data),
+  save: (id: string, body: CadModelSave): Promise<CadModel> => api.put(`/cam/cad/${id}`, body, NO_RETRY).then((r) => r.data),
+  /** Records which model revision holds the STEP file made from this part */
+  stepMade: (id: string, revisionId: string): Promise<CadModel> => api.put(`/cam/cad/${id}/step`, { revisionId }, NO_RETRY).then((r) => r.data),
+  remove: (id: string): Promise<null> => api.delete(`/cam/cad/${id}`, NO_RETRY).then((r) => r.data),
+}
+
 export const camApi = {
   list: (params?: object) =>
     api.get('/cam/models', { params }).then((r) => r.data),

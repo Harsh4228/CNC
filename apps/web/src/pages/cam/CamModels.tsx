@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Upload } from 'lucide-react'
+import { Box, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
@@ -41,7 +41,12 @@ export default function CamModels() {
       <PageHeader
         title="CAM"
         description="Make turning and drilling code from a STEP, IGES or Parasolid 3D model. Click a model to open it."
-        actions={canUpload ? <Button onClick={() => setUploading(true)}><Upload className="mr-2 h-4 w-4" />Upload 3D model</Button> : undefined}
+        actions={canUpload ? (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate('/cam/cad')}><Box className="mr-2 h-4 w-4" />CAD modeller</Button>
+            <Button onClick={() => setUploading(true)}><Upload className="mr-2 h-4 w-4" />Upload 3D model</Button>
+          </div>
+        ) : undefined}
       />
       <DataTable
         columns={columns} data={data?.items ?? []} isLoading={isLoading}

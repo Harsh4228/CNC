@@ -94,6 +94,12 @@ exports[`routes of every module stay the same 1`] = `
     "POST /revisions/:revId/auto  handlers=4",
   ],
   "cam/cam.routes.ts": [
+    "GET /cad  handlers=3",
+    "POST /cad  handlers=3",
+    "GET /cad/:id  handlers=3",
+    "PUT /cad/:id  handlers=3",
+    "PUT /cad/:id/step  handlers=3",
+    "DELETE /cad/:id  handlers=3",
     "GET /models  handlers=3",
     "POST /models  handlers=7",
     "GET /models/:revId  handlers=3",
