@@ -1,7 +1,8 @@
 // The modeller's link to its worker. `build` sends the document (an older request that is still running is simply
-// ignored when a newer one answers), `makeStep` asks for the STEP file of the last build.
+// ignored when a newer one answers), `makeStep` asks for the STEP file of the last build, `views` for its drawing views.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CadDoc } from './cadDoc'
+import type { RawView } from './cadDrawing'
 import type { CadReply, CadRequest } from './cadWorker'
 
 export type CadResult = Extract<CadReply, { type: 'built' }>
@@ -46,7 +47,15 @@ export function useCadKernel() {
     return new Blob([r.data], { type: 'application/step' })
   }, [send])
 
-  return { build, makeStep, loading, failed }
+  /** The projected views of the last build, for a drawing sheet */
+  const views = useCallback(async (angle: 'FIRST' | 'THIRD'): Promise<RawView[]> => {
+    const r = await send({ type: 'views', angle })
+    if (r.type === 'error') throw new Error(r.message)
+    if (r.type !== 'views') throw new Error('The modeller gave no views.')
+    return r.views
+  }, [send])
+
+  return { build, makeStep, views, loading, failed }
 }
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never

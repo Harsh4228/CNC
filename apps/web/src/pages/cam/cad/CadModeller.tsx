@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Eye, EyeOff, FileOutput, Flag, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Eye, EyeOff, FileOutput, FileText, Flag, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,6 +25,8 @@ import { apiMessage } from '@/lib/errors'
 import { CadView } from './CadView'
 import { FeatureForm } from './CadFeatureForm'
 import { CadParams } from './CadParams'
+import { CadProperties, loadMaterial, saveMaterial, type MaterialChoice } from './CadProperties'
+import { CadDrawingDialog } from './CadDrawingDialog'
 
 const GROUPS: { label: string; types: FeatureType[] }[] = [
   { label: 'Sketch features', types: ['EXTRUDE', 'REVOLVE', 'SWEEP', 'LOFT'] },
@@ -74,6 +76,8 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
   const [building, setBuilding] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
   const [stepRevId, setStepRevId] = useState(model.stepRevisionId)
+  const [material, setMaterial] = useState<MaterialChoice>(() => loadMaterial(model.id))
+  const [drawingOpen, setDrawingOpen] = useState(false)
 
   const dirty = JSON.stringify({ name, doc }) !== savedJson
   const problems = useMemo(() => {
@@ -190,6 +194,7 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="icon" aria-label="Undo" onClick={undo} disabled={!past.length}><Undo2 className="h-4 w-4" /></Button>
             <Button variant="outline" size="icon" aria-label="Redo" onClick={redo} disabled={!future.length}><Redo2 className="h-4 w-4" /></Button>
+            <Button variant="outline" onClick={() => setDrawingOpen(true)} disabled={!result?.mesh || building} title={result?.mesh ? 'Front, top and side views on a drawing sheet' : 'Build a solid first'}><FileText className="mr-2 h-4 w-4" />2D drawing</Button>
             <Button variant="outline" onClick={() => save.mutate()} disabled={!dirty || !name.trim() || save.isPending}><Save className="mr-2 h-4 w-4" />{save.isPending ? 'Saving…' : dirty ? 'Save' : 'Saved'}</Button>
             <Button onClick={() => makeStep.mutate()} disabled={!result?.mesh || failed > 0 || partial || makeStep.isPending || !name.trim()}
               title={partial ? 'The part is built only up to the stop marker: clear the marker first' : failed ? 'Fix the features marked in red first' : undefined}>
@@ -249,6 +254,7 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
           </ol>
           {partial && <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900">Built only up to feature {built}. The ones after it wait, unchanged.</p>}
           <CadParams doc={doc} readOnly={!canUse} onChange={params => change({ ...doc, params: params.length ? params : undefined })} />
+          <CadProperties props={result?.props ?? null} material={material} readOnly={!canUse} onMaterial={m => { setMaterial(m); saveMaterial(model.id, m) }} />
         </div>
 
         {/* The view */}
@@ -270,6 +276,8 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
         </div>
       </div>
 
+      <CadDrawingDialog open={drawingOpen} onOpenChange={setDrawingOpen} partName={name} material={material.name.startsWith('Other') ? `${material.density} g/cm³` : material.name}
+        weightKg={result?.props ? result.props.volume * material.density * 1e-6 : null} getViews={kernel.views} />
       <ConfirmDialog
         open={removing !== null} onOpenChange={o => { if (!o) setRemoving(null) }}
         title="Remove this feature?" description="Features after it that depend on it will show an error. You can undo this."

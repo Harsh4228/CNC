@@ -3,11 +3,13 @@
 // A feature that fails is skipped and reported on its own row; the ones after it still build.
 import {
   type Shape3D, type Drawing, draw, drawCircle, drawEllipse, drawPolysides, drawRoundedRectangle, makeCylinder, makeSphere,
-  makeBaseBox, measureVolume, setOC, getOC, cast, type EdgeFinder,
+  makeBaseBox, measureVolume, measureShapeSurfaceProperties, measureShapeVolumeProperties, drawProjection, setOC, getOC, cast, type EdgeFinder,
 } from 'replicad'
 import type { CadDoc, Feature, Loop, Mode, Profile, Selector, Pt } from './cadDoc'
 import { builtCount, docProblems, holeDia } from './cadDoc'
 import { resolveDoc } from './cadParams'
+import type { RawView } from './cadDrawing'
+import { shapeProps, type ShapeProps } from './cadProps'
 
 type Factory = () => Promise<unknown>
 let ready = false
@@ -252,4 +254,28 @@ export function meshOf(shape: Shape3D, tolerance = 0.1, angularTolerance = 0.2) 
 
 export function stepBlob(shape: Shape3D): Blob {
   return shape.blobSTEP()
+}
+
+/**
+ * The three views of the solid as the drawing sheet needs them: front, top, and the side view of the chosen projection
+ * (first angle shows the LEFT side to the right of the front view, third angle the RIGHT side).
+ * Replicad names its cameras the other way round from drawing practice: its `top` looks up from below and its `left`
+ * is the part's right side (checked against a part with an off-centre boss, cadSlice4.test.ts). So the views are asked for
+ * by the planes whose directions are right: `front` (from -y, x to the right), `XY` (from +z, back of the part at the top),
+ * `YZ` (from +x: the part's right side, back on the right) and Replicad's `right` (from -x: the left side, back on the left).
+ */
+export function projectViews(shape: Shape3D, angle: 'FIRST' | 'THIRD'): RawView[] {
+  const one = (name: RawView['name'], plane: 'front' | 'XY' | 'YZ' | 'right'): RawView => {
+    const p = drawProjection(shape, plane)
+    // a drawing gives its paths as text, or as lists of text for shapes with holes: one flat list of path texts either way
+    const paths = (d: { toSVGPaths(): unknown }) => (d.toSVGPaths() as unknown[]).flat(Infinity).filter((x): x is string => typeof x === 'string')
+    return { name, visible: paths(p.visible), hidden: paths(p.hidden) }
+  }
+  return [one('FRONT', 'front'), one('TOP', 'XY'), one('SIDE', angle === 'FIRST' ? 'right' : 'YZ')]
+}
+
+/** Exact volume, surface area and centre from the kernel, with the second moments from the mesh (see cadProps) */
+export function propsOf(shape: Shape3D, mesh: { vertices: ArrayLike<number>; triangles: ArrayLike<number> }): ShapeProps {
+  const vp = measureShapeVolumeProperties(shape)
+  return shapeProps({ volume: measureVolume(shape), area: measureShapeSurfaceProperties(shape).area, centre: vp.centerOfMass }, mesh)
 }

@@ -44,6 +44,26 @@ box, so it can be an expression of the parameters (`=width/2`). It works for ext
 Start from the 40 x 20 rectangle template and edit. The editor is table based with a live picture of the solved sketch;
 there is no clicking on the picture to draw yet.
 
+### Weight and balance
+The panel under the parameters gives the part's **weight** (a big tile), volume, surface area, **centre of gravity** and the
+**moments of inertia** about it (principal values and radii of gyration too). Pick the material (12 common shop materials with
+their densities, or type a density); the choice is remembered in this browser for the part. Volume, area and centre come from the
+kernel and are exact. The kernel's own inertia call is not available in this build, so inertia comes from the surface mesh
+(`lib/cad/cadProps.ts`: exact for flat faces, within about 0.5 % for curved ones).
+
+### 2D drawing
+**2D drawing** (top bar) lays the front, top and side views of the solid on an A4, A3 or A2 sheet with a frame and a title
+block: hidden lines dashed, centre marks on round holes, overall width / height / depth, a diameter callout per hole size
+(`2x Ø12`), the position of each hole centre from the left and bottom edge (smaller dimensions inside, the overall size
+outside), the projection note, the general tolerance and the weight. **First angle** (ISO, India) puts the top view below the
+front view and the left side to the right; **third angle** (ASME) the top above and the right side to the right. The scale is the
+largest standard scale (50:1 to 1:500) that fits, or one you pick; a part too big for the sheet is fitted exactly and the sheet
+says so. Download as **SVG** (print or "save as PDF" from any browser) or **DXF** (R12, layers VISIBLE / HIDDEN / DIM / TEXT /
+FRAME / CENTER, millimetres on paper) for any CAD or CAM program. The drawing is made again from the model each time it is
+opened. `lib/cad/cadDrawing.ts` is pure (it takes the kernel's projected lines as text); `cadBuild.projectViews` asks the kernel.
+Replicad names its cameras the other way round from drawing practice (its `top` looks from below); `projectViews` documents the
+planes used and a test with an off-centre boss guards the orientation.
+
 ### Stop marker (rollback)
 The flag on a feature row builds the part only up to that feature; the later ones wait, unchanged and not an error. A new
 feature added while a marker is set goes right after it and the marker moves onto it. *Make STEP for CAM* is off while a
@@ -64,7 +84,10 @@ model number so nothing is overwritten. The part remembers the revision of the l
 `lib/cad/cadSketch.test.ts` (solver: squaring a rough rectangle, degrees of freedom, conflicts, every constraint kind, outline
 and holes), `cadSketchEdit.test.ts` (adding / removing with cascades, measured defaults), `cadSlice3.test.ts` (real kernel:
 solved sketches extruded and revolved, arc-closed shapes, a tangent slot, parameter-driven dimensions, conflicts per feature),
-`pages/cam/cad/CadSketchEditor.test.tsx` (the editor rendered on the server: statuses, picture, expressions).
+`pages/cam/cad/CadSketchEditor.test.tsx` (the editor rendered on the server: statuses, picture, expressions),
+`cadProps.test.ts` and `CadProperties.test.tsx` (mass and inertia against closed-form results; the panel rendered), `cadDrawing.test.ts`
+(path text, arcs both ways, DXF structure, scale and layout) and `cadSlice4.test.ts` (real kernel: views, orientation, hole dimensions,
+the sheet inside its frame on every size).
 
 `lib/cad/cadBuild.test.ts` runs the real kernel under Bun and checks volumes (extrude, holes, counterbore, revolve,
 fillet, loft, sweep, patterns, mirror, scale), STEP and mesh output, and that failures are reported per feature.
@@ -75,6 +98,9 @@ thread table. `apps/api/tests/cadModel.test.ts`: the saved-tree checks for param
 ## Not done / limits
 - **Not run in a browser or against a database.** The screen, the worker in a real browser and migration 0133 were not
   exercised (no local Postgres, and never test on production).
+- Drawings have no section views, detail views, tolerances on individual dimensions, surface-finish or GD&T symbols, bills of
+  material or balloons; dimensions are the overall size and the hole positions and diameters only (no slots, steps or chamfers
+  yet). The sheet is a standard one, not a user template.
 - Sketches are edited in tables, not by drawing on the picture or on a face of the model; no trim / extend / offset /
   project / sketch fillet; no splines or ellipses in a constrained sketch (use the plain loops for those); no datum planes
   or sketching on a face (planes are XY / XZ / YZ with an offset). The solver is a local one: a sketch that can be flipped
