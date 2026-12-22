@@ -1,13 +1,17 @@
 // A 2D drawing sheet made from the model: pick the sheet, projection and scale, fill the title block, look at it, and
 // download it as SVG (print or save as PDF from any browser) or DXF (open in any CAD or CAM program).
 import { useEffect, useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Download, Paperclip } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
+import { toast } from '@/components/ui/use-toast'
+import { masterApi } from '@/lib/api'
+import { apiMessage } from '@/lib/errors'
 import { type DrawingOptions, type RawView, SCALES, SHEETS, type SheetName, buildDrawing, scaleText } from '@/lib/cad/cadDrawing'
 
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
@@ -28,10 +32,13 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const REMEMBER = 'cad.drawnBy'
 const remembered = () => { try { return localStorage.getItem(REMEMBER) ?? '' } catch { return '' } }
 
-export function CadDrawingDialog({ open, onOpenChange, partName, material, weightKg, getViews }: {
+export function CadDrawingDialog({ open, onOpenChange, partName, material, weightKg, getViews, itemId }: {
   open: boolean; onOpenChange: (o: boolean) => void; partName: string; material: string; weightKg: number | null
   getViews: (angle: 'FIRST' | 'THIRD') => Promise<RawView[]>
+  /** The item this part belongs to, when the person may add documents to it (items.edit): the DXF can then be attached to it */
+  itemId?: string | null
 }) {
+  const qc = useQueryClient()
   const [angle, setAngle] = useState<'FIRST' | 'THIRD'>('FIRST')
   const [sheet, setSheet] = useState<SheetName>('A3')
   const [scale, setScale] = useState<string>(AUTO)
@@ -70,10 +77,26 @@ export function CadDrawingDialog({ open, onOpenChange, partName, material, weigh
     save(new Blob([kind === 'svg' ? ok.svg : ok.dxf], { type: kind === 'svg' ? 'image/svg+xml' : 'application/dxf' }), `${fileBase}.${kind}`)
   }
 
+  // The DXF goes to the item's documents (SVG is not accepted by the server: a browser could run it)
+  const attach = useMutation({
+    mutationFn: async () => {
+      if (!ok || !itemId) throw new Error('There is nothing to attach')
+      const fd = new FormData()
+      fd.append('name', `${title.trim() || partName} — drawing (DXF)`.slice(0, 255))
+      if (partNo.trim()) fd.append('refNo', partNo.trim().slice(0, 100))
+      fd.append('notes', `Made from the CAD part "${partName}" · ${sheet} · ${angle === 'FIRST' ? 'first' : 'third'} angle · ${scaleText(ok.scale)}`)
+      fd.append('file', new File([ok.dxf], `${fileBase}.dxf`, { type: 'application/dxf' }))
+      return masterApi.addItemDocument(itemId, fd)
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['item-documents', itemId] }); toast({ title: 'Drawing attached to the item', description: 'It is under the item\'s other documents, as a DXF file.' }) },
+    onError: (e) => toast({ title: 'Could not attach the drawing', description: apiMessage(e), variant: 'destructive' }),
+  })
+
   return (
     <Modal open={open} onOpenChange={onOpenChange} size="2xl" title="2D drawing" description="Front, top and side views of the part on a drawing sheet. Made again from the model each time, so it always matches."
       footer={<>
         <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
+        {itemId && <Button variant="outline" disabled={!ok || attach.isPending} onClick={() => attach.mutate()}><Paperclip className="mr-2 h-4 w-4" />{attach.isPending ? 'Attaching…' : 'Attach DXF to the item'}</Button>}
         <Button variant="outline" disabled={!ok} onClick={() => download('dxf')}><Download className="mr-2 h-4 w-4" />Download DXF</Button>
         <Button disabled={!ok} onClick={() => download('svg')}><Download className="mr-2 h-4 w-4" />Download SVG</Button>
       </>}>

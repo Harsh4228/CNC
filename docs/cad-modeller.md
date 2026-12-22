@@ -60,7 +60,9 @@ front view and the left side to the right; **third angle** (ASME) the top above 
 largest standard scale (50:1 to 1:500) that fits, or one you pick; a part too big for the sheet is fitted exactly and the sheet
 says so. Download as **SVG** (print or "save as PDF" from any browser) or **DXF** (R12, layers VISIBLE / HIDDEN / DIM / TEXT /
 FRAME / CENTER, millimetres on paper) for any CAD or CAM program. The drawing is made again from the model each time it is
-opened. `lib/cad/cadDrawing.ts` is pure (it takes the kernel's projected lines as text); `cadBuild.projectViews` asks the kernel.
+opened. For a part that belongs to an item, **Attach DXF to the item** (needs the items.edit permission) files the DXF under
+the item's other documents; SVG cannot be attached because the server refuses files a browser could run. The DXF was read back
+with an independent parser (same entity counts, layers and arc angles). `lib/cad/cadDrawing.ts` is pure (it takes the kernel's projected lines as text); `cadBuild.projectViews` asks the kernel.
 Replicad names its cameras the other way round from drawing practice (its `top` looks from below); `projectViews` documents the
 planes used and a test with an off-centre boss guards the orientation.
 

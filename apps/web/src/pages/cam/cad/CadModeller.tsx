@@ -63,7 +63,8 @@ export default function CadModeller() {
 function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const canUse = usePermissions().can('cam.use')
+  const perms = usePermissions()
+  const canUse = perms.can('cam.use')
   const kernel = useCadKernel()
 
   const [name, setName] = useState(model.name)
@@ -277,7 +278,7 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
       </div>
 
       <CadDrawingDialog open={drawingOpen} onOpenChange={setDrawingOpen} partName={name} material={material.name.startsWith('Other') ? `${material.density} g/cm³` : material.name}
-        weightKg={result?.props ? result.props.volume * material.density * 1e-6 : null} getViews={kernel.views} />
+        weightKg={result?.props ? result.props.volume * material.density * 1e-6 : null} getViews={kernel.views} itemId={perms.can('items.edit') ? model.itemId : null} />
       <ConfirmDialog
         open={removing !== null} onOpenChange={o => { if (!o) setRemoving(null) }}
         title="Remove this feature?" description="Features after it that depend on it will show an error. You can undo this."
