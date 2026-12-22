@@ -173,30 +173,39 @@ export const itemDuplicatesQuery = z.object({
 })
 
 // ── ITEMS ────────────────────────────────────────────────────────────────────
-const itemFields = {
+// The item is saved in three groups. Each is its own object so a screen, an import or a new feature can take just the
+// group it needs; `itemFields` below is all of them together (what create / update accept).
+/** Core: what identifies the part */
+export const itemCoreFields = {
   name: reqText(255),
   description: optText(5000),
   category: optText(100),
   drawingNo: optText(100),
-  materialSpec: optText(255),
-  weightKg: optNum,
   unit: z.preprocess(v => (isBlank(v) ? undefined : v), z.string().trim().max(20).optional()),
   customerId: optUuid,
   customerPartNo: optText(100),
-  // Raw stock per piece (status is changed only through release / unrelease)
+  isActive: bool.optional(),
+}
+/** Material and stock: what the part is cut from and how much it weighs (status is changed only through release / unrelease) */
+export const itemMaterialFields = {
+  materialSpec: optText(255),
+  weightKg: optNum,
   stockShape: z.preprocess(v => (isBlank(v) ? null : v), z.enum(STOCK_SHAPES).nullable()).optional(),
   stockSizeMm: optNum,
   stockWidthMm: optNum,
   stockLengthMm: optNum,
   stockWeightKg: optNum,
   rawMaterialId: optUuid,
+  startFrom: z.preprocess(v => (isBlank(v) ? null : v), z.enum(['BAR', 'BOUGHT', 'CUSTOMER']).nullable()).optional(),
+}
+/** Commercial: what goes on the invoice and what the part costs to take in */
+export const itemCommercialFields = {
   // JOB_WORK items: ₹ per piece charged instead of material cost
   handlingCharge: optNum,
   hsnCode: z.preprocess(v => (isBlank(v) ? null : v), z.string().trim().regex(/^\d{4,8}$/, 'HSN is 4 to 8 digits').nullable()).optional(),
-  startFrom: z.preprocess(v => (isBlank(v) ? null : v), z.enum(['BAR', 'BOUGHT', 'CUSTOMER']).nullable()).optional(),
   boughtPricePerPiece: optNum.optional(),
-  isActive: bool.optional(),
 }
+const itemFields = { ...itemCoreFields, ...itemMaterialFields, ...itemCommercialFields }
 // createItemSchema / updateItemSchema are defined after bomLine (they carry the BOM + drawing links)
 
 const toolLine = z.object({

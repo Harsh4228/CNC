@@ -11,6 +11,7 @@ import { writeAudit } from '@/services/auditLog'
 import type { tableQueryFor } from '@/utils/tableQuery'
 import { findPrimaryRevision } from '../engineering/drawingLinks'
 import { ensureItemRouting, markRoutingEdited } from '../master/itemRouting'
+import { markDraftSent } from './camDraft.service'
 import { generationDialect, styledPrograms } from './post'
 import { assertMachineType } from '../master/machineTypes'
 import { stepFieldsFor, workTypeOf } from '../master/stepWork'
@@ -314,6 +315,8 @@ export async function addToRoute(revId: string, { steps }: RouteInput, userId: s
       oldValues: { steps: current.map(c => ({ sequence: c.sequence, cycleTimeMin: c.cycleTimeMin })) },
       newValues: { model: model.drawingNo, changes: steps },
     })
+    // The programmer's draft of this item remembers that its operations are now in the routing
+    await markDraftSent(tx, itemId, revId, steps.length)
   })
   return routeOf(itemId)
 }

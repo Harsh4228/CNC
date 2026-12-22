@@ -1,29 +1,14 @@
-// Item life cycle: DRAFT while engineering works on it → RELEASED once its primary drawing (current revision)
-// and its routing are approved. Only RELEASED items can be quoted or put into a batch.
-import { and, count, eq, inArray, ne } from 'drizzle-orm'
+// Item life cycle: DRAFT while engineering works on it → RELEASED once every item module is in order (today: its primary
+// drawing (current revision) and its routing are approved — see itemModules/). Only RELEASED items can be quoted or put into a batch.
+import { and, eq, inArray, ne } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { items, itemRoutings, routingOperations } from '@/db/schema'
+import { items } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { findPrimaryRevision } from '@/modules/engineering/drawingLinks'
+import { ITEM_MODULES, collectReleaseBlockers } from './itemModules'
 import { writeAudit } from '@/services/auditLog'
 
-/** What still stops the item from being released (empty = ready). */
-export const releaseBlockers = async (itemId: string) => {
-  const blockers: string[] = []
-  const primary = await findPrimaryRevision(db, itemId)
-  if (!primary) blockers.push('Add the primary drawing')
-  else if (!primary.approvedAt) blockers.push(`Approve drawing ${primary.drawingNo ?? ''} Rev ${primary.revision}`.replace('  ', ' '))
-
-  const [routing] = await db.select({ id: itemRoutings.id, approvedAt: itemRoutings.approvedAt, needsReview: itemRoutings.needsReview })
-    .from(itemRoutings).where(and(eq(itemRoutings.itemId, itemId), eq(itemRoutings.isActive, true))).limit(1)
-  const [{ steps }] = routing
-    ? await db.select({ steps: count() }).from(routingOperations).where(eq(routingOperations.routingId, routing.id))
-    : [{ steps: 0 }]
-  if (!routing || !Number(steps)) blockers.push('Add the routing steps')
-  else if (routing.needsReview) blockers.push('Review the routing (the drawing changed)')
-  else if (!routing.approvedAt) blockers.push('Approve the routing')
-  return blockers
-}
+/** What still stops the item from being released (empty = ready): every module in ITEM_MODULES reports its own. */
+export const releaseBlockers = (itemId: string) => collectReleaseBlockers(ITEM_MODULES, itemId)
 
 export const releaseItem = async (itemId: string, userId: string) => {
   const [item] = await db.select({ status: items.status }).from(items).where(eq(items.id, itemId)).limit(1)

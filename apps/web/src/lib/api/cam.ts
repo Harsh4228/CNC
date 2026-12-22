@@ -158,6 +158,22 @@ export interface DfmReportData {
   summary: { setups: number; directions: string[]; difficulty: 1 | 2 | 3 | 4 | 5; specialTools: string[]; counts: Record<DfmSeverity, number> }
 }
 
+/** What a programmer has done so far on a part, kept on the server: one per item (see the API's camDraft.service.ts) */
+export interface CamDraftState { operations: CamManualOperation[]; zero?: CamZero; offset?: number; conventional?: boolean }
+export interface CamDraft {
+  id: string
+  /** OPEN = made on the item's model; BLANK = no model yet (notes and setup only) */
+  mode: 'OPEN' | 'BLANK'
+  revisionId: string | null
+  step: string | null
+  state: CamDraftState
+  notes: string | null
+  sentToRoutingAt: string | null
+  sentOperationCount: number | null
+  updatedAt: string
+}
+export type CamDraftSave = Pick<CamDraft, 'mode' | 'revisionId' | 'step' | 'state' | 'notes'>
+
 export const camApi = {
   list: (params?: object) =>
     api.get('/cam/models', { params }).then((r) => r.data),
@@ -196,6 +212,13 @@ export const camApi = {
   /** Suggests an operation list from the holes and pockets and the tool library; changes nothing */
   propose: (revId: string, body: { materialGroup: CamMaterialGroup; features?: string[]; callouts?: Record<string, string>; reservedToolNos?: number[]; edgeBreakMm?: number }): Promise<CamProposal> =>
     api.post(`/cam/models/${revId}/propose`, body).then((r) => r.data),
+  /** The item's draft (null = none yet) */
+  getDraft: (itemId: string): Promise<CamDraft | null> =>
+    api.get(`/cam/items/${itemId}/draft`).then((r) => r.data),
+  saveDraft: (itemId: string, body: CamDraftSave): Promise<CamDraft> =>
+    api.put(`/cam/items/${itemId}/draft`, body, NO_RETRY).then((r) => r.data),
+  clearDraft: (itemId: string): Promise<null> =>
+    api.delete(`/cam/items/${itemId}/draft`, NO_RETRY).then((r) => r.data),
   addToRoute: (revId: string, body: CamRouteChange): Promise<CamRouteStep[]> =>
     api.post(`/cam/models/${revId}/route`, body, NO_RETRY).then((r) => r.data),
 }

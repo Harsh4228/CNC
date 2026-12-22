@@ -15,6 +15,7 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { usePermissions } from '@/hooks/usePermissions'
 import { MAKE_STEPS, SHORT_LABEL, PANEL_OF, needsOperation, pickOp, pickStep, withOp, withStep, type MakeStep } from '@/lib/itemWorkspace'
 import { cn } from '@/lib/utils'
+import { ItemDraftBar } from './ItemDraftBar'
 import { DrawingPanel, FullPageLink, ModelPanel, NcStagePanel, ProgramsPanel, ReleasePanel, RoutingPanel, type MakeOp } from './ItemMakePanels'
 
 type Status = 'done' | 'active' | 'missing' | 'blocked'
@@ -82,6 +83,8 @@ export function ItemManufacturing({ itemId, itemCode, onOpenTab }: { itemId: str
 
   return (
     <div className="space-y-4">
+      {canCam && <ItemDraftBar itemId={itemId} itemCode={itemCode} revisionId={model.revisionId} hasModel={model.hasModel} canEdit={perms.can('cam.use')} onContinue={go} />}
+
       {/* ── Step navigator: one row, equal cells, short labels that always fit, one small status icon each ── */}
       <nav aria-label="Manufacturing steps">
         <ol className="grid grid-cols-4 gap-1 rounded-lg border bg-card p-1 lg:grid-cols-8">

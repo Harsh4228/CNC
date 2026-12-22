@@ -15,7 +15,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { usePermissions } from '@/hooks/usePermissions'
 import { camApi, type CamResult } from '@/lib/api'
 import { loadCamSettings, programExtension, saveCamSettings, type CamSettings } from '@/lib/camSettings'
-import type { CamStep } from '@/lib/camWorkspace'
+import { CAM_STEPS, type CamStep } from '@/lib/camWorkspace'
 import { apiMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { ByHand } from './ByHand'
@@ -31,6 +31,8 @@ import { useModelEdits, type Placer } from './useModelEdits'
 import { loadLatheExtra, saveLatheExtra, type LatheExtra } from './LatheOptions'
 import { SetupStep } from './SetupStep'
 import { useHandState } from './useHandState'
+import { useItemDraft } from './useItemDraft'
+import { formatDateTime } from '@/lib/utils'
 
 const ModelViewer = lazy(() => import('./ModelViewer'))
 
@@ -61,6 +63,11 @@ export function CamWorkspace({ revId, embedded = false }: { revId: string; embed
   const edits = useModelEdits(revId)
   const [placer, setPlacer] = useState<Placer | null>(null)
   const hand = useHandState(revId, settings, (r) => { setProgramTab(`hand-${r.programs[0]?.side ?? 'A'}`); setStep('code') })
+  // The item's saved draft: put back on open, saved a moment after every change
+  const draft = useItemDraft({
+    itemId: data?.model.itemId ?? undefined, revId, step, hand, canSave: can('cam.use'),
+    onRestore: (saved) => { if (saved && CAM_STEPS.some(s => s.key === saved)) setStep(saved as CamStep) },
+  })
   const generate = useMutation({
     mutationFn: (s: CamSettings) => camApi.generate(revId, s).then(d => ({ data: d, settings: s })),
     onSuccess: (r) => {
@@ -142,6 +149,13 @@ export function CamWorkspace({ revId, embedded = false }: { revId: string; embed
         />
       )}
       <StepBar step={step} onStep={setStep} badges={{ operations: hand.ops.length || undefined, code: programs.length || undefined }} />
+      {model.itemId && draft.state !== 'idle' && (
+        <p role="status" className={cn('text-xs', draft.state === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
+          {draft.state === 'saving' ? 'Saving your work to the item…'
+            : draft.state === 'error' ? 'Could not save your work to the item. It is kept in this browser; it will be saved on your next change.'
+              : `Your work is saved to the item${draft.savedAt ? ` · ${formatDateTime(draft.savedAt)}` : ''}`}
+        </p>
+      )}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {/* The one 3D view: wide in Model, beside the panel in Setup and Operations, hidden in Code and Check */}

@@ -1,66 +1,22 @@
 import { useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm, Controller } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import {
-  
-  
-} from 'lucide-react'
-import { StatusBadge } from '@/components/shared/StatusBadge'
-import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
-import { FormField } from '@/components/shared/FormField'
-import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ITEM_UNITS } from './ItemForm'
-import { masterApi, engineeringApi } from '@/lib/api'
-import { formatDate } from '@/lib/utils'
-import { ItemRoutingPanel } from './ItemRoutingPanel'
+import { masterApi } from '@/lib/api'
 import { ItemReadiness } from '@/components/engineering/ItemReadiness'
-import { ItemDrawingFiles } from './ItemDrawingFiles'
-import { ItemDimensionsPanel } from './ItemDimensionsPanel'
-import { ItemBomPanel } from './ItemBomPanel'
-import { ItemPieceCost } from './ItemPieceCost'
 import { usePermissions } from '@/hooks/usePermissions'
-import { useEditMode, useEditSection, EDITABLE } from '@/components/shared/EditMode'
+import { useEditMode, useEditSection } from '@/components/shared/EditMode'
 import { DetailPage, DetailHeader } from '@/components/shared/DetailPage'
-import { ItemExtraFields, DuplicateItemWarning, extraPayload, STOCK_SHAPE_LABEL, ScrapSummary, type DrawingWeight } from './ItemExtraFields'
-import { ItemReleaseBar, DrawingConflictsCard } from './ItemQualityCards'
-import { ItemPhotoPanel } from '@/components/master/ItemPhotos'
-import { ItemManufacturing } from './itemDetail/ItemManufacturing'
+import { extraPayload, type DrawingWeight } from './ItemExtraFields'
+import { ItemReleaseBar } from './ItemQualityCards'
 import { showsInline } from '@/lib/itemWorkspace'
-import { ItemNcPrograms, ItemPpapDocuments, ItemProductionHistory } from './itemDetail/ItemRecordTabs'
-
-// ── Item edit schema ──────────────────────────────────────────────────────────
-
-const itemSchema = z.object({
-  name: z.string().min(1, 'Required'),
-  category: z.string().optional(),
-  materialSpec: z.string().optional(),
-  weightKg: z.string().optional(),
-  unit: z.string().default('PCS'),
-  customerId: z.string().optional(),
-  description: z.string().optional(),
-  isActive: z.boolean().default(true),
-  customerPartNo: z.string().optional(),
-  drawingNo: z.string().optional(),
-  stockShape: z.string().optional(),
-  stockSizeMm: z.string().optional(),
-  stockWidthMm: z.string().optional(),
-  stockLengthMm: z.string().optional(),
-  stockWeightKg: z.string().optional(),
-  rawMaterialId: z.string().optional(),
-  handlingCharge: z.string().optional(),
-  hsnCode: z.string().optional(),
-  startFrom: z.string().optional(),
-  boughtPricePerPiece: z.string().optional(),
-})
-type ItemFormData = z.infer<typeof itemSchema>
+import { ItemDetailsTab } from './itemDetail/ItemDetailsTab'
+import { itemEditSchema, type ItemFormData } from './itemDetail/itemSchema'
+import { visibleItemTabs, type ItemTabContext } from './itemDetail/itemTabs'
 
 /**
  * Item page: opens in VIEW mode. The sticky top bar (name, code, status, tabs, Edit ↔ View, Save) stays visible
@@ -115,7 +71,7 @@ function ItemDetailPage() {
     watch: watchItem,
     setValue: setItemValue,
     formState: { errors: itemErrors, isDirty: detailsDirty },
-  } = useForm<ItemFormData>({ resolver: zodResolver(itemSchema) })
+  } = useForm<ItemFormData>({ resolver: zodResolver(itemEditSchema) })
 
   const hasPrimaryDrawing = !!(item as any)?.drawings?.some((d: any) => d.isPrimary)
   const itemValues = (it: any): ItemFormData => ({
@@ -175,6 +131,15 @@ function ItemDetailPage() {
 
   if (isLoading) return <MachineLoader label="Loading item..." />
 
+  const tabContext: ItemTabContext = {
+    id, item: item as ItemTabContext['item'], setTab, inlineRouting, inlineDims,
+    details: (
+      <ItemDetailsTab id={id} item={item} editing={editing} hasPrimaryDrawing={hasPrimaryDrawing} drawingWeights={drawingWeights}
+        canSeeCosts={canSeeCosts} canEditPhotos={perms.can('items.edit')}
+        form={{ register: regItem, control: ctrlItem, watch: watchItem, setValue: setItemValue, errors: itemErrors }} />
+    ),
+  }
+
   return (
     <div className="space-y-4">
       <Tabs value={tab} onValueChange={setTab}>
@@ -207,239 +172,17 @@ function ItemDetailPage() {
           </>}
           subtitle={<span className="text-sm text-muted-foreground">{(item as any)?.name ?? ''}</span>}
           backTo="/master/items"
-          // Same order as the engineering flow: drawing → dimensions → material → routing → NC programs
-          tabs={[
-            { value: 'details', label: 'Details' }, { value: 'make', label: 'Manufacturing' }, { value: 'drawings', label: 'Drawings' },
-            { value: 'dimensions', label: 'Dimensions' }, { value: 'bom', label: 'BOM' },
-            { value: 'routing', label: 'Routing' },
-            ...(canSeeCosts ? [{ value: 'cost', label: 'Piece Cost' }] : []),
-            { value: 'nc-programs', label: 'NC Programs' },
-            { value: 'ppap', label: 'PPAP' }, { value: 'history', label: 'Production History' },
-          ]}
+          tabs={visibleItemTabs(perms.can).map(({ value, label }) => ({ value, label }))}
         />
 
         {item && <div className="mt-4"><ItemReleaseBar item={item as any} /></div>}
 
-        {/* ── Details: read-only in view mode, the fields themselves in edit mode ── */}
-        {/* Kept mounted (hidden) so unsaved changes survive switching tabs */}
-        <TabsContent value="details" forceMount className="mt-4 space-y-4 data-[state=inactive]:hidden">
-          {id && <DrawingConflictsCard itemId={id} />}
-          {/* Details beside the part's photos (large; added, made main and removed here) */}
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Item Details</CardTitle>
-              {editing && <span className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</span>}
-            </CardHeader>
-            {editing ? (
-              <CardContent>
-                <form className="grid grid-cols-2 gap-4" onSubmit={e => e.preventDefault()}>
-                  <FormField label="Item type">
-                    <Input value={(item as any)?.itemType === 'JOB_WORK' ? 'Job work' : 'In-house'} disabled readOnly />
-                  </FormField>
-                  <FormField label="Product name" required error={itemErrors.name?.message}>
-                    <Input {...regItem('name')} className={EDITABLE} />
-                  </FormField>
-                  <FormField label="Part code" hint="Fixed once the item is created">
-                    <Input value={(item as any)?.code ?? ''} disabled readOnly className="font-mono" />
-                  </FormField>
-                  <FormField label="Customer part code" hint="The customer's own part number" error={itemErrors.customerPartNo?.message}>
-                    <Input {...regItem('customerPartNo')} placeholder="Customer's own number" className={EDITABLE} />
-                  </FormField>
-                  <FormField label="Drawing no." hint={hasPrimaryDrawing ? 'From the primary drawing — change it in the Drawings tab' : undefined} error={itemErrors.drawingNo?.message}>
-                    {hasPrimaryDrawing
-                      ? <Input value={(item as any)?.drawingNo ?? ''} disabled readOnly className="font-mono" />
-                      : <Input {...regItem('drawingNo')} placeholder="Drawing number" className={`font-mono ${EDITABLE}`} />}
-                  </FormField>
-                  <FormField label="Customer" required={(item as any)?.itemType === 'JOB_WORK'} error={itemErrors.customerId?.message}>
-                    <Controller
-                      name="customerId"
-                      control={ctrlItem}
-                      render={({ field }) => (
-                        <CustomerCombobox addNew value={field.value} onChange={field.onChange} placeholder={(item as any)?.itemType === 'JOB_WORK' ? 'Select the customer…' : 'Link to customer (optional)…'} />
-                      )}
-                    />
-                  </FormField>
-                  <FormField label="Unit" error={itemErrors.unit?.message}>
-                    <Select value={watchItem('unit') || 'PCS'} onValueChange={(v) => setItemValue('unit', v, { shouldDirty: true })}>
-                      <SelectTrigger aria-label="Unit" className={EDITABLE}><SelectValue /></SelectTrigger>
-                      <SelectContent>{ITEM_UNITS.map((u) => <SelectItem key={u.code} value={u.code}>{u.code} — {u.label}</SelectItem>)}</SelectContent>
-                    </Select>
-                  </FormField>
-                  <FormField label="Material Spec" error={itemErrors.materialSpec?.message}>
-                    <Input {...regItem('materialSpec')} placeholder="EN8 / SS304…" className={EDITABLE} />
-                  </FormField>
-                  <FormField label="Status" error={itemErrors.isActive?.message}>
-                    <Controller
-                      name="isActive"
-                      control={ctrlItem}
-                      render={({ field }) => (
-                        <Select value={field.value ? 'true' : 'false'} onValueChange={v => field.onChange(v === 'true')}>
-                          <SelectTrigger className={EDITABLE}><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="true">Active</SelectItem>
-                            <SelectItem value="false">Inactive</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                  </FormField>
-                  <FormField label="Description" error={itemErrors.description?.message} className="col-span-2">
-                    <Input {...regItem('description')} placeholder="Brief description…" className={EDITABLE} />
-                  </FormField>
-                  <ItemExtraFields register={regItem} watch={watchItem} setValue={setItemValue}
-                    rawMaterial={(item as any)?.rawMaterial} drawingWeights={drawingWeights} showCost={canSeeCosts}
-                    jobWork={(item as any)?.itemType === 'JOB_WORK'} />
-                  <DuplicateItemWarning customerPartNo={watchItem('customerPartNo')} excludeId={id} />
-                  <FormField label="Category" hint="Optional grouping, e.g. Shafts" error={itemErrors.category?.message}>
-                    <Input {...regItem('category')} placeholder="MACHINED_PART" className={EDITABLE} />
-                  </FormField>
-                </form>
-              </CardContent>
-            ) : (
-            <CardContent className="grid grid-cols-2 gap-x-8 gap-y-4">
-              <div>
-                <p className="text-sm text-muted-foreground">Product name</p>
-                <p className="font-medium">{(item as any)?.name}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Item type</p>
-                <p className="font-medium">{(item as any)?.itemType === 'JOB_WORK' ? 'Job work (customer-supplied material)' : 'In-house'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Part code</p>
-                <p className="font-mono font-medium">{(item as any)?.code}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Customer part code</p>
-                <p className="font-mono font-medium">{(item as any)?.customerPartNo || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Drawing no.</p>
-                <p className="font-mono font-medium">{(item as any)?.drawingNo || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Customer</p>
-                <p className="font-medium">{(item as any)?.customer?.name || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Material Spec</p>
-                <p>{(item as any)?.materialSpec || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Unit</p>
-                <p>{(item as any)?.unit}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Starts from</p>
-                <p>
-                  {{ BAR: 'Bar (cut in-house)', BOUGHT: 'We buy the item (from a vendor)', CUSTOMER: 'Customer sends the item' }[(item as any)?.startFrom as 'BAR'] ?? 'Not set'}
-                  {(item as any)?.startFrom === 'BOUGHT' && canSeeCosts && (
-                    <span className="text-muted-foreground"> · {(item as any)?.boughtPricePerPiece != null ? `₹${Number((item as any).boughtPricePerPiece).toFixed(2)} / pc` : 'no purchase price yet'}</span>
-                  )}
-                </p>
-              </div>
-              {(item as any)?.itemType === 'JOB_WORK' && canSeeCosts && (
-                <div>
-                  <p className="text-sm text-muted-foreground">Handling charge</p>
-                  <p>{(item as any)?.handlingCharge != null ? `₹${Number((item as any).handlingCharge).toFixed(2)} / pc` : '-'}</p>
-                </div>
-              )}
-              <div>
-                <p className="text-sm text-muted-foreground">Status</p>
-                <StatusBadge status={(item as any)?.isActive ? 'ACTIVE' : 'INACTIVE'} />
-              </div>
-              <div className="col-span-2 grid grid-cols-2 gap-x-8 gap-y-3 rounded-md border bg-muted/20 p-3 md:grid-cols-4">
-                <div>
-                  <p className="text-sm text-muted-foreground">{(item as any)?.startFrom === 'BAR' || !(item as any)?.startFrom ? 'Raw material' : 'Material grade'}</p>
-                  <p>{(item as any)?.rawMaterial ? `${(item as any).rawMaterial.name} (${(item as any).rawMaterial.code})` : '-'}</p>
-                  {(item as any)?.stockShape && (
-                    <p className="text-xs text-muted-foreground">
-                      {STOCK_SHAPE_LABEL[(item as any).stockShape as keyof typeof STOCK_SHAPE_LABEL] ?? (item as any).stockShape}
-                      {(item as any).stockSizeMm ? ` ${Number((item as any).stockSizeMm)}${(item as any).stockWidthMm ? ` × ${Number((item as any).stockWidthMm)}` : ''}` : ''}
-                      {(item as any).stockLengthMm ? ` × ${Number((item as any).stockLengthMm)} mm` : ''}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Input weight</p>
-                  <p>{(item as any)?.stockWeightKg ? `${Number((item as any).stockWeightKg)} kg/pc` : '-'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Finish weight</p>
-                  <p>{(item as any)?.weightKg ? `${Number((item as any).weightKg)} kg/pc` : '-'}</p>
-                </div>
-                <div className="col-span-2 md:col-span-4">
-                  <ScrapSummary input={(item as any)?.stockWeightKg} finish={(item as any)?.weightKg}
-                    material={(item as any)?.rawMaterial} showValue={canSeeCosts} />
-                </div>
-              </div>
-              {(item as any)?.description && (
-                <div className="col-span-2">
-                  <p className="text-sm text-muted-foreground">Description</p>
-                  <p className="mt-1 text-sm">{(item as any).description}</p>
-                </div>
-              )}
-              {(item as any)?.category && (
-                <div>
-                  <p className="text-sm text-muted-foreground">Category</p>
-                  <p>{(item as any).category}</p>
-                </div>
-              )}
-            </CardContent>
-            )}
-          </Card>
-          {id && <ItemPhotoPanel itemId={id} canEdit={perms.can('items.edit')} className="lg:sticky lg:top-20" />}
-          </div>
-        </TabsContent>
-
-        {/* Manufacturing: the part's way from 3D model to release */}
-        <TabsContent value="make" className="mt-4">
-          {id && <ItemManufacturing itemId={id} itemCode={(item as any)?.code ?? 'ITEM'} onOpenTab={setTab} />}
-        </TabsContent>
-
-        {/* ── Routing (kept mounted so unsaved step changes survive switching tabs) ── */}
-        <TabsContent value="routing" forceMount className="mt-4 data-[state=inactive]:hidden">
-          {id && !inlineRouting && <ItemRoutingPanel itemId={id} itemCode={(item as any)?.code ?? 'ITEM'} />}
-        </TabsContent>
-
-        {/* ── BOM ─────────────────────────────────────────────── */}
-        {/* Kept mounted (hidden) so unsaved BOM / dimension edits survive switching tabs */}
-        {/* ── Piece cost: routing time × rates + material + tooling + outsourcing → cost and suggested price ── */}
-        {canSeeCosts && (
-          <TabsContent value="cost" className="mt-4">
-            {id && <ItemPieceCost itemId={id} onGoToTab={setTab} />}
+        {visibleItemTabs(perms.can).map(t => (
+          <TabsContent key={t.value} value={t.value} forceMount={t.keepMounted || undefined}
+            className={t.keepMounted ? 'mt-4 space-y-4 data-[state=inactive]:hidden' : 'mt-4'}>
+            {t.render(tabContext)}
           </TabsContent>
-        )}
-
-        <TabsContent value="bom" forceMount className="mt-4 data-[state=inactive]:hidden">
-          {item && <ItemBomPanel item={item as any} />}
-        </TabsContent>
-
-        {/* ── Drawings: every drawing and revision (files, primary, approval) ── */}
-        <TabsContent value="drawings" className="mt-4">
-          {id && <ItemDrawingFiles itemId={id} />}
-        </TabsContent>
-
-        {/* ── Dimensions: the primary drawing on top, all its dimensions below ── */}
-        <TabsContent value="dimensions" forceMount className="mt-4 data-[state=inactive]:hidden">
-          {id && !inlineDims && <ItemDimensionsPanel itemId={id} onGoToDrawings={() => setTab('drawings')} />}
-        </TabsContent>
-
-        {/* ── NC Programs ─────────────────────────────────────── */}
-        <TabsContent value="nc-programs" className="mt-4">
-          {id && <ItemNcPrograms itemId={id} />}
-        </TabsContent>
-
-        {/* ── PPAP ────────────────────────────────────────────── */}
-        <TabsContent value="ppap" className="mt-4">
-          {id && <ItemPpapDocuments itemId={id} />}
-        </TabsContent>
-
-        {/* ── Production History ──────────────────────────────── */}
-        <TabsContent value="history" className="mt-4">
-          {id && <ItemProductionHistory itemId={id} />}
-        </TabsContent>
+        ))}
       </Tabs>
 
     </div>

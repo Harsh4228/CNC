@@ -9,6 +9,8 @@ import { emptyQuery } from '../engineering/engineering.validation'
 import { camController as cam } from './cam.controller'
 import { surfaceController as surface } from './surface.controller'
 import { dfmController as dfm } from './dfm.controller'
+import { camDraftController as draft } from './camDraft.service'
+import { draftParams, draftQuery, workspaceDraftSchema } from './camDraft.validation'
 import { assemblyChoiceSchema, assemblyQuery, saveEditsSchema } from './camModelEdits.validation'
 import { finishingSchema, restSchema, roughingSchema, stlFinishSchema, stlRestSchema, stlSchema, tiltedSchema } from './surface.validation'
 import { generateSchema, latheHandSchema, listQuery, manualSchema, modelParams, proposeSchema, routeSchema, uploadSchema } from './cam.validation'
@@ -42,5 +44,10 @@ router.post('/finishing-stl', use, ...uploadFile, surface.onlyStl, validate({ bo
 router.post('/rest-roughing-stl', use, ...uploadFile, surface.onlyStl, validate({ body: stlRestSchema }), surface.restStl)
 router.post('/roughing-stl', use, ...uploadFile, surface.onlyStl, validate({ body: stlSchema }), surface.roughingStl)
 router.post('/models/:revId/route', use, requirePermission('routings.edit'), validate({ params: modelParams, body: routeSchema }), cam.addToRoute)
+
+// The programmer's draft of an item (one per item, kept on the server): read, save, throw away
+router.get('/items/:itemId/draft', view, validate({ params: draftParams, query: draftQuery }), draft.get)
+router.put('/items/:itemId/draft', use, validate({ params: draftParams, body: workspaceDraftSchema }), draft.save)
+router.delete('/items/:itemId/draft', use, validate({ params: draftParams, query: draftQuery }), draft.clear)
 
 export default router

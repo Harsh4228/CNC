@@ -22,31 +22,15 @@ import type { CastingReading } from '@/types'
 import { findRawMaterial } from '@/lib/materialMatch'
 import { apiMessage } from '@/lib/errors'
 import { CastingReadingPanel, FileSlot } from './itemForm/ItemFormParts'
+import { itemCommercialSchema, itemCoreSchema, itemMaterialSchema } from './itemDetail/itemSchema'
 
-const schema = z.object({
+// New item: the shared groups (itemDetail/itemSchema.ts) plus what only exists at creation — the type, an optional code
+// and the drawing revision. A new item is always active, so the core group's isActive is left out.
+const schema = itemCoreSchema.omit({ isActive: true }).merge(itemMaterialSchema).merge(itemCommercialSchema).extend({
   itemType: z.enum(['IN_HOUSE', 'JOB_WORK'], { errorMap: () => ({ message: 'Choose In-house or Job work' }) }),
-  name: z.string().min(1, 'Required'),
-  category: z.string().optional(),
-  drawingNo: z.string().optional(),
-  materialSpec: z.string().optional(),
-  unit: z.string().default('PCS'),
-  customerId: z.string().optional(),
-  description: z.string().optional(),
   revision: z.string().optional(),
-  customerPartNo: z.string().optional(),
   // Our part code: typed, or empty → numbered automatically (GJ-101… job work, GJ-1001… in-house)
   code: z.string().max(50, 'At most 50 characters').regex(/^$|^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/, 'Use letters, digits, space, - _ . /').optional(),
-  stockShape: z.string().optional(),
-  stockSizeMm: z.string().optional(),
-  stockWidthMm: z.string().optional(),
-  stockLengthMm: z.string().optional(),
-  stockWeightKg: z.string().optional(),
-  weightKg: z.string().optional(),
-  rawMaterialId: z.string().optional(),
-  handlingCharge: z.string().optional(),
-  hsnCode: z.string().optional(),
-  startFrom: z.string().optional(),
-  boughtPricePerPiece: z.string().optional(),
 }).refine(v => v.itemType !== 'JOB_WORK' || !!v.customerId, { path: ['customerId'], message: 'A job-work item needs its customer' })
 
 type FormData = z.infer<typeof schema>
