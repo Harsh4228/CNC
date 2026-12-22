@@ -5,8 +5,9 @@ import {
   type Shape3D, type Drawing, draw, drawCircle, drawEllipse, drawPolysides, drawRoundedRectangle, makeCylinder, makeSphere,
   makeBaseBox, measureVolume, setOC, getOC, cast, type EdgeFinder,
 } from 'replicad'
-import type { CadDoc, Feature, Loop, Profile, Selector, Pt } from './cadDoc'
-import { docProblems } from './cadDoc'
+import type { CadDoc, Feature, Loop, Mode, Profile, Selector, Pt } from './cadDoc'
+import { builtCount, docProblems, holeDia } from './cadDoc'
+import { resolveDoc } from './cadParams'
 
 type Factory = () => Promise<unknown>
 let ready = false
@@ -96,11 +97,12 @@ function holeTool(f: Extract<Feature, { type: 'HOLE' }>, solid: Shape3D): Shape3
   const depth = f.depth === null ? total + 2 : f.depth
   // a through hole starts 1 above the face so the cut leaves no skin
   const start: [number, number, number] = [f.x, f.y, z0 - dir[2] * (f.depth === null ? 1 : 0)]
-  let tool = makeCylinder(f.dia / 2, depth, start, dir)
+  const dia = holeDia(f)
+  let tool = makeCylinder(dia / 2, depth, start, dir)
   if (f.cbore) tool = tool.fuse(makeCylinder(f.cbore.dia / 2, f.cbore.depth, [f.x, f.y, z0], dir))
   if (f.csk) {
     // a cone: a triangle turned about the hole axis
-    const r1 = f.csk.dia / 2, r0 = f.dia / 2
+    const r1 = f.csk.dia / 2, r0 = dia / 2
     const h = (r1 - r0) / Math.tan((f.csk.angle / 2) * Math.PI / 180)
     const tri = (draw([0, 0]).lineTo([r1, 0]).lineTo([r0, -h]).lineTo([0, -h]).close().sketchOnPlane('XZ') as unknown as SketchLike).revolve([0, 0, 1])
     const placed = tri.translate(f.x, f.y, z0)
@@ -139,21 +141,36 @@ function rotateAbout(s: Shape3D, angle: number, axis: 'X' | 'Y' | 'Z', at: Pt = 
   return s.rotate(angle, [at[0], at[1], 0], [...AXIS[axis]])
 }
 
-export function buildDoc(doc: CadDoc): Built {
-  const problems = new Map(docProblems(doc).map(p => [p.id, p.message]))
+export function buildDoc(input: CadDoc): Built {
+  // Expressions first: their numbers go into the features; one that fails is reported on its feature
+  const { doc, problems: exprProblems } = resolveDoc(input)
+  const problems = new Map([...docProblems(doc), ...exprProblems].map(p => [p.id, p.message]))
+  for (const p of exprProblems) problems.set(p.id, p.message)
   const done: BuiltFeature[] = []
-  const tools = new Map<string, { tool: Shape3D; mode: 'ADD' | 'CUT' }>()
+  const tools = new Map<string, { tool: Shape3D; mode: Mode }>()
   let solid: Shape3D | null = null
+  const last = builtCount(doc)
 
-  const apply = (id: string, tool: Shape3D, mode: 'ADD' | 'CUT') => {
+  const apply = (id: string, tool: Shape3D, mode: Mode) => {
     // the kernel consumes what it combines, so keep a copy of the tool for patterns and mirrors
     tools.set(id, { tool: tool.clone(), mode })
     if (mode === 'ADD') solid = solid ? solid.fuse(tool) : tool
-    else { if (!solid) throw new Error('Add a solid before you cut'); solid = solid.cut(tool) }
+    else if (!solid) throw new Error(mode === 'CUT' ? 'Add a solid before you cut' : 'Add a solid before you intersect')
+    else if (mode === 'CUT') solid = solid.cut(tool)
+    else {
+      // Work on copies: the kernel consumes what it combines, and an empty overlap must leave the solid as it was
+      const kept = solid.intersect(tool.clone())
+      let v = 0
+      try { v = measureVolume(kept) } catch { /* an empty result has no volume */ }
+      if (!(v > 1e-6)) throw new Error('The shape and the solid do not overlap, so nothing would be left')
+      solid = kept
+    }
   }
   const need = () => { if (!solid) throw new Error('There is no solid yet'); return solid as Shape3D }
 
-  for (const f of doc.features) {
+  for (const [index, f] of doc.features.entries()) {
+    // Later than the rollback marker: not built, and not an error
+    if (index >= last) { done.push({ id: f.id, ok: true, message: 'After the stop marker — not built' }); continue }
     if (f.suppressed) { done.push({ id: f.id, ok: true, message: 'Suppressed' }); continue }
     const bad = problems.get(f.id)
     if (bad) { done.push({ id: f.id, ok: false, message: bad }); continue }
@@ -215,7 +232,11 @@ export function buildDoc(doc: CadDoc): Built {
     }
   }
   const s = solid as Shape3D | null
-  return { shape: s, features: done, volume: s ? measureVolume(s) : 0, bounds: s ? bounds(s) : null }
+  // A result with nothing in it (everything cut away) has no size: report no solid, not a kernel error
+  let volume = 0
+  let box: Built['bounds'] = null
+  if (s) { try { volume = measureVolume(s); box = bounds(s) } catch { volume = 0; box = null } }
+  return { shape: box ? s : null, features: done, volume, bounds: box }
 }
 
 /** A kernel failure comes as a number or a cryptic string: say what to try instead */
