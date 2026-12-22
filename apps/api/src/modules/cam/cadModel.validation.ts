@@ -28,7 +28,33 @@ const loop = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('PATH'), start: pt, segs: z.array(pathSeg).min(1).max(200) }),
 ])
 
-const profile = z.object({ plane, offset: n(), outer: loop, inner: z.array(loop).max(100).optional() })
+// A constrained sketch: points, lines / arcs / circles joined by name, and the rules that hold them (see lib/cad/cadSketch.ts)
+const skId = z.string().regex(/^[A-Za-z0-9_]{1,20}$/)
+const skPoint = z.object({ id: skId, x: n(), y: n(), fixed: z.boolean().optional() })
+const skEntity = z.discriminatedUnion('t', [
+  z.object({ id: skId, t: z.literal('LINE'), a: skId, b: skId }),
+  z.object({ id: skId, t: z.literal('ARC'), a: skId, b: skId, c: skId, ccw: z.boolean().optional() }),
+  z.object({ id: skId, t: z.literal('CIRCLE'), c: skId, r: pos() }),
+])
+const onLine = (t: string) => z.object({ id: skId, t: z.literal(t as 'HORIZONTAL'), e: skId })
+const twoShapes = (t: string) => z.object({ id: skId, t: z.literal(t as 'PARALLEL'), e: skId, f: skId })
+const skConstraint = z.discriminatedUnion('t', [
+  z.object({ id: skId, t: z.literal('COINCIDENT'), p: skId, q: skId }),
+  onLine('HORIZONTAL'), onLine('VERTICAL'),
+  z.object({ id: skId, t: z.literal('DISTANCE'), p: skId, q: skId, value: n(0) }),
+  z.object({ id: skId, t: z.literal('X'), p: skId, value: n() }),
+  z.object({ id: skId, t: z.literal('Y'), p: skId, value: n() }),
+  twoShapes('PARALLEL'), twoShapes('PERPENDICULAR'), twoShapes('EQUAL'), twoShapes('TANGENT'),
+  z.object({ id: skId, t: z.literal('ANGLE'), e: skId, f: skId, value: n(-360, 360) }),
+  z.object({ id: skId, t: z.literal('RADIUS'), e: skId, value: pos() }),
+  z.object({ id: skId, t: z.literal('POINT_ON_LINE'), p: skId, e: skId }),
+  z.object({ id: skId, t: z.literal('POINT_ON_CIRCLE'), p: skId, e: skId }),
+  z.object({ id: skId, t: z.literal('MIDPOINT'), p: skId, e: skId }),
+  z.object({ id: skId, t: z.literal('SYMMETRIC'), p: skId, q: skId, e: skId }),
+])
+const sketch = z.object({ points: z.array(skPoint).max(200), entities: z.array(skEntity).max(300), constraints: z.array(skConstraint).max(400) })
+
+const profile = z.object({ plane, offset: n(), outer: loop, inner: z.array(loop).max(100).optional(), sketch: sketch.optional() })
 
 // An expression ("width / 2 + 3") for a number of the feature, by the number's dotted path. It is only stored here: the
 // modeller reads it and keeps the plain number beside it up to date, so nothing on the server ever evaluates it.

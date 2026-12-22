@@ -30,6 +30,20 @@ server, and the server only stores the text. Renaming a parameter does not rewri
 (they show "Unknown name" until fixed). Changing a sketch's shape or removing a hole from a sketch drops the expressions
 under it.
 
+### Constrained sketches
+Switch **Constrained sketch** on in a feature's sketch. A sketch is **points** (typed X, Y; a *fixed* point never moves),
+**shapes** drawn between them (line, arc about a centre point, circle) and **constraints** that hold them: points together,
+horizontal, vertical, distance, X / Y from the origin, parallel, at right angles, equal length or radius, angle, radius,
+a line touching a circle or arc, point on a line / circle, point at a line's middle, points mirrored about a line. The
+solver (`lib/cad/cadSketch.ts`, damped Gauss-Newton with a numeric Jacobian) moves the free points to the nearest solution
+from where they are typed and reports the **free directions** left: 0 = fully constrained; more means it still builds as
+drawn; constraints that cannot all hold are named and stop only that feature. The solved outline (biggest closed outline;
+the others inside it are holes; lines and arcs are joined by where they meet) becomes the profile's `outer` / `inner`, and
+the solved points are written back, so the saved tree is stable (solving twice changes nothing). Every dimension is a number
+box, so it can be an expression of the parameters (`=width/2`). It works for extrude, revolve, sweep sections and loft sections.
+Start from the 40 x 20 rectangle template and edit. The editor is table based with a live picture of the solved sketch;
+there is no clicking on the picture to draw yet.
+
 ### Stop marker (rollback)
 The flag on a feature row builds the part only up to that feature; the later ones wait, unchanged and not an error. A new
 feature added while a marker is set goes right after it and the marker moves onto it. *Make STEP for CAM* is off while a
@@ -47,6 +61,11 @@ appears in the CAM list and opens in the CAM workspace). The first file is `<nam
 model number so nothing is overwritten. The part remembers the revision of the last STEP.
 
 ## Tested
+`lib/cad/cadSketch.test.ts` (solver: squaring a rough rectangle, degrees of freedom, conflicts, every constraint kind, outline
+and holes), `cadSketchEdit.test.ts` (adding / removing with cascades, measured defaults), `cadSlice3.test.ts` (real kernel:
+solved sketches extruded and revolved, arc-closed shapes, a tangent slot, parameter-driven dimensions, conflicts per feature),
+`pages/cam/cad/CadSketchEditor.test.tsx` (the editor rendered on the server: statuses, picture, expressions).
+
 `lib/cad/cadBuild.test.ts` runs the real kernel under Bun and checks volumes (extrude, holes, counterbore, revolve,
 fillet, loft, sweep, patterns, mirror, scale), STEP and mesh output, and that failures are reported per feature.
 `cadSlice2.test.ts` (real kernel): intersect, tapped holes, geometry driven by parameters, failing expressions, the stop
@@ -56,8 +75,10 @@ thread table. `apps/api/tests/cadModel.test.ts`: the saved-tree checks for param
 ## Not done / limits
 - **Not run in a browser or against a database.** The screen, the worker in a real browser and migration 0133 were not
   exercised (no local Postgres, and never test on production).
-- No sketch constraints or solver: loops are typed by numbers (they can be expressions of parameters, but there is no
-  "make this line parallel / tangent / 20 long" sketching). No picking edges or faces on the
+- Sketches are edited in tables, not by drawing on the picture or on a face of the model; no trim / extend / offset /
+  project / sketch fillet; no splines or ellipses in a constrained sketch (use the plain loops for those); no datum planes
+  or sketching on a face (planes are XY / XZ / YZ with an offset). The solver is a local one: a sketch that can be flipped
+  (an arc the other way round) stays on the side where it was typed. No picking edges or faces on the
   model: fillet and chamfer choose edges by a rule (all, vertical, top ...).
 - Loft joins exactly two sections. Sweep needs the path on the XY plane. Shell opens the top or bottom face only.
 - A pattern or mirror repeats a shape-making feature, not a fillet.

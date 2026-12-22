@@ -1,62 +1,19 @@
 // The fields of one feature, generated from lib/cad/cadFields.ts: numbers, choices, switches, a sketch (plane, offset and
 // a loop) and a repeat target. Every change hands back a whole new feature; nothing here touches the kernel.
 // Every number can be a plain number or an expression of the part's parameters, typed with a leading "=" ("=width/2").
-import { createContext, useContext, useState } from 'react'
+import { useContext, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { type Feature, type Loop, type Profile, FEATURE_LABEL } from '@/lib/cad/cadDoc'
 import { type Field, LOOP_FIELDS, LOOP_KINDS, type LoopKind, defaultLoop, getAt, pathToText, pointsToText, setAt, textToPath, textToPoints } from '@/lib/cad/cadFields'
-import { dropExprUnder, setExprAt } from '@/lib/cad/cadParams'
+import { dropExprUnder } from '@/lib/cad/cadParams'
+import { FeatureCtx, Num } from './CadNum'
+import { SketchEditor } from './CadSketchEditor'
+import { rectTemplate } from '@/lib/cad/cadSketchEdit'
 
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
-
-/** The feature being edited and how to hand a changed one back; the number boxes read and write through it */
-const FeatureCtx = createContext<{ feature: Feature; onChange: (f: Feature) => void } | null>(null)
-
-/**
- * A number box. It keeps what is typed (including "-" or "1.") and only passes up whole numbers. Text starting with "="
- * is an expression of the part's parameters: it is kept on the feature and its value shows beside it.
- * `path` is the number's place in the feature ("depth", "profile.outer.w"); `custom` builds the changed feature itself
- * (for the optional groups of a hole).
- */
-function Num({ path, value, min, step, disabled, empty, custom }: {
-  path: string; value: number | undefined; min?: number; step?: number; disabled?: boolean; empty?: boolean
-  custom?: (n: number | undefined) => Feature
-}) {
-  const ctx = useContext(FeatureCtx)
-  const [text, setText] = useState<string | null>(null)
-  if (!ctx) return null
-  const { feature, onChange } = ctx
-  const expr = feature.expr?.[path]
-  // A plain number replaces any expression the box had
-  const plain = (n: number | undefined) => onChange(setExprAt(custom ? custom(n) : setAt(feature, path, n), path, undefined))
-  return (
-    <div>
-      <Input
-        type="text" inputMode={expr === undefined ? 'decimal' : 'text'} disabled={disabled} data-min={min} data-step={step}
-        value={text ?? (expr !== undefined ? `=${expr}` : value === undefined || value === null ? '' : String(value))}
-        placeholder={disabled ? undefined : 'number, or =expression'}
-        className={expr !== undefined ? 'font-mono' : undefined}
-        onChange={(e) => {
-          const t = e.target.value
-          setText(t)
-          if (t.trim().startsWith('=')) {
-            const src = t.trim().slice(1).trim()
-            if (src) onChange(setExprAt(feature, path, src))
-            return
-          }
-          if (t.trim() === '') { if (empty) plain(undefined); return }
-          const n = Number(t.replace(',', '.'))
-          if (Number.isFinite(n)) plain(n)
-        }}
-        onBlur={() => setText(null)}
-      />
-      {expr !== undefined && <p className="mt-0.5 text-xs text-muted-foreground">= {value === undefined || value === null ? '—' : Number(value.toFixed(4))}</p>}
-    </div>
-  )
-}
 
 function LoopEditor({ loop, path, onChange, readOnly }: { loop: Loop; path: string; onChange: (l: Loop) => void; readOnly: boolean }) {
   const ctx = useContext(FeatureCtx)
@@ -127,6 +84,12 @@ function ProfileEditor({ profile, path, onChange, readOnly }: { profile: Profile
         </FormField>
         <FormField label="Offset (mm)"><Num path={`${path}.offset`} disabled={readOnly} value={profile.offset} /></FormField>
       </div>
+      {/* The outline comes either from typed shapes or from a sketch held by constraints */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm">Constrained sketch (dimensions and rules)</span>
+        <Switch disabled={readOnly} checked={!!profile.sketch} onCheckedChange={v => onChange(v ? { ...profile, sketch: rectTemplate() } : { ...profile, sketch: undefined })} />
+      </div>
+      {profile.sketch ? <SketchEditor profile={profile} path={path} readOnly={readOnly} onChange={onChange} /> : <>
       <LoopEditor loop={profile.outer} path={`${path}.outer`} readOnly={readOnly} onChange={outer => onChange({ ...profile, outer })} />
       {(profile.inner ?? []).map((l, i) => (
         <div key={i}>
@@ -138,6 +101,7 @@ function ProfileEditor({ profile, path, onChange, readOnly }: { profile: Profile
         </div>
       ))}
       {!readOnly && <button type="button" className="text-xs underline" onClick={() => onChange({ ...profile, inner: [...(profile.inner ?? []), defaultLoop('CIRCLE')] })}>Cut a hole in the sketch</button>}
+      </>}
     </div>
   )
 }

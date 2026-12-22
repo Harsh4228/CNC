@@ -69,6 +69,39 @@ describe('CAD model document', () => {
     expect(cadDocSchema.safeParse({ ...ok, rollbackTo: 'gone' }).success).toBe(false)
     expect(cadDocSchema.safeParse({ ...ok, features: [{ ...block, mode: 'XOR' }] }).success).toBe(false)
   })
+  const sketch = {
+    points: [{ id: 'a', x: 0, y: 0, fixed: true }, { id: 'b', x: 40, y: 0 }, { id: 'c', x: 40, y: 20 }, { id: 'd', x: 0, y: 20 }, { id: 'o', x: 20, y: 10 }],
+    entities: [
+      { id: 'l1', t: 'LINE', a: 'a', b: 'b' }, { id: 'l2', t: 'LINE', a: 'b', b: 'c' }, { id: 'l3', t: 'LINE', a: 'c', b: 'd' }, { id: 'l4', t: 'LINE', a: 'd', b: 'a' },
+      { id: 'arc', t: 'ARC', a: 'b', b: 'c', c: 'o', ccw: false }, { id: 'hole', t: 'CIRCLE', c: 'o', r: 4 },
+    ],
+    constraints: [
+      { id: 'k1', t: 'HORIZONTAL', e: 'l1' }, { id: 'k2', t: 'VERTICAL', e: 'l2' }, { id: 'k3', t: 'DISTANCE', p: 'a', q: 'b', value: 40 },
+      { id: 'k4', t: 'COINCIDENT', p: 'b', q: 'c' }, { id: 'k5', t: 'X', p: 'a', value: 0 }, { id: 'k6', t: 'Y', p: 'a', value: 0 },
+      { id: 'k7', t: 'PARALLEL', e: 'l1', f: 'l3' }, { id: 'k8', t: 'PERPENDICULAR', e: 'l1', f: 'l2' }, { id: 'k9', t: 'EQUAL', e: 'l1', f: 'l3' },
+      { id: 'k10', t: 'ANGLE', e: 'l1', f: 'l2', value: 90 }, { id: 'k11', t: 'RADIUS', e: 'hole', value: 4 }, { id: 'k12', t: 'TANGENT', e: 'l1', f: 'hole' },
+      { id: 'k13', t: 'POINT_ON_LINE', p: 'o', e: 'l1' }, { id: 'k14', t: 'POINT_ON_CIRCLE', p: 'b', e: 'arc' }, { id: 'k15', t: 'MIDPOINT', p: 'o', e: 'l1' },
+      { id: 'k16', t: 'SYMMETRIC', p: 'b', q: 'c', e: 'l1' }, { id: 'k17', t: 'VERTICAL', e: 'l4' },
+    ],
+  }
+  const withSketch = (sk: unknown) => ({ version: 1, features: [{ ...block, profile: { ...block.profile, sketch: sk } }] })
+  test('accepts a constrained sketch with every kind of constraint', () => {
+    expect(cadDocSchema.safeParse(withSketch(sketch)).success).toBe(true)
+    expect(cadDocSchema.safeParse({ version: 1, features: [{ id: 'l', type: 'LOFT', sections: [{ ...block.profile, sketch }, block.profile], mode: 'ADD' }] }).success).toBe(true)
+  })
+  test('rejects a sketch the solver could not read', () => {
+    const bad = (patch: (s: typeof sketch) => unknown) => cadDocSchema.safeParse(withSketch(patch(structuredClone(sketch)))).success
+    expect(bad(s => ({ ...s, constraints: [{ id: 'k', t: 'MAGIC', e: 'l1' }] }))).toBe(false)
+    expect(bad(s => ({ ...s, points: [{ id: 'bad id', x: 0, y: 0 }] }))).toBe(false)
+    expect(bad(s => ({ ...s, points: [{ id: 'a', x: Number.NaN, y: 0 }] }))).toBe(false)
+    expect(bad(s => ({ ...s, points: [{ id: 'a', x: 1e9, y: 0 }] }))).toBe(false)
+    expect(bad(s => ({ ...s, entities: [{ id: 'c', t: 'CIRCLE', c: 'o', r: -1 }] }))).toBe(false)
+    expect(bad(s => ({ ...s, constraints: [{ id: 'k', t: 'DISTANCE', p: 'a', q: 'b', value: -3 }] }))).toBe(false)
+    expect(bad(s => ({ ...s, constraints: [{ id: 'k', t: 'RADIUS', e: 'hole', value: 0 }] }))).toBe(false)
+    expect(bad(s => ({ ...s, constraints: [{ id: 'k', t: 'ANGLE', e: 'l1', f: 'l2', value: 900 }] }))).toBe(false)
+    expect(bad(s => ({ ...s, points: Array.from({ length: 201 }, (_, i) => ({ id: `p${i}`, x: 0, y: 0 })) }))).toBe(false)
+    expect(bad(s => ({ ...s, constraints: Array.from({ length: 401 }, (_, i) => ({ id: `k${i}`, t: 'HORIZONTAL', e: 'l1' })) }))).toBe(false)
+  })
   test('a saved model needs a name', () => {
     expect(cadModelSchema.safeParse({ name: '', doc: { version: 1, features: [] } }).success).toBe(false)
     expect(cadModelSchema.safeParse({ name: 'Bracket', doc: { version: 1, features: [] } }).success).toBe(true)

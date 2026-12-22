@@ -2,6 +2,7 @@
 // compared and tested without loading the 22 MB geometry kernel. Units are millimetres, degrees.
 // Frame: sketches live on a plane (XY, XZ or YZ) moved along its normal by `offset`.
 
+import type { SketchDef } from './cadSketch'
 import { tapDrillOf } from './cadThreads'
 
 export type PlaneName = 'XY' | 'XZ' | 'YZ'
@@ -24,8 +25,11 @@ export type PathSeg =
   /** Smooth curve through the points */
   | { t: 'S'; through: Pt[] }
 
-/** A profile: one outer loop and the holes cut in it */
-export interface Profile { plane: PlaneName; offset: number; outer: Loop; inner?: Loop[] }
+/**
+ * A profile: one outer loop and the holes cut in it. With `sketch`, the outline and holes come from a constrained sketch
+ * (cadSketch.ts) and `outer` / `inner` are kept equal to its solution (cadParams.resolveDoc writes them).
+ */
+export interface Profile { plane: PlaneName; offset: number; outer: Loop; inner?: Loop[]; sketch?: SketchDef }
 
 /** ADD joins the shape to the solid, CUT removes it, INTERSECT keeps only what the solid and the shape share */
 export type Mode = 'ADD' | 'CUT' | 'INTERSECT'

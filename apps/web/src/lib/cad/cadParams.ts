@@ -2,7 +2,8 @@
 // part's parameters; changing a parameter moves everything that uses it. Pure functions, no kernel, no eval: the
 // expression is read by a small parser of its own (numbers, names, + - * / ^, brackets and a few functions).
 // Angles in sin / cos / tan and their inverses are in degrees, like every angle in the modeller.
-import type { CadDoc, DocProblem, Feature, Param } from './cadDoc'
+import type { CadDoc, DocProblem, Feature, Param, Profile } from './cadDoc'
+import { sketchLoops, solveSketch } from './cadSketch'
 import { getAt, setAt } from './cadFields'
 
 export const MAX_EXPR = 200
@@ -164,25 +165,47 @@ export function dropExprUnder<T extends Feature>(f: T, prefix: string): T {
 
 export interface Resolved { doc: CadDoc; problems: DocProblem[] }
 
+/** Where a feature keeps its profiles */
+export const profilePaths = (f: Feature): string[] =>
+  f.type === 'EXTRUDE' || f.type === 'REVOLVE' || f.type === 'SWEEP' ? ['profile'] : f.type === 'LOFT' ? ['sections.0', 'sections.1'] : []
+
+const sketchOf = (f: Feature, path: string) => (getAt(f, path) as Profile | undefined)?.sketch
+
+/** Solve the constrained sketches of a feature: their outline and holes become the profile's loops */
+function solveSketches(f: Feature, problems: DocProblem[]): Feature {
+  let out = f
+  for (const path of profilePaths(f)) {
+    const prof = getAt(out, path) as Profile | undefined
+    if (!prof?.sketch) continue
+    const sol = solveSketch(prof.sketch)
+    const loops = sketchLoops(sol)
+    if ('error' in loops) { if (!problems.some(x => x.id === f.id)) problems.push({ id: f.id, message: `Sketch: ${loops.error}` }); continue }
+    out = setAt(out, path, { ...prof, sketch: sol.def, outer: loops.outer, inner: loops.inner.length ? loops.inner : undefined })
+  }
+  return out
+}
+
 /**
  * Every expression evaluated and its number written into the feature, so the saved tree always holds plain numbers
  * that agree with the parameters. A failing expression keeps the number it had and is reported on its feature.
  */
 export function resolveDoc(doc: CadDoc): Resolved {
   const hasExpr = doc.features.some(f => f.expr && Object.keys(f.expr).length)
-  if (!hasExpr && !(doc.params?.length)) return { doc, problems: [] }
+  const hasSketch = doc.features.some(f => profilePaths(f).some(p => sketchOf(f, p)))
+  if (!hasExpr && !hasSketch && !(doc.params?.length)) return { doc, problems: [] }
   const { values } = evalParams(doc.params)
   const problems: DocProblem[] = []
   const features = doc.features.map(f => {
-    if (!f.expr) return f
+    if (!f.expr && !profilePaths(f).some(p => sketchOf(f, p))) return f
     let out: Feature = f
-    for (const [path, src] of Object.entries(f.expr)) {
+    for (const [path, src] of Object.entries(f.expr ?? {})) {
       const r = evalExpr(src, values)
       if ('error' in r) { if (!problems.some(x => x.id === f.id)) problems.push({ id: f.id, message: `"${src}": ${r.error}` }); continue }
       if (typeof getAt(out, path) !== 'number' && getAt(out, path) !== null && getAt(out, path) !== undefined) continue // not a number field: ignore a stray key
       if (getAt(out, path) !== r.value) out = setAt(out, path, r.value)
     }
-    return out
+    // Dimensions are now numbers: solve the sketches from them
+    return solveSketches(out, problems)
   })
   return { doc: features.some((f, i) => f !== doc.features[i]) ? { ...doc, features } : doc, problems }
 }
