@@ -10,7 +10,7 @@ const pt = z.tuple([n(), n()])
 const id = z.string().trim().min(1).max(40).regex(/^[A-Za-z0-9._-]+$/)
 const axis = z.enum(['X', 'Y', 'Z'])
 const plane = z.enum(['XY', 'XZ', 'YZ'])
-const mode = z.enum(['ADD', 'CUT'])
+const mode = z.enum(['ADD', 'CUT', 'INTERSECT'])
 
 const pathSeg = z.discriminatedUnion('t', [
   z.object({ t: z.literal('L'), to: pt }),
@@ -30,7 +30,15 @@ const loop = z.discriminatedUnion('kind', [
 
 const profile = z.object({ plane, offset: n(), outer: loop, inner: z.array(loop).max(100).optional() })
 
-const base = { id, name: z.string().trim().max(100).optional(), suppressed: z.boolean().optional() }
+// An expression ("width / 2 + 3") for a number of the feature, by the number's dotted path. It is only stored here: the
+// modeller reads it and keeps the plain number beside it up to date, so nothing on the server ever evaluates it.
+const exprPath = z.string().regex(/^[A-Za-z0-9_.]{1,60}$/)
+const exprText = z.string().trim().min(1).max(200)
+const expr = z.record(exprPath, exprText).refine(o => Object.keys(o).length <= 30, 'Too many expressions on one feature')
+
+const base = { id, name: z.string().trim().max(100).optional(), suppressed: z.boolean().optional(), expr: expr.optional() }
+
+const param = z.object({ name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/), expr: exprText })
 
 const feature = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('EXTRUDE'), profile, depth: pos(), symmetric: z.boolean().optional(), mode, draft: n(-45, 45).optional(), twist: n(-3600, 3600).optional() }),
@@ -39,6 +47,7 @@ const feature = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('LOFT'), sections: z.array(profile).length(2), ruled: z.boolean().optional(), mode }),
   z.object({
     ...base, type: z.literal('HOLE'), x: n(), y: n(), dia: pos(), depth: pos().nullable(), face: z.enum(['TOP', 'BOTTOM']),
+    thread: z.string().regex(/^M\d{1,2}(\.\d)?(x\d(\.\d{1,2})?)?$/).optional(),
     cbore: z.object({ dia: pos(), depth: pos() }).optional(), csk: z.object({ dia: pos(), angle: z.number().min(10).max(170) }).optional(),
   }),
   z.object({ ...base, type: z.literal('BOX'), cx: n(), cy: n(), cz: n(), w: pos(), l: pos(), h: pos(), mode }),
@@ -56,11 +65,16 @@ const feature = z.discriminatedUnion('type', [
 ])
 
 export const MAX_FEATURES = 300
+export const MAX_PARAMS = 100
 
 export const cadDocSchema = z.object({
   version: z.literal(1),
   features: z.array(feature).max(MAX_FEATURES),
+  params: z.array(param).max(MAX_PARAMS).optional(),
+  rollbackTo: id.optional(),
 }).refine(d => new Set(d.features.map(f => f.id)).size === d.features.length, 'Two features have the same id')
+  .refine(d => new Set((d.params ?? []).map(p => p.name)).size === (d.params ?? []).length, 'Two parameters have the same name')
+  .refine(d => d.rollbackTo === undefined || d.features.some(f => f.id === d.rollbackTo), 'The stop marker is on a feature that is not there')
   .refine(d => JSON.stringify(d).length <= 400_000, 'This model is too large to keep')
 
 export const cadModelSchema = z.object({

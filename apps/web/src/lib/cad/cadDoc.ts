@@ -2,6 +2,8 @@
 // compared and tested without loading the 22 MB geometry kernel. Units are millimetres, degrees.
 // Frame: sketches live on a plane (XY, XZ or YZ) moved along its normal by `offset`.
 
+import { tapDrillOf } from './cadThreads'
+
 export type PlaneName = 'XY' | 'XZ' | 'YZ'
 export type Pt = [number, number]
 
@@ -25,18 +27,27 @@ export type PathSeg =
 /** A profile: one outer loop and the holes cut in it */
 export interface Profile { plane: PlaneName; offset: number; outer: Loop; inner?: Loop[] }
 
-export type Mode = 'ADD' | 'CUT'
+/** ADD joins the shape to the solid, CUT removes it, INTERSECT keeps only what the solid and the shape share */
+export type Mode = 'ADD' | 'CUT' | 'INTERSECT'
 
 export type Selector = 'ALL' | 'VERTICAL' | 'HORIZONTAL' | 'TOP' | 'BOTTOM' | 'CIRCULAR'
 
-export interface Base { id: string; name?: string; suppressed?: boolean }
+/**
+ * `expr` maps a dotted path of a number in the feature ("depth", "profile.outer.w") to an expression of the part's
+ * parameters. The number itself is always kept up to date beside it (see cadParams.resolveDoc).
+ */
+export interface Base { id: string; name?: string; suppressed?: boolean; expr?: Record<string, string> }
+
+/** A named value of the part: its expression may use the parameters above it */
+export interface Param { name: string; expr: string }
 
 export type Feature = Base & (
   | { type: 'EXTRUDE'; profile: Profile; depth: number; symmetric?: boolean; mode: Mode; draft?: number; twist?: number }
   | { type: 'REVOLVE'; profile: Profile; angle: number; axis: 'X' | 'Y' | 'Z'; mode: Mode }
   | { type: 'SWEEP'; profile: Profile; path: Loop; mode: Mode }
   | { type: 'LOFT'; sections: Profile[]; ruled?: boolean; mode: Mode }
-  | { type: 'HOLE'; x: number; y: number; dia: number; depth: number | null; face: 'TOP' | 'BOTTOM'; cbore?: { dia: number; depth: number }; csk?: { dia: number; angle: number } }
+  /** `thread` ("M8", "M10x1.25"): a tapped hole, drilled at its tap-drill diameter; `dia` is then not used */
+  | { type: 'HOLE'; x: number; y: number; dia: number; depth: number | null; face: 'TOP' | 'BOTTOM'; thread?: string; cbore?: { dia: number; depth: number }; csk?: { dia: number; angle: number } }
   | { type: 'BOX'; cx: number; cy: number; cz: number; w: number; l: number; h: number; mode: Mode }
   | { type: 'CYLINDER'; cx: number; cy: number; cz: number; r: number; h: number; axis: 'X' | 'Y' | 'Z'; mode: Mode }
   | { type: 'SPHERE'; cx: number; cy: number; cz: number; r: number; mode: Mode }
@@ -53,7 +64,11 @@ export type Feature = Base & (
 
 export type FeatureType = Feature['type']
 
-export interface CadDoc { version: 1; features: Feature[] }
+/**
+ * `params`: named values the features' expressions use. `rollbackTo`: the model is built only up to and including this
+ * feature (the later ones wait, unchanged) — to look at, or edit, an earlier state of the part.
+ */
+export interface CadDoc { version: 1; features: Feature[]; params?: Param[]; rollbackTo?: string }
 
 export const emptyDoc = (): CadDoc => ({ version: 1, features: [] })
 
@@ -94,7 +109,10 @@ export function featureProblem(f: Feature, ids: Set<string>): string | null {
     case 'REVOLVE': return profileProblem(f.profile) ?? (!(f.angle > 0 && f.angle <= 360) ? 'Angle must be 1 to 360°' : null)
     case 'SWEEP': return profileProblem(f.profile) ?? loopProblem(f.path)
     case 'LOFT': return f.sections.length !== 2 ? 'A loft joins exactly 2 sections' : f.sections.map(profileProblem).find(Boolean) ?? null
-    case 'HOLE': return !(f.dia > 0) ? 'Hole diameter must be above 0' : f.depth !== null && !(f.depth > 0) ? 'Depth must be above 0' : f.cbore && f.cbore.dia <= f.dia ? 'The counterbore must be wider than the hole' : f.csk && f.csk.dia <= f.dia ? 'The countersink must be wider than the hole' : null
+    case 'HOLE': {
+      const d = holeDia(f)
+      return f.thread && tapDrillOf(f.thread) === null ? `Unknown thread size "${f.thread}"` : !(d > 0) ? 'Hole diameter must be above 0' : f.depth !== null && !(f.depth > 0) ? 'Depth must be above 0' : f.cbore && f.cbore.dia <= d ? 'The counterbore must be wider than the hole' : f.csk && f.csk.dia <= d ? 'The countersink must be wider than the hole' : null
+    }
     case 'BOX': return !(f.w > 0 && f.l > 0 && f.h > 0) ? 'A block needs all three sizes above 0' : null
     case 'CYLINDER': return !(f.r > 0 && f.h > 0) ? 'A cylinder needs a radius and a height above 0' : null
     case 'SPHERE': return !(f.r > 0) ? 'A sphere needs a radius above 0' : null
@@ -107,6 +125,16 @@ export function featureProblem(f: Feature, ids: Set<string>): string | null {
     case 'SCALE': return !(f.factor > 0) ? 'Scale must be above 0' : null
     default: return null
   }
+}
+
+/** The diameter a hole is drilled to: the tap drill of its thread, or its own diameter */
+export const holeDia = (f: Extract<Feature, { type: 'HOLE' }>): number => (f.thread ? tapDrillOf(f.thread) : null) ?? f.dia
+
+/** How many features are built: all of them, or up to and including the rollback marker */
+export function builtCount(doc: CadDoc): number {
+  if (!doc.rollbackTo) return doc.features.length
+  const i = doc.features.findIndex(f => f.id === doc.rollbackTo)
+  return i < 0 ? doc.features.length : i + 1
 }
 
 export interface DocProblem { id: string; message: string }

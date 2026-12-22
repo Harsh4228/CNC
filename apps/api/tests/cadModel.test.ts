@@ -45,6 +45,30 @@ describe('CAD model document', () => {
     const many = Array.from({ length: 301 }, (_, i) => ({ ...hole, id: `h${i}` }))
     expect(cadDocSchema.safeParse({ version: 1, features: many }).success).toBe(false)
   })
+  test('accepts parameters, expressions, intersect, a tapped hole and a stop marker', () => {
+    const doc = {
+      version: 1,
+      params: [{ name: 'width', expr: '40' }, { name: 'half', expr: 'width / 2' }],
+      rollbackTo: 'h',
+      features: [{ ...block, expr: { depth: 'half / 2', 'profile.outer.w': 'width' } }, { ...hole, thread: 'M8' }, { ...hole, id: 'h2', thread: 'M10x1.25' },
+        { id: 'c', type: 'CYLINDER', cx: 0, cy: 0, cz: 0, r: 8, h: 10, axis: 'Z', mode: 'INTERSECT' }],
+    }
+    expect(cadDocSchema.safeParse(doc).success).toBe(true)
+  })
+  test('rejects bad parameters, expressions, thread sizes and a stop marker that points nowhere', () => {
+    const ok = { version: 1, features: [block] }
+    expect(cadDocSchema.safeParse({ ...ok, params: [{ name: '2x', expr: '1' }] }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, params: [{ name: 'a b', expr: '1' }] }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, params: [{ name: 'a', expr: '1' }, { name: 'a', expr: '2' }] }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, params: [{ name: 'a', expr: 'x'.repeat(201) }] }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, params: Array.from({ length: 101 }, (_, i) => ({ name: `p${i}`, expr: '1' })) }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, features: [{ ...block, expr: { 'depth; drop': '1' } }] }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, features: [{ ...block, expr: { depth: '' } }] }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, features: [{ ...hole, thread: 'M8; DROP' }] }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, features: [{ ...hole, thread: 'UNC1/4' }] }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, rollbackTo: 'gone' }).success).toBe(false)
+    expect(cadDocSchema.safeParse({ ...ok, features: [{ ...block, mode: 'XOR' }] }).success).toBe(false)
+  })
   test('a saved model needs a name', () => {
     expect(cadModelSchema.safeParse({ name: '', doc: { version: 1, features: [] } }).success).toBe(false)
     expect(cadModelSchema.safeParse({ name: 'Bracket', doc: { version: 1, features: [] } }).success).toBe(true)

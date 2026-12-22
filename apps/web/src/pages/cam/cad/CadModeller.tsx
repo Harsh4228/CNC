@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Eye, EyeOff, FileOutput, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Eye, EyeOff, FileOutput, Flag, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,12 +17,14 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cadApi, camApi } from '@/lib/api'
-import { type CadDoc, type Feature, type FeatureType, FEATURE_LABEL, docProblems } from '@/lib/cad/cadDoc'
+import { type CadDoc, type Feature, type FeatureType, FEATURE_LABEL, builtCount, docProblems, holeDia } from '@/lib/cad/cadDoc'
+import { resolveDoc } from '@/lib/cad/cadParams'
 import { FIELDS, REPEATABLE, newFeature } from '@/lib/cad/cadFields'
 import { type CadResult, useCadKernel } from '@/lib/cad/useCadKernel'
 import { apiMessage } from '@/lib/errors'
 import { CadView } from './CadView'
 import { FeatureForm } from './CadFeatureForm'
+import { CadParams } from './CadParams'
 
 const GROUPS: { label: string; types: FeatureType[] }[] = [
   { label: 'Sketch features', types: ['EXTRUDE', 'REVOLVE', 'SWEEP', 'LOFT'] },
@@ -31,11 +33,13 @@ const GROUPS: { label: string; types: FeatureType[] }[] = [
   { label: 'Repeat and move', types: ['PATTERN_LINEAR', 'PATTERN_CIRCULAR', 'MIRROR', 'TRANSLATE', 'ROTATE', 'SCALE'] },
 ]
 
+const modeText = (m: 'ADD' | 'CUT' | 'INTERSECT') => m === 'CUT' ? 'cut' : m === 'INTERSECT' ? 'overlap' : 'add'
+
 const summary = (f: Feature): string => {
   switch (f.type) {
-    case 'EXTRUDE': return `${f.profile.outer.kind.toLowerCase()} · ${f.depth} mm · ${f.mode === 'CUT' ? 'cut' : 'add'}`
-    case 'REVOLVE': return `${f.angle}° about ${f.axis} · ${f.mode === 'CUT' ? 'cut' : 'add'}`
-    case 'HOLE': return `Ø${f.dia} at ${f.x}, ${f.y}${f.depth === null ? ' · through' : ` · ${f.depth} deep`}`
+    case 'EXTRUDE': return `${f.profile.outer.kind.toLowerCase()} · ${f.depth} mm · ${modeText(f.mode)}`
+    case 'REVOLVE': return `${f.angle}° about ${f.axis} · ${modeText(f.mode)}`
+    case 'HOLE': return `${f.thread ? `${f.thread} tapped, drill Ø${holeDia(f)}` : `Ø${f.dia}`} at ${f.x}, ${f.y}${f.depth === null ? ' · through' : ` · ${f.depth} deep`}`
     case 'FILLET': return `R${f.radius} · ${f.edges.toLowerCase()}`
     case 'CHAMFER': return `${f.distance} mm · ${f.edges.toLowerCase()}`
     case 'BOX': return `${f.w} × ${f.l} × ${f.h}`
@@ -61,7 +65,7 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
   const kernel = useCadKernel()
 
   const [name, setName] = useState(model.name)
-  const [doc, setDoc] = useState<CadDoc>(model.doc)
+  const [doc, setDoc] = useState<CadDoc>(() => resolveDoc(model.doc).doc)
   const [selected, setSelected] = useState<string | null>(model.doc.features.at(-1)?.id ?? null)
   const [past, setPast] = useState<CadDoc[]>([])
   const [future, setFuture] = useState<CadDoc[]>([])
@@ -72,7 +76,13 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
   const [stepRevId, setStepRevId] = useState(model.stepRevisionId)
 
   const dirty = JSON.stringify({ name, doc }) !== savedJson
-  const problems = useMemo(() => new Map(docProblems(doc).map(p => [p.id, p.message])), [doc])
+  const problems = useMemo(() => {
+    const r = resolveDoc(doc)
+    return new Map([...docProblems(r.doc), ...r.problems].map(p => [p.id, p.message]))
+  }, [doc])
+  // Features after the stop marker wait: they are neither built nor an error
+  const built = builtCount(doc)
+  const partial = built < doc.features.length
 
   // Rebuild a moment after the last change; a newer change makes an older answer stale
   const stamp = useRef(0)
@@ -89,16 +99,23 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
   const change = useCallback((next: CadDoc) => {
     setPast(p => [...p.slice(-49), doc])
     setFuture([])
-    setDoc(next)
+    // the numbers of expressions follow the parameters, so the saved tree always agrees with them
+    setDoc(resolveDoc(next).doc)
   }, [doc])
   const undo = () => { const p = past.at(-1); if (p) { setFuture(f => [doc, ...f]); setPast(past.slice(0, -1)); setDoc(p) } }
   const redo = () => { const f = future[0]; if (f) { setPast(p => [...p, doc]); setFuture(future.slice(1)); setDoc(f) } }
 
   const add = (type: FeatureType) => {
     const f = newFeature(type, doc)
-    change({ ...doc, features: [...doc.features, f] })
+    // With a stop marker the new feature goes right after it, and the marker moves onto it
+    if (doc.rollbackTo) {
+      const at = builtCount(doc)
+      change({ ...doc, features: [...doc.features.slice(0, at), f, ...doc.features.slice(at)], rollbackTo: f.id })
+    } else change({ ...doc, features: [...doc.features, f] })
     setSelected(f.id)
   }
+  // The stop marker: build only up to this feature (click it again to build everything)
+  const toggleStop = (fid: string) => change({ ...doc, rollbackTo: doc.rollbackTo === fid ? undefined : fid })
   const update = (f: Feature) => change({ ...doc, features: doc.features.map(x => x.id === f.id ? f : x) })
   const move = (i: number, d: -1 | 1) => {
     const list = [...doc.features]
@@ -108,7 +125,10 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
     change({ ...doc, features: list })
   }
   const remove = (fid: string) => {
-    change({ ...doc, features: doc.features.filter(f => f.id !== fid) })
+    const at = doc.features.findIndex(f => f.id === fid)
+    // the marker was on it: it moves to the feature before it
+    const rollbackTo = doc.rollbackTo === fid ? doc.features[at - 1]?.id : doc.rollbackTo
+    change({ ...doc, features: doc.features.filter(f => f.id !== fid), rollbackTo })
     if (selected === fid) setSelected(null)
   }
 
@@ -153,6 +173,7 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
 
   const current = doc.features.find(f => f.id === selected) ?? null
   const status = (fid: string) => {
+    if (doc.features.findIndex(f => f.id === fid) >= built) return null
     const bad = problems.get(fid) ?? result?.features.find(f => f.id === fid && !f.ok)?.message
     return bad ?? null
   }
@@ -170,8 +191,8 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
             <Button variant="outline" size="icon" aria-label="Undo" onClick={undo} disabled={!past.length}><Undo2 className="h-4 w-4" /></Button>
             <Button variant="outline" size="icon" aria-label="Redo" onClick={redo} disabled={!future.length}><Redo2 className="h-4 w-4" /></Button>
             <Button variant="outline" onClick={() => save.mutate()} disabled={!dirty || !name.trim() || save.isPending}><Save className="mr-2 h-4 w-4" />{save.isPending ? 'Saving…' : dirty ? 'Save' : 'Saved'}</Button>
-            <Button onClick={() => makeStep.mutate()} disabled={!result?.mesh || failed > 0 || makeStep.isPending || !name.trim()}
-              title={failed ? 'Fix the features marked in red first' : undefined}>
+            <Button onClick={() => makeStep.mutate()} disabled={!result?.mesh || failed > 0 || partial || makeStep.isPending || !name.trim()}
+              title={partial ? 'The part is built only up to the stop marker: clear the marker first' : failed ? 'Fix the features marked in red first' : undefined}>
               <FileOutput className="mr-2 h-4 w-4" />{makeStep.isPending ? 'Making…' : 'Make STEP for CAM'}
             </Button>
           </div>
@@ -200,7 +221,7 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
             {doc.features.map((f, i) => {
               const bad = status(f.id)
               return (
-                <li key={f.id} className={`flex items-center gap-1 px-2 py-1.5 ${f.id === selected ? 'bg-muted' : ''}`}>
+                <li key={f.id} className={`flex items-center gap-1 px-2 py-1.5 ${f.id === selected ? 'bg-muted' : ''} ${i >= built ? 'opacity-50' : ''}`}>
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSelected(f.id)}>
                     <span className="flex items-center gap-1.5 text-sm font-medium">
                       {bad && !f.suppressed ? <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-destructive" /> : <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
@@ -212,6 +233,10 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
                     <span className="flex shrink-0">
                       <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Move down" disabled={i === doc.features.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                      <Button variant="ghost" size="icon" className={`h-7 w-7 ${doc.rollbackTo === f.id ? 'text-amber-600' : ''}`} aria-pressed={doc.rollbackTo === f.id}
+                        aria-label={doc.rollbackTo === f.id ? 'Clear the stop marker' : 'Build only up to here'} title={doc.rollbackTo === f.id ? 'Stop marker here — click to build everything' : 'Build only up to here'} onClick={() => toggleStop(f.id)}>
+                        <Flag className={`h-3.5 w-3.5 ${doc.rollbackTo === f.id ? 'fill-amber-500' : ''}`} />
+                      </Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={f.suppressed ? 'Show feature' : 'Hide feature'} onClick={() => update({ ...f, suppressed: !f.suppressed } as Feature)}>
                         {f.suppressed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                       </Button>
@@ -222,6 +247,8 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
               )
             })}
           </ol>
+          {partial && <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-900">Built only up to feature {built}. The ones after it wait, unchanged.</p>}
+          <CadParams doc={doc} readOnly={!canUse} onChange={params => change({ ...doc, params: params.length ? params : undefined })} />
         </div>
 
         {/* The view */}

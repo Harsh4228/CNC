@@ -2,6 +2,7 @@
 // Pure data and small helpers, so the form can be generated and tested without a browser or the kernel.
 import type { CadDoc, Feature, FeatureType, Loop, Profile } from './cadDoc'
 import { newFeatureId } from './cadDoc'
+import { THREADS } from './cadThreads'
 
 export type LoopKind = Loop['kind']
 export const LOOP_KINDS: { value: LoopKind; label: string }[] = [
@@ -36,7 +37,9 @@ export type Field =
   | { path: string; label: string; kind: 'ref' }
 
 const opts = (...v: string[]) => v.map(x => ({ value: x, label: x }))
-const MODE: Field = { path: 'mode', label: 'Adds or cuts', kind: 'select', options: [{ value: 'ADD', label: 'Adds material' }, { value: 'CUT', label: 'Cuts material' }] }
+const MODE: Field = { path: 'mode', label: 'Adds or cuts', kind: 'select', options: [
+  { value: 'ADD', label: 'Adds material' }, { value: 'CUT', label: 'Cuts material' }, { value: 'INTERSECT', label: 'Keeps only the overlap' },
+] }
 const EDGES: Field = { path: 'edges', label: 'Edges', kind: 'select', options: [
   { value: 'ALL', label: 'All edges' }, { value: 'VERTICAL', label: 'Vertical edges' }, { value: 'HORIZONTAL', label: 'Edges across' },
   { value: 'TOP', label: 'Top edges' }, { value: 'BOTTOM', label: 'Bottom edges' }, { value: 'CIRCULAR', label: 'Round edges' },
@@ -63,6 +66,7 @@ export const FIELDS: Record<FeatureType, Field[]> = {
   HOLE: [
     { path: 'face', label: 'From the', kind: 'select', options: [{ value: 'TOP', label: 'Top face' }, { value: 'BOTTOM', label: 'Bottom face' }] },
     { path: 'x', label: 'X', kind: 'number', unit: 'mm' }, { path: 'y', label: 'Y', kind: 'number', unit: 'mm' },
+    { path: 'thread', label: 'Tapped (thread size sets the diameter)', kind: 'select', options: [{ value: '', label: 'Plain hole' }, ...THREADS.map(t => ({ value: t.name, label: `${t.name} — drill Ø${t.tapDrill}` }))] },
     { path: 'dia', label: 'Diameter', kind: 'number', min: 0.001, unit: 'mm' }, { path: 'depth', label: 'Depth (empty = through)', kind: 'through', unit: 'mm' },
     { path: 'cbore.dia', label: 'Counterbore diameter', kind: 'through', unit: 'mm' }, { path: 'cbore.depth', label: 'Counterbore depth', kind: 'through', unit: 'mm' },
     { path: 'csk.dia', label: 'Countersink diameter', kind: 'through', unit: 'mm' }, { path: 'csk.angle', label: 'Countersink angle', kind: 'through', unit: '°' },
