@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, SlidersHorizontal } from 'lucide-react'
+import { Plus, Eye, Printer, SlidersHorizontal } from 'lucide-react'
 import { QuoteSettingsDialog } from '@/components/sales/QuoteSettingsDialog'
 import { usePermissions } from '@/hooks/usePermissions'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -76,9 +76,14 @@ export default function QuotationList() {
       id: 'actions',
       header: '',
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => navigate(`/sales/quotations/${row.original.id}`)}>
-          <Eye className="mr-1 h-3 w-3" />View
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={() => navigate(`/sales/quotations/${row.original.id}`)}>
+            <Eye className="mr-1 h-3 w-3" />View
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => window.open(`/sales/quotations/${row.original.id}/print`, '_blank')} aria-label={`Print quotation ${row.original.quotNo}`}>
+            <Printer className="mr-1 h-3 w-3" />Print
+          </Button>
+        </div>
       ),
     },
   ]
