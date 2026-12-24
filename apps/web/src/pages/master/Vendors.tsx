@@ -113,7 +113,7 @@ export default function Vendors() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search by name, contact or city…"
+        searchPlaceholder="Search by vendor name or code…"
         emptyMessage="None found. Clear the search or filters, or press New Vendor at the top to add one."
         onRowClick={(row) => navigate(`/master/vendors/${row.id}`)}
        {...del.tableProps} toolbar={del.button}/>
