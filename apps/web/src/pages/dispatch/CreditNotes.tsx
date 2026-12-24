@@ -23,7 +23,7 @@ import { EinvoiceDialog, type EinvoiceTarget } from '@/components/dispatch/Einvo
 
 interface Row {
   id: string; noteNo: string; noteDate: string; reason: CreditReason; totalAmount: string; status: string
-  invNo: string; customerName: string; irn: string | null
+  invNo: string; invoiceStatus: string; customerName: string; irn: string | null
 }
 
 export default function CreditNotes() {
@@ -73,9 +73,13 @@ export default function CreditNotes() {
           const r = row.original
           const open = () => navigate(`/dispatch/credit-notes/${r.id}/print`)
           const draft = editable && r.status === 'DRAFT'
+          // A draft whose invoice was cancelled can never be issued: say so instead of offering Issue
+          const stranded = r.status === 'DRAFT' && r.invoiceStatus === 'CANCELLED'
           return (
             <div className="flex items-center justify-end gap-2" onClick={(ev) => ev.stopPropagation()}>
-              {draft
+              {stranded
+                ? <span className="text-xs font-medium text-destructive">Invoice cancelled</span>
+                : draft
                 ? <Button size="sm" onClick={() => setIssueRow(r)}>Issue</Button>
                 : <Button variant="outline" size="sm" onClick={open}><FileText className="mr-1 h-3 w-3" />Print</Button>}
               <MoreMenu iconOnly actions={[

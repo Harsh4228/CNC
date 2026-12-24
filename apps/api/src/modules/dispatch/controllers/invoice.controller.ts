@@ -7,8 +7,9 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, ne, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  dispatchNotes, dispatchItems, invoices, invoiceItems, payments, soItems, salesOrders, vendors, items,
+  dispatchNotes, dispatchItems, invoices, invoiceItems, payments, soItems, salesOrders, vendors, items, creditNotes,
 } from '@/db/schema'
+import { auditInTx } from '@/modules/auth/audit'
 import { generateNumber } from '@/utils/numberSequence'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -17,9 +18,9 @@ import { invoiceRef, type InvoiceStatus } from '../dispatch.types'
 import { round, num, money, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
 import { computeInvoiceTotals } from '../invoiceTotals'
 import { issuedCreditNotesOn } from './creditNote.controller'
-import { invoiceMoney, recordInvoicePayment } from '../invoiceLedger'
+import { invoiceMoney, lockInvoice, recordInvoicePayment } from '../invoiceLedger'
 import { activeCreditMovesOn, creditMovesOfInvoice } from '@/modules/finance/controllers/customerCredit.controller'
-import { balancePaise, isOpenInvoice } from '@/modules/finance/billMoney'
+import { balancePaise, invoiceCancelProblem, isOpenInvoice, toPaise } from '@/modules/finance/billMoney'
 import { qrImageOf } from './einvoice.controller'
 import { rulesOf } from '@/services/companySettings'
 
@@ -318,19 +319,29 @@ export const invoiceController = {
     try {
       const id = req.params.id
       const reason = req.body.reason as string | null | undefined
-      const [current] = await db.select({ status: invoices.status, paidAmount: invoices.paidAmount, notes: invoices.notes })
-        .from(invoices).where(eq(invoices.id, id)).limit(1)
-      if (!current) throw new AppError('Invoice not found', 404)
-      if (current.status === 'CANCELLED') throw new AppError('Invoice is already cancelled', 400)
-      if (num(current.paidAmount) > 0) throw new AppError('Cannot cancel an invoice with recorded payments', 400)
-      if (await issuedCreditNotesOn(db, id)) throw new AppError('This invoice has issued credit notes: cancel them first', 400)
-      if (await activeCreditMovesOn(db, id)) throw new AppError('Customer credit was used on or taken from this invoice: undo that in Finance → Receivables first', 400)
-      const [e] = await db.select({ irn: invoices.irn, irnCancelledAt: invoices.irnCancelledAt }).from(invoices).where(eq(invoices.id, id)).limit(1)
-      if (e?.irn && !e.irnCancelledAt) throw new AppError('This invoice has an IRN. Cancel it on the e-invoice portal (within 24 hours), mark it cancelled here, then cancel the invoice.', 400)
-      const notes = reason ? [current.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : current.notes
-      const [invoice] = await db.update(invoices).set({ status: 'CANCELLED', notes }).where(eq(invoices.id, id)).returning(invoiceRef)
-      const [billed] = await db.select({ soId: invoices.soId }).from(invoices).where(eq(invoices.id, id)).limit(1)
-      await syncSalesOrderStatus(db, billed?.soId)
+      const invoice = await db.transaction(async (tx) => {
+        // The invoice row lock: no payment, credit note or credit move can land on it while it is being cancelled
+        const inv = await lockInvoice(tx, id)
+        const [current] = await tx.select({ notes: invoices.notes, irn: invoices.irn, irnCancelledAt: invoices.irnCancelledAt, soId: invoices.soId })
+          .from(invoices).where(eq(invoices.id, id)).limit(1)
+        // A draft note left on a cancelled invoice could be issued later and reach Tally against a cancelled bill
+        const drafts = await tx.select({ noteNo: creditNotes.noteNo }).from(creditNotes)
+          .where(and(eq(creditNotes.invoiceId, id), eq(creditNotes.status, 'DRAFT'))).orderBy(creditNotes.noteNo).limit(5)
+        const problem = invoiceCancelProblem({
+          status: inv.status, paidP: toPaise(inv.paidAmount),
+          issuedNotes: await issuedCreditNotesOn(tx, id), draftNoteNos: drafts.map(d => d.noteNo),
+          creditMoves: await activeCreditMovesOn(tx, id), irnOpen: !!current?.irn && !current.irnCancelledAt,
+        })
+        if (problem) throw new AppError(problem, 400)
+        const notes = reason ? [current?.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : current?.notes ?? null
+        const [row] = await tx.update(invoices).set({ status: 'CANCELLED', notes }).where(eq(invoices.id, id)).returning(invoiceRef)
+        await auditInTx(tx, {
+          userId: req.user?.userId, action: 'INVOICE_CANCELLED', entityType: 'invoice', entityId: id, ipAddress: req.ip ?? null,
+          oldValues: { status: inv.status }, newValues: { invNo: inv.invNo, totalAmount: inv.totalAmount, reason: reason ?? null },
+        })
+        await syncSalesOrderStatus(tx, current?.soId)
+        return row
+      })
       success(res, invoice, 'Invoice cancelled')
     } catch (err) { next(err) }
   },

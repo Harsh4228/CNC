@@ -7,7 +7,7 @@ import { invoices, payments } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { auditInTx } from '@/modules/auth/audit'
 import type { Db } from '@/modules/engineering/drawingLinks'
-import { balancePaise, invoiceStatusFor, paiseText, paymentProblem, toPaise, type InvoiceStatus } from '@/modules/finance/billMoney'
+import { balancePaise, creditNoteIssueProblem, invoiceStatusFor, paiseText, paymentProblem, toPaise, type InvoiceStatus } from '@/modules/finance/billMoney'
 
 export const lockInvoice = async (tx: Db, id: string) => {
   const [inv] = await tx.select({
@@ -69,6 +69,8 @@ export const recordInvoicePayment = async (tx: Db, invoiceId: string, p: Payment
 /** An issued (+) or cancelled (−) credit note changes what the invoice is credited with */
 export const shiftInvoiceCredit = async (tx: Db, invoiceId: string, deltaP: number) => {
   const inv = await lockInvoice(tx, invoiceId)
+  const blocked = creditNoteIssueProblem(inv.status, deltaP)
+  if (blocked) throw new AppError(blocked, 400)
   const creditedP = toPaise(inv.creditedAmount) + deltaP
   if (creditedP < 0) throw new AppError('The invoice would be credited below zero — reload and try again', 409)
   if (creditedP > toPaise(inv.totalAmount)) throw new AppError('Credit notes cannot add up to more than the invoice total', 400)
