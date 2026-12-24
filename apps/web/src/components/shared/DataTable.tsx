@@ -419,7 +419,7 @@ export function DataTable<TData, TValue = unknown>({
         }).join(', ')}. Shift-click a header to add another sort.
       </p>}
       {selectionEnabled && Object.values(rowSelection).some(Boolean) && <p className="text-xs text-muted-foreground" aria-live="polite">{Object.keys(rowSelection).filter((key) => rowSelection[key]).length} selected on this page</p>}
-      <div className="min-w-0 max-w-full">
+      <div className="min-w-0 max-w-full [container-type:inline-size]">
         {error ? <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-center">
           <p className="text-sm text-destructive">{error}</p>{onRetry && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>Try again</Button>}
         </div> : isLoading ? <div className="flex min-h-48 items-center rounded-lg border border-border">
@@ -481,7 +481,7 @@ export function DataTable<TData, TValue = unknown>({
               {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className="break-words px-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
             </TableRow>) : <TableRow><TableCell colSpan={Math.max(1, visibleColumns.length + (selectionEnabled ? 1 : 0))} className="h-32 text-center">
               {/* Stays in view when the (empty) table is wider than a phone screen */}
-              <div className="sticky left-0 flex w-[min(100%,calc(100dvw-3rem))] flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{emptyMessage}</p></div>
+              <div className="sticky left-4 flex w-[min(100%,calc(100cqw-2rem))] flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{emptyMessage}</p></div>
             </TableCell></TableRow>}
           </TableBody>
         </Table>}

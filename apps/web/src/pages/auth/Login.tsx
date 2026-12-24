@@ -124,8 +124,8 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center p-4">
-      <div className="w-full max-w-4xl mx-auto my-auto shadow-xl rounded-xl flex min-h-[560px]">
+    <div className="flex min-h-dvh w-full items-center justify-center p-3 sm:p-4">
+      <div className="mx-auto my-auto flex min-h-[560px] w-full max-w-4xl flex-col overflow-hidden rounded-xl shadow-xl md:flex-row">
 
         {/* Left brand panel — hidden on mobile */}
         <div className="hidden md:flex bg-sidebar rounded-l-xl flex-col justify-between p-8 w-[42%] shrink-0">
@@ -165,7 +165,7 @@ export default function Login() {
         </div>
 
         {/* Right form panel */}
-        <div className="flex-1 bg-card rounded-r-xl rounded-l-xl md:rounded-l-none p-8 md:p-12 flex flex-col justify-center min-w-0">
+        <div className="flex min-w-0 flex-1 flex-col justify-center bg-card p-5 sm:p-8 md:p-12">
           <BrandLogo
             src={brandLogo} scope={known ? 'company' : 'platform'}
             name={displayName}

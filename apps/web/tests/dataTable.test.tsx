@@ -52,6 +52,15 @@ describe('global data table', () => {
     expect(markup).not.toContain('No records found.')
   })
 
+  test('constrains an empty message to the visible table width', () => {
+    const markup = renderToStaticMarkup(
+      <DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={[]} emptyMessage="No parts yet." />,
+    )
+    expect(markup).toContain('[container-type:inline-size]')
+    expect(markup).toContain('w-[min(100%,calc(100cqw-2rem))]')
+    expect(markup).toContain('No parts yet.')
+  })
+
   test('row selection is opt-in and requires a consumer action callback', () => {
     const plain = renderToStaticMarkup(<DataTable data={[{ id: '1', name: 'Shaft' }]} enableRowSelection />)
     const enabled = renderToStaticMarkup(<DataTable data={[{ id: '1', name: 'Shaft' }]} enableRowSelection onSelectionChange={() => {}} />)

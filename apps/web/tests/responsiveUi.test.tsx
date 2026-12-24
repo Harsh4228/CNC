@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { Factory } from 'lucide-react'
@@ -39,6 +40,29 @@ describe('shared desktop layout and loading', () => {
     expect(markup).toContain('break-words')
     expect(markup).toContain('shrink-0')
     expect(markup).toContain('123456789012345.00')
+    expect(markup).toContain('break-words text-xs')
+  })
+
+  test('muted text meets normal-text contrast on common surfaces', () => {
+    const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+    const luminance = (name: string) => {
+      const match = css.match(new RegExp(`--${name}:\\s*(\\d+)\\s+(\\d+)%\\s+(\\d+)%`))
+      if (!match) throw new Error(`Missing color token: ${name}`)
+      const h = Number(match[1]) / 30
+      const s = Number(match[2]) / 100
+      const l = Number(match[3]) / 100
+      const a = s * Math.min(l, 1 - l)
+      const channel = (n: number) => {
+        const k = (n + h) % 12
+        const c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * channel(0) + 0.7152 * channel(8) + 0.0722 * channel(4)
+    }
+    const text = luminance('muted-foreground')
+    for (const surface of ['background', 'card', 'muted', 'accent']) {
+      expect((luminance(surface) + 0.05) / (text + 0.05)).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   test('page actions can wrap rather than push the title outside the page', () => {

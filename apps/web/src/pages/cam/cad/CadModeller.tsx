@@ -174,7 +174,7 @@ function Editor({ model }: { model: Awaited<ReturnType<typeof cadApi.get>> }) {
       const blob = await kernel.makeStep()
       const fd = new FormData()
       // A first STEP is "<name>-3D"; a later one is a new model number with the time, so nothing is overwritten
-      const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(2, 12)
+      const stamp = new Date().toISOString().replace(/-|:|T/g, '').slice(2, 12)
       const drawingNo = stepRevId ? `${name.trim()}-3D-${stamp}` : `${name.trim()}-3D`
       fd.append('drawingNo', drawingNo.slice(0, 100))
       fd.append('title', `Made in the CAD modeller from "${name.trim()}"`.slice(0, 300))

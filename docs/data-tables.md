@@ -38,7 +38,8 @@ Do not pass only one server page as if it were a complete local dataset.
 
 Columns use proportional widths to fill their container. Cells wrap long values;
 very wide tables retain local horizontal scrolling rather than stretching the
-page. Column resize handles also support arrow keys and double-click reset.
+page. Empty messages stay centered in the visible table area, including with
+the sidebar open. Column resize handles also support arrow keys and double-click reset.
 The Columns menu provides keyboard-accessible reorder buttons.
 
 Give each logical table a stable, unique `tableId` to remember its page size,

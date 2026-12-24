@@ -57,28 +57,28 @@ export function WorkTimersCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="hidden grid-cols-[4.5rem_1fr_13rem_6rem_9rem_5rem_2.5rem] gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:grid">
+        <div className="hidden grid-cols-[4.5rem_1fr_13rem_6rem_9rem_5rem_2.5rem] gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground xl:grid">
           <span>Order</span><span>Button (operator sees)</span><span>Counts as</span><span>Per piece</span><span>Colour</span><span>Shown</span><span />
         </div>
         {rows.map((r, i) => (
-          <div key={i} className={cn('grid grid-cols-2 items-center gap-2 rounded-lg border p-2 lg:grid-cols-[4.5rem_1fr_13rem_6rem_9rem_5rem_2.5rem] lg:border-0 lg:p-0', !r.active && 'opacity-60')}>
+          <div key={i} className={cn('grid grid-cols-2 items-center gap-2 rounded-lg border p-2 xl:grid-cols-[4.5rem_1fr_13rem_6rem_9rem_5rem_2.5rem] xl:border-0 xl:p-0', !r.active && 'opacity-60')}>
             <div className="flex gap-1">
               <Button variant="ghost" size="icon" className="h-9 w-9" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up"><ArrowUp className="h-4 w-4" /></Button>
               <Button variant="ghost" size="icon" className="h-9 w-9" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down"><ArrowDown className="h-4 w-4" /></Button>
             </div>
-            <Input value={r.label} maxLength={30} placeholder="e.g. Chip cleaning" onChange={(e) => set(i, { label: e.target.value })} />
+            <Input aria-label="Timer name" value={r.label} maxLength={30} placeholder="e.g. Chip cleaning" onChange={(e) => set(i, { label: e.target.value })} />
             <Select value={r.category} onValueChange={(v) => set(i, { category: v as ActivityType })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Counts as"><SelectValue /></SelectTrigger>
               <SelectContent>{CATEGORIES.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
             </Select>
-            <label className="flex items-center gap-2 text-sm"><Switch checked={r.perPiece} onCheckedChange={(v) => set(i, { perPiece: v })} /><span className="lg:hidden">Per piece</span></label>
+            <label className="flex items-center gap-2 text-sm"><Switch aria-label="Per piece" checked={r.perPiece} onCheckedChange={(v) => set(i, { perPiece: v })} /><span className="xl:hidden">Per piece</span></label>
             <div className="flex flex-wrap gap-1">
               {COLORS.map((c) => (
                 <button key={c} type="button" aria-label={c} onClick={() => set(i, { color: c })}
                   className={cn('h-5 w-5 rounded-full', TIMER_TONE[c], r.color === c && 'ring-2 ring-foreground ring-offset-1')} />
               ))}
             </div>
-            <label className="flex items-center gap-2 text-sm"><Switch checked={r.active} onCheckedChange={(v) => set(i, { active: v })} /><span className="lg:hidden">Shown</span></label>
+            <label className="flex items-center gap-2 text-sm"><Switch aria-label="Show timer" checked={r.active} onCheckedChange={(v) => set(i, { active: v })} /><span className="xl:hidden">Shown</span></label>
             <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-red-600" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="Remove">
               <Trash2 className="h-4 w-4" />
             </Button>

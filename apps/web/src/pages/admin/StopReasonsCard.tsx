@@ -60,16 +60,16 @@ export function StopReasonsCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="hidden grid-cols-[4.5rem_1fr_14rem_9rem_9rem_5rem_2.5rem] gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:grid">
+        <div className="hidden grid-cols-[4.5rem_1fr_14rem_9rem_9rem_5rem_2.5rem] gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground xl:grid">
           <span>Order</span><span>Reason (operator sees)</span><span>Report column</span><span>Shown on</span><span>Colour</span><span>Shown</span><span />
         </div>
         {rows.map((r, i) => (
-          <div key={i} className={cn('grid grid-cols-2 items-center gap-2 rounded-lg border p-2 lg:grid-cols-[4.5rem_1fr_14rem_9rem_9rem_5rem_2.5rem] lg:border-0 lg:p-0', r.active === false && 'opacity-60')}>
+          <div key={i} className={cn('grid grid-cols-2 items-center gap-2 rounded-lg border p-2 xl:grid-cols-[4.5rem_1fr_14rem_9rem_9rem_5rem_2.5rem] xl:border-0 xl:p-0', r.active === false && 'opacity-60')}>
             <div className="flex">
               <Button variant="ghost" size="icon" className="h-9 w-9" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up"><ArrowUp className="h-4 w-4" /></Button>
               <Button variant="ghost" size="icon" className="h-9 w-9" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down"><ArrowDown className="h-4 w-4" /></Button>
             </div>
-            <Input value={r.label} maxLength={60} placeholder="e.g. Tool broken" onChange={(e) => set(i, { label: e.target.value })} />
+            <Input aria-label="Reason name" value={r.label} maxLength={60} placeholder="e.g. Tool broken" onChange={(e) => set(i, { label: e.target.value })} />
             <Select value={r.category} onValueChange={(v) => set(i, { category: v as DowntimeReason })}>
               <SelectTrigger aria-label="Report column"><SelectValue /></SelectTrigger>
               <SelectContent>{CATEGORIES.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
@@ -84,7 +84,7 @@ export function StopReasonsCard() {
                   className={cn('h-5 w-5 rounded-full', TIMER_TONE[c], r.color === c && 'ring-2 ring-foreground ring-offset-1')} />
               ))}
             </div>
-            <label className="flex items-center gap-2 text-sm"><Switch checked={r.active !== false} onCheckedChange={(v) => set(i, { active: v })} /><span className="lg:hidden">Shown</span></label>
+            <label className="flex items-center gap-2 text-sm"><Switch aria-label="Show reason" checked={r.active !== false} onCheckedChange={(v) => set(i, { active: v })} /><span className="xl:hidden">Shown</span></label>
             <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-red-600" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="Remove">
               <Trash2 className="h-4 w-4" />
             </Button>

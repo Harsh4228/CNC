@@ -153,7 +153,7 @@ export default function Home() {
     <div className="min-h-screen bg-white text-foreground overflow-x-hidden">
 
       {/* ── Nav bar ──────────────────────────────── */}
-      <header className="fixed top-0 left-0 right-0 z-50 flex h-16 items-center justify-between px-6 bg-white/90 backdrop-blur border-b border-border">
+      <header className="fixed left-0 right-0 top-0 z-50 flex h-16 items-center justify-between border-b border-border bg-white/90 px-4 backdrop-blur sm:px-6">
         <div className="min-w-0 pr-4">
           <BrandLogo scope="platform" className="h-10 max-w-[200px]" />
         </div>
@@ -167,7 +167,7 @@ export default function Home() {
 
       {/* ── Hero ─────────────────────────────────── */}
       <section className="min-h-screen flex items-center pt-16" style={{ background: 'linear-gradient(135deg, #0d2347 0%, #1a3d7a 50%, #1e4d8c 100%)' }}>
-        <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-2 gap-12 items-center py-20">
+        <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 md:grid-cols-2 md:py-20">
           <div>
             <motion.div
               initial={{ opacity: 0, x: -30 }}
@@ -177,23 +177,23 @@ export default function Home() {
               <span className="inline-block px-3 py-1 rounded-full bg-white/10 text-white/80 text-xs font-medium mb-5 tracking-widest uppercase">
                 Manufacturing Execution System
               </span>
-              <h1 className="text-4xl md:text-5xl font-bold text-white leading-tight mb-5" >
+              <h1 className="mb-5 text-3xl font-bold leading-tight text-white sm:text-4xl md:text-5xl">
                 Precision Manufacturing,<br />
                 <span className="text-amber-400">Fully Digitized</span>
               </h1>
-              <p className="text-white/70 text-lg leading-relaxed mb-8">
+              <p className="mb-8 text-base leading-relaxed text-white/70 sm:text-lg">
                 End-to-end MES built for VMC and CNC machine shops. Track every job, every piece, every machine — in real time.
               </p>
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 <Link
                   to="/signup"
-                  className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-6 py-3 text-sm font-semibold text-gray-900 hover:bg-amber-300 transition-colors"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-amber-400 px-6 py-3 text-sm font-semibold text-gray-900 transition-colors hover:bg-amber-300"
                 >
                   Get Started <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
                   href="#features"
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/25 px-6 py-3 text-sm font-medium text-white hover:bg-white/10 transition-colors"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/25 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-white/10"
                 >
                   See Features
                 </a>

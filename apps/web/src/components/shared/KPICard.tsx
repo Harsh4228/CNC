@@ -34,7 +34,7 @@ export function KPICard({
   return (
     <div className={cn('h-full min-w-0 rounded-lg border border-border bg-card p-4 sm:p-5 flex flex-col gap-3', border)}>
       <div className="flex min-w-0 items-start justify-between gap-2">
-        <p className="min-w-0 break-words text-2xs font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
+        <p className="min-w-0 break-words text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
         <div className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md', iconBg)}>
           <Icon className={cn('h-4 w-4', iconColor)} />
         </div>

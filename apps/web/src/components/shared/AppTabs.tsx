@@ -28,7 +28,8 @@ const href = (l: TabLoc) => `${l.pathname}${l.search}${l.hash}`
 const fallbackTitle = (path: string) => {
   const pages = navPages()
   const best = pages.filter((p) => path === p.href || path.startsWith(`${p.href}/`)).sort((a, b) => b.href.length - a.href.length)[0]
-  return best?.label ?? (path.split('/').filter(Boolean).pop() ?? 'Home').replace(/-/g, ' ')
+  const parts = path.split('/').filter((part) => part && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(part))
+  return best?.label ?? (parts.pop() ?? 'Home').replace(/-/g, ' ')
 }
 
 const load = (): { tabs: Tab[]; active: string } | null => {
@@ -44,14 +45,23 @@ function TabPane({ tab, active, live, onTitle }: { tab: Tab; active: boolean; li
   const location = active ? live : ({ ...tab.loc, state: null, key: tab.id } as Location)
   const element = useRoutes(appRoutes, location)
   const ref = useRef<HTMLDivElement>(null)
-  // The tab's name: the page's heading once it has drawn
+  // Headings can arrive after a network request or change while the page remains open.
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      const h = ref.current?.querySelector('h1')?.textContent?.trim()
-      onTitle(tab.id, h || fallbackTitle(tab.loc.pathname))
-    }, 700)
-    return () => window.clearTimeout(t)
-  }, [tab.loc.pathname, tab.loc.search]) // eslint-disable-line react-hooks/exhaustive-deps
+    const pane = ref.current
+    if (!pane) return
+    let lastTitle = ''
+    const updateTitle = () => {
+      const title = pane.querySelector('h1')?.textContent?.trim() || fallbackTitle(tab.loc.pathname)
+      if (title !== lastTitle) {
+        lastTitle = title
+        onTitle(tab.id, title)
+      }
+    }
+    updateTitle()
+    const observer = new MutationObserver(updateTitle)
+    observer.observe(pane, { childList: true, characterData: true, subtree: true })
+    return () => observer.disconnect()
+  }, [tab.id, tab.loc.pathname, tab.loc.search]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <TabActiveContext.Provider value={active}>
       <div ref={ref} hidden={!active}>
