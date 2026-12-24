@@ -223,3 +223,18 @@ describe('global data table', () => {
     await expect(collectTableExport(initialTableQuery(), async () => ({ items: [{ id: '1' }, { id: '1' }], total: 2, pageSize: 500 }))).rejects.toThrow('duplicate records')
   })
 })
+
+describe('column widths from the data', () => {
+  test('the longest word fits on one line, typical text gets room, empty columns need nothing', async () => {
+    const { contentWidths } = await import('../src/components/shared/DataTable')
+    const names = contentWidths(['Demo Administrator', 'Ravi Kumar'])
+    expect(names.min).toBeGreaterThan(100)
+    // ALL-CAPS text needs more room than the same words in small letters
+    expect(contentWidths(['ASCOT TECHNOTECH']).preferred).toBeGreaterThan(contentWidths(['Ascot technotech']).preferred)
+    // ids and ISO timestamps (shown as names / short dates) do not widen a column
+    expect(contentWidths(['0f9b0957-561c-4846-9d9c-d7f82091244b', '2026-12-25T10:00:00.000Z'])).toEqual({ min: 0, preferred: 0 })
+    expect(names.preferred).toBeGreaterThan(80)
+    expect(contentWidths([null, '', undefined])).toEqual({ min: 0, preferred: 0 })
+    expect(contentWidths(['x'.repeat(200)]).min).toBeLessThanOrEqual(224)
+  })
+})

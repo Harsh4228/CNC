@@ -107,9 +107,39 @@ const DEFAULT_COLUMN_SIZE = 180
 function headerMinWidth(header: unknown): number {
   const label = typeof header === 'string' ? header : ''
   const longestWord = label.split(/\s+/).reduce((n, w) => Math.max(n, w.length), 0)
-  // Allow room for the header text, padding, and sort control.
-  const fromHeader = label ? Math.min(240, Math.max(longestWord * 10, Math.ceil(label.length / 2) * 9) + 68) : 56
-  return label ? Math.max(104, fromHeader) : 64
+  // Room for the longest word on one line (13 px semibold), the cell padding and the small ↑↓ pair (~60 px)
+  const fromHeader = label ? Math.min(220, Math.max(longestWord * 8.5, Math.ceil(label.length / 2) * 7.5) + 60) : 56
+  return label ? Math.max(88, Math.round(fromHeader)) : 64
+}
+
+/** Rough width of text at 14 px: capitals and digits are wider than small letters (ALL-CAPS names need more room) */
+const textWidth = (text: string) => {
+  let px = 0
+  for (const ch of text) px += /[A-Z0-9@#%&MW]/.test(ch) ? 8.8 : /[\s.,:;'|il-]/.test(ch) ? 4 : 7.2
+  return px
+}
+
+/**
+ * How wide a column's data needs to be, read from its values (first 100 rows): `min` keeps the longest word on one
+ * line (a name never breaks "Administrato / r"), `preferred` gives typical text one line. Empty columns need
+ * nothing, so they stay at their header's width. Cell padding is 24 px.
+ */
+export function contentWidths(values: unknown[]): { min: number; preferred: number } {
+  let longestWord = 0, total = 0, filled = 0
+  for (const value of values.slice(0, 100)) {
+    if (value === null || value === undefined || typeof value === 'object') continue
+    const text = String(value).trim()
+    // Ids and ISO timestamps are shown as names / short dates by their cells: they say nothing about the width
+    if (!text || text === '-' || text === '—' || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text) || /^\d{4}-\d{2}-\d{2}T/.test(text)) continue
+    filled++
+    total += Math.min(textWidth(text), 420)
+    for (const word of text.split(/\s+/)) longestWord = Math.max(longestWord, Math.min(textWidth(word), 200))
+  }
+  if (!filled) return { min: 0, preferred: 0 }
+  return {
+    min: Math.min(224, Math.ceil(longestWord) + 24),
+    preferred: Math.min(360, Math.ceil(total / filled) + 24),
+  }
 }
 
 function columnMinWidth<T>(column: Column<T, unknown>): number {
@@ -232,12 +262,22 @@ export function DataTable<TData, TValue = unknown>({
     })
     const type = column.meta?.filterType ?? inferFilterType(id, values)
     const allowed = !server || !!capabilities?.columns.includes(id)
-    const minSize = Math.max(headerMinWidth(column.header), column.minSize ?? (column.header === '' ? 64 : 80))
+    // Width from the header AND the data: the header's longest word, the cells' longest word (no mid-word breaks),
+    // and room for typical text — unless the page set a size itself. Spare width then goes to the text columns,
+    // and when space is short they shrink back to these minimums before a scrollbar appears.
+    const content = contentWidths(values)
+    const minSize = Math.max(headerMinWidth(column.header), column.minSize ?? (column.header === '' ? 64 : 80), column.header === '' ? 0 : content.min)
+    // A size set by the page is a ceiling, not a promise: an empty column shrinks to its header, a sparse one to its
+    // data (+ room for an icon) — so wide-but-empty columns stop squeezing the busy ones into two lines
+    const fromData = Math.max(minSize, content.preferred)
+    const preferred = column.size === undefined ? fromData
+      : content.preferred === 0 && column.header !== '' ? minSize
+      : Math.min(column.size, fromData + 24)
     return {
       ...column,
       id,
       minSize,
-      size: Math.max(column.size ?? minSize, minSize),
+      size: Math.max(preferred, minSize),
       meta: { ...column.meta, filterType: type },
       enableSorting: column.enableSorting !== false && allowed,
       enableColumnFilter: column.enableColumnFilter !== false && allowed,
@@ -323,8 +363,19 @@ export function DataTable<TData, TValue = unknown>({
   const flexWidth = tableWidth - fixedWidth
   const innerWidth = Math.max(0, boxWidth - 2) // the table's 1px border on each side
   const spread = innerWidth > tableWidth && flexWidth > 0 ? (innerWidth - fixedWidth) / flexWidth : 1
-  const shownWidth = (column: Column<TData, unknown>) => keepsWidth(column) ? columnWidth(column) : Math.floor(columnWidth(column) * spread)
-  const shownTableWidth = spread > 1 ? innerWidth : tableWidth
+  // Too wide for the box: the text columns first give up their extra width (down to their minimum — the header's
+  // longest word; cells wrap) before a sideways scrollbar appears. Only below the minimums does the table scroll.
+  const flexMin = shownColumns.filter((c) => !keepsWidth(c)).reduce((sum, c) => sum + columnMinWidth(c), 0)
+  const shrink = innerWidth > 0 && innerWidth < tableWidth && flexWidth > flexMin
+    ? Math.max(0, (innerWidth - fixedWidth - flexMin) / (flexWidth - flexMin)) : 1
+  const shownWidth = (column: Column<TData, unknown>) => {
+    const width = columnWidth(column)
+    if (keepsWidth(column)) return width
+    if (spread > 1) return Math.floor(width * spread)
+    if (shrink < 1) { const min = columnMinWidth(column); return Math.floor(min + (width - min) * shrink) }
+    return width
+  }
+  const shownTableWidth = spread > 1 ? innerWidth : shrink < 1 ? Math.max(innerWidth, fixedWidth + flexMin) : tableWidth
 
   React.useEffect(() => {
     if (!server && query.page > totalPages) setLocalQuery((current) => ({ ...current, page: totalPages }))
@@ -456,7 +507,7 @@ export function DataTable<TData, TValue = unknown>({
         </div> : <div className="relative">
           {refreshing && <div role="progressbar" aria-label="Loading records" className="dt-progress pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden rounded-t-lg" />}
           <Table containerClassName={cn(stickyHeader && 'print:overflow-visible', 'transition-opacity duration-200', refreshing && 'opacity-60 [&_tbody]:pointer-events-none')}
-          className="table-fixed" style={{ width: spread > 1 ? `${shownTableWidth}px` : `max(100%, ${tableWidth}px)` }}>
+          className="table-fixed" style={{ width: spread > 1 || shrink < 1 ? `${shownTableWidth}px` : `max(100%, ${tableWidth}px)` }}>
           <TableHeader className={cn('bg-muted', stickyHeader && 'sticky top-0 z-10 shadow-sm')}>
             {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id} className="hover:bg-transparent">
               {selectionEnabled && <TableHead className="w-12 px-3 align-middle" style={{ width: 48 }}>

@@ -77,6 +77,19 @@ borders or header styles to a table; change the shared component (and this docum
 - **Colours** only through theme tokens (`primary`, `muted`, `muted-foreground`, `card`, `border`, `foreground`).
   Never hex values such as `#5d6eaa`: a hard-coded colour was tried once and removed because it broke the theme.
 
+## Column widths (automatic — keep it that way)
+
+`DataTable` sizes every column from its header AND its data (first 100 rows, `contentWidths` in `DataTable.tsx`):
+- minimum = the longest word of the header and of the cells (no word ever breaks mid-way; capitals count wider);
+- preferred = typical cell text on one line; a page's `size` is only a ceiling (an empty column shrinks to its
+  header, a sparse one to its data);
+- spare width goes to the text columns; when space is short they shrink back to their minimums first — a
+  sideways scrollbar appears only when even the minimums do not fit;
+- icon / action columns (no header text), the checkbox and pencil columns, and columns a person resized keep
+  their width. A resize is remembered per table; "Reset columns" in the Columns menu clears it.
+Do not set `size` just to make a column look wider — the data decides. Set `minSize` only for cells whose content
+the raw value does not describe (e.g. an id shown as a name).
+
 ## Dropdowns inside the table
 
 The table's own small dropdowns (Records, which date, quick date range) use `TableSelect` in `DataTable.tsx`, a thin
