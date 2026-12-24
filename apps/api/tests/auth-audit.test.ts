@@ -489,7 +489,7 @@ describe('errorHandler', () => {
     let r = handle(new AppError('nope', 409, 'SOME_CODE'))
     expect([r.statusCode, r.body.message, r.body.code]).toEqual([409, 'nope', 'SOME_CODE'])
     r = handle(Object.assign(new Error('dup key value violates unique constraint "users_email_key"'), { code: '23505' }))
-    expect([r.statusCode, r.body.message]).toEqual([409, 'Record already exists (duplicate key)'])
+    expect([r.statusCode, r.body.message]).toEqual([409, 'This already exists — use a different name or code'])
     r = handle(Object.assign(new Error('x'), { code: '23503' }))
     expect(r.statusCode).toBe(400)
     r = handle(Object.assign(new Error('jwt malformed'), { name: 'JsonWebTokenError' }))
@@ -502,7 +502,7 @@ describe('errorHandler', () => {
     try {
       const r = handle(new Error('relation "users" does not exist at /srv/app/x.ts'))
       expect(r.statusCode).toBe(500)
-      expect(r.body.message).toBe('Internal server error')
+      expect(r.body.message).toBe('Something went wrong on our side — please try again. If it keeps happening, tell your admin.')
       expect(r.body.stack).toBeUndefined()
     } finally { process.env.NODE_ENV = prev }
   })
@@ -515,7 +515,7 @@ describe('errorHandler', () => {
       delete process.env.NODE_ENV
       let r = handle(new Error('select * from users where …'))
       expect(r.body.stack).toBeUndefined()
-      expect(r.body.message).toBe('Internal server error')
+      expect(r.body.message).toBe('Something went wrong on our side — please try again. If it keeps happening, tell your admin.')
       process.env.NODE_ENV = 'development'
       r = handle(new Error('select * from users where …'))
       expect(r.body.stack).toBeUndefined()

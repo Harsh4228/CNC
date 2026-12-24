@@ -54,7 +54,7 @@ export const errorHandler = (
     const tooBig = err.code === 'LIMIT_FILE_SIZE'
     res.status(tooBig ? 413 : 400).json({
       success: false,
-      message: tooBig ? 'The file is too large (50 MB at most)' : err.message,
+      message: tooBig ? 'The file is too large (50 MB at most)' : 'This file could not be uploaded — add one file at a time and try again',
     })
     return
   }
@@ -72,13 +72,13 @@ export const errorHandler = (
 
   // Postgres unique constraint violation
   if ((err as { code?: string }).code === '23505') {
-    res.status(409).json({ success: false, message: 'Record already exists (duplicate key)' })
+    res.status(409).json({ success: false, message: 'This already exists — use a different name or code' })
     return
   }
 
   // Postgres foreign key violation
   if ((err as { code?: string }).code === '23503') {
-    res.status(400).json({ success: false, message: 'Referenced record does not exist' })
+    res.status(400).json({ success: false, message: 'Something this points to no longer exists — refresh the page and pick it again' })
     return
   }
 
@@ -86,7 +86,7 @@ export const errorHandler = (
   // paths or SQL) only when the API runs explicitly as development
   const statusCode = (err as AppError).statusCode ?? 500
   const message =
-    process.env.NODE_ENV === 'development' ? err.message : 'Internal server error'
+    process.env.NODE_ENV === 'development' ? err.message : 'Something went wrong on our side — please try again. If it keeps happening, tell your admin.'
 
   res.status(statusCode).json({
     success: false,
