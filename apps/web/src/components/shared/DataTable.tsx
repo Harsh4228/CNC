@@ -540,7 +540,14 @@ export function DataTable<TData, TValue = unknown>({
                   </div>}
                   {column.getCanResize() && <div role="separator" aria-label={`Resize ${label}`} aria-orientation="vertical" aria-valuenow={columnWidth(column)}
                     aria-valuemin={Math.max(columnMinWidth(column), column.columnDef.minSize ?? 80)} aria-valuemax={column.columnDef.maxSize ?? 800}
-                    tabIndex={0} onMouseDown={header.getResizeHandler()} onTouchStart={header.getResizeHandler()}
+                    tabIndex={0} onMouseDown={(e) => {
+                      // Resizing is a drag: it must not start a text selection across the page (everything turning
+                      // blue); the resize cursor stays on until the mouse is let go
+                      e.preventDefault()
+                      document.documentElement.setAttribute('data-column-resizing', '')
+                      window.addEventListener('mouseup', () => document.documentElement.removeAttribute('data-column-resizing'), { once: true })
+                      header.getResizeHandler()(e)
+                    }} onTouchStart={header.getResizeHandler()}
                     onDoubleClick={() => column.resetSize()} onKeyDown={(e) => {
                       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
                       e.preventDefault()

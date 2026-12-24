@@ -90,6 +90,8 @@
   /* Sidebar edge being dragged: the sidebar, top bar and page follow the pointer at once (no easing lag) */
   [data-sidebar-resizing] .sidebar-follow { transition: none !important; }
   [data-sidebar-resizing] { cursor: col-resize; user-select: none; }
+  /* A column edge being dragged: resize cursor everywhere, no text selection */
+  [data-column-resizing], [data-column-resizing] * { cursor: col-resize !important; user-select: none !important; }
   /* Text selected inside a table on purpose: a soft theme tint, not the browser's harsh blue */
   .dt-shell ::selection { background-color: hsl(var(--primary) / 0.15); color: inherit; }
   /* A table reloading (sort, page, search): a thin moving line over its header */
