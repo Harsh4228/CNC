@@ -183,6 +183,8 @@ const USED_BY: Record<string, string> = {
   machine_costs: 'machine costs', drawing_revisions: 'another drawing (casting link)', lot_tasks: 'production tasks',
   piece_operations: 'piece tracking', credit_notes: 'credit notes', debit_notes: 'debit notes', customer_returns: 'customer returns',
   customer_credit_moves: 'customer credit used or refunded (undo it in Finance → Receivables)',
+  vendor_bills: 'vendor bills (Finance → Payables)', vendor_bill_items: 'vendor bills (Finance → Payables)',
+  vendor_payments: 'payments to vendors', vendor_credit_moves: 'vendor credit used or refunded (undo it in Finance → Payables)',
   portal_access: 'customer portal access', purchase_rfqs: 'purchase RFQs', purchase_rfq_quotes: 'purchase RFQ quotes',
   so_delivery_schedules: 'delivery schedules', tool_consumption_logs: 'tool consumption', gauge_issues: 'gauge issues',
   gauge_calibrations: 'calibrations', operation_gauges: 'routing steps (gauges)', operation_tools: 'routing steps (tools)',

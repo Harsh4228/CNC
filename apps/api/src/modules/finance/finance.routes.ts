@@ -5,7 +5,12 @@ import {
   soIdParams, arListQuery, recordPaymentSchema, costReportQuery, tallyExportSchema, noQuery,
   createShopCostSchema, updateShopCostSchema, shopCostIdParams, shopCalendarSchema,
   customerIdParams, creditBatchParams, applyCreditSchema, refundCreditSchema, cancelCreditMoveSchema,
+  apListQuery, apGrnsQuery, apGrnLinesQuery, createVendorBillSchema, vendorPaymentSchema, cancelVendorBillSchema,
+  vendorIdParams, applyVendorCreditSchema, refundVendorCreditSchema,
 } from './finance.validation'
+import { idParams } from '@/utils/validation'
+import { payablesController as payables } from './controllers/payables.controller'
+import { vendorCreditController as vendorCredit } from './controllers/vendorCredit.controller'
 import { customerCreditController as credit } from './controllers/customerCredit.controller'
 import { receivableController as receivable } from './controllers/receivable.controller'
 import { costAnalysisController as costAnalysis } from './controllers/costAnalysis.controller'
@@ -28,6 +33,21 @@ router.post('/ar/credits/apply', requirePermission('finance.edit'), validate({ b
 router.post('/ar/credits/refund', requirePermission('finance.edit'), validate({ body: refundCreditSchema }), credit.refund)
 router.post('/ar/credits/moves/:batchId/cancel', requirePermission('finance.edit'), validate({ params: creditBatchParams, body: cancelCreditMoveSchema }), credit.cancel)
 router.get('/ar/credits/:customerId', financeStaff, validate({ params: customerIdParams, query: noQuery }), credit.get)
+
+// Accounts payable: vendors' bills, payments to vendors, and what vendors owe us back after a debit note
+const financeEditors = requirePermission('finance.edit')
+router.get('/ap', financeStaff, validate({ query: apListQuery }), payables.list)
+router.get('/ap/grns', financeStaff, validate({ query: apGrnsQuery }), payables.grns)
+router.get('/ap/grn-lines', financeStaff, validate({ query: apGrnLinesQuery }), payables.grnLines)
+router.post('/ap/bills', financeEditors, validate({ body: createVendorBillSchema }), payables.create)
+router.get('/ap/bills/:id', financeStaff, validate({ params: idParams, query: noQuery }), payables.get)
+router.post('/ap/bills/:id/payments', financeEditors, validate({ params: idParams, body: vendorPaymentSchema }), payables.pay)
+router.post('/ap/bills/:id/cancel', financeEditors, validate({ params: idParams, body: cancelVendorBillSchema }), payables.cancel)
+router.get('/ap/credits', financeStaff, validate({ query: noQuery }), vendorCredit.list)
+router.post('/ap/credits/apply', financeEditors, validate({ body: applyVendorCreditSchema }), vendorCredit.apply)
+router.post('/ap/credits/refund', financeEditors, validate({ body: refundVendorCreditSchema }), vendorCredit.refund)
+router.post('/ap/credits/moves/:batchId/cancel', financeEditors, validate({ params: creditBatchParams, body: cancelCreditMoveSchema }), vendorCredit.cancel)
+router.get('/ap/credits/:vendorId', financeStaff, validate({ params: vendorIdParams, query: noQuery }), vendorCredit.get)
 // The Finance › Revenue Summary page (CostAnalysis.tsx) reads the revenue-summary shape from this path
 router.get('/cost-analysis', financeStaff, validate({ query: noQuery }), costAnalysis.getRevenueSummary)
 router.get('/cost-analysis/order/:soId', financeStaff, validate({ params: soIdParams }), costAnalysis.getForOrder)

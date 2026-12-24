@@ -7,6 +7,7 @@ import {
 import { vendors, items, materials } from './master.schema'
 import { invoices, invoiceItems } from './dispatch.schema'
 import { goodsReceipts, grItems } from './procurement.schema'
+import { vendorBills } from './billing.schema'
 
 export const gstNoteStatusEnum = pgEnum('gst_note_status', ['DRAFT', 'ISSUED', 'CANCELLED'])
 export const creditNoteReasonEnum = pgEnum('credit_note_reason', [
@@ -78,6 +79,8 @@ export const debitNotes = pgTable('debit_notes', {
   grId: uuid('gr_id').references(() => goodsReceipts.id),
   /** The vendor's bill it adjusts, as the vendor numbered it */
   vendorBillNo: varchar('vendor_bill_no', { length: 100 }),
+  /** The vendor bill (Finance → Payables) it lowers once issued, when it is entered there */
+  vendorBillId: uuid('vendor_bill_id').references(() => vendorBills.id),
   noteDate: timestamp('note_date').notNull(),
   reason: debitNoteReasonEnum('reason').notNull(),
   subtotal: money('subtotal'),
@@ -95,6 +98,7 @@ export const debitNotes = pgTable('debit_notes', {
 }, (t) => ({
   vendorIdx: index('debit_notes_vendor_idx').on(t.vendorId),
   grIdx: index('debit_notes_gr_idx').on(t.grId),
+  billIdx: index('debit_notes_vendor_bill_idx').on(t.vendorBillId),
 }))
 
 export const debitNoteItems = pgTable('debit_note_items', {

@@ -4,7 +4,7 @@ import { validate } from '@/middleware/validate'
 import {
   idParams, poItemParams, poListQuery, createPoSchema, updatePoSchema, poItemSchema,
   receivePoSchema, receiveDirectSchema, grnListQuery, emptyBody,
-  debitNoteListQuery, debitNoteGrnQuery, createDebitNoteSchema, cancelDebitNoteSchema,
+  debitNoteListQuery, debitNoteGrnQuery, debitNoteVendorBillsQuery, createDebitNoteSchema, cancelDebitNoteSchema,
   purchaseRfqListQuery, createPurchaseRfqSchema, addRfqVendorSchema, saveRfqQuotesSchema, awardRfqSchema,
   nextNumberQuery, lotPreviewQuery,
 } from './procurement.validation'
@@ -71,6 +71,7 @@ router.get('/vendors/:id/performance', readers, validate({ params: idParams }), 
 // ─── DEBIT NOTES (to vendors) ────────────────────────────────────────────────
 router.get('/debit-notes', readers, validate({ query: debitNoteListQuery }), debitNote.list)
 router.get('/debit-notes/grn-lines', readers, validate({ query: debitNoteGrnQuery }), debitNote.grnLines)
+router.get('/debit-notes/vendor-bills', readers, validate({ query: debitNoteVendorBillsQuery }), debitNote.vendorBills)
 router.post('/debit-notes', editors, validate({ body: createDebitNoteSchema }), debitNote.create)
 router.get('/debit-notes/:id', readers, validate({ params: idParams }), debitNote.get)
 router.post('/debit-notes/:id/issue', approvers, validate({ params: idParams, body: emptyBody }), debitNote.issue)

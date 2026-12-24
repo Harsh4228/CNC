@@ -5,7 +5,7 @@ import {
   Boxes, Wrench, Grip, Gauge, Clock, ShoppingCart, FileText, DraftingCompass, Calculator,
   Code2, ClipboardCheck, ShoppingBag, ReceiptText, Warehouse, Factory,
   CalendarDays, CheckSquare, AlertTriangle, Hammer, Clipboard, Send, LineChart,
-  Receipt, DollarSign, BarChart3, UserCog, Shield, ChevronDown,
+  Receipt, DollarSign, HandCoins, BarChart3, UserCog, Shield, ChevronDown,
   Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu, Sparkles,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
   PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History, Scissors,
@@ -193,6 +193,7 @@ const navGroups: NavGroup[] = [
         label: 'Finance', icon: DollarSign, module: 'finance',
         children: [
           { label: 'Accounts Receivable', href: '/finance/ar',            icon: DollarSign, module: 'finance' },
+          { label: 'Accounts Payable',    href: '/finance/ap',            icon: HandCoins,  module: 'finance' },
           { label: 'Cost Analysis',       href: '/finance/cost-analysis', icon: BarChart3,  module: 'finance' },
           { label: 'Shop Costs',          href: '/finance/shop-costs',    icon: Wallet,     module: 'finance' },
           { label: 'Tally Export',        href: '/finance/tally',         icon: Download,   module: 'finance' },

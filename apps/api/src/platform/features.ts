@@ -118,6 +118,7 @@ export const FEATURES: FeatureDef[] = [
 
   // Finance
   f('finance', 'ar', 'Accounts receivable', ['/finance/ar']),
+  f('finance', 'ap', 'Accounts payable (vendor bills and payments)', ['/finance/ap']),
   f('finance', 'cost-analysis', 'Cost analysis', ['/finance/cost-analysis']),
   f('finance', 'shop-costs', 'Shop costs', ['/finance/shop-costs']),
   f('finance', 'tally', 'Tally export', ['/finance/tally'], ['/finance/export']),

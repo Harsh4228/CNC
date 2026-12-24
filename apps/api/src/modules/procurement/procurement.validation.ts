@@ -166,10 +166,13 @@ export const debitNoteListQuery = listQueryWith({
   vendorId: uuid.optional(),
 })
 export const debitNoteGrnQuery = z.object({ grId: uuid })
+export const debitNoteVendorBillsQuery = z.object({ vendorId: uuid }).strict()
 export const createDebitNoteSchema = z.object({
   vendorId: uuid,
   grId: optUuid.optional(),
   vendorBillNo: optText(100),
+  /** The vendor bill (Finance → Payables) this note lowers once issued */
+  vendorBillId: optUuid.optional(),
   noteDate: optDate,
   reason: z.enum(['GOODS_RETURNED', 'QUALITY_REJECTION', 'RATE_DIFFERENCE', 'SHORT_SUPPLY', 'OTHER']),
   notes: optText(2000),

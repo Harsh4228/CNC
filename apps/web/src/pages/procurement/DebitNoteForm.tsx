@@ -1,5 +1,7 @@
 // New debit note (/procurement/debit-notes/new): pick the vendor, optionally one of their goods receipts — its
 // rejected lines are filled in at the PO price — and add or change lines. Saved as a draft; issued from the list.
+// Picked against a vendor bill entered in Finance → Payables, the issued note lowers what we owe on that bill.
+// The server refuses debiting the same goods twice, more than the line is worth, or more than the bill.
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -18,11 +20,14 @@ import { DEBIT_REASONS, serverMessage, type DebitReason } from '@/lib/gstNotes'
 interface GrnOption { id: string; grnNo: string; receivedDate: string; challanNo: string | null }
 interface GrnLine {
   id: string; materialId: string | null; itemId: string | null; unit: string | null; description: string; hsnCode: string | null
-  qtyRejected: number; unitPrice: number | null; taxPct: number; rejectionReason: string | null
+  qtyReceived: number; qtyRejected: number; unitPrice: number | null; taxPct: number; rejectionReason: string | null
+  /** Goods already on other debit notes */
+  debitedQty: number
 }
 interface Line { key: string; grItemId: string | null; materialId: string | null; itemId: string | null; description: string; hsnCode: string; unit: string; qty: string; rate: string; taxPct: string }
 
 const NO_GRN = 'NONE'
+const NO_BILL = 'NONE'
 const today = () => new Date().toISOString().slice(0, 10)
 const n = (v: unknown) => Number(v) || 0
 const round2 = (v: number) => Math.round(v * 100) / 100
@@ -37,6 +42,7 @@ export default function DebitNoteForm() {
   const [reason, setReason] = useState<DebitReason>('QUALITY_REJECTION')
   const [noteDate, setNoteDate] = useState(today())
   const [vendorBillNo, setVendorBillNo] = useState('')
+  const [vendorBillId, setVendorBillId] = useState('')
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<Line[]>([blankLine()])
   const [error, setError] = useState<string | null>(null)
@@ -47,6 +53,13 @@ export default function DebitNoteForm() {
     queryFn: async () => ((await procurementApi.getGRNs({ vendorId, pageSize: 200 }))?.items ?? []) as GrnOption[],
   })
 
+  const { data: bills } = useQuery({
+    queryKey: ['debit-note-bills', vendorId],
+    enabled: !!vendorId,
+    queryFn: () => procurementApi.getDebitableBills(vendorId),
+  })
+  const bill = bills?.find(b => b.id === vendorBillId)
+
   const pickGrn = async (id: string) => {
     setGrId(id === NO_GRN ? '' : id)
     if (id === NO_GRN) return
@@ -54,9 +67,12 @@ export default function DebitNoteForm() {
       const r = await procurementApi.getDebitableGrnLines(id) as { lines: GrnLine[] }
       const rejected = r.lines.filter(l => l.qtyRejected > 0)
       if (!rejected.length) { toast({ title: 'Nothing was rejected on this receipt', description: 'Add the lines yourself.' }); return }
-      setLines(rejected.map(l => ({
+      // what is not on another debit note yet
+      const open = rejected.map(l => ({ l, qty: Math.round(Math.min(l.qtyRejected, l.qtyReceived - l.debitedQty) * 1000) / 1000 })).filter(x => x.qty > 0)
+      if (!open.length) { toast({ title: 'The rejected goods of this receipt are already on debit notes', description: 'Add other lines yourself if something else is to be debited.' }); return }
+      setLines(open.map(({ l, qty }) => ({
         key: l.id, grItemId: l.id, materialId: l.materialId, itemId: l.itemId, description: l.description + (l.rejectionReason ? ` — ${l.rejectionReason}` : ''),
-        hsnCode: l.hsnCode ?? '', unit: l.unit ?? '', qty: String(l.qtyRejected), rate: l.unitPrice == null ? '' : String(l.unitPrice), taxPct: String(l.taxPct),
+        hsnCode: l.hsnCode ?? '', unit: l.unit ?? '', qty: String(qty), rate: l.unitPrice == null ? '' : String(l.unitPrice), taxPct: String(l.taxPct),
       })))
     } catch (e) { toast({ title: 'Could not load the receipt', description: serverMessage(e), variant: 'destructive' }) }
   }
@@ -69,7 +85,8 @@ export default function DebitNoteForm() {
     mutationFn: () => {
       if (!vendorId) throw new Error('Pick the vendor')
       return procurementApi.createDebitNote({
-        vendorId, grId: grId || null, reason, noteDate, vendorBillNo: vendorBillNo || null, notes: notes || null,
+        vendorId, grId: grId || null, reason, noteDate, vendorBillId: vendorBillId || null,
+        vendorBillNo: vendorBillId ? null : vendorBillNo || null, notes: notes || null,
         lines: lines.map(l => ({
           grItemId: l.grItemId, materialId: l.materialId, itemId: l.itemId, description: l.description,
           hsnCode: l.hsnCode || null, unit: l.unit || null, qty: l.qty, unitPrice: l.rate, taxPct: l.taxPct,
@@ -95,7 +112,7 @@ export default function DebitNoteForm() {
     >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <FormField label="Vendor" required>
-          <VendorCombobox value={vendorId} onChange={(id) => { setVendorId(id); setGrId('') }} addNew />
+          <VendorCombobox value={vendorId} onChange={(id) => { setVendorId(id); setGrId(''); setVendorBillId('') }} addNew />
         </FormField>
         <FormField label="Goods receipt" hint="Optional: fills in the rejected lines at the PO price">
           <Select value={grId || NO_GRN} onValueChange={(v) => { void pickGrn(v) }} disabled={!vendorId}>
@@ -113,7 +130,16 @@ export default function DebitNoteForm() {
           </Select>
         </FormField>
         <FormField label="Debit note date" required><Input type="date" value={noteDate} onChange={(e) => setNoteDate(e.target.value)} /></FormField>
-        <FormField label="Vendor's bill no." hint="The bill this note adjusts"><Input value={vendorBillNo} maxLength={100} onChange={(e) => setVendorBillNo(e.target.value)} /></FormField>
+        <FormField label="Vendor bill" hint={bill ? `Issued, this note lowers what we owe on it (up to ${formatCurrency(bill.debitRoom)} of notes left)` : 'A bill entered in Finance → Payables: the issued note lowers what we owe on it'}>
+          <Select value={vendorBillId || NO_BILL} onValueChange={(v) => setVendorBillId(v === NO_BILL ? '' : v)} disabled={!vendorId}>
+            <SelectTrigger aria-label="Vendor bill"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_BILL}>Not entered in Payables</SelectItem>
+              {(bills ?? []).map(b => <SelectItem key={b.id} value={b.id}>{b.vendorBillNo} ({b.billNo}) · {formatDate(b.billDate)} · {formatCurrency(Number(b.totalAmount))}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </FormField>
+        {!vendorBillId && <FormField label="Vendor's bill no." hint="The bill this note adjusts, when it is not in Payables"><Input value={vendorBillNo} maxLength={100} onChange={(e) => setVendorBillNo(e.target.value)} /></FormField>}
         <FormField label="Notes"><Input value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} /></FormField>
 
         <div className="md:col-span-2 space-y-2">

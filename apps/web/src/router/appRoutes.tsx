@@ -330,6 +330,9 @@ export const appRoutes: RouteObject[] = [
 
     // ── Finance ────────────────────────────────────────────────────
     { path: 'finance/ar',            element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/AccountsReceivable'))}</ProtectedRoute> },
+    { path: 'finance/ap',            element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/AccountsPayable'))}</ProtectedRoute> },
+    { path: 'finance/ap/new',        element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/VendorBillForm'))}</ProtectedRoute> },
+    { path: 'finance/ap/:id',        element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/VendorBillDetail'))}</ProtectedRoute> },
     { path: 'finance/cost-analysis', element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/CostAnalysis'))}</ProtectedRoute> },
     { path: 'finance/tally',         element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/TallyExport'))}</ProtectedRoute> },
     { path: 'finance/shop-costs',    element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/ShopCosts'))}</ProtectedRoute> },

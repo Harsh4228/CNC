@@ -75,6 +75,9 @@ export const procurementApi = {
     api.get('/procurement/debit-notes', { params }).then((r) => r.data),
   getDebitNote: (id: string) =>
     api.get(`/procurement/debit-notes/${id}`).then((r) => r.data),
+  /** The vendor's bills (Finance → Payables) a debit note can lower, with room left for notes */
+  getDebitableBills: (vendorId: string): Promise<{ id: string; billNo: string; vendorBillNo: string; billDate: string; status: string; totalAmount: string; balanceDue: number; debitRoom: number }[]> =>
+    api.get('/procurement/debit-notes/vendor-bills', { params: { vendorId } }).then((r) => r.data),
   getDebitableGrnLines: (grId: string) =>
     api.get('/procurement/debit-notes/grn-lines', { params: { grId } }).then((r) => r.data),
   createDebitNote: (data: unknown) =>

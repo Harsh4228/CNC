@@ -1,5 +1,6 @@
 // API calls: Dispatch, invoices and finance. Import from '@/lib/api', not from this file.
 import api from './client'
+import type { TableCapabilities } from '@/components/shared/tableQuery'
 
 // ─── Dispatch ─────────────────────────────────────────────────────────────────
 
@@ -114,6 +115,44 @@ export interface CustomerCredit {
   moves: CustomerCreditMove[]
 }
 
+export type VendorBillStatus = 'OPEN' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED'
+export interface VendorBillRow {
+  id: string; billNo: string; vendorBillNo: string; vendorId: string; vendorName: string; billDate: string; dueDate: string | null
+  status: VendorBillStatus; totalAmount: string; paidAmount: string; debitedAmount: string; adjustedAmount: string
+  balanceDue: number; isOverdue: boolean; daysOverdue: number
+}
+export interface PayablesPage {
+  items: VendorBillRow[]; total: number; page: number; pageSize: number; totalPages: number
+  tableCapabilities?: TableCapabilities
+  summary: {
+    totalPayable: number; openCount: number; overdueCount: number; overdueAmount: number; vendorCredit: number
+    ageing: { bucket: string; label: string; amount: number }[]
+  }
+}
+export interface BillableGrn { id: string; grnNo: string; receivedDate: string; challanNo: string | null; poId: string | null; poNo: string | null; linesToBill: number }
+export interface BillableGrnLine {
+  id: string; poItemId: string | null; materialId: string | null; itemId: string | null; unit: string | null; hsnCode: string | null
+  description: string; qtyReceived: number; qtyRejected: number; billedQty: number; billableQty: number; unitPrice: number | null; taxPct: number
+}
+export interface VendorBillDetail {
+  id: string; billNo: string; vendorBillNo: string; vendorId: string; vendorName: string; vendorGstNumber: string | null
+  billDate: string; dueDate: string | null; poId: string | null; poNo: string | null; grId: string | null; grnNo: string | null
+  subtotal: string; taxAmount: string; cgstAmount: string; sgstAmount: string; igstAmount: string; roundOff: string; totalAmount: string
+  paidAmount: string; debitedAmount: string; adjustedAmount: string; status: VendorBillStatus; notes: string | null
+  createdAt: string; cancelledAt: string | null; balanceDue: number; isOverdue: boolean
+  items: { id: string; lineNo: number; description: string; hsnCode: string | null; unit: string | null; qty: string; unitPrice: string; taxPct: string; amount: string }[]
+  payments: { id: string; paymentDate: string; amount: string; paymentMode: PaymentMode; referenceNo: string | null; notes: string | null }[]
+  debitNotes: { id: string; noteNo: string; noteDate: string; reason: string; totalAmount: string; status: string }[]
+  creditMoves: { id: string; batchId: string; kind: 'APPLIED' | 'REFUNDED'; amount: string; moveDate: string; fromNo: string; toNo: string | null; direction: 'IN' | 'OUT' }[]
+}
+export interface VendorCreditRow { vendorId: string; vendorName: string; credit: number; billCount: number }
+export interface VendorCredit {
+  vendorId: string; vendorName: string; credit: number
+  sources: { billId: string; billNo: string; vendorBillNo: string; billDate: string; credit: number }[]
+  openBills: { id: string; billNo: string; vendorBillNo: string; billDate: string; dueDate: string | null; balanceDue: number }[]
+  moves: { id: string; batchId: string; kind: 'APPLIED' | 'REFUNDED'; amount: string; moveDate: string; paymentMode: PaymentMode | null; referenceNo: string | null; notes: string | null; cancelledAt: string | null; fromNo: string; toNo: string | null }[]
+}
+
 export const financeApi = {
   /** Tally import file (XML) for a period; the server remembers the ledger names */
   exportTally: (data: unknown) =>
@@ -139,6 +178,31 @@ export const financeApi = {
     api.post('/finance/ar/credits/refund', data).then((r) => r.data),
   undoCustomerCredit: (batchId: string, reason?: string) =>
     api.post(`/finance/ar/credits/moves/${batchId}/cancel`, { reason: reason || null }).then((r) => r.data),
+  // Accounts payable: vendors' bills, payments to vendors, what vendors owe us back after a debit note
+  getPayables: (params?: Record<string, unknown>): Promise<PayablesPage> =>
+    api.get('/finance/ap', { params }).then((r) => r.data),
+  getBillableGrns: (vendorId: string): Promise<BillableGrn[]> =>
+    api.get('/finance/ap/grns', { params: { vendorId } }).then((r) => r.data),
+  getBillGrnLines: (grId: string): Promise<{ grn: { id: string; grnNo: string; vendorId: string; poId: string | null; poNo: string | null; challanNo: string | null }; lines: BillableGrnLine[] }> =>
+    api.get('/finance/ap/grn-lines', { params: { grId } }).then((r) => r.data),
+  createVendorBill: (data: unknown): Promise<{ id: string; billNo: string }> =>
+    api.post('/finance/ap/bills', data).then((r) => r.data),
+  getVendorBill: (id: string): Promise<VendorBillDetail> =>
+    api.get(`/finance/ap/bills/${id}`).then((r) => r.data),
+  payVendorBill: (id: string, data: { amount: number; paymentDate: string; paymentMode: PaymentMode; referenceNo?: string; notes?: string }) =>
+    api.post(`/finance/ap/bills/${id}/payments`, data).then((r) => r.data),
+  cancelVendorBill: (id: string, reason?: string) =>
+    api.post(`/finance/ap/bills/${id}/cancel`, { reason: reason || null }).then((r) => r.data),
+  getVendorCredits: (): Promise<{ items: VendorCreditRow[]; total: number }> =>
+    api.get('/finance/ap/credits').then((r) => r.data),
+  getVendorCredit: (vendorId: string): Promise<VendorCredit> =>
+    api.get(`/finance/ap/credits/${vendorId}`).then((r) => r.data),
+  applyVendorCredit: (data: { vendorId: string; toBillId: string; amount: number; notes?: string }) =>
+    api.post('/finance/ap/credits/apply', data).then((r) => r.data),
+  refundVendorCredit: (data: { vendorId: string; amount: number; moveDate: string; paymentMode: PaymentMode; referenceNo?: string; notes?: string }) =>
+    api.post('/finance/ap/credits/refund', data).then((r) => r.data),
+  undoVendorCredit: (batchId: string, reason?: string) =>
+    api.post(`/finance/ap/credits/moves/${batchId}/cancel`, { reason: reason || null }).then((r) => r.data),
   getCostAnalysis: (params?: Record<string, unknown>) =>
     api.get('/finance/cost-analysis', { params }).then((r) => r.data),
   getCostReport: (params?: Record<string, unknown>) =>

@@ -1,12 +1,18 @@
 // Debit notes to vendors (Procurement → Debit notes): material rejected on a goods receipt and sent back, a rate
 // charged above the PO price, short supply. Made from a GRN (its rejected lines at the PO price are suggested) or
-// typed in. GST: the vendor's GSTIN state against ours decides IGST or CGST + SGST. The system keeps no vendor
-// ledger, so a debit note does not change a balance here — it is the document for the vendor and for Tally.
+// typed in. GST: the vendor's GSTIN state against ours decides IGST or CGST + SGST.
+//
+// Made against a vendor bill (Finance → Payables), an issued note lowers what we owe on that bill; cancelling it puts
+// the amount back. On a bill already paid the vendor then owes us (vendor credit). Limits, drafts included:
+// - goods returned / rejected / short on a goods receipt line cannot pass what was received on it;
+// - all notes on a goods receipt line cannot pass received × PO price;
+// - all notes on a bill cannot pass the bill's total.
+// Limits: finance/vendorBillMaths.ts; the bill's money: finance/vendorBillLedger.ts.
 import { Request, Response, NextFunction } from 'express'
-import { count, desc, eq, ilike, or } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  debitNotes, debitNoteItems, vendors, goodsReceipts, grItems, poItems, purchaseOrders, materials, items,
+  debitNotes, debitNoteItems, vendors, goodsReceipts, grItems, poItems, purchaseOrders, materials, items, vendorBills,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
@@ -15,13 +21,17 @@ import { tableQueryFor } from '@/utils/tableQuery'
 import { auditInTx } from '@/modules/auth/audit'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { gstStateCode } from '@/modules/dispatch/gst'
-import { lineAmount, noteTotals } from '@/modules/dispatch/gstNoteMaths'
+import { isGoodsReason, lineAmount, noteTotals } from '@/modules/dispatch/gstNoteMaths'
+import { debitBillProblem, debitGrLineProblem } from '@/modules/finance/vendorBillMaths'
+import { debitableBillsOf, lockBill, shiftBillDebit } from '@/modules/finance/vendorBillLedger'
+import { toPaise } from '@/modules/finance/billMoney'
+import type { Db } from '@/modules/engineering/drawingLinks'
 import { money, num, pageOf, whereOf } from '@/modules/dispatch/dispatch.helpers'
 import type { CreateDebitNote, DebitNoteListQuery } from '../procurement.validation'
 
 const header = {
   id: debitNotes.id, noteNo: debitNotes.noteNo, vendorId: debitNotes.vendorId, grId: debitNotes.grId,
-  vendorBillNo: debitNotes.vendorBillNo, noteDate: debitNotes.noteDate, reason: debitNotes.reason,
+  vendorBillNo: debitNotes.vendorBillNo, vendorBillId: debitNotes.vendorBillId, noteDate: debitNotes.noteDate, reason: debitNotes.reason,
   subtotal: debitNotes.subtotal, taxAmount: debitNotes.taxAmount, cgstAmount: debitNotes.cgstAmount,
   sgstAmount: debitNotes.sgstAmount, igstAmount: debitNotes.igstAmount, totalAmount: debitNotes.totalAmount,
   status: debitNotes.status, notes: debitNotes.notes, issuedAt: debitNotes.issuedAt, createdAt: debitNotes.createdAt,
@@ -35,7 +45,27 @@ export const isInterState = (ourGstin: string | null, vendorGstin: string | null
   return !!a && !!b && a !== b
 }
 
+/** What other debit notes that are not cancelled already take from these goods receipt lines */
+const debitedOnGrLines = async (tx: Db, grItemIds: string[]) => {
+  if (!grItemIds.length) return new Map<string, { qty: number; amount: number }>()
+  const rows = await tx.select({
+    grItemId: debitNoteItems.grItemId,
+    goodsQty: sql<string>`coalesce(sum(${debitNoteItems.qty}) filter (where ${debitNotes.reason} in ('GOODS_RETURNED', 'QUALITY_REJECTION', 'SHORT_SUPPLY')), 0)`,
+    amount: sql<string>`coalesce(sum(${debitNoteItems.amount}), 0)`,
+  }).from(debitNoteItems).innerJoin(debitNotes, eq(debitNoteItems.debitNoteId, debitNotes.id))
+    .where(and(inArray(debitNoteItems.grItemId, grItemIds), ne(debitNotes.status, 'CANCELLED')))
+    .groupBy(debitNoteItems.grItemId)
+  return new Map(rows.map(r => [r.grItemId as string, { qty: Number(r.goodsQty), amount: Number(r.amount) }]))
+}
+
 export const debitNoteController = {
+  /** GET /debit-notes/vendor-bills?vendorId= — the vendor's bills (Finance → Payables) a note can be made against */
+  vendorBills: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await debitableBillsOf(db, String(req.query.vendorId)))
+    } catch (err) { next(err) }
+  },
+
   list: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const tq = tableQueryFor(req, res, {
@@ -81,10 +111,15 @@ export const debitNoteController = {
         .leftJoin(materials, eq(grItems.materialId, materials.id))
         .leftJoin(items, eq(grItems.itemId, items.id))
         .where(eq(grItems.grId, grId))
+      const debited = await debitedOnGrLines(db, lines.map(l => l.id))
       success(res, {
         grn: gr,
         lines: lines.map(l => ({
           ...l,
+          qtyReceived: num(l.qtyReceived),
+          /** Goods already on other debit notes (returned / rejected / short), and their money with rate notes */
+          debitedQty: debited.get(l.id)?.qty ?? 0,
+          debitedAmount: debited.get(l.id)?.amount ?? 0,
           description: [l.materialCode ?? l.itemCode, l.materialName ?? l.itemName ?? l.poDescription].filter(Boolean).join(' ') || 'Material',
           qtyRejected: num(l.qtyRejected),
           unitPrice: l.unitPrice == null ? null : num(l.unitPrice),
@@ -96,9 +131,10 @@ export const debitNoteController = {
 
   get: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const [note] = await db.select({ ...header, vendorGstNumber: vendors.gstNumber, vendorAddress: vendors.address })
+      const [note] = await db.select({ ...header, vendorGstNumber: vendors.gstNumber, vendorAddress: vendors.address, billNo: vendorBills.billNo })
         .from(debitNotes).innerJoin(vendors, eq(debitNotes.vendorId, vendors.id))
         .leftJoin(goodsReceipts, eq(debitNotes.grId, goodsReceipts.id))
+        .leftJoin(vendorBills, eq(debitNotes.vendorBillId, vendorBills.id))
         .where(eq(debitNotes.id, req.params.id)).limit(1)
       if (!note) throw new AppError('Debit note not found', 404)
       const lines = await db.select().from(debitNoteItems).where(eq(debitNoteItems.debitNoteId, note.id)).orderBy(debitNoteItems.lineNo)
@@ -121,15 +157,45 @@ export const debitNoteController = {
         }
         if (grLineIds.length) {
           if (!data.grId) throw new AppError('Pick the goods receipt of these lines', 400)
-          const own = await tx.select({ id: grItems.id }).from(grItems).where(eq(grItems.grId, data.grId))
-          const ownIds = new Set(own.map(o => o.id))
-          if (grLineIds.some(id => !ownIds.has(id))) throw new AppError('A line is not on that goods receipt', 400)
+          // locked: two notes made at the same moment cannot both take the last of a line
+          const own = await tx.select({ id: grItems.id, qtyReceived: grItems.qtyReceived, poPrice: poItems.unitPrice })
+            .from(grItems).leftJoin(poItems, eq(grItems.poItemId, poItems.id))
+            .where(eq(grItems.grId, data.grId)).for('update', { of: grItems })
+          const byId = new Map(own.map(o => [o.id, o]))
+          if (grLineIds.some(id => !byId.has(id))) throw new AppError('A line is not on that goods receipt', 400)
+          const debited = await debitedOnGrLines(tx, grLineIds)
+          const asked = new Map<string, { qty: number; amount: number; label: string }>()
+          for (const l of data.lines) {
+            if (!l.grItemId) continue
+            const a = asked.get(l.grItemId) ?? { qty: 0, amount: 0, label: l.description }
+            asked.set(l.grItemId, { qty: a.qty + l.qty, amount: a.amount + lineAmount(l), label: a.label })
+          }
+          for (const [id, a] of asked) {
+            const o = byId.get(id)!
+            const d = debited.get(id) ?? { qty: 0, amount: 0 }
+            const problem = debitGrLineProblem(a, {
+              qtyReceived: Number(o.qtyReceived), poPrice: o.poPrice == null ? null : Number(o.poPrice), debitedQty: d.qty, debitedAmount: d.amount,
+            }, isGoodsReason(data.reason), a.label)
+            if (problem) throw new AppError(problem, 400)
+          }
         }
         const lines = data.lines.map(l => ({ ...l, taxPct: l.taxPct }))
         const totals = noteTotals(lines, isInterState((await companyDetails()).gstNumber, vendor.gstNumber))
+        // Against a vendor bill: the vendor's, not cancelled, and all its notes within its total
+        let vendorBillNo = data.vendorBillNo ?? null
+        if (data.vendorBillId) {
+          const bill = await lockBill(tx, data.vendorBillId)
+          if (bill.vendorId !== vendor.id) throw new AppError('That bill is from another vendor', 400)
+          if (bill.status === 'CANCELLED') throw new AppError('That vendor bill is cancelled', 400)
+          const [other] = await tx.select({ total: sql<string>`coalesce(sum(${debitNotes.totalAmount}), 0)` }).from(debitNotes)
+            .where(and(eq(debitNotes.vendorBillId, bill.id), ne(debitNotes.status, 'CANCELLED')))
+          const problem = debitBillProblem(totals.totalAmount, { billTotal: Number(bill.totalAmount), onOtherNotes: Number(other?.total ?? 0), vendorBillNo: bill.vendorBillNo })
+          if (problem) throw new AppError(problem, 400)
+          vendorBillNo = bill.vendorBillNo
+        }
         const noteNo = await generateNumber('DEBIT_NOTE', tx)
         const [note] = await tx.insert(debitNotes).values({
-          noteNo, vendorId: vendor.id, grId: data.grId ?? null, vendorBillNo: data.vendorBillNo ?? null,
+          noteNo, vendorId: vendor.id, grId: data.grId ?? null, vendorBillNo, vendorBillId: data.vendorBillId ?? null,
           noteDate: data.noteDate ?? new Date(), reason: data.reason,
           subtotal: money(totals.subtotal), taxAmount: money(totals.taxAmount), cgstAmount: money(totals.cgst),
           sgstAmount: money(totals.sgst), igstAmount: money(totals.igst), totalAmount: money(totals.totalAmount),
@@ -149,14 +215,16 @@ export const debitNoteController = {
   issue: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const noteNo = await db.transaction(async (tx) => {
-        const [note] = await tx.select({ id: debitNotes.id, noteNo: debitNotes.noteNo, status: debitNotes.status, totalAmount: debitNotes.totalAmount, vendorId: debitNotes.vendorId })
+        const [note] = await tx.select({ id: debitNotes.id, noteNo: debitNotes.noteNo, status: debitNotes.status, totalAmount: debitNotes.totalAmount, vendorId: debitNotes.vendorId, vendorBillId: debitNotes.vendorBillId })
           .from(debitNotes).where(eq(debitNotes.id, req.params.id)).for('update').limit(1)
         if (!note) throw new AppError('Debit note not found', 404)
         if (note.status !== 'DRAFT') throw new AppError(`This debit note is already ${note.status.toLowerCase()}`, 409)
+        // issued: it now lowers what we owe on its bill
+        if (note.vendorBillId) await shiftBillDebit(tx, note.vendorBillId, toPaise(note.totalAmount))
         await tx.update(debitNotes).set({ status: 'ISSUED', issuedAt: new Date() }).where(eq(debitNotes.id, note.id))
         await auditInTx(tx, {
           userId: req.user?.userId, action: 'DEBIT_NOTE_ISSUED', entityType: 'debit_note', entityId: note.id,
-          newValues: { noteNo: note.noteNo, vendorId: note.vendorId, amount: note.totalAmount }, ipAddress: req.ip ?? null,
+          newValues: { noteNo: note.noteNo, vendorId: note.vendorId, amount: note.totalAmount, vendorBillId: note.vendorBillId }, ipAddress: req.ip ?? null,
         })
         return note.noteNo
       })
@@ -168,17 +236,19 @@ export const debitNoteController = {
     try {
       const reason = (req.body as { reason?: string | null }).reason ?? null
       const noteNo = await db.transaction(async (tx) => {
-        const [note] = await tx.select({ id: debitNotes.id, noteNo: debitNotes.noteNo, status: debitNotes.status, notes: debitNotes.notes })
+        const [note] = await tx.select({ id: debitNotes.id, noteNo: debitNotes.noteNo, status: debitNotes.status, notes: debitNotes.notes, totalAmount: debitNotes.totalAmount, vendorBillId: debitNotes.vendorBillId })
           .from(debitNotes).where(eq(debitNotes.id, req.params.id)).for('update').limit(1)
         if (!note) throw new AppError('Debit note not found', 404)
         if (note.status === 'CANCELLED') throw new AppError('This debit note is already cancelled', 409)
+        // an issued note stops lowering its bill (we owe that amount again)
+        if (note.status === 'ISSUED' && note.vendorBillId) await shiftBillDebit(tx, note.vendorBillId, -toPaise(note.totalAmount))
         await tx.update(debitNotes).set({
           status: 'CANCELLED', cancelledAt: new Date(),
           notes: reason ? [note.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : note.notes,
         }).where(eq(debitNotes.id, note.id))
         await auditInTx(tx, {
           userId: req.user?.userId, action: 'DEBIT_NOTE_CANCELLED', entityType: 'debit_note', entityId: note.id,
-          oldValues: { status: note.status }, newValues: { noteNo: note.noteNo, reason }, ipAddress: req.ip ?? null,
+          oldValues: { status: note.status }, newValues: { noteNo: note.noteNo, reason, vendorBillId: note.vendorBillId }, ipAddress: req.ip ?? null,
         })
         return note.noteNo
       })

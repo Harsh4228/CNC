@@ -178,8 +178,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   {
     module: 'finance', label: 'Finance',
     permissions: [
-      { key: 'finance.view', label: 'Invoices, receivables & cost analysis', defaults: [M, F] },
-      { key: 'finance.edit', label: 'Create invoices, record payments', defaults: [M, F] },
+      { key: 'finance.view', label: 'Invoices, receivables, payables (vendor bills) & cost analysis', defaults: [M, F] },
+      { key: 'finance.edit', label: 'Create invoices, enter vendor bills, record payments and refunds', defaults: [M, F] },
       { key: 'finance.export', label: 'Export to Tally', defaults: [F] },
     ],
   },

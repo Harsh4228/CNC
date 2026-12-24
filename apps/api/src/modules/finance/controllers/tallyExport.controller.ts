@@ -1,10 +1,15 @@
-// Finance → Tally export: sales invoices, credit notes, payments received and debit notes of a period as one Tally
-// import file (XML), with the customer / vendor ledgers when asked. Cancelled and draft documents are left out.
+// Finance → Tally export: sales invoices, credit notes, payments received, debit notes, vendor bills (purchases) and
+// money paid out (to vendors, credit refunded to customers; vendors paying back credit comes in as a receipt) of a
+// period as one Tally import file (XML), with the customer / vendor ledgers when asked. Cancelled and draft documents
+// and undone refunds are left out. Credit moved from one invoice / bill to another is not exported: in Tally both
+// sit in the same party ledger, so nothing changes there.
 // The ledger names the company uses in Tally are remembered (system_configs TALLY_LEDGERS). XML: ../tallyXml.ts.
 import { Request, Response, NextFunction } from 'express'
-import { and, eq, gte, inArray, lt, notInArray } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNull, lt, ne, notInArray } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { invoices, creditNotes, payments, debitNotes, vendors, systemConfigs } from '@/db/schema'
+import {
+  invoices, creditNotes, payments, debitNotes, vendors, systemConfigs, vendorBills, vendorPayments, customerCreditMoves, vendorCreditMoves,
+} from '@/db/schema'
 import { currentTenant } from '@/platform/context'
 import { getTenantSettings } from '@/modules/admin/tenantSettings'
 import { upsertConfig } from '@/modules/admin/admin.helpers'
@@ -14,7 +19,7 @@ import { plantTimeZone } from '@/modules/reports/shiftReports'
 import { dateInZone } from '@/modules/reports/shiftTime'
 import { GST_STATE_CODES } from '@/utils/gstin'
 import { gstStateCode } from '@/modules/dispatch/gst'
-import { buildTallyXml, DEFAULT_LEDGERS, DEFAULT_VOUCHER_TYPES, type TallyVoucherTypes, type TallyLedgers, type PartyLedger, type GstVoucher, type ReceiptVoucher } from '../tallyXml'
+import { buildTallyXml, DEFAULT_LEDGERS, DEFAULT_VOUCHER_TYPES, type TallyVoucherTypes, type TallyLedgers, type PartyLedger, type GstVoucher, type ReceiptVoucher, type PaymentVoucher } from '../tallyXml'
 import type { TallyExportInput } from '../finance.validation'
 
 const LEDGERS_KEY = 'TALLY_LEDGERS'
@@ -59,7 +64,7 @@ export const tallyExportController = {
     try {
       const body = req.body as TallyExportInput
       // Older screens send only the dates: then sales vouchers only, as before
-      const include = body.include ?? { sales: true, creditNotes: false, receipts: false, debitNotes: false, parties: false }
+      const include = body.include ?? { sales: true, creditNotes: false, receipts: false, debitNotes: false, parties: false, purchases: false, payments: false }
       const ledgers = { ...(await savedLedgers()), ...(body.ledgers ?? {}) }
       if (body.ledgers) await upsertConfig(LEDGERS_KEY, JSON.stringify(ledgers), 'finance', req.user?.userId)
       const voucherTypes = { ...(await savedVoucherTypes()), ...(body.voucherTypes ?? {}) }
@@ -69,6 +74,7 @@ export const tallyExportController = {
 
       const gst: GstVoucher[] = []
       const receipts: ReceiptVoucher[] = []
+      const paid: PaymentVoucher[] = []
       const customerIds = new Set<string>()
       const vendorIds = new Set<string>()
 
@@ -129,6 +135,58 @@ export const tallyExportController = {
         }
       }
 
+      if (include.purchases) {
+        const rows = await db.select({
+          billNo: vendorBills.billNo, vendorBillNo: vendorBills.vendorBillNo, date: vendorBills.billDate, vendorId: vendorBills.vendorId,
+          party: vendors.name, subtotal: vendorBills.subtotal, cgst: vendorBills.cgstAmount, sgst: vendorBills.sgstAmount,
+          igst: vendorBills.igstAmount, roundOff: vendorBills.roundOff, total: vendorBills.totalAmount,
+        }).from(vendorBills).innerJoin(vendors, eq(vendorBills.vendorId, vendors.id))
+          .where(and(gte(vendorBills.billDate, from), lt(vendorBills.billDate, end), ne(vendorBills.status, 'CANCELLED')))
+          .orderBy(vendorBills.billDate).limit(20_000)
+        for (const r of rows) {
+          vendorIds.add(r.vendorId)
+          gst.push({ kind: 'PURCHASE', no: r.billNo, date: day(r.date), party: r.party, taxable: num(r.subtotal), cgst: num(r.cgst),
+            sgst: num(r.sgst), igst: num(r.igst), roundOff: num(r.roundOff), total: num(r.total), narration: `Vendor bill ${r.vendorBillNo}` })
+        }
+      }
+      if (include.payments) {
+        const toVendors = await db.select({
+          id: vendorPayments.id, date: vendorPayments.paymentDate, amount: vendorPayments.amount, mode: vendorPayments.paymentMode,
+          ref: vendorPayments.referenceNo, vendorBillNo: vendorBills.vendorBillNo, vendorId: vendorBills.vendorId, party: vendors.name,
+        }).from(vendorPayments).innerJoin(vendorBills, eq(vendorPayments.billId, vendorBills.id))
+          .innerJoin(vendors, eq(vendorBills.vendorId, vendors.id))
+          .where(and(gte(vendorPayments.paymentDate, from), lt(vendorPayments.paymentDate, end)))
+          .orderBy(vendorPayments.paymentDate).limit(20_000)
+        for (const r of toVendors) {
+          vendorIds.add(r.vendorId)
+          paid.push({ id: r.id, date: day(r.date), party: r.party, amount: num(r.amount), mode: r.mode, reference: r.ref, against: `bill ${r.vendorBillNo}` })
+        }
+        // Credit paid back to customers (a refund is money out of the bank, into the customer's ledger)
+        const refunds = await db.select({
+          id: customerCreditMoves.id, date: customerCreditMoves.moveDate, amount: customerCreditMoves.amount, mode: customerCreditMoves.paymentMode,
+          ref: customerCreditMoves.referenceNo, customerId: customerCreditMoves.customerId, party: vendors.name, invNo: invoices.invNo,
+        }).from(customerCreditMoves).innerJoin(vendors, eq(customerCreditMoves.customerId, vendors.id))
+          .innerJoin(invoices, eq(customerCreditMoves.fromInvoiceId, invoices.id))
+          .where(and(eq(customerCreditMoves.kind, 'REFUNDED'), isNull(customerCreditMoves.cancelledAt), gte(customerCreditMoves.moveDate, from), lt(customerCreditMoves.moveDate, end)))
+          .orderBy(customerCreditMoves.moveDate).limit(20_000)
+        for (const r of refunds) {
+          customerIds.add(r.customerId)
+          paid.push({ id: r.id, date: day(r.date), party: r.party, amount: num(r.amount), mode: r.mode ?? 'NEFT', reference: r.ref, against: `credit refund (${r.invNo})` })
+        }
+        // Vendors paying back what a debit note left them owing
+        const back = await db.select({
+          id: vendorCreditMoves.id, date: vendorCreditMoves.moveDate, amount: vendorCreditMoves.amount, mode: vendorCreditMoves.paymentMode,
+          ref: vendorCreditMoves.referenceNo, vendorId: vendorCreditMoves.vendorId, party: vendors.name, vendorBillNo: vendorBills.vendorBillNo,
+        }).from(vendorCreditMoves).innerJoin(vendors, eq(vendorCreditMoves.vendorId, vendors.id))
+          .innerJoin(vendorBills, eq(vendorCreditMoves.fromBillId, vendorBills.id))
+          .where(and(eq(vendorCreditMoves.kind, 'REFUNDED'), isNull(vendorCreditMoves.cancelledAt), gte(vendorCreditMoves.moveDate, from), lt(vendorCreditMoves.moveDate, end)))
+          .orderBy(vendorCreditMoves.moveDate).limit(20_000)
+        for (const r of back) {
+          vendorIds.add(r.vendorId)
+          receipts.push({ id: r.id, date: day(r.date), party: r.party, amount: num(r.amount), mode: r.mode ?? 'NEFT', reference: r.ref, invoiceNo: `debit note credit (bill ${r.vendorBillNo})` })
+        }
+      }
+
       const parties: PartyLedger[] = []
       if (include.parties) {
         if (customerIds.size) {
@@ -144,15 +202,16 @@ export const tallyExportController = {
       }
 
       const company = (await getTenantSettings()).company_name || currentTenant().name
-      const xml = buildTallyXml({ company, ledgers, voucherTypes, parties, gst, receipts })
+      const xml = buildTallyXml({ company, ledgers, voucherTypes, parties, gst, receipts, payments: paid })
+      const voucherCount = gst.length + receipts.length + paid.length
       // Exports of money data are traceable (who took which period)
       await writeAudit(db, {
         userId: req.user?.userId, action: 'TALLY_EXPORT', entityType: 'finance', entityId: null,
-        newValues: { from: day(from), to: day(body.toDate), vouchers: gst.length + receipts.length, include }, ipAddress: req.ip ?? null,
+        newValues: { from: day(from), to: day(body.toDate), vouchers: voucherCount, include }, ipAddress: req.ip ?? null,
       })
       res.setHeader('Content-Type', 'application/xml; charset=utf-8')
       res.setHeader('Content-Disposition', `attachment; filename="tally-${day(from)}-to-${day(body.toDate)}.xml"`)
-      res.setHeader('X-Voucher-Count', String(gst.length + receipts.length))
+      res.setHeader('X-Voucher-Count', String(voucherCount))
       res.send(xml)
     } catch (err) { next(err) }
   },

@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { financeApi, type CustomerCreditMove, type PaymentMode } from '@/lib/api/dispatch'
-import { apiMessage } from '@/lib/errors'
+import { errorText } from '@/lib/errors'
 import { formatCurrency, formatDate } from '@/lib/utils'
 
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
@@ -59,7 +59,7 @@ export function CustomerCreditDialog({ customerId, onClose, canEdit }: { custome
     void qc.invalidateQueries({ queryKey: ['ar-invoices'] })
     void qc.invalidateQueries({ queryKey: ['invoices'] })
   }
-  const fail = (e: unknown) => toast({ title: 'Not done', description: apiMessage(e), variant: 'destructive' })
+  const fail = (e: unknown) => toast({ title: 'Not done', description: errorText(e), variant: 'destructive' })
   const use = useMutation({
     mutationFn: () => financeApi.applyCustomerCredit({ customerId: customerId ?? '', toInvoiceId, amount: Number(useAmount) }),
     onSuccess: () => { done(`Credit used on ${target?.invNo ?? 'the invoice'}`); setToInvoiceId(''); setUseAmount('') },
@@ -89,7 +89,7 @@ export function CustomerCreditDialog({ customerId, onClose, canEdit }: { custome
       description="Credit notes issued after the customer had already paid. Use the credit on their next invoice, or pay it back."
       footer={<Button variant="outline" onClick={onClose}>Close</Button>}>
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
-      {error && <div role="alert" className="space-y-2 py-6 text-center text-sm text-destructive"><p>{apiMessage(error)}</p><Button variant="outline" size="sm" onClick={() => { void refetch() }}>Try again</Button></div>}
+      {error && <div role="alert" className="space-y-2 py-6 text-center text-sm text-destructive"><p>{errorText(error)}</p><Button variant="outline" size="sm" onClick={() => { void refetch() }}>Try again</Button></div>}
       {data && (
         <div className="space-y-4">
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/40">

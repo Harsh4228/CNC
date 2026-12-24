@@ -23,7 +23,7 @@ export const NUMBERED_DOCUMENTS = {
   ITEM_LOT: 'Item lot (item inward)', JOB_WORK_CHALLAN: 'Job-work challan', MATERIAL_RETURN: 'Return to customer (challan)', QUICK_QUOTE: 'Quote item (rough quotation)', CUSTOMER_RETURN: 'Customer return',
   WORK_ORDER: 'Batch', JOB_CARD: 'Job card', LOT_TASK: 'Task', MATERIAL_REQUEST: 'Material request', MATERIAL_ISSUE: 'Material issue',
   INSPECTION: 'Inspection', SA: 'Setting approval', NCR: 'NCR', CAPA: 'CAPA', MAINTENANCE: 'Maintenance ticket',
-  SAFETY_INCIDENT: 'Safety incident', SCRAP_SALE: 'Scrap sale',
+  SAFETY_INCIDENT: 'Safety incident', SCRAP_SALE: 'Scrap sale', VENDOR_BILL: 'Vendor bill (our entry number)',
 } as const
 export type NumberedDocument = keyof typeof NUMBERED_DOCUMENTS
 /** GST rule 46: invoice / note numbers at most 16 characters, letters, digits, "-" and "/" only */

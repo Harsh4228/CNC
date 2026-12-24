@@ -1,5 +1,6 @@
-// Finance → Tally export: one XML file of a period's sales invoices, credit notes, payments received and debit notes
-// (and the customer / vendor ledgers) to import in Tally (Gateway of Tally → Import → Vouchers). The ledger names
+// Finance → Tally export: one XML file of a period's sales invoices, credit notes, payments received, debit notes,
+// vendor bills (purchases) and money paid out (and the customer / vendor ledgers) to import in Tally (Gateway of
+// Tally → Import → Vouchers). The ledger names
 // must match the company's Tally; they are remembered after the first export.
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -16,17 +17,25 @@ import { financeApi } from '@/lib/api'
 
 const LEDGER_LABELS = {
   sales: 'Sales', outputCgst: 'Output CGST', outputSgst: 'Output SGST', outputIgst: 'Output IGST',
-  purchase: 'Purchase (for debit notes)', inputCgst: 'Input CGST', inputSgst: 'Input SGST', inputIgst: 'Input IGST',
-  bank: 'Bank (payments received)', cash: 'Cash (cash payments)',
+  purchase: 'Purchase (vendor bills, debit notes)', inputCgst: 'Input CGST', inputSgst: 'Input SGST', inputIgst: 'Input IGST',
+  bank: 'Bank (money in and out)', cash: 'Cash (cash payments)', roundOff: 'Round off (vendor bills)',
 } as const
 type LedgerKey = keyof typeof LEDGER_LABELS
-const VOUCHER_LABELS = { sales: 'Sales voucher type', creditNote: 'Credit note voucher type', debitNote: 'Debit note voucher type', receipt: 'Receipt voucher type' } as const
+const VOUCHER_LABELS = {
+  sales: 'Sales voucher type', creditNote: 'Credit note voucher type', debitNote: 'Debit note voucher type', receipt: 'Receipt voucher type',
+  purchase: 'Purchase voucher type', payment: 'Payment voucher type',
+} as const
+const DEFAULT_VOUCHER_TYPES: Record<keyof typeof VOUCHER_LABELS, string> = {
+  sales: 'Sales', creditNote: 'Credit Note', debitNote: 'Debit Note', receipt: 'Receipt', purchase: 'Purchase', payment: 'Payment',
+}
 type VoucherKey = keyof typeof VOUCHER_LABELS
 type VoucherTypes = Record<VoucherKey, string>
 type Ledgers = Record<LedgerKey, string>
 const INCLUDE = {
   sales: 'Sales invoices', creditNotes: 'Credit notes (issued)', receipts: 'Payments received',
-  debitNotes: 'Debit notes to vendors (issued)', parties: 'Customer and vendor ledgers (first import, or new parties)',
+  debitNotes: 'Debit notes to vendors (issued)', purchases: 'Vendor bills (purchases)',
+  payments: 'Money paid out: to vendors, credit refunded to customers (and vendors paying us back)',
+  parties: 'Customer and vendor ledgers (first import, or new parties)',
 } as const
 type IncludeKey = keyof typeof INCLUDE
 
@@ -45,7 +54,7 @@ const blobMessage = async (e: unknown) => {
 export default function TallyExport() {
   const [fromDate, setFromDate] = useState(monthStart)
   const [toDate, setToDate] = useState(today)
-  const [include, setInclude] = useState<Record<IncludeKey, boolean>>({ sales: true, creditNotes: true, receipts: true, debitNotes: true, parties: false })
+  const [include, setInclude] = useState<Record<IncludeKey, boolean>>({ sales: true, creditNotes: true, receipts: true, debitNotes: true, purchases: true, payments: true, parties: false })
   const [ledgers, setLedgers] = useState<Ledgers | null>(null)
   const [voucherTypes, setVoucherTypes] = useState<VoucherTypes | null>(null)
 
@@ -54,7 +63,7 @@ export default function TallyExport() {
     if (saved.data && !ledgers) {
       const { voucherTypes: vt, ...names } = saved.data
       setLedgers(names as Ledgers)
-      setVoucherTypes(vt ?? { sales: 'Sales', creditNote: 'Credit Note', debitNote: 'Debit Note', receipt: 'Receipt' })
+      setVoucherTypes({ ...DEFAULT_VOUCHER_TYPES, ...(vt ?? {}) })
     }
   }, [saved.data, ledgers])
 

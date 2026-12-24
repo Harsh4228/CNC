@@ -149,6 +149,7 @@ export const HOME_CANDIDATES: { path: string; module: string }[] = [
   { path: '/maintenance/tickets', module: 'maintenance' },
   { path: '/dispatch/finished-goods', module: 'dispatch' },
   { path: '/finance/ar', module: 'finance' },
+  { path: '/finance/ap', module: 'finance' },
   { path: '/hr/employees', module: 'hr/employees' },
   { path: '/safety/incidents', module: 'safety' },
   { path: '/reports/oee', module: 'reports' },

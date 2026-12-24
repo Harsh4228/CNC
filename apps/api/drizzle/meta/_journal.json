@@ -946,6 +946,13 @@
       "when": 1798138887303,
       "tag": "0134_customer_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798139998557,
+      "tag": "0135_vendor_bills",
+      "breakpoints": true
     }
   ]
 }

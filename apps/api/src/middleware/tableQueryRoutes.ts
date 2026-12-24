@@ -14,7 +14,7 @@ const routes = new Set([
   'procurement/purchase-orders', 'procurement/grn', 'procurement/debit-notes', 'procurement/rfqs',
   'quality/inspections', 'quality/ncr', 'quality/capa', 'quality/setting-approvals',
   'dispatch/notes', 'dispatch/dispatch-notes', 'dispatch/invoices', 'dispatch/credit-notes', 'dispatch/customer-returns',
-  'finance/ar',
+  'finance/ar', 'finance/ap',
   'hr/employees', 'hr/productivity', 'hr/incentives', 'hr/training', 'hr/training-records',
   'maintenance/tickets', 'maintenance/pm-schedules', 'maintenance/spare-parts',
   'safety/incidents', 'safety/documents',
