@@ -395,7 +395,7 @@ export function DataTable<TData, TValue = unknown>({
   }, [rowSelection, data, rowId])
 
   // With a pencil, the row-action buttons live in the Action column beside it: in the Columns menu they are listed
-  // first, can be shown / hidden, but not moved (their place is fixed); the other columns move among themselves
+  // last, can be shown / hidden, but not moved (their place is fixed); the other columns move among themselves
   const rowActionsColumn = onEdit ? leafColumns.find((column) => column.id === 'actions') : undefined
   const movableColumns = rowActionsColumn ? leafColumns.filter((column) => column !== rowActionsColumn) : leafColumns
   const moveColumn = (id: string, direction: -1 | 1) => {
@@ -403,7 +403,7 @@ export function DataTable<TData, TValue = unknown>({
     const from = order.indexOf(id), to = from + direction
     if (from < 0 || to < 0 || to >= order.length) return
     ;[order[from], order[to]] = [order[to], order[from]]
-    setColumnOrder(rowActionsColumn ? [rowActionsColumn.id, ...order] : order)
+    setColumnOrder(rowActionsColumn ? [...order, rowActionsColumn.id] : order)
   }
   const clearFilters = () => {
     setSearchValue('')
@@ -463,11 +463,6 @@ export function DataTable<TData, TValue = unknown>({
             <DropdownMenuContent align="end" className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
               <DropdownMenuLabel>Show, hide and reorder columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {rowActionsColumn && <label className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
-                <input type="checkbox" className="h-4 w-4 accent-primary" checked={rowActionsColumn.getIsVisible()}
-                  disabled={!rowActionsColumn.getCanHide()} onChange={rowActionsColumn.getToggleVisibilityHandler()} />
-                <span className="min-w-0 flex-1 truncate">Row actions <span className="text-muted-foreground">(beside the pencil)</span></span>
-              </label>}
               {movableColumns.map((column, index) => <div key={column.id} className="flex items-center gap-2 px-2 py-1">
                 <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
                   <input type="checkbox" className="h-4 w-4 accent-primary" checked={column.getIsVisible()}
@@ -480,6 +475,11 @@ export function DataTable<TData, TValue = unknown>({
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label={`Move ${columnLabel(column)} right`}
                   disabled={index === movableColumns.length - 1} onClick={() => moveColumn(column.id, 1)}><ArrowRight className="h-3.5 w-3.5" /></Button>
               </div>)}
+              {rowActionsColumn && <label className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-primary" checked={rowActionsColumn.getIsVisible()}
+                  disabled={!rowActionsColumn.getCanHide()} onChange={rowActionsColumn.getToggleVisibilityHandler()} />
+                <span className="min-w-0 flex-1 truncate">Row actions <span className="text-muted-foreground">(beside the pencil)</span></span>
+              </label>}
               <DropdownMenuSeparator />
               <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => {
                 setColumnVisibility({}); setColumnOrder([]); setColumnSizing({})
@@ -517,7 +517,6 @@ export function DataTable<TData, TValue = unknown>({
                   ref={(el) => { if (el) el.indeterminate = table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected() }}
                   onChange={table.getToggleAllPageRowsSelectedHandler()} />
               </TableHead>}
-              {onEdit && <TableHead className="px-3 align-middle text-[13px] font-semibold normal-case tracking-[0.01em] text-foreground/70" style={{ width: EDIT_COL }}>Action</TableHead>}
               {headerGroup.headers.filter((header) => header.column !== mergedActions).map((header) => {
                 const column = header.column, sorted = column.getIsSorted(), label = columnLabel(column)
                 return <TableHead key={header.id} colSpan={header.colSpan}
@@ -550,6 +549,8 @@ export function DataTable<TData, TValue = unknown>({
                     }} className="absolute bottom-0 right-0 top-0 w-2 cursor-col-resize touch-none bg-transparent hover:bg-primary/20 focus-visible:bg-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring print:hidden" />}
                 </TableHead>
               })}
+              {/* The Action column is always the last one */}
+              {onEdit && <TableHead className="px-3 align-middle text-[13px] font-semibold normal-case tracking-[0.01em] text-foreground/70" style={{ width: EDIT_COL }}>Action</TableHead>}
             </TableRow>)}
           </TableHeader>
           <TableBody className="[&_tr:nth-child(even)]:bg-transparent">
@@ -569,6 +570,7 @@ export function DataTable<TData, TValue = unknown>({
               } : undefined}>
               {selectionEnabled && <TableCell className="w-12 px-3 align-middle"><input type="checkbox" className="block h-4 w-4 accent-primary" aria-label={`Select row ${row.index + 1}`}
                 checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} /></TableCell>}
+              {row.getVisibleCells().filter((cell) => cell.column !== mergedActions).map((cell) => <TableCell key={cell.id} className="break-words px-3 py-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
               {onEdit && <TableCell className="px-3 py-1.5 align-middle">
                 {/* Icon buttons side by side; the focus outline only for keyboard use (not left behind after a click / menu) */}
                 <div className="flex items-center gap-1 [&_button:focus:not(:focus-visible)]:ring-0 [&_button:focus:not(:focus-visible)]:ring-offset-0 [&_button]:shrink-0">
@@ -582,7 +584,6 @@ export function DataTable<TData, TValue = unknown>({
                   })()}
                 </div>
               </TableCell>}
-              {row.getVisibleCells().filter((cell) => cell.column !== mergedActions).map((cell) => <TableCell key={cell.id} className="break-words px-3 py-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
             </TableRow>) : <TableRow><TableCell colSpan={Math.max(1, shownColumns.length + (selectionEnabled ? 1 : 0) + (onEdit ? 1 : 0))} className="h-32 text-center">
               {/* Stays in view when the (empty) table is wider than a phone screen */}
               <div className="sticky left-4 flex w-[min(100%,calc(100cqw-2rem))] flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{emptyMessage}</p></div>

@@ -66,7 +66,7 @@ describe('global data table', () => {
     expect(markup).toContain('maxLength="200"')
   })
 
-  test('shows a pencil Edit button first only on rows that may be edited', () => {
+  test('shows a pencil Edit button in the last column, only on rows that may be edited', () => {
     const rows = [{ id: 'a', name: 'Shaft', isActive: true }, { id: 'b', name: 'Old shaft', isActive: false }]
     const markup = renderToStaticMarkup(
       <DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={rows}
@@ -74,7 +74,7 @@ describe('global data table', () => {
     )
     expect(markup).toContain('>Action<')
     expect(markup.match(/aria-label="Edit"/g)).toHaveLength(1)
-    expect(markup.indexOf('>Action<')).toBeLessThan(markup.indexOf('Sort Part.'))
+    expect(markup.indexOf('>Action<')).toBeGreaterThan(markup.indexOf('Sort Part.'))
     const without = renderToStaticMarkup(<DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={rows} />)
     expect(without).not.toContain('>Action<')
   })
@@ -85,7 +85,7 @@ describe('global data table', () => {
         columns={[{ accessorKey: 'name', header: 'Part' }, { id: 'actions', header: 'Actions', cell: () => <button type="button">Row menu</button> }]} />,
     )
     expect(markup).not.toContain('>Actions<')
-    expect(markup.indexOf('Row menu')).toBeLessThan(markup.indexOf('Shaft'))
+    expect(markup.indexOf('Row menu')).toBeGreaterThan(markup.indexOf('Shaft'))
   })
 
   test('keeps the rows on screen while a new sort or page loads', () => {

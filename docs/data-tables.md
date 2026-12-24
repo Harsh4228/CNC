@@ -103,7 +103,7 @@ Dropdowns in **forms** use `@/components/ui/select` (shadcn) through `FormField`
 
 ## Edit button (pencil) and row actions
 
-A list whose rows can be edited passes `onEdit`; the table then shows an **Action** column first with a pencil
+A list whose rows can be edited passes `onEdit`; the table then shows an **Action** column — always the last column — with a pencil
 (`SquarePen`) button. `canEditRow` hides the pencil on rows that may not be edited (e.g. old versions).
 
 ```tsx
