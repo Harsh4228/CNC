@@ -119,7 +119,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
     <span
       key={status}
       className={cn(
-        'app-state-enter inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none',
+        'app-state-enter inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors duration-200 ease-out motion-reduce:transition-none',
         config.className,
         className
       )}

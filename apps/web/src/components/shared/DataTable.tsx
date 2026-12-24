@@ -343,12 +343,16 @@ export function DataTable<TData, TValue = unknown>({
     selectionCallback.current?.(selected.map(({ row }) => row))
   }, [rowSelection, data, rowId])
 
+  // With a pencil, the row-action buttons live in the Action column beside it: in the Columns menu they are listed
+  // first, can be shown / hidden, but not moved (their place is fixed); the other columns move among themselves
+  const rowActionsColumn = onEdit ? leafColumns.find((column) => column.id === 'actions') : undefined
+  const movableColumns = rowActionsColumn ? leafColumns.filter((column) => column !== rowActionsColumn) : leafColumns
   const moveColumn = (id: string, direction: -1 | 1) => {
-    const order = leafColumns.map((column) => column.id)
+    const order = movableColumns.map((column) => column.id)
     const from = order.indexOf(id), to = from + direction
-    if (to < 0 || to >= order.length) return
+    if (from < 0 || to < 0 || to >= order.length) return
     ;[order[from], order[to]] = [order[to], order[from]]
-    setColumnOrder(order)
+    setColumnOrder(rowActionsColumn ? [rowActionsColumn.id, ...order] : order)
   }
   const clearFilters = () => {
     setSearchValue('')
@@ -406,7 +410,12 @@ export function DataTable<TData, TValue = unknown>({
             <DropdownMenuContent align="end" className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
               <DropdownMenuLabel>Show, hide and reorder columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {leafColumns.map((column, index) => <div key={column.id} className="flex items-center gap-2 px-2 py-1">
+              {rowActionsColumn && <label className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-primary" checked={rowActionsColumn.getIsVisible()}
+                  disabled={!rowActionsColumn.getCanHide()} onChange={rowActionsColumn.getToggleVisibilityHandler()} />
+                <span className="min-w-0 flex-1 truncate">Row actions <span className="text-muted-foreground">(beside the pencil)</span></span>
+              </label>}
+              {movableColumns.map((column, index) => <div key={column.id} className="flex items-center gap-2 px-2 py-1">
                 <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
                   <input type="checkbox" className="h-4 w-4 accent-primary" checked={column.getIsVisible()}
                     disabled={column.getIsVisible() && visibleColumns.length === 1 || !column.getCanHide()}
@@ -416,7 +425,7 @@ export function DataTable<TData, TValue = unknown>({
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label={`Move ${columnLabel(column)} left`}
                   disabled={index === 0} onClick={() => moveColumn(column.id, -1)}><ArrowLeft className="h-3.5 w-3.5" /></Button>
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label={`Move ${columnLabel(column)} right`}
-                  disabled={index === leafColumns.length - 1} onClick={() => moveColumn(column.id, 1)}><ArrowRight className="h-3.5 w-3.5" /></Button>
+                  disabled={index === movableColumns.length - 1} onClick={() => moveColumn(column.id, 1)}><ArrowRight className="h-3.5 w-3.5" /></Button>
               </div>)}
               <DropdownMenuSeparator />
               <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => {
