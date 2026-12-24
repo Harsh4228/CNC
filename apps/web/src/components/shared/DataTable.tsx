@@ -510,7 +510,7 @@ export function DataTable<TData, TValue = unknown>({
           {refreshing && <div role="progressbar" aria-label="Loading records" className="dt-progress pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden rounded-t-lg" />}
           <Table containerClassName={cn(stickyHeader && 'print:overflow-visible', 'transition-opacity duration-200', refreshing && 'opacity-60 [&_tbody]:pointer-events-none')}
           className="table-fixed" style={{ width: spread > 1 || shrink < 1 ? `${shownTableWidth}px` : `max(100%, ${tableWidth}px)` }}>
-          <TableHeader className={cn('bg-muted', stickyHeader && 'sticky top-0 z-10 shadow-sm')}>
+          <TableHeader className={cn('select-none bg-muted', stickyHeader && 'sticky top-0 z-10 shadow-sm')}>
             {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id} className="hover:bg-transparent">
               {selectionEnabled && <TableHead className="w-12 px-3 align-middle" style={{ width: 48 }}>
                 <input type="checkbox" className="block h-4 w-4 accent-primary" aria-label="Select all rows on this page" checked={table.getIsAllPageRowsSelected()}
@@ -562,7 +562,9 @@ export function DataTable<TData, TValue = unknown>({
                 e.preventDefault()
                 onRowClick(row.original)
               } : undefined}
-              className={cn('data-[state=selected]:!bg-primary/10', onRowClick && 'cursor-pointer hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]')}
+              // Clicking / dragging across a row must not paint its text and badges blue (text selection); codes in
+              // monospace stay selectable so they can still be copied, and fields inside cells work as usual
+              className={cn('select-none data-[state=selected]:!bg-primary/10 [&_.font-mono]:select-text', onRowClick && 'cursor-pointer hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]')}
               onClick={onRowClick ? (e) => {
                 const target = e.target
                 if (target instanceof Element && target.closest('a,button,input,select,textarea,[role="button"],[role="checkbox"],[role^="menuitem"],[data-no-row-click]')) return
