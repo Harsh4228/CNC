@@ -5,6 +5,7 @@ import { db } from '@/config/database'
 import { itemDocuments, items } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
+import { PHOTO_MAX_BYTES } from '@/modules/master/recordPhotos'
 
 // Item → Drawings → Other documents: files that belong to the part but are not drawings (material test certificate,
 // packing standard, customer specification, PO terms…) — a name, an optional reference, the file and notes.
@@ -31,6 +32,8 @@ export const itemDocumentController = {
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.file) throw new AppError('Attach the document file', 400)
+      // A photo of the part follows the same limit as every other photo (other documents may be up to 50 MB)
+      if (isImagePath(req.file.path) && req.file.size > PHOTO_MAX_BYTES) throw new AppError('The picture is too big — use one under 10 MB', 413)
       const [item] = await db.select({ id: items.id }).from(items).where(eq(items.id, req.params.id)).limit(1)
       if (!item) throw new AppError('Item not found', 404)
       const { name, refNo, notes } = req.body as { name: string; refNo?: string | null; notes?: string | null }

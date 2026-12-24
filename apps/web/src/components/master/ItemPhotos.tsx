@@ -14,6 +14,7 @@ import { masterApi } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
 import { errorText } from '@/lib/errors'
 import { PhotoPanel } from '@/components/shared/PhotoPanel'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 
 export type ItemPhoto = { id: string; name: string; filePath: string; fileName: string | null; isMain?: boolean }
 
@@ -39,19 +40,21 @@ const usePhotoRefresh = (itemId: string) => {
   }
 }
 
-/** Upload one or more photos as documents of the item */
+/** Uploads photos as documents of the item, one after another */
+async function uploadItemPhotos(itemId: string, files: File[]) {
+  for (const file of files) {
+    const fd = new FormData()
+    fd.append('name', `Photo – ${file.name.replace(/\.[^.]+$/, '')}`.slice(0, 255))
+    fd.append('file', file)
+    await masterApi.addItemDocument(itemId, fd)
+  }
+  return files.length
+}
+
 function useAddPhotos(itemId: string) {
   const refresh = usePhotoRefresh(itemId)
   return useMutation({
-    mutationFn: async (files: File[]) => {
-      for (const file of files) {
-        const fd = new FormData()
-        fd.append('name', `Photo – ${file.name.replace(/\.[^.]+$/, '')}`.slice(0, 255))
-        fd.append('file', file)
-        await masterApi.addItemDocument(itemId, fd)
-      }
-      return files.length
-    },
+    mutationFn: (files: File[]) => uploadItemPhotos(itemId, files),
     onSuccess: (n) => { refresh(); toast({ title: n === 1 ? 'Photo added' : `${n} photos added` }) },
     onError: (e) => toast({ title: 'Could not add the photo', description: errorText(e), variant: 'destructive' }),
   })
@@ -80,6 +83,7 @@ export function ItemPhotoGallery({ itemId, open, onOpenChange, canEdit, title = 
 }) {
   const { photos, isLoading } = useItemPhotos(open ? itemId : undefined)
   const [index, setIndex] = useState(0)
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const refresh = usePhotoRefresh(itemId)
   const shown = photos[Math.min(index, Math.max(photos.length - 1, 0))]
 
@@ -90,7 +94,7 @@ export function ItemPhotoGallery({ itemId, open, onOpenChange, canEdit, title = 
   })
   const remove = useMutation({
     mutationFn: (docId: string) => masterApi.deleteItemDocument(itemId, docId),
-    onSuccess: () => { refresh(); setIndex(0); toast({ title: 'Photo removed' }) },
+    onSuccess: () => { refresh(); setIndex(0); setConfirmRemove(false); toast({ title: 'Photo removed' }) },
     onError: (e) => toast({ title: 'Could not remove the photo', description: errorText(e), variant: 'destructive' }),
   })
   // Main = marked main, else the first shown (newest)
@@ -118,7 +122,7 @@ export function ItemPhotoGallery({ itemId, open, onOpenChange, canEdit, title = 
             )}
             {canEdit && (
               <Button size="sm" variant="outline" className="h-7 text-destructive" disabled={remove.isPending}
-                onClick={() => window.confirm(`Remove this photo (${shown.name})?`) && remove.mutate(shown.id)}>
+                onClick={() => setConfirmRemove(true)}>
                 <Trash2 className="mr-1 h-3.5 w-3.5" />Remove
               </Button>
             )}
@@ -140,6 +144,12 @@ export function ItemPhotoGallery({ itemId, open, onOpenChange, canEdit, title = 
           {isLoading ? 'Loading photos…' : `No photos yet.${canEdit ? ' Add one with the button below.' : ''}`}
         </p>
       )}
+      <ConfirmDialog open={confirmRemove && !!shown} onOpenChange={setConfirmRemove} focusConfirm
+        title="Remove this photo?" description={`${shown?.name ?? 'This photo'} is removed from the part and from every list that shows it.`}
+        confirmLabel="Remove" cancelLabel="Keep" isLoading={remove.isPending}
+        onConfirm={() => { if (shown) remove.mutate(shown.id) }}>
+        {shown && <div className="h-40 overflow-hidden rounded-md border bg-muted/40"><PhotoThumb src={getFileUrl(shown.filePath) ?? ''} alt="" /></div>}
+      </ConfirmDialog>
     </Modal>
   )
 }
@@ -198,16 +208,7 @@ export function ItemPhotoPanel({ itemId, canEdit, className }: { itemId: string;
   const panelPhotos = photos.map((p, i) => ({ id: p.id, filePath: p.filePath, name: p.name, isMain: !!p.isMain || (!anyMain && i === 0) }))
   return (
     <PhotoPanel title="Photos of the part" photos={panelPhotos} isLoading={isLoading} canEdit={canEdit} className={className}
-      onAdd={async (files) => {
-        try {
-          for (const file of files) {
-            const fd = new FormData()
-            fd.append('name', `Photo – ${file.name.replace(/\.[^.]+$/, '')}`.slice(0, 255))
-            fd.append('file', file)
-            await masterApi.addItemDocument(itemId, fd)
-          }
-        } finally { refresh() }
-      }}
+      onAdd={async (files) => { try { await uploadItemPhotos(itemId, files) } finally { refresh() } }}
       onSetMain={async (docId) => { await masterApi.setMainItemPhoto(itemId, docId); refresh() }}
       onRemove={async (docId) => { await masterApi.deleteItemDocument(itemId, docId); refresh() }} />
   )

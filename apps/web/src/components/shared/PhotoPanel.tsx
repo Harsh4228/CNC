@@ -7,6 +7,7 @@ import { Camera, ImagePlus, Loader2, Maximize2, Star, Trash2 } from 'lucide-reac
 import { ImageLightbox, PhotoThumb, PreviewImage, type LightboxImage } from '@/components/shared/ImageLightbox'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, type PhotoEntity, type RecordPhoto } from '@/lib/api'
 import { errorText } from '@/lib/errors'
@@ -16,6 +17,7 @@ export interface PanelPhoto { id: string; filePath: string; name: string; isMain
 
 const ACCEPT = '.jpg,.jpeg,.png,.webp'
 const isImage = (f: File) => /\.(jpe?g|png|webp)$/i.test(f.name)
+const MAX_BYTES = 10 * 1024 * 1024 // same limit as the API (recordPhotos.ts PHOTO_MAX_BYTES)
 /** A saved photo's address, or a picture chosen before the record is saved (blob: address on this page) */
 const photoSrc = (filePath: string) => (filePath.startsWith('blob:') ? filePath : getFileUrl(filePath))
 
@@ -49,13 +51,16 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
   const main = useMutation({ mutationFn: onSetMain, onSuccess: () => toast({ title: 'Main photo set' }), onError: fail('Could not set the main photo') })
   const remove = useMutation({
     mutationFn: onRemove,
-    onSuccess: () => { setSelectedId(null); toast({ title: 'Photo removed' }) },
+    onSuccess: () => { setSelectedId(null); setConfirmRemove(false); toast({ title: 'Photo removed' }) },
     onError: fail('Could not remove the photo'),
   })
   const busy = add.isPending || main.isPending || remove.isPending
   const addFiles = (list: FileList | File[] | null | undefined) => {
-    const files = [...(list ?? [])].filter(isImage)
-    if (list && [...list].length && !files.length) toast({ title: 'Use JPG, PNG or WebP pictures', variant: 'destructive' })
+    const pictures = [...(list ?? [])].filter(isImage)
+    if (list && [...list].length && !pictures.length) toast({ title: 'Use JPG, PNG or WebP pictures', variant: 'destructive' })
+    const tooBig = pictures.filter(f => f.size > MAX_BYTES)
+    if (tooBig.length) toast({ title: `${tooBig.map(f => f.name).join(', ')}: too big — use pictures under 10 MB`, variant: 'destructive' })
+    const files = pictures.filter(f => f.size <= MAX_BYTES)
     if (files.length) add.mutate(files)
   }
   const url = shown ? photoSrc(shown.filePath) ?? undefined : undefined
@@ -120,17 +125,9 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
                 <Star className="mr-1.5 h-3.5 w-3.5" />Make main
               </Button>
             )}
-            {confirmRemove ? (
-              <span className="flex items-center gap-2 text-sm">
-                Remove this photo?
-                <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => remove.mutate(shown.id)}>Remove</Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>Keep</Button>
-              </span>
-            ) : (
-              <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setConfirmRemove(true)}>
-                <Trash2 className="mr-1.5 h-3.5 w-3.5" />Remove
-              </Button>
-            )}
+            <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setConfirmRemove(true)}>
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />Remove
+            </Button>
           </div>
         )}
 
@@ -150,6 +147,13 @@ export function PhotoPanel({ title = 'Photos', photos, isLoading, canEdit, onAdd
         <input ref={input} type="file" accept={ACCEPT} multiple className="hidden"
           onChange={(e) => { const files = e.target.files; addFiles(files ? [...files] : []); e.target.value = '' }} />
         <ImageLightbox images={lightboxImages} index={viewing} onIndexChange={setViewing} onClose={() => setViewing(null)} />
+        {/* Remove: one centred question with the picture; Enter or one click removes it, Esc keeps it */}
+        <ConfirmDialog open={confirmRemove && !!shown} onOpenChange={setConfirmRemove} focusConfirm
+          title="Remove this photo?" description={`${shown?.name ?? 'This photo'} is removed from this record and from every list that shows it.`}
+          confirmLabel="Remove" cancelLabel="Keep" isLoading={remove.isPending}
+          onConfirm={() => { if (shown) remove.mutate(shown.id) }}>
+          {url && <div className="h-40 overflow-hidden rounded-md border bg-muted/40"><PhotoThumb src={url} alt="" /></div>}
+        </ConfirmDialog>
       </CardContent>
     </Card>
   )

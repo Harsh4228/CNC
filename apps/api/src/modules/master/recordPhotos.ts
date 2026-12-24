@@ -15,7 +15,9 @@ import { removeFile } from '@/modules/admin/operatorAvatar'
 import type { Db } from '@/modules/engineering/drawingLinks'
 
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp']
-const MAX_BYTES = 10 * 1024 * 1024
+/** Largest photo accepted (records and item photos): the screens say "up to 10 MB each" */
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024
+const MAX_BYTES = PHOTO_MAX_BYTES
 
 type EntityKey = 'tool' | 'insert' | 'vendor' | 'gauge'
 const ENTITIES = {
