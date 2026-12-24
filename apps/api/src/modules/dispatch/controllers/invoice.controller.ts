@@ -17,6 +17,9 @@ import { invoiceRef, type InvoiceStatus } from '../dispatch.types'
 import { round, num, money, pageOf, whereOf, nonEmpty } from '../dispatch.helpers'
 import { computeInvoiceTotals } from '../invoiceTotals'
 import { issuedCreditNotesOn } from './creditNote.controller'
+import { invoiceMoney, recordInvoicePayment } from '../invoiceLedger'
+import { activeCreditMovesOn, creditMovesOfInvoice } from '@/modules/finance/controllers/customerCredit.controller'
+import { balancePaise, isOpenInvoice } from '@/modules/finance/billMoney'
 import { qrImageOf } from './einvoice.controller'
 import { rulesOf } from '@/services/companySettings'
 
@@ -27,10 +30,14 @@ import { rulesOf } from '@/services/companySettings'
 const LEGACY_TAX_PCT = 18
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; creditedAmount: string; dueDate: Date | null; status: InvoiceStatus }) => ({
-  balanceDue: round(num(inv.totalAmount) - num(inv.paidAmount) - num(inv.creditedAmount)),
-  isOverdue: !!inv.dueDate && inv.dueDate.getTime() < Date.now() && !['PAID', 'CANCELLED'].includes(inv.status),
+/** Balance (below zero = credit the customer has with us on this invoice) and whether it is overdue (drafts never are) */
+const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; creditedAmount: string; adjustedAmount: string; dueDate: Date | null; status: InvoiceStatus }) => ({
+  balanceDue: balancePaise(invoiceMoney(inv)) / 100,
+  isOverdue: !!inv.dueDate && inv.dueDate.getTime() < Date.now() && isOpenInvoice(inv.status),
 })
+/** SQL: what is still owed on an invoice */
+const balanceExpr = sql`(${invoices.totalAmount} - ${invoices.paidAmount} - ${invoices.creditedAmount} - ${invoices.adjustedAmount})`
+const openExpr = sql`${invoices.status} in ('SENT', 'PARTIALLY_PAID', 'OVERDUE')`
 
 /** The invoice's tax columns; they always add up to the tax. */
 export const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined, buyerState?: string | null) => {
@@ -113,7 +120,7 @@ export const invoiceController = {
         id: invoices.id, invNo: invoices.invNo, soId: invoices.soId, dnId: invoices.dnId, customerId: invoices.customerId,
         invoiceDate: invoices.invoiceDate, dueDate: invoices.dueDate, subtotal: invoices.subtotal, taxAmount: invoices.taxAmount,
         discountAmount: invoices.discountAmount, totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount,
-        status: invoices.status, createdAt: invoices.createdAt, 'customer.name': vendors.name,
+        status: invoices.status, createdAt: invoices.createdAt, 'customer.name': vendors.name, balanceDue: { kind: 'number', expression: balanceExpr },
       }, invoices.id)
       const params = req.query as unknown as InvoiceListQuery
       const { page, pageSize, offset } = pageOf(params)
@@ -138,6 +145,7 @@ export const invoiceController = {
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
           creditedAmount: invoices.creditedAmount,
+          adjustedAmount: invoices.adjustedAmount,
           irn: invoices.irn,
           irnCancelledAt: invoices.irnCancelledAt,
           status: invoices.status,
@@ -163,8 +171,9 @@ export const invoiceController = {
       const [s] = await db
         .select({
           pending: sql<string>`count(*) filter (where ${invoices.status} in ('DRAFT', 'SENT'))`,
-          overdue: sql<string>`count(*) filter (where ${invoices.dueDate} < now() and ${invoices.status} not in ('PAID', 'CANCELLED'))`,
-          outstanding: sql<string>`coalesce(sum(${invoices.totalAmount} - ${invoices.paidAmount} - ${invoices.creditedAmount}) filter (where ${invoices.status} not in ('PAID', 'CANCELLED')), 0)`,
+          // drafts are not bills yet: they are neither overdue nor outstanding
+          overdue: sql<string>`count(*) filter (where ${invoices.dueDate} < now() and ${openExpr})`,
+          outstanding: sql<string>`coalesce(sum(greatest(${balanceExpr}, 0)) filter (where ${openExpr}), 0)`,
         })
         .from(invoices)
 
@@ -201,6 +210,7 @@ export const invoiceController = {
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
           creditedAmount: invoices.creditedAmount,
+          adjustedAmount: invoices.adjustedAmount,
           irn: invoices.irn, ackNo: invoices.ackNo, ackDate: invoices.ackDate, signedQrCode: invoices.signedQrCode, irnCancelledAt: invoices.irnCancelledAt,
           ewayBillDate: dispatchNotes.ewayBillDate, ewayBillValidUntil: dispatchNotes.ewayBillValidUntil,
           status: invoices.status,
@@ -264,6 +274,8 @@ export const invoiceController = {
         salesOrder: soNo ? { soNo } : null,
         items: lines.map(({ itemCode, itemName, ...l }) => ({ ...l, item: itemName ? { code: itemCode, name: itemName } : null })),
         payments: paymentList,
+        // the customer's credit used on this invoice, or taken from it (used elsewhere / refunded)
+        creditMoves: await creditMovesOfInvoice(db, id),
       })
     } catch (err) { next(err) }
   },
@@ -312,6 +324,7 @@ export const invoiceController = {
       if (current.status === 'CANCELLED') throw new AppError('Invoice is already cancelled', 400)
       if (num(current.paidAmount) > 0) throw new AppError('Cannot cancel an invoice with recorded payments', 400)
       if (await issuedCreditNotesOn(db, id)) throw new AppError('This invoice has issued credit notes: cancel them first', 400)
+      if (await activeCreditMovesOn(db, id)) throw new AppError('Customer credit was used on or taken from this invoice: undo that in Finance → Receivables first', 400)
       const [e] = await db.select({ irn: invoices.irn, irnCancelledAt: invoices.irnCancelledAt }).from(invoices).where(eq(invoices.id, id)).limit(1)
       if (e?.irn && !e.irnCancelledAt) throw new AppError('This invoice has an IRN. Cancel it on the e-invoice portal (within 24 hours), mark it cancelled here, then cancel the invoice.', 400)
       const notes = reason ? [current.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : current.notes
@@ -327,28 +340,8 @@ export const invoiceController = {
     try {
       const { invoiceId: bodyInvoiceId, ...data } = req.body as RecordPayment & { invoiceId?: string }
       const invoiceId = req.params.id ?? bodyInvoiceId
-      const createdBy = req.user!.userId
-      const [invoice] = await db.select({ status: invoices.status, totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount })
-        .from(invoices).where(eq(invoices.id, invoiceId)).limit(1)
-      if (!invoice) throw new AppError('Invoice not found', 404)
-      if (['CANCELLED', 'PAID'].includes(invoice.status)) throw new AppError(`Cannot record a payment on a ${invoice.status} invoice`, 400)
-
-      const balance = round(num(invoice.totalAmount) - num(invoice.paidAmount) - num(invoice.creditedAmount))
-      if (data.amount > balance + 0.005) throw new AppError(`Payment exceeds the balance due (${balance.toFixed(2)})`, 400)
-
-      const [payment] = await db.insert(payments).values({
-        ...data,
-        amount: money(data.amount),
-        invoiceId,
-        createdBy,
-        paymentDate: data.paymentDate ?? new Date(),
-      }).returning({ id: payments.id, amount: payments.amount, paymentDate: payments.paymentDate, paymentMode: payments.paymentMode })
-
-      const newPaid = round(num(invoice.paidAmount) + data.amount)
-      const status: InvoiceStatus = newPaid + num(invoice.creditedAmount) >= num(invoice.totalAmount) - 0.005 ? 'PAID' : 'PARTIALLY_PAID'
-      await db.update(invoices).set({ paidAmount: money(newPaid), status }).where(eq(invoices.id, invoiceId))
-
-      success(res, { ...payment, invoiceStatus: status, balanceDue: round(num(invoice.totalAmount) - newPaid - num(invoice.creditedAmount)) }, 'Payment recorded', 201)
+      const r = await db.transaction(tx => recordInvoicePayment(tx, invoiceId, data, { userId: req.user?.userId, ip: req.ip ?? null }))
+      success(res, { ...r.payment, invoiceStatus: r.invoiceStatus, balanceDue: r.balanceDue }, 'Payment recorded', 201)
     } catch (err) { next(err) }
   },
 }

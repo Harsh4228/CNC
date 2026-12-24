@@ -5,7 +5,7 @@ import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { ColumnDef } from '@tanstack/react-table'
-import { IndianRupee, AlertTriangle, CheckCircle } from 'lucide-react'
+import { IndianRupee, AlertTriangle, CheckCircle, HandCoins } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -20,6 +20,8 @@ import { financeApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
+import { usePermissions } from '@/hooks/usePermissions'
+import { CustomerCreditDialog } from '@/components/finance/CustomerCreditDialog'
 
 const paymentSchema = z.object({
   invoiceId: z.string().min(1, 'Required'),
@@ -39,6 +41,11 @@ export default function AccountsReceivable() {
   const qc = useQueryClient()
   const [payModalOpen, setPayModalOpen] = useState(false)
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null)
+  /** The customer whose credit with us is open in the dialog */
+  const [creditOf, setCreditOf] = useState<string | null>(null)
+  const { can } = usePermissions()
+  // Credit customers have with us: credit notes issued after they had already paid
+  const { data: credits } = useQuery({ queryKey: ['customer-credits'], queryFn: financeApi.getCustomerCredits })
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['ar-invoices', ...tableQuery.queryKey],
@@ -53,6 +60,7 @@ export default function AccountsReceivable() {
     mutationFn: financeApi.recordPayment,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['ar-invoices'] })
+      qc.invalidateQueries({ queryKey: ['invoices'] })
       toast({ title: 'Payment recorded successfully' })
       setPayModalOpen(false)
       setSelectedInvoice(null)
@@ -111,11 +119,14 @@ export default function AccountsReceivable() {
     {
       id: 'balance',
       header: 'Balance Due',
-      cell: ({ row }) => (
-        <span className={cn('font-bold', Number(row.original.balanceDue) > 0 ? 'text-red-600' : 'text-green-600')}>
-          {formatCurrency(Number(row.original.balanceDue))}
-        </span>
-      ), accessorFn: (record) => record?.balanceDue},
+      // below zero: the customer has that much credit with us on this invoice
+      cell: ({ row }) => Number(row.original.balanceDue) < 0
+        ? <span className="font-bold text-emerald-700" title="A credit note was issued after the customer paid">Credit {formatCurrency(-Number(row.original.balanceDue))}</span>
+        : (
+          <span className={cn('font-bold', Number(row.original.balanceDue) > 0 ? 'text-red-600' : 'text-green-600')}>
+            {formatCurrency(Number(row.original.balanceDue))}
+          </span>
+        ), accessorFn: (record) => record?.balanceDue},
     {
       accessorKey: 'status',
       header: 'Status',
@@ -123,7 +134,7 @@ export default function AccountsReceivable() {
     {
       id: 'actions',
       header: 'Actions',
-      cell: ({ row }) => row.original.status !== 'PAID' && row.original.status !== 'CANCELLED' ? (
+      cell: ({ row }) => row.original.status !== 'PAID' && row.original.status !== 'CANCELLED' && Number(row.original.balanceDue) > 0 ? (
         <Button size="sm" onClick={() => openPayModal(row.original)}>
           <CheckCircle className="mr-1 h-3 w-3" />Record Payment
         </Button>
@@ -139,11 +150,31 @@ export default function AccountsReceivable() {
         breadcrumbs={[{ label: 'Finance' }, { label: 'Accounts Receivable' }]}
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KPICard title="Total Receivable" value={formatCurrency(summary?.totalReceivable ?? 0)} icon={IndianRupee} color="blue" />
         <KPICard title="Overdue Invoices" value={summary?.overdueCount ?? 0} icon={AlertTriangle} color="red" />
         <KPICard title="Paid Invoices" value={summary?.paidCount ?? 0} icon={CheckCircle} color="green" />
+        <KPICard title="Customer credit (we owe)" value={formatCurrency(credits?.total ?? 0)} icon={HandCoins} color="green" />
       </div>
+
+      {(credits?.items.length ?? 0) > 0 && (
+        <div className="rounded-lg border bg-card p-3">
+          <p className="text-sm font-semibold">Credit customers have with us</p>
+          <p className="mb-2 text-xs text-muted-foreground">Credit notes issued after the customer had already paid. Use the credit on their next invoice, or pay it back.</p>
+          <ul className="divide-y text-sm">
+            {(credits?.items ?? []).map(c => (
+              <li key={c.customerId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="font-medium">{c.customerName}</span>
+                <span className="flex items-center gap-3">
+                  <span className="font-bold text-emerald-700">{formatCurrency(c.credit)}</span>
+                  <Button size="sm" variant="outline" onClick={() => setCreditOf(c.customerId)}>Use or refund</Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <CustomerCreditDialog customerId={creditOf} onClose={() => setCreditOf(null)} canEdit={can('finance.edit')} />
 
       {summary?.ageing?.length > 0 && (
         <div className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3 text-sm md:grid-cols-5">
@@ -200,6 +231,18 @@ export default function AccountsReceivable() {
               <span className="text-muted-foreground">Already Paid:</span>
               <span className="text-green-600">{formatCurrency(Number(selectedInvoice.paidAmount))}</span>
             </div>
+            {Number(selectedInvoice.creditedAmount) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Credit notes:</span>
+                <span>− {formatCurrency(Number(selectedInvoice.creditedAmount))}</span>
+              </div>
+            )}
+            {Number(selectedInvoice.adjustedAmount) !== 0 && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">{Number(selectedInvoice.adjustedAmount) > 0 ? 'Customer credit used:' : 'Credit moved off:'}</span>
+                <span>{Number(selectedInvoice.adjustedAmount) > 0 ? '− ' : '+ '}{formatCurrency(Math.abs(Number(selectedInvoice.adjustedAmount)))}</span>
+              </div>
+            )}
             <div className="flex justify-between border-t pt-1 mt-1">
               <span className="text-muted-foreground font-medium">Balance Due:</span>
               <strong className="text-red-600">{formatCurrency(Number(selectedInvoice.balanceDue))}</strong>

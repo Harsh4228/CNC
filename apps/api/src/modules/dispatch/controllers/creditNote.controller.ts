@@ -1,6 +1,7 @@
 // Credit notes to customers (Dispatch → Credit notes). A note is made against one invoice, from its lines, as a
 // DRAFT; issuing it lowers what the customer owes on that invoice (invoices.credited_amount) and can turn the
-// invoice PAID. Cancelling an issued note puts the amount back. Maths and limits: ../gstNoteMaths.ts.
+// invoice PAID. Cancelling an issued note puts the amount back. Maths and limits: ../gstNoteMaths.ts; the invoice's
+// money: ../invoiceLedger.ts. A note issued after the customer paid leaves credit with us (Finance → Receivables).
 import { Request, Response, NextFunction } from 'express'
 import { and, count, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -14,7 +15,9 @@ import { tableQueryFor } from '@/utils/tableQuery'
 import { auditInTx } from '@/modules/auth/audit'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import type { Db } from '@/modules/engineering/drawingLinks'
-import { creditLineProblem, invoiceStatusAfter, isGoodsReason, lineAmount, noteTotals } from '../gstNoteMaths'
+import { creditLineProblem, isGoodsReason, lineAmount, noteTotals } from '../gstNoteMaths'
+import { shiftInvoiceCredit } from '../invoiceLedger'
+import { toPaise } from '@/modules/finance/billMoney'
 import { money, num, pageOf, round, whereOf } from '../dispatch.helpers'
 import type { CreateCreditNote, CreditNoteListQuery } from '../dispatch.validation'
 import { creditRoomOfReturn } from './customerReturn.controller'
@@ -71,20 +74,6 @@ const noteHeader = {
   issuedAt: creditNotes.issuedAt, cancelledAt: creditNotes.cancelledAt, createdAt: creditNotes.createdAt,
   irn: creditNotes.irn, ackNo: creditNotes.ackNo, ackDate: creditNotes.ackDate,
   invNo: invoices.invNo, invoiceDate: invoices.invoiceDate, customerName: vendors.name,
-}
-
-/** Lock the invoice, then move its credited amount by `delta` and recompute its status. */
-const shiftInvoiceCredit = async (tx: Db, invoiceId: string, delta: number) => {
-  const [inv] = await tx.select({
-    totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount, status: invoices.status,
-  }).from(invoices).where(eq(invoices.id, invoiceId)).for('update').limit(1)
-  if (!inv) throw new AppError('Invoice not found', 404)
-  const credited = round(num(inv.creditedAmount) + delta)
-  if (credited < -0.005) throw new AppError('The invoice would be credited below zero — reload and try again', 409)
-  if (credited > num(inv.totalAmount) + 0.005) throw new AppError('Credit notes cannot add up to more than the invoice total', 400)
-  const status = invoiceStatusAfter({ total: num(inv.totalAmount), paid: num(inv.paidAmount), credited, status: inv.status })
-  await tx.update(invoices).set({ creditedAmount: money(Math.max(0, credited)), status }).where(eq(invoices.id, invoiceId))
-  return { status, balanceDue: round(num(inv.totalAmount) - num(inv.paidAmount) - credited) }
 }
 
 export const creditNoteController = {
@@ -220,7 +209,7 @@ export const creditNoteController = {
           .from(creditNotes).where(eq(creditNotes.id, req.params.id)).for('update').limit(1)
         if (!note) throw new AppError('Credit note not found', 404)
         if (note.status !== 'DRAFT') throw new AppError(`This credit note is already ${note.status.toLowerCase()}`, 409)
-        const inv = await shiftInvoiceCredit(tx, note.invoiceId, num(note.totalAmount))
+        const inv = await shiftInvoiceCredit(tx, note.invoiceId, toPaise(note.totalAmount))
         await tx.update(creditNotes).set({ status: 'ISSUED', issuedAt: new Date() }).where(eq(creditNotes.id, note.id))
         await auditInTx(tx, {
           userId: req.user?.userId, action: 'CREDIT_NOTE_ISSUED', entityType: 'credit_note', entityId: note.id,
@@ -241,7 +230,7 @@ export const creditNoteController = {
           .from(creditNotes).where(eq(creditNotes.id, req.params.id)).for('update').limit(1)
         if (!note) throw new AppError('Credit note not found', 404)
         if (note.status === 'CANCELLED') throw new AppError('This credit note is already cancelled', 409)
-        if (note.status === 'ISSUED') await shiftInvoiceCredit(tx, note.invoiceId, -num(note.totalAmount))
+        if (note.status === 'ISSUED') await shiftInvoiceCredit(tx, note.invoiceId, -toPaise(note.totalAmount))
         await tx.update(creditNotes).set({
           status: 'CANCELLED', cancelledAt: new Date(),
           notes: reason ? [note.notes, `Cancelled: ${reason}`].filter(Boolean).join('\n') : note.notes,

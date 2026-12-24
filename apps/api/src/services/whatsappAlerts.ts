@@ -68,12 +68,12 @@ export const runScheduledAlerts = async (now = new Date()) => {
     const due = new Date(now.getTime() - s.reminderAfterDays * 86_400_000)
     const rows = await db.select({
       id: invoices.id, invNo: invoices.invNo, dueDate: invoices.dueDate, total: invoices.totalAmount, paid: invoices.paidAmount,
-      credited: invoices.creditedAmount, customerName: vendors.name, phone: vendors.phone,
+      credited: invoices.creditedAmount, adjusted: invoices.adjustedAmount, customerName: vendors.name, phone: vendors.phone,
     }).from(invoices).innerJoin(vendors, eq(invoices.customerId, vendors.id))
       .where(and(notInArray(invoices.status, ['DRAFT', 'PAID', 'CANCELLED']), lt(invoices.dueDate, due)))
       .limit(500)
     for (const r of rows) {
-      const owed = Number(r.total) - Number(r.paid) - Number(r.credited)
+      const owed = Number(r.total) - Number(r.paid) - Number(r.credited) - Number(r.adjusted)
       if (owed < 1 || !r.phone || !r.dueDate) continue
       sent += (await sendWhatsApp({
         event: 'paymentReminder', phones: [r.phone],
@@ -92,7 +92,7 @@ export const runScheduledAlerts = async (now = new Date()) => {
     const [dn] = await db.select({ n: sql<number>`count(*)::int` }).from(dispatchNotes)
       .where(and(gte(dispatchNotes.dispatchDate, from), lt(dispatchNotes.dispatchDate, to), inArray(dispatchNotes.status, ['DISPATCHED', 'DELIVERED'])))
     const [bd] = await db.select({ n: sql<number>`count(*)::int` }).from(machines).where(eq(machines.currentStatus, 'BREAKDOWN'))
-    const [od] = await db.select({ amt: sql<string>`coalesce(sum(${invoices.totalAmount} - ${invoices.paidAmount} - ${invoices.creditedAmount}), 0)` })
+    const [od] = await db.select({ amt: sql<string>`coalesce(sum(greatest(${invoices.totalAmount} - ${invoices.paidAmount} - ${invoices.creditedAmount} - ${invoices.adjustedAmount}, 0)), 0)` })
       .from(invoices).where(and(notInArray(invoices.status, ['DRAFT', 'PAID', 'CANCELLED']), lt(invoices.dueDate, now)))
     sent += (await sendWhatsApp({
       event: 'dailySummary', phones: s.ownerPhones,

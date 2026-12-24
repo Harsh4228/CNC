@@ -4,7 +4,9 @@ import { validate } from '@/middleware/validate'
 import {
   soIdParams, arListQuery, recordPaymentSchema, costReportQuery, tallyExportSchema, noQuery,
   createShopCostSchema, updateShopCostSchema, shopCostIdParams, shopCalendarSchema,
+  customerIdParams, creditBatchParams, applyCreditSchema, refundCreditSchema, cancelCreditMoveSchema,
 } from './finance.validation'
+import { customerCreditController as credit } from './controllers/customerCredit.controller'
 import { receivableController as receivable } from './controllers/receivable.controller'
 import { costAnalysisController as costAnalysis } from './controllers/costAnalysis.controller'
 import { tallyExportController as tallyExport } from './controllers/tallyExport.controller'
@@ -20,6 +22,12 @@ router.get('/ar/ageing', financeStaff, validate({ query: noQuery }), receivable.
 router.get('/ar/overdue', financeStaff, validate({ query: noQuery }), receivable.getOverdue)
 router.get('/ar/summary', financeStaff, validate({ query: noQuery }), costAnalysis.getRevenueSummary)
 router.post('/ar/payments', requirePermission('finance.edit'), validate({ body: recordPaymentSchema }), receivable.recordPayment)
+// Credit customers have with us (a credit note issued after they paid): used on another invoice, or refunded
+router.get('/ar/credits', financeStaff, validate({ query: noQuery }), credit.list)
+router.post('/ar/credits/apply', requirePermission('finance.edit'), validate({ body: applyCreditSchema }), credit.apply)
+router.post('/ar/credits/refund', requirePermission('finance.edit'), validate({ body: refundCreditSchema }), credit.refund)
+router.post('/ar/credits/moves/:batchId/cancel', requirePermission('finance.edit'), validate({ params: creditBatchParams, body: cancelCreditMoveSchema }), credit.cancel)
+router.get('/ar/credits/:customerId', financeStaff, validate({ params: customerIdParams, query: noQuery }), credit.get)
 // The Finance › Revenue Summary page (CostAnalysis.tsx) reads the revenue-summary shape from this path
 router.get('/cost-analysis', financeStaff, validate({ query: noQuery }), costAnalysis.getRevenueSummary)
 router.get('/cost-analysis/order/:soId', financeStaff, validate({ params: soIdParams }), costAnalysis.getForOrder)

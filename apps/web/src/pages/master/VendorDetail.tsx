@@ -80,6 +80,8 @@ function VendorDetailPage() {
   const totalRevenue     = Number(summary?.totalRevenue ?? 0)
   const totalPaid        = Number(summary?.totalPaid ?? 0)
   const totalOutstanding = Number(summary?.totalOutstanding ?? 0)
+  /** Credit the customer has with us (a credit note issued after they paid): used on a bill or refunded in Finance → Receivables */
+  const creditWithUs     = Number(summary?.creditWithUs ?? 0)
   const overdueCount     = Number(summary?.overdueCount ?? 0)
   const overdueAmount    = Number(summary?.overdueAmount ?? 0)
   const aging: Record<string, number> = summary?.aging ?? {}
@@ -446,7 +448,7 @@ function VendorDetailPage() {
               <CardHeader className="pb-3"><CardTitle className="text-sm">Financial Health</CardTitle></CardHeader>
               <CardContent className="space-y-4 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Total Billed</span>
+                  <span className="text-muted-foreground" title="Sent invoices less their credit notes (drafts and cancelled invoices are not counted)">Total Billed</span>
                   <span className="font-semibold">{formatCurrency(totalRevenue)}</span>
                 </div>
                 <div className="flex justify-between">
@@ -459,6 +461,12 @@ function VendorDetailPage() {
                     {formatCurrency(totalOutstanding)}
                   </span>
                 </div>
+                {creditWithUs > 0 && (
+                  <div className="flex justify-between" title="Credit notes issued after the customer had paid. Use it on their next invoice or refund it in Finance → Accounts Receivable.">
+                    <span className="font-medium text-emerald-700">Credit with us</span>
+                    <span className="font-bold text-emerald-700">{formatCurrency(creditWithUs)}</span>
+                  </div>
+                )}
                 {overdueAmount > 0 && (
                   <div className="flex justify-between">
                     <span className="text-red-600 font-medium flex items-center gap-1">

@@ -69,21 +69,24 @@ export const costAnalysisController = {
 
       const [month] = await db
         .select({
-          revenue: sql<string>`coalesce(sum(${invoices.totalAmount}), 0)`,
-          collected: sql<string>`coalesce(sum(${invoices.paidAmount}), 0)`,
+          // billed = invoice totals less their credit notes; collected = money received plus customer credit used
+          revenue: sql<string>`coalesce(sum(${invoices.totalAmount} - ${invoices.creditedAmount}), 0)`,
+          collected: sql<string>`coalesce(sum(${invoices.paidAmount} + ${invoices.adjustedAmount}), 0)`,
+          pending: sql<string>`coalesce(sum(greatest(${balanceSql}, 0)), 0)`,
           invoiceCount: count(),
         })
         .from(invoices)
-        .where(and(gte(invoices.invoiceDate, monthStart), lte(invoices.invoiceDate, monthEnd)))
+        // drafts are not bills yet and cancelled ones are void
+        .where(and(gte(invoices.invoiceDate, monthStart), lte(invoices.invoiceDate, monthEnd), inArray(invoices.status, ['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'])))
 
       const [outstanding] = await db
-        .select({ total: sql<string>`coalesce(sum(${balanceSql}), 0)` })
+        .select({ total: sql<string>`coalesce(sum(greatest(${balanceSql}, 0)), 0)` })
         .from(invoices)
         .where(inArray(invoices.status, ['SENT', 'PARTIALLY_PAID', 'OVERDUE']))
 
       const monthlyRevenue = round2(Number(month?.revenue ?? 0))
       const monthlyCollected = round2(Number(month?.collected ?? 0))
-      const monthlyPending = round2(monthlyRevenue - monthlyCollected)
+      const monthlyPending = round2(Number(month?.pending ?? 0))
       const pct = (part: number) => (monthlyRevenue > 0 ? round2((part / monthlyRevenue) * 100) : null)
 
       success(res, {
@@ -109,12 +112,14 @@ export const costAnalysisController = {
         params.dateFrom ? gte(invoices.invoiceDate, params.dateFrom) : undefined,
         toDate ? lte(invoices.invoiceDate, toDate) : undefined,
         params.customerId ? eq(invoices.customerId, params.customerId) : undefined,
+        inArray(invoices.status, ['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE']),
       ])
 
       const rows = await db
         .select({
           invoiceDate: invoices.invoiceDate,
-          totalAmount: invoices.totalAmount,
+          // sales less their credit notes
+          totalAmount: sql<string>`${invoices.totalAmount} - ${invoices.creditedAmount}`,
           soNo: salesOrders.soNo,
           customerName: vendors.name,
         })

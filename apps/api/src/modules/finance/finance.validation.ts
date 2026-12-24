@@ -74,7 +74,31 @@ export const shopCalendarSchema = z.object({
   shopHoursPerDay: z.coerce.number().min(1).max(24),
 })
 
+// ── Customer credit (credit notes after payment) ─────────────────────────────
+/** Money of a move: more than 0, at most ₹99,99,99,99,999.99 (the column holds 14 digits) */
+const moveAmount = z.coerce.number().positive('The amount must be more than 0').max(999_999_999_999)
+export const customerIdParams = uuidParams('customerId')
+export const creditBatchParams = uuidParams('batchId')
+export const applyCreditSchema = z.object({
+  customerId: uuid,
+  toInvoiceId: uuid,
+  amount: moveAmount,
+  moveDate: reqDate.optional(),
+  notes: optText(1000),
+}).strict()
+export const refundCreditSchema = z.object({
+  customerId: uuid,
+  amount: moveAmount,
+  moveDate: reqDate,
+  paymentMode: z.enum(paymentModeEnum.enumValues),
+  referenceNo: optText(100),
+  notes: optText(1000),
+}).strict()
+export const cancelCreditMoveSchema = z.object({ reason: optText(500) }).strict()
+
 export type ArListQuery = z.infer<typeof arListQuery>
+export type ApplyCreditInput = z.infer<typeof applyCreditSchema>
+export type RefundCreditInput = z.infer<typeof refundCreditSchema>
 export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>
 export type CostReportQuery = z.infer<typeof costReportQuery>
 export type ShopCostInput = z.infer<typeof createShopCostSchema>

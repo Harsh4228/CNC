@@ -1,4 +1,6 @@
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
+import { balancePaise, creditPaise, duePaise, isBilledInvoice, isOpenInvoice, toPaise } from '@/modules/finance/billMoney'
+import { invoiceMoney } from '@/modules/dispatch/invoiceLedger'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, inArray } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -17,21 +19,22 @@ import {
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
 const invoiceRules: RedactRules = { cost: ['totalAmount', 'paidAmount', 'balance'] }
 const quotationRules: RedactRules = { cost: ['totalAmount'] }
-const summaryRules: RedactRules = { cost: ['totalRevenue', 'totalPaid', 'totalOutstanding', 'overdueAmount', 'aging'] }
+const summaryRules: RedactRules = { cost: ['totalRevenue', 'totalPaid', 'totalOutstanding', 'creditWithUs', 'overdueAmount', 'aging'] }
 
 /** Invoices with the outstanding balance and overdue flag computed here. */
 const findInvoices = async (customerId: string) => {
   const rows = await db.select({
     id: invoices.id, invNo: invoices.invNo, invoiceDate: invoices.invoiceDate, dueDate: invoices.dueDate,
-    totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount, status: invoices.status,
+    totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount, adjustedAmount: invoices.adjustedAmount, status: invoices.status,
   })
     .from(invoices)
     .where(eq(invoices.customerId, customerId))
     .orderBy(desc(invoices.invoiceDate))
   const now = new Date()
   const invoicesWithBalance = rows.map(inv => {
-    const balance = money(n(inv.totalAmount) - n(inv.paidAmount) - n(inv.creditedAmount))
-    const open = inv.status !== 'PAID' && inv.status !== 'CANCELLED'
+    // below zero: the customer has that much credit with us on this invoice
+    const balance = balancePaise(invoiceMoney(inv)) / 100
+    const open = isOpenInvoice(inv.status)
     return { ...inv, balance, isOpen: open, isOverdue: open && !!inv.dueDate && inv.dueDate < now }
   })
   return invoicesWithBalance
@@ -217,8 +220,13 @@ export const customerController = {
       ])
 
       const now = new Date()
-      const totalRevenue = money(invoiceRows.reduce((s, i) => s + n(i.totalAmount), 0))
-      const totalPaid = money(invoiceRows.reduce((s, i) => s + n(i.paidAmount), 0))
+      // Real bills only (no drafts, no cancelled ones), less their credit notes; money in paise (billMoney.ts)
+      const bills = invoiceRows.filter(i => isBilledInvoice(i.status))
+      const sumP = (f: (i: typeof bills[number]) => number) => bills.reduce((s, i) => s + f(i), 0)
+      const totalRevenue = sumP(i => toPaise(i.totalAmount) - toPaise(i.creditedAmount)) / 100
+      const totalPaid = sumP(i => toPaise(i.paidAmount)) / 100
+      const totalOutstanding = sumP(i => (i.isOpen ? duePaise(invoiceMoney(i)) : 0)) / 100
+      const creditWithUs = sumP(i => creditPaise(invoiceMoney(i))) / 100
       const overdue = invoiceRows.filter(i => i.isOverdue)
       const aging = { '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }
       overdue.forEach(i => { aging[agingBucket(daysBetween(i.dueDate!, now))] += i.balance })
@@ -235,7 +243,9 @@ export const customerController = {
         invoiceCount: invoiceRows.length,
         totalRevenue,
         totalPaid,
-        totalOutstanding: money(totalRevenue - totalPaid),
+        totalOutstanding,
+        /** Credit the customer has with us (credit notes issued after they paid), to use on a bill or refund */
+        creditWithUs,
         overdueCount: overdue.length,
         overdueAmount: money(overdue.reduce((s, i) => s + i.balance, 0)),
         aging: roundedAging,

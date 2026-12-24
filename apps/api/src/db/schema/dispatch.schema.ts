@@ -81,8 +81,13 @@ export const invoices = pgTable('invoices', {
   discountAmount: numeric('discount_amount', { precision: 14, scale: 2 }).notNull().default('0'),
   totalAmount: numeric('total_amount', { precision: 14, scale: 2 }).notNull(),
   paidAmount: numeric('paid_amount', { precision: 14, scale: 2 }).notNull().default('0'),
-  /** Total of the ISSUED credit notes against this invoice: balance due = total − paid − credited */
+  /** Total of the ISSUED credit notes against this invoice: balance due = total − paid − credited − adjusted */
   creditedAmount: numeric('credited_amount', { precision: 14, scale: 2 }).notNull().default('0'),
+  /**
+   * The customer's credit used on this invoice (+), or credit moved off it to another invoice / refunded (−).
+   * Changed only through customer_credit_moves (billing.schema.ts); see modules/finance/billMoney.ts.
+   */
+  adjustedAmount: numeric('adjusted_amount', { precision: 14, scale: 2 }).notNull().default('0'),
   /** E-invoice: what the government portal (IRP) returned for this invoice */
   irn: varchar('irn', { length: 64 }),
   ackNo: varchar('ack_no', { length: 20 }),

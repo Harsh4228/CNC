@@ -40,7 +40,7 @@ export default function Invoices() {
 
   const sendMutation = useMutation({
     mutationFn: (id: string) => dispatchApi.sendInvoice(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['invoices'] }); toast({ title: 'Invoice sent to customer' }); setSendId(null) },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['invoices'] }); toast({ title: 'Invoice marked as sent' }); setSendId(null) },
     onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
@@ -70,7 +70,11 @@ export default function Invoices() {
       }, meta: { filterType: 'date' }},
     { accessorKey: 'totalAmount', header: 'Amount', cell: ({ getValue }) => <span className="font-medium">{formatCurrency(Number(getValue()) || 0)}</span> , meta: { filterType: 'number' }},
     { accessorKey: 'taxAmount', header: 'Tax', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) , meta: { filterType: 'number' }},
-    { accessorKey: 'balanceDue', header: 'Balance', cell: ({ getValue }) => formatCurrency(Number(getValue()) || 0) , meta: { filterType: 'number' }},
+    // below zero: a credit note issued after the customer paid left them credit with us (Finance → Receivables)
+    { accessorKey: 'balanceDue', header: 'Balance', cell: ({ getValue }) => {
+      const b = Number(getValue()) || 0
+      return b < 0 ? <span className="font-medium text-emerald-700" title="Credit the customer has with us">Credit {formatCurrency(-b)}</span> : formatCurrency(b)
+    }, meta: { filterType: 'number' }},
     { accessorKey: 'status', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
     {
       id: 'actions', header: '',
@@ -131,11 +135,11 @@ export default function Invoices() {
       <ConfirmDialog
         open={!!sendId}
         onOpenChange={(o) => !o && setSendId(null)}
-        title="Send Invoice"
-        description="Send this invoice to the customer via email? The invoice status will change to SENT."
+        title="Mark as sent"
+        description="Mark this invoice as given to the customer. From then on it is a bill: it counts in receivables, goes to the Tally export and the customer portal, and its amounts can no longer be changed (make a credit note instead). Nothing is e-mailed — print it or share the PDF yourself."
         onConfirm={() => sendId && sendMutation.mutate(sendId)}
         isLoading={sendMutation.isPending}
-        confirmLabel="Send Invoice"
+        confirmLabel="Mark as sent"
         variant="default"
       />
     </div>

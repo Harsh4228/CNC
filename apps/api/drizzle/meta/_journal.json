@@ -939,6 +939,13 @@
       "when": 1797949228660,
       "tag": "0133_cad_models",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1798138887303,
+      "tag": "0134_customer_credit",
+      "breakpoints": true
     }
   ]
 }

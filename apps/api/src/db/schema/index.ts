@@ -66,6 +66,9 @@ export * from './machineConnect.schema'
 // GST credit notes (customers) and debit notes (vendors)
 export * from './gstNotes.schema'
 
+// Billing: credit a customer / vendor has with us and how it is used; vendor bills and payments
+export * from './billing.schema'
+
 // Job work: delivery challans for outsourced steps and what came back (ITC-04)
 export * from './jobWork.schema'
 // Machine state periods (from the connector's reports) and the rules on them

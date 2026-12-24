@@ -1,6 +1,7 @@
 // Run: bun test tests/gstNotes.test.ts   (from apps/api) — credit / debit note money and limits (no database)
 import { test, expect } from 'bun:test'
-import { noteTotals, creditLineProblem, invoiceStatusAfter, isGoodsReason } from '../src/modules/dispatch/gstNoteMaths'
+import { noteTotals, creditLineProblem, isGoodsReason } from '../src/modules/dispatch/gstNoteMaths'
+import { invoiceStatusFor } from '../src/modules/finance/billMoney'
 
 test('12 pcs back at ₹245.50, 18 % GST inside the state: CGST 265.14 + SGST 265.14', () => {
   const t = noteTotals([{ qty: 12, unitPrice: 245.5, taxPct: 18 }], false)
@@ -38,11 +39,11 @@ test('zero quantity or rate is refused', () => {
 })
 
 test('invoice status after credit: covered → PAID, part paid → PARTIALLY_PAID, credit removed → SENT again', () => {
-  expect(invoiceStatusAfter({ total: 1000, paid: 600, credited: 400, status: 'PARTIALLY_PAID' })).toBe('PAID')
-  expect(invoiceStatusAfter({ total: 1000, paid: 600, credited: 100, status: 'PARTIALLY_PAID' })).toBe('PARTIALLY_PAID')
-  expect(invoiceStatusAfter({ total: 1000, paid: 0, credited: 0, status: 'PAID' })).toBe('SENT')
-  expect(invoiceStatusAfter({ total: 1000, paid: 0, credited: 200, status: 'OVERDUE' })).toBe('OVERDUE')
-  expect(invoiceStatusAfter({ total: 1000, paid: 0, credited: 1000, status: 'CANCELLED' })).toBe('CANCELLED')
+  expect(invoiceStatusFor('PARTIALLY_PAID', { total: 1000, paid: 600, notes: 400, adjusted: 0 })).toBe('PAID')
+  expect(invoiceStatusFor('PARTIALLY_PAID', { total: 1000, paid: 600, notes: 100, adjusted: 0 })).toBe('PARTIALLY_PAID')
+  expect(invoiceStatusFor('PAID', { total: 1000, paid: 0, notes: 0, adjusted: 0 })).toBe('SENT')
+  expect(invoiceStatusFor('OVERDUE', { total: 1000, paid: 0, notes: 200, adjusted: 0 })).toBe('OVERDUE')
+  expect(invoiceStatusFor('CANCELLED', { total: 1000, paid: 0, notes: 1000, adjusted: 0 })).toBe('CANCELLED')
 })
 
 test('goods reasons', () => {

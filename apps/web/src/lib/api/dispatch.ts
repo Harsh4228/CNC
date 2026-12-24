@@ -101,6 +101,19 @@ export const dispatchApi = {
 
 // ─── Finance ──────────────────────────────────────────────────────────────────
 
+export type PaymentMode = 'CASH' | 'CHEQUE' | 'NEFT' | 'RTGS' | 'UPI'
+export interface CustomerCreditRow { customerId: string; customerName: string; credit: number; invoiceCount: number }
+export interface CustomerCreditMove {
+  id: string; batchId: string; kind: 'APPLIED' | 'REFUNDED'; amount: string; moveDate: string; paymentMode: PaymentMode | null
+  referenceNo: string | null; notes: string | null; cancelledAt: string | null; fromInvNo: string; toInvNo: string | null
+}
+export interface CustomerCredit {
+  customerId: string; customerName: string; credit: number
+  sources: { invoiceId: string; invNo: string; invoiceDate: string; credit: number }[]
+  openInvoices: { id: string; invNo: string; invoiceDate: string; dueDate: string | null; balanceDue: number }[]
+  moves: CustomerCreditMove[]
+}
+
 export const financeApi = {
   /** Tally import file (XML) for a period; the server remembers the ledger names */
   exportTally: (data: unknown) =>
@@ -115,6 +128,17 @@ export const financeApi = {
     api.get('/finance/ar/ageing').then((r) => r.data),
   recordPayment: (data: unknown) =>
     api.post('/finance/ar/payments', data).then((r) => r.data),
+  // Credit customers have with us (a credit note issued after they paid): used on another invoice, or refunded
+  getCustomerCredits: (): Promise<{ items: CustomerCreditRow[]; total: number }> =>
+    api.get('/finance/ar/credits').then((r) => r.data),
+  getCustomerCredit: (customerId: string): Promise<CustomerCredit> =>
+    api.get(`/finance/ar/credits/${customerId}`).then((r) => r.data),
+  applyCustomerCredit: (data: { customerId: string; toInvoiceId: string; amount: number; notes?: string }) =>
+    api.post('/finance/ar/credits/apply', data).then((r) => r.data),
+  refundCustomerCredit: (data: { customerId: string; amount: number; moveDate: string; paymentMode: PaymentMode; referenceNo?: string; notes?: string }) =>
+    api.post('/finance/ar/credits/refund', data).then((r) => r.data),
+  undoCustomerCredit: (batchId: string, reason?: string) =>
+    api.post(`/finance/ar/credits/moves/${batchId}/cancel`, { reason: reason || null }).then((r) => r.data),
   getCostAnalysis: (params?: Record<string, unknown>) =>
     api.get('/finance/cost-analysis', { params }).then((r) => r.data),
   getCostReport: (params?: Record<string, unknown>) =>

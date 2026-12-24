@@ -6,8 +6,7 @@
 // - The credit on an invoice line can never be more than the line's amount, summed over all notes that are not
 //   cancelled (drafts count too, so two drafts cannot together over-credit a line).
 // - For goods that come back or were rejected, the quantity is capped too: no more than was invoiced.
-// - Invoice status after a credit note: paid + credited covers the total → PAID; something paid → PARTIALLY_PAID.
-import type { InvoiceStatus } from './dispatch.types'
+// - What an issued note does to its invoice's balance and status: ../finance/billMoney.ts (invoiceStatusFor).
 
 const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
@@ -49,12 +48,4 @@ export const creditLineProblem = (line: NoteLine, room: InvoiceLineRoom, goods: 
     return `${label}: ₹${lineAmount(line).toFixed(2)} is more than the ₹${Math.max(0, leftAmount).toFixed(2)} still open on this invoice line`
   }
   return null
-}
-
-/** The invoice's status once paid / credited change. DRAFT, CANCELLED stay as they are. */
-export const invoiceStatusAfter = (inv: { total: number; paid: number; credited: number; status: InvoiceStatus }): InvoiceStatus => {
-  if (inv.status === 'CANCELLED' || inv.status === 'DRAFT') return inv.status
-  if (inv.paid + inv.credited >= inv.total - 0.005) return 'PAID'
-  if (inv.paid > 0) return 'PARTIALLY_PAID'
-  return inv.status === 'PAID' || inv.status === 'PARTIALLY_PAID' ? 'SENT' : inv.status
 }

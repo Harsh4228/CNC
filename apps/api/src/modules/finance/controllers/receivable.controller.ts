@@ -3,28 +3,32 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, asc, sql, ilike, or, ne, lte } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { invoices, payments, vendors } from '@/db/schema'
+import { invoices, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import type { ArListQuery, RecordPaymentInput } from '../finance.validation'
 import { round2, whereOf, balanceSql } from '../finance.helpers'
+import { balancePaise, isOpenInvoice } from '../billMoney'
+import { invoiceMoney, recordInvoicePayment } from '@/modules/dispatch/invoiceLedger'
 
 // Every finance route is restricted to finance.view / finance.edit in finance.routes.ts,
 // so revenue / margin / receivable figures need no per-field redaction here.
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const isOpen = sql`${invoices.status} not in ('PAID', 'CANCELLED')`
+// Bills still being paid. A DRAFT is not a bill yet (it is not in GST, Tally or the customer portal either)
+const isOpen = sql`${invoices.status} in ('SENT', 'PARTIALLY_PAID', 'OVERDUE')`
+const owed = sql`greatest(${balanceSql}, 0)`
 const isPastDue = sql`${invoices.dueDate} is not null and ${invoices.dueDate} < now()`
 const pastDueBetween = (fromDays: number, toDays?: number) => (toDays === undefined
   ? sql`${invoices.dueDate} < now() - make_interval(days => ${fromDays})`
   : sql`${invoices.dueDate} < now() - make_interval(days => ${fromDays}) and ${invoices.dueDate} >= now() - make_interval(days => ${toDays})`)
 const sumBalanceWhere = (cond: SQL) =>
-  sql<string>`coalesce(sum(${balanceSql}) filter (where ${isOpen} and ${cond}), 0)`
+  sql<string>`coalesce(sum(${owed}) filter (where ${isOpen} and ${cond}), 0)`
 
 /** Receivable totals + ageing buckets (outstanding balance by days past due). */
 const receivableAggregates = {
-  totalReceivable: sql<string>`coalesce(sum(${balanceSql}) filter (where ${isOpen}), 0)`,
+  totalReceivable: sql<string>`coalesce(sum(${owed}) filter (where ${isOpen}), 0)`,
   openCount: sql<number>`count(*) filter (where ${isOpen})::int`,
   overdueCount: sql<number>`count(*) filter (where ${isOpen} and ${isPastDue})::int`,
   overdueAmount: sumBalanceWhere(isPastDue),
@@ -53,9 +57,10 @@ const shapeReceivables = (a?: ReceivableAgg) => ({
 })
 
 /** Per-invoice computed fields the AR pages display. */
-const withBalance = <T extends { totalAmount: string; paidAmount: string; creditedAmount?: string; dueDate: Date | null; status: string }>(inv: T, now = new Date()) => {
-  const balanceDue = round2(Number(inv.totalAmount) - Number(inv.paidAmount) - Number(inv.creditedAmount ?? 0))
-  const open = inv.status !== 'PAID' && inv.status !== 'CANCELLED'
+const withBalance = <T extends { totalAmount: string; paidAmount: string; creditedAmount: string; adjustedAmount: string; dueDate: Date | null; status: string }>(inv: T, now = new Date()) => {
+  // below zero: the customer has that much credit with us on this invoice
+  const balanceDue = balancePaise(invoiceMoney(inv)) / 100
+  const open = isOpenInvoice(inv.status)
   const isOverdue = open && !!inv.dueDate && inv.dueDate < now
   const daysOverdue = isOverdue ? Math.floor((now.getTime() - inv.dueDate!.getTime()) / DAY_MS) : 0
   return { ...inv, balanceDue, isOverdue, daysOverdue }
@@ -89,6 +94,7 @@ export const receivableController = {
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
           creditedAmount: invoices.creditedAmount,
+          adjustedAmount: invoices.adjustedAmount,
           status: invoices.status,
           customerName: vendors.name,
         })
@@ -127,57 +133,8 @@ export const receivableController = {
 
   recordPayment: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data: RecordPaymentInput & { createdBy?: string } = { ...req.body, createdBy: req.user?.userId }
-      const result = await db.transaction(async (tx) => {
-        const [inv] = await tx
-          .select({ id: invoices.id, status: invoices.status, totalAmount: invoices.totalAmount, paidAmount: invoices.paidAmount, creditedAmount: invoices.creditedAmount })
-          .from(invoices)
-          .where(eq(invoices.id, data.invoiceId))
-          .for('update')
-          .limit(1)
-        if (!inv) throw new AppError('Invoice not found', 404)
-        if (inv.status === 'PAID') throw new AppError('Invoice is already fully paid', 400)
-        if (inv.status === 'CANCELLED') throw new AppError('Cannot pay a cancelled invoice', 400)
-
-        // Work in paise to avoid floating-point drift
-        const toPaise = (v: string | number) => Math.round(Number(v) * 100)
-        const amountP = toPaise(data.amount)
-        const balanceP = toPaise(inv.totalAmount) - toPaise(inv.paidAmount) - toPaise(inv.creditedAmount)
-        if (amountP <= 0) throw new AppError('Payment amount must be greater than zero', 400)
-        if (amountP > balanceP) {
-          throw new AppError(`Payment amount (${(amountP / 100).toFixed(2)}) exceeds balance due (${(balanceP / 100).toFixed(2)})`, 400)
-        }
-
-        const [payment] = await tx.insert(payments).values({
-          invoiceId: data.invoiceId,
-          paymentDate: data.paymentDate,
-          amount: (amountP / 100).toFixed(2),
-          paymentMode: data.paymentMode,
-          referenceNo: data.referenceNo,
-          notes: data.notes,
-          createdBy: data.createdBy,
-        }).returning({
-          id: payments.id,
-          invoiceId: payments.invoiceId,
-          paymentDate: payments.paymentDate,
-          amount: payments.amount,
-          paymentMode: payments.paymentMode,
-          referenceNo: payments.referenceNo,
-        })
-
-        const newPaidP = toPaise(inv.paidAmount) + amountP
-        const invoiceStatus = newPaidP + toPaise(inv.creditedAmount) >= toPaise(inv.totalAmount) ? 'PAID' as const : 'PARTIALLY_PAID' as const
-        await tx.update(invoices)
-          .set({ paidAmount: (newPaidP / 100).toFixed(2), status: invoiceStatus })
-          .where(eq(invoices.id, data.invoiceId))
-
-        return {
-          payment,
-          invoiceStatus,
-          paidAmount: newPaidP / 100,
-          balanceDue: (toPaise(inv.totalAmount) - newPaidP - toPaise(inv.creditedAmount)) / 100,
-        }
-      })
+      const d = req.body as RecordPaymentInput
+      const result = await db.transaction(tx => recordInvoicePayment(tx, d.invoiceId, d, { userId: req.user?.userId, ip: req.ip ?? null }))
       success(res, result, 'Payment recorded')
     } catch (err) { next(err) }
   },
@@ -201,6 +158,7 @@ export const receivableController = {
           totalAmount: invoices.totalAmount,
           paidAmount: invoices.paidAmount,
           creditedAmount: invoices.creditedAmount,
+          adjustedAmount: invoices.adjustedAmount,
           status: invoices.status,
         })
         .from(invoices)
