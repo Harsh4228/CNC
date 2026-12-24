@@ -186,7 +186,7 @@ export default function BallooningEditor() {
       <PageHeader
         title={`${drawing.drawingNo} · Rev ${drawing.revision}`}
         description={[drawing.title, drawing.itemCode && `Item ${drawing.itemCode}`].filter(Boolean).join(' · ') || undefined}
-        backHref="/ballooning"
+        backHref={drawing.itemId ? `/master/items/${drawing.itemId}?tab=dimensions` : '/ballooning'}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {dirty && <Badge variant="warning">Not saved yet</Badge>}

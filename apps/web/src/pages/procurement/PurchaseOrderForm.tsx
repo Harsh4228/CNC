@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { FormSection, FormSectionPart, NextNumber } from '@/components/shared/FormSection'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -54,13 +55,11 @@ export default function PurchaseOrderForm() {
       onSubmit={handleSubmit((d) => createMutation.mutate(d))}
       saving={createMutation.isPending}
       submitLabel="Create PO"
+      actionsAt="top"
+      card={false}
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="PO number" hint="Given automatically when you create it" className="md:col-span-2">
-          <p className="flex h-10 items-center rounded-md border bg-muted/40 px-3 font-mono font-semibold" aria-live="polite">
-            {nextNo.data?.next ?? (nextNo.isError ? '—' : '…')}
-          </p>
-        </FormField>
+      <FormSection label="Purchase order details" strip={<NextNumber label="PO" value={nextNo.data?.next} loading={nextNo.isLoading} failed={nextNo.isError} />}>
+        <FormSectionPart className="lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)]">
         <FormField label="Vendor" required error={errors.vendorId?.message}>
           <Controller
             control={control}
@@ -88,10 +87,13 @@ export default function PurchaseOrderForm() {
         <FormField label="Expected Delivery Date">
           <Input type="date" {...register('expectedDelivery')} />
         </FormField>
-        <FormField label="Notes" className="md:col-span-2">
-          <Textarea {...register('notes')} rows={2} placeholder="Any special instructions for the vendor..." />
+        </FormSectionPart>
+        <FormSectionPart className="sm:grid-cols-1">
+        <FormField label="Notes">
+          <Textarea {...register('notes')} rows={1} className="min-h-9 resize-y" placeholder="Any special instructions for the vendor..." />
         </FormField>
-      </div>
+        </FormSectionPart>
+      </FormSection>
     </FormPage>
   )
 }

@@ -34,8 +34,9 @@ first/previous/next/last page controls, CSV export, sticky headers, and column
 visibility, order, and resizing controls.
 Sortable headers show a small ↑↓ pair right after the column name; the active direction turns navy (`text-primary`)
 and the other fades.
-Date columns can also be narrowed using a date range or a quick range. Changing
-one bound past the other clears the conflicting bound. Date ranges include
+Date columns can also be narrowed using a date range or a quick range: one box ("Any date", "This month",
+"01 Dec – 15 Dec") opens the quick ranges plus a From and a To calendar (`DateRangeField` in `DataTableFilters.tsx`).
+A day past the other bound cannot be picked, and changing one bound past the other clears the conflicting bound. Date ranges include
 both selected days and use UTC for timestamp comparisons, matching the API.
 There are no per-column search fields or filter rows.
 
@@ -79,7 +80,7 @@ borders or header styles to a table; change the shared component (and this docum
 
 ## Dropdowns inside the table
 
-The table's own small dropdowns (Records, which date, quick date range) use `TableSelect` in `DataTable.tsx`, a thin
+The table's own small dropdowns (Records, which date) use `TableSelect` in `DataTableFilters.tsx`, a thin
 wrapper over `@/components/ui/select` (Radix): the open list is the app's themed list, not the browser's native one.
 `prefix` puts a quiet label inside the box ("Records 20"). To add another table-level dropdown, use `TableSelect`;
 never a native `<select>` (its open list cannot be styled and looks out of place).

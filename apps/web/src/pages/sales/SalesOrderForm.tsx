@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { FormSection, FormSectionPart } from '@/components/shared/FormSection'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -53,9 +54,12 @@ export default function SalesOrderForm() {
       onSubmit={handleSubmit((d) => mutation.mutate(d))}
       saving={mutation.isPending}
       submitLabel="Create SO"
+      actionsAt="top"
+      card={false}
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Customer" required error={errors.customerId?.message} className="md:col-span-2">
+      <FormSection label="Sales order details">
+        <FormSectionPart className="lg:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <FormField label="Customer" required error={errors.customerId?.message}>
           <Controller
             name="customerId"
             control={control}
@@ -69,7 +73,7 @@ export default function SalesOrderForm() {
             )}
           />
         </FormField>
-        <FormField label="Customer PO Number" error={errors.customerPoNo?.message} className="md:col-span-2">
+        <FormField label="Customer PO Number" error={errors.customerPoNo?.message}>
           <Input {...register('customerPoNo')} placeholder="Customer's purchase order reference" />
         </FormField>
         <FormField label="SO Date" required error={errors.soDate?.message}>
@@ -78,10 +82,13 @@ export default function SalesOrderForm() {
         <FormField label="Delivery Date" error={errors.deliveryDate?.message}>
           <Input {...register('deliveryDate')} type="date" />
         </FormField>
-        <FormField label="Notes" error={errors.notes?.message} className="md:col-span-2">
-          <Textarea {...register('notes')} rows={2} placeholder="Special delivery instructions or remarks..." />
+        </FormSectionPart>
+        <FormSectionPart className="sm:grid-cols-1">
+        <FormField label="Notes" error={errors.notes?.message}>
+          <Textarea {...register('notes')} rows={1} className="min-h-9 resize-y" placeholder="Special delivery instructions or remarks..." />
         </FormField>
-      </div>
+        </FormSectionPart>
+      </FormSection>
     </FormPage>
   )
 }

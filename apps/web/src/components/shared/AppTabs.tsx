@@ -218,6 +218,17 @@ export function AppTabsHost() {
     go(HOME)
     window.scrollTo(0, 0)
   }
+  // Its height as --app-tabs-h: a page's sticky header (DetailHeader) stays fixed just below the strip
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const set = () => document.documentElement.style.setProperty('--app-tabs-h', `${el.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => { ro.disconnect(); document.documentElement.style.removeProperty('--app-tabs-h') }
+  }, [])
 
   const setTitle = (id: string, title: string) =>
     setState((s) => (s.tabs.find((t) => t.id === id)?.title === title ? s : { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)) }))
@@ -248,7 +259,7 @@ export function AppTabsHost() {
   return (
     <>
       {/* Tab bar */}
-      <div className="no-print sticky top-16 z-[9] -mx-4 -mt-4 mb-3 flex items-center gap-2 border-b bg-card/95 px-3 py-1.5 backdrop-blur md:-mx-6 md:-mt-6">
+      <div ref={bar} className="no-print sticky top-16 z-[9] -mx-4 -mt-4 mb-3 flex items-center gap-2 border-b bg-card/95 px-3 py-1.5 backdrop-blur md:-mx-6 md:-mt-6">
         {/* Gray track with the open pages; the selected one is a white card that slides */}
         <div ref={trackRef} role="tablist" aria-label="Open pages"
           className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-lg bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

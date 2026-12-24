@@ -36,6 +36,18 @@ export const EditModeContext = createContext<EditModeValue>({
 export const useEditMode = () => useContext(EditModeContext)
 
 /**
+ * Action buttons on an Edit-mode page show also in View mode: a click there switches to Edit mode first and then
+ * does the action (the person never wonders where a button went). `withEdit(fn)` wraps an onClick.
+ */
+export function useEditAction() {
+  const { editing, requestEdit } = useEditMode()
+  return <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => {
+    if (!editing) requestEdit()
+    fn(...args)
+  }
+}
+
+/**
  * Registers a section with the page: its dirty flag plus save / discard. The latest callbacks are always used
  * (kept in a ref), so a section can pass inline functions.
  */

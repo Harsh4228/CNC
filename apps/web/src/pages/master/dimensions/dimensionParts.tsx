@@ -166,21 +166,41 @@ export function DefaultToleranceForm({ linear, angular, generalTolerance, disabl
   )
 }
 
-export function DrawingViewer({ url }: { url: string | null }) {
-  // Hidden until "Show" — the drawing is large and the table is what you work in. "Open beside" puts it in a
-  // window you move and size yourself, so the dimensions are edited next to the drawing.
-  const [open, setOpen] = useState(false)
-  const [floating, setFloating] = useState(false)
-  const [zoom, setZoom] = useState(1)
-  if (!url) return null
-  const isPdf = /\.pdf(\?|$)/i.test(url)
-  const picture = (fill: boolean) => isPdf
+/** The drawing file itself: a PDF in a frame, an image scaled by zoom. fill = as tall as its box (floating window). */
+export function DrawingPicture({ url, fill, zoom = 1 }: { url: string; fill: boolean; zoom?: number }) {
+  return /\.pdf(\?|$)/i.test(url)
     ? <iframe src={url} title="Drawing" className={`${fill ? 'h-full' : 'h-[520px]'} w-full bg-white`} />
     : (
       <div className={`${fill ? 'h-full' : 'max-h-[520px]'} overflow-auto bg-white p-2`}>
         <img src={url} alt="Drawing" className="mx-auto max-w-none" style={{ width: `${zoom * 100}%` }} />
       </div>
     )
+}
+
+/** "Open beside": the drawing in a window you move and size yourself */
+export function FloatingDrawing({ url, onClose }: { url: string; onClose: () => void }) {
+  const [zoom, setZoom] = useState(1)
+  const isPdf = /\.pdf(\?|$)/i.test(url)
+  return (
+    <FloatingWindow id="item-drawing" title="Drawing — drag here to move, corner to resize" onClose={onClose}
+      actions={!isPdf && (
+        <>
+          <button type="button" title="Zoom out" aria-label="Zoom out" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setZoom(z => Math.max(0.25, z / 1.25))}><ZoomOut className="h-3.5 w-3.5" /></button>
+          <button type="button" title="Zoom in" aria-label="Zoom in" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setZoom(z => Math.min(8, z * 1.25))}><ZoomIn className="h-3.5 w-3.5" /></button>
+        </>
+      )}>
+      <DrawingPicture url={url} fill zoom={zoom} />
+    </FloatingWindow>
+  )
+}
+
+/** The drawing alone (no balloons yet): hidden until "Show"; "Open beside" floats it next to the table */
+export function DrawingViewer({ url }: { url: string | null }) {
+  // Hidden until "Show" — the drawing is large and the table is what you work in. "Open beside" puts it in a
+  // window you move and size yourself, so the dimensions are edited next to the drawing.
+  const [open, setOpen] = useState(false)
+  const [floating, setFloating] = useState(false)
+  if (!url) return null
   return (
     <div className="rounded-md border">
       <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5">
@@ -194,18 +214,8 @@ export function DrawingViewer({ url }: { url: string | null }) {
           </Button>
         </div>
       </div>
-      {open && picture(false)}
-      {floating && (
-        <FloatingWindow id="item-drawing" title="Drawing — drag here to move, corner to resize" onClose={() => setFloating(false)}
-          actions={!isPdf && (
-            <>
-              <button type="button" title="Zoom out" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setZoom(z => Math.max(0.25, z / 1.25))}><ZoomOut className="h-3.5 w-3.5" /></button>
-              <button type="button" title="Zoom in" className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setZoom(z => Math.min(8, z * 1.25))}><ZoomIn className="h-3.5 w-3.5" /></button>
-            </>
-          )}>
-          {picture(true)}
-        </FloatingWindow>
-      )}
+      {open && <DrawingPicture url={url} fill={false} />}
+      {floating && <FloatingDrawing url={url} onClose={() => setFloating(false)} />}
     </div>
   )
 }

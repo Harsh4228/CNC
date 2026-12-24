@@ -34,7 +34,8 @@ Label above the control, hint below, inline error under the field. Two columns f
 ## Dropdowns
 - In forms: `@/components/ui/select` (shadcn `Select`) inside `FormField`.
 - Menus of actions (row `⋯`, toolbar overflow): `@/components/ui/dropdown-menu`.
-- Table-level dropdowns (page size, date range): `TableSelect` in `DataTable.tsx` (wraps `ui/select`).
+- Table-level dropdowns (page size, which date): `TableSelect` in `DataTableFilters.tsx` (wraps `ui/select`); the
+  date range itself is one box with quick ranges and From / To calendars (`DateRangeField`, same file).
 - No native `<select>` in new code: its open list is drawn by the browser and cannot follow the theme.
 
 ## App tabs (top tab bar) and sidebar

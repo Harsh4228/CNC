@@ -148,33 +148,32 @@ function ItemDetailPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <DetailHeader
           breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}
-          // The codes the shop talks in, each with a small label above it; the part name under them
-          title={<span className="flex flex-wrap items-end gap-x-6 gap-y-1"
-            data-tab-title={tabTitle}>
-            {([['Part code', (item as any)?.code], ['Customer part code', (item as any)?.customerPartNo], ['Drawing no.', (item as any)?.drawingNo]] as const)
-              .filter(([, v]) => v)
-              .map(([label, v]) => (
-                <span key={label} className="flex flex-col leading-tight">
-                  <span className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
-                  <span className="font-mono text-lg font-bold">{v}</span>
-                </span>
-              ))}
-          </span>}
-          badges={<>
-            {/* Make this part ready: a small ring (5/7) — click for the steps */}
+          // The part name is the title; status beside it; the codes the shop talks in on one labelled line under it
+          title={<span className="whitespace-normal break-words" data-tab-title={tabTitle}>{(item as any)?.name ?? ''}</span>}
+          badges={<span className="flex flex-wrap items-center gap-2">
+            {/* Make this part ready: a ring with "5 of 7 steps" — click for the steps */}
             {id && <ItemReadiness itemId={id} onOpenTab={setTab} />}
             {(item as any)?.itemType && (
-              <Badge variant={(item as any).itemType === 'JOB_WORK' ? 'info' : 'outline'} className="text-xs">
+              <Badge variant={(item as any).itemType === 'JOB_WORK' ? 'info' : 'outline'} className="h-7 px-2.5 text-xs">
                 {(item as any).itemType === 'JOB_WORK' ? 'Job work' : 'In-house'}
               </Badge>
             )}
             {(item as any)?.status && (
-              <Badge variant={(item as any).status === 'RELEASED' ? 'success' : 'warning'} className="text-xs">
+              <Badge variant={(item as any).status === 'RELEASED' ? 'success' : 'warning'} className="h-7 px-2.5 text-xs">
                 {(item as any).status === 'RELEASED' ? 'Released' : 'Draft'}
               </Badge>
             )}
-          </>}
-          subtitle={<span className="text-sm text-muted-foreground">{(item as any)?.name ?? ''}</span>}
+          </span>}
+          subtitle={<dl className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+            {([['Part code', (item as any)?.code], ['Customer part code', (item as any)?.customerPartNo], ['Drawing no.', (item as any)?.drawingNo]] as const)
+              .filter(([, v]) => v)
+              .map(([label, v]) => (
+                <div key={label} className="flex items-baseline gap-1.5">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-mono font-semibold text-foreground">{v}</dd>
+                </div>
+              ))}
+          </dl>}
           backTo="/master/items"
           tabs={visibleItemTabs(perms.can).map(({ value, label }) => ({ value, label }))}
         />

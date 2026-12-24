@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { FormSection, FormSectionPart } from '@/components/shared/FormSection'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -52,9 +53,12 @@ export default function RFQForm() {
       onSubmit={handleSubmit((d) => mutation.mutate(d))}
       saving={mutation.isPending}
       submitLabel="Create RFQ"
+      actionsAt="top"
+      card={false}
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Customer" required error={errors.customerId?.message} className="md:col-span-2">
+      <FormSection label="RFQ details">
+        <FormSectionPart className="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <FormField label="Customer" required error={errors.customerId?.message}>
           <Controller
             name="customerId"
             control={control}
@@ -74,13 +78,12 @@ export default function RFQForm() {
         <FormField label="Required By" error={errors.requiredBy?.message}>
           <Input {...register('requiredBy')} type="date" />
         </FormField>
-        <FormField label="Notes" error={errors.notes?.message} className="md:col-span-2">
-          <Textarea {...register('notes')} rows={2} placeholder="Any special requirements or remarks..." />
+        <FormField label="Notes" error={errors.notes?.message} className="sm:col-span-2 lg:col-span-3">
+          <Textarea {...register('notes')} rows={1} className="min-h-9 resize-y" placeholder="Any special requirements or remarks..." />
         </FormField>
-        <p className="text-xs text-muted-foreground md:col-span-2">
-          After creating the RFQ you will be redirected to the detail page to add line items.
-        </p>
-      </div>
+        </FormSectionPart>
+      </FormSection>
+      <p className="text-xs text-muted-foreground">After creating the RFQ you will be redirected to the detail page to add line items.</p>
     </FormPage>
   )
 }

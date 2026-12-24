@@ -27,15 +27,15 @@ export function LinePriceBreakdown({ item }: { item: QuotationItem }) {
   const setByHand = Math.abs(unitPrice - calculated) > 0.01
 
   const row = (label: ReactNode, value: number, opts: { strong?: boolean; muted?: boolean; sign?: string } = {}) => (
-    <div className={`flex justify-between gap-4 py-0.5 ${opts.strong ? 'border-t pt-1.5 font-semibold' : ''} ${opts.muted ? 'text-muted-foreground' : ''}`}>
-      <span>{label}</span>
-      <span className="whitespace-nowrap">{opts.sign ?? ''}{formatCurrency(value)}</span>
+    <div className={`flex items-baseline justify-between gap-4 py-1 ${opts.strong ? 'mt-1 border-t pt-2 font-semibold' : ''} ${opts.muted ? 'text-muted-foreground' : ''}`}>
+      <span className="min-w-0">{label}</span>
+      <span className="shrink-0 whitespace-nowrap tabular-nums">{opts.sign ?? ''}{formatCurrency(value)}</span>
     </div>
   )
   return (
-    <div className="grid gap-3 pt-1 text-xs md:grid-cols-2">
+    <div className="grid gap-3 pt-1 text-sm lg:grid-cols-2">
       <div className="rounded-md border bg-background p-3">
-        <p className="mb-1.5 font-medium uppercase tracking-wide text-muted-foreground">Cost to make one piece</p>
+        <p className="mb-1 text-xs font-medium text-muted-foreground">Cost to make one piece</p>
         {row('Material', n(item.materialCost))}
         {row('Machining & hand work', n(item.machineCost))}
         {row('Tooling', n(item.toolingCost))}
@@ -51,7 +51,7 @@ export function LinePriceBreakdown({ item }: { item: QuotationItem }) {
         {row('Cost per piece', cost, { strong: true })}
       </div>
       <div className="rounded-md border bg-background p-3">
-        <p className="mb-1.5 font-medium uppercase tracking-wide text-muted-foreground">Price for the customer</p>
+        <p className="mb-1 text-xs font-medium text-muted-foreground">Price for the customer</p>
         {row('Cost per piece', cost)}
         {row(`Margin (${n(item.marginPct)}%)`, margin, { sign: '+ ' })}
         {row('Ex-works price', exWorks, { strong: true })}

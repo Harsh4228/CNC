@@ -17,6 +17,8 @@ interface FormPageProps {
   submitLabel?: string
   /** Card around the fields; turn off when the children bring their own cards */
   card?: boolean
+  /** 'top': Cancel / Save beside the title (short forms seen whole); default 'bottom': the sticky bar */
+  actionsAt?: 'top' | 'bottom'
   children: React.ReactNode
 }
 
@@ -24,21 +26,23 @@ interface FormPageProps {
  * A full page for a create / edit form (instead of a popup): header, the fields, and one Cancel / Save bar that stays
  * at the bottom of the screen while the form scrolls (one button per action — CONSTITUTION, UI rules).
  */
-export function FormPage({ title, description, breadcrumbs, backTo, onSubmit, saving, submitLabel = 'Save', card = true, children }: FormPageProps) {
+export function FormPage({ title, description, breadcrumbs, backTo, onSubmit, saving, submitLabel = 'Save', card = true, actionsAt = 'bottom', children }: FormPageProps) {
   const navigate = useNavigate()
   const savingLabel = 'Saving…'
+  const buttons = <>
+    <Button type="button" variant="outline" onClick={() => navigate(backTo)}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>
+    <Button type="submit" disabled={saving}><Save className="mr-2 h-4 w-4" />{saving ? savingLabel : submitLabel}</Button>
+  </>
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       <PageHeader
         title={title}
         description={description}
         breadcrumbs={breadcrumbs}
+        actions={actionsAt === 'top' ? buttons : undefined}
       />
       {card ? <Card><CardContent className="pt-6">{children}</CardContent></Card> : children}
-      <FormActionBar>
-        <Button type="button" variant="outline" onClick={() => navigate(backTo)}><ArrowLeft className="mr-2 h-4 w-4" />Cancel</Button>
-        <Button type="submit" disabled={saving}><Save className="mr-2 h-4 w-4" />{saving ? savingLabel : submitLabel}</Button>
-      </FormActionBar>
+      {actionsAt === 'bottom' && <FormActionBar>{buttons}</FormActionBar>}
     </form>
   )
 }

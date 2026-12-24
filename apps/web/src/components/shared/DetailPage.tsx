@@ -15,6 +15,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
 import { EditModeProvider, EditModeActions, EditingPill, useEditMode } from './EditMode'
 
 /** View / Edit mode for one detail page. "Edit" in a list opens the page with ?mode=edit (removed again here). */
@@ -72,18 +73,30 @@ export function DetailHeader({ breadcrumbs, title, badges, subtitle, backTo, can
         </nav>
       ) : null}
 
-      {/* Sticky under the app's top bar; same white bar in both modes — edit mode = navy line + "Edit mode" badge */}
-      <div className={`sticky top-16 z-20 -mx-4 bg-background/95 px-4 md:-mx-6 md:px-6 pb-2 pt-3 backdrop-blur transition-[border-color,box-shadow,background-color] duration-200 ease-out motion-reduce:transition-none ${editing ? 'border-b-2 border-primary shadow-sm' : 'border-b'}`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-xl font-bold">{title}</h1>
-              {badges}
-              <EditingPill />
+      {/* Fixed just under the app's top bar and open-pages strip, on every tab. A thin accent line on the left marks the
+          record; edit mode = navy bottom line, a solid accent and the "Edit mode" badge (theme `primary`, no hard-coded colour). */}
+      <div className={cn(
+        'sticky z-20 -mx-4 border-b bg-background/95 px-4 pt-3 shadow-[0_1px_0_0_hsl(var(--border)),0_8px_16px_-12px_hsl(var(--foreground)/0.18)] backdrop-blur supports-[backdrop-filter]:bg-background/85 md:-mx-6 md:px-6 pb-2',
+        'top-[calc(4rem+var(--app-tabs-h,0px))] transition-[border-color,box-shadow,background-color] duration-200 ease-out motion-reduce:transition-none',
+        editing && 'border-b-2 border-primary',
+      )}>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="flex min-w-0 flex-1 gap-3">
+            <span aria-hidden className={cn('mt-1 w-1 shrink-0 self-stretch rounded-full transition-colors duration-200', editing ? 'bg-primary' : 'bg-primary/40')} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <h1 className="min-w-0 text-xl font-semibold leading-tight tracking-tight text-foreground md:text-2xl">{title}</h1>
+                {(badges || editing) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {badges}
+                    <EditingPill />
+                  </div>
+                )}
+              </div>
+              {subtitle && <div className="mt-1.5 text-xs text-muted-foreground">{subtitle}</div>}
             </div>
-            {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             {actions}
             <Button variant="outline" onClick={() => navigate(backTo)}>
               <ArrowLeft className="mr-2 h-4 w-4" />Back
