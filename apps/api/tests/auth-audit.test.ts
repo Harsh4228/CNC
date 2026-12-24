@@ -39,6 +39,7 @@ const portalService = await import('../src/modules/portal/portalAccess')
 const { resolveActor } = await import('../src/modules/shopfloor/actor')
 const multer = (await import('multer')).default
 const { runInTenant } = await import('../src/platform/context')
+const { claimPiece, releasePieces, assertPiecesFree } = await import('../src/modules/shopfloor/pieceClaims')
 const { MODULES } = await import('../src/platform/modules')
 
 // Every test runs as one company that has every module (the code under test reads the company from context)
@@ -380,6 +381,20 @@ describe('AI jobs are per user and capped', () => {
     const { jobId } = startAiJob('nc', 'shared-id', async () => 'secret G-code')
     const other = { ...TEST_TENANT, slug: 'other', id: '00000000-0000-4000-8000-000000000001' }
     expect(() => runInTenant(other, () => getAiJob(jobId, 'shared-id'))).toThrow(/not found/)
+  })
+
+  test('a piece claimed in one company does not block the same piece id in another company', () => {
+    // Same ids exist in two databases when a company is restored from a backup as another company
+    const other = { ...TEST_TENANT, slug: 'other', id: '00000000-0000-4000-8000-000000000001' }
+    expect(claimPiece('task-1', 'piece-1', { userId: 'op-a', name: 'Operator A' }).ok).toBe(true)
+    expect(() => assertPiecesFree(['piece-1'], 'op-b')).toThrow(/Operator A/)
+    runInTenant(other, () => {
+      expect(() => assertPiecesFree(['piece-1'], 'op-b')).not.toThrow()
+      expect(claimPiece('task-1', 'piece-1', { userId: 'op-b', name: 'Operator B' }).ok).toBe(true)
+      releasePieces('task-1', 'op-b')
+    })
+    releasePieces('task-1', 'op-a')
+    expect(() => assertPiecesFree(['piece-1'], 'op-b')).not.toThrow()
   })
 
   test('hourly limit per person and daily limit per company → 429 AI_QUOTA', async () => {

@@ -5,6 +5,7 @@
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { proveFromFirstOff } from '@/modules/engineering/ncProgramVersions'
 import { db } from '@/config/database'
+import { currentTenant } from '@/platform/context'
 import { drawingDimensions, employees, jobCards, lotTasks, pieceMeasurements, pieceOperations, productionPieces, settingApprovals, settingProductParams, users, workOrders } from '@/db/schema'
 import { writeAudit } from '@/services/auditLog'
 import { FIRST_OFF_CLEARED } from './taskRules'
@@ -26,9 +27,12 @@ const DIM_CACHE_MS = 60_000
 const dimCache = new Map<string, { at: number; rows: Promise<DimRow[]> }>()
 
 const loadDims = (routingOperationId: string | null, itemId: string): Promise<DimRow[]> => {
-  const key = `${routingOperationId ?? '-'}|${itemId}`
+  // Keyed by company (ids are unique only inside one company's database); old entries are dropped so it never grows
+  const key = `${currentTenant().slug}|${routingOperationId ?? '-'}|${itemId}`
+  const now = Date.now()
   const hit = dimCache.get(key)
-  if (hit && Date.now() - hit.at < DIM_CACHE_MS) return hit.rows
+  if (hit && now - hit.at < DIM_CACHE_MS) return hit.rows
+  for (const [k, v] of dimCache) if (now - v.at >= DIM_CACHE_MS) dimCache.delete(k)
   const rows = (async () => {
     let ids = routingOperationId ? (await stepDimensions(routingOperationId)).map(d => d.id) : []
     if (!ids.length) ids = (await itemDrawingDimensions(itemId)).dims.map(d => d.id)
