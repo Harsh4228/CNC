@@ -21,6 +21,7 @@ import {
   errMsg, isoDate, todayIso, toNum, qtyOnWorkOrders, useRefreshProduction, type SoLine, type WoOfLine,
 } from '@/components/production/board/boardUi'
 import { GripVertical, Trash2, Plus, ChevronUp, ChevronDown, AlertCircle } from 'lucide-react'
+import { confirmAction } from '@/lib/confirmAction'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -290,13 +291,13 @@ export default function WorkOrderNew() {
       description={so ? `${so.soNo}${so.customer?.name ? ` · ${so.customer.name}` : ''}` : 'Create a batch and define its operations in one step.'}
       breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' }, { label: 'New' }]}
       backTo={presetSo ? `/sales/orders/${presetSo}` : '/production/work-orders'}
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault(); setShowErrors(true)
         if (!valid) return
         // More pieces than are free in stock (others already promised to batches): ask before making it
         const want = Number(qty) || 0
         if (stock && stock.startFrom !== 'BAR' && want > stock.free
-          && !window.confirm(`Only ${stock.free} ${stock.unit} of ${stock.itemCode} are free in stock (${stock.committed} already promised to other batches). Make a batch for ${want} anyway?`)) return
+          && !await confirmAction(`Only ${stock.free} ${stock.unit} of ${stock.itemCode} are free in stock (${stock.committed} already promised to other batches). Make a batch for ${want} anyway?`)) return
         create.mutate()
       }}
       saving={create.isPending}

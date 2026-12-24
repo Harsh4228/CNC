@@ -24,6 +24,7 @@ import { type Dialog, DrawingCard, FINISH_TYPES, type ItemDocument, LEGACY_DOC_T
 import { AddDocumentForm, CastingCheckPanel, CastingForRevision } from './drawingFiles/CastingParts'
 import { AddPhotosButton, isImageFile } from '@/components/master/ItemPhotos'
 import { ImageLightbox, PhotoThumb, type LightboxImage } from '@/components/shared/ImageLightbox'
+import { confirmAction } from '@/lib/confirmAction'
 
 /**
  * Drawings tab = the item's drawing PACKAGE, one row per finish-drawing revision: the finish drawing, its 3D model and
@@ -225,7 +226,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                                       <button type="button" className="text-primary hover:underline" onClick={() => setDialog({ type: 'casting', finishRev: r })}>
                                         {cast ? 'Change' : 'Add'}
                                       </button>
-                                      {cast && (<button type="button" className="text-muted-foreground hover:underline" disabled={unlinkCasting.isPending} onClick={() => window.confirm(`Rev ${r.revision} has no casting (bar stock)?`) && unlinkCasting.mutate(r.id)}>
+                                      {cast && (<button type="button" className="text-muted-foreground hover:underline" disabled={unlinkCasting.isPending} onClick={() => void confirmAction(`Rev ${r.revision} has no casting (bar stock)?`).then((ok) => ok && unlinkCasting.mutate(r.id))}>
                                           None
                                         </button>)}
                                     </span>)}
@@ -244,7 +245,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                       id: 'actions55', header: "Actions", enableSorting: false, enableColumnFilter: false, cell: ({ row: tableRow }) => {
                           const r = tableRow.original;
                           return <div className="px-3 py-2.5"><div className="flex flex-wrap justify-end gap-1.5">
-                                    {!r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => window.confirm(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`) && setCurrent.mutate(r.id)}>
+                                    {!r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => void confirmAction(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`).then((ok) => ok && setCurrent.mutate(r.id))}>
                                         Make current
                                       </Button>)}
                                     {!r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>
@@ -335,7 +336,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                         const doc = row.original;
                         return <div className="px-3 py-2"><div className="flex justify-end gap-3 text-sm">
                                     {link(doc.filePath, 'Open', <Download className="h-3.5 w-3.5"/>)}
-                                    {editing && (<button type="button" className="text-destructive hover:underline" disabled={removeDoc.isPending} onClick={() => window.confirm(`Remove "${doc.name}"?`) && removeDoc.mutate(doc.id)}>Remove</button>)}
+                                    {editing && (<button type="button" className="text-destructive hover:underline" disabled={removeDoc.isPending} onClick={() => void confirmAction(`Remove "${doc.name}"?`).then((ok) => ok && removeDoc.mutate(doc.id))}>Remove</button>)}
                                   </div></div>;
                     }
                 }

@@ -43,6 +43,7 @@ import { TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
   SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, errMsg, quickPiece, timerMutationKey, timerScope, type TaskLivePayload,
 } from '@/components/shopfloor/task/taskUi'
+import { confirmAction } from '@/lib/confirmAction'
 
 const WO_BLOCKED: Record<string, MessageKey> = {
   PLANNED: 'task.wo.PLANNED', ON_HOLD: 'task.wo.ON_HOLD', CANCELLED: 'task.wo.CANCELLED', CLOSED: 'task.wo.CLOSED', COMPLETED: 'task.wo.COMPLETED',
@@ -434,7 +435,7 @@ function TaskScreen({ id }: { id: string }) {
     if (task.machine && (task.status === 'IN_PROGRESS' || task.status === 'PAUSED')) {
       more.push({
         key: 'endShift', label: 'End shift', hint: 'Leave the job on the machine for the next shift', icon: LogOut, disabled: endShiftMutation.isPending,
-        onClick: () => { if (window.confirm('End your shift? The job stays paused on this machine and the next operator continues it.')) endShiftMutation.mutate() },
+        onClick: () => { void confirmAction('End your shift? The job stays paused on this machine and the next operator continues it.').then((ok) => { if (ok) endShiftMutation.mutate() }) },
       })
     }
     if (task.status === 'IN_PROGRESS') {

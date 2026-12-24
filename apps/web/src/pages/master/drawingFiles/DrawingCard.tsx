@@ -14,6 +14,7 @@ import { engineeringApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
 import { type DrawingRow, type PackageKind } from '../DrawingExtractionPanel'
 import { apiMessage } from '@/lib/errors'
+import { confirmAction } from '@/lib/confirmAction'
 
 export const errMsg = (e: unknown) => apiMessage(e)
 
@@ -105,13 +106,13 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
             )}
             {editing && !drawing.isPrimary && kind === 'FINISH' && (
               <Button size="sm" variant="outline" disabled={primary.isPending}
-                onClick={() => window.confirm(`Make ${drawing.drawingNo} the primary drawing? The routing and item are built for the primary drawing.`) && primary.mutate()}>
+                onClick={() => void confirmAction(`Make ${drawing.drawingNo} the primary drawing? The routing and item are built for the primary drawing.`).then((ok) => ok && primary.mutate())}>
                 <Star className="mr-1 h-3.5 w-3.5" />Make primary
               </Button>
             )}
             {editing && unused && (
               <Button size="sm" variant="outline" className="text-destructive" disabled={unlink.isPending}
-                onClick={() => window.confirm(`Remove ${drawing.drawingNo} from this item? It moves to "Unassigned" drawings (nothing is deleted).`) && unlink.mutate()}>
+                onClick={() => void confirmAction(`Remove ${drawing.drawingNo} from this item? It moves to "Unassigned" drawings (nothing is deleted).`).then((ok) => ok && unlink.mutate())}>
                 Remove from item
               </Button>
             )}
@@ -166,7 +167,7 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
                                           <input type="file" className="hidden" accept={MODEL_3D_ACCEPT} onChange={e => { const f = e.target.files?.[0]; if (f)
                                 attachModel.mutate({ revId: r.id, file: f }); e.target.value = ''; }}/>
                                         </label>)}
-                                      {editing && !r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => window.confirm(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`) && setCurrent.mutate(r.id)}>
+                                      {editing && !r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => void confirmAction(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`).then((ok) => ok && setCurrent.mutate(r.id))}>
                                           Make current
                                         </Button>)}
                                       {editing && !r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>

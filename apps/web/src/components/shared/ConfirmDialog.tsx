@@ -23,6 +23,8 @@ interface ConfirmDialogProps {
   variant?: 'default' | 'destructive'
   /** Extra fields under the description (e.g. a reason box) */
   children?: ReactNode
+  /** The confirm button has the focus, so Enter confirms (quick confirmations such as removing a photo) */
+  focusConfirm?: boolean
 }
 
 export function ConfirmDialog({
@@ -37,6 +39,7 @@ export function ConfirmDialog({
   isLoading = false,
   variant = 'destructive',
   children,
+  focusConfirm = false,
 }: ConfirmDialogProps) {
   const handleCancel = () => {
     onCancel?.()
@@ -64,6 +67,7 @@ export function ConfirmDialog({
             variant={variant}
             onClick={onConfirm}
             disabled={isLoading}
+            autoFocus={focusConfirm}
           >
             {isLoading ? 'Processing...' : confirmLabel}
           </Button>

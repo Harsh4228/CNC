@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
 import { platformApi, type AiCompanyUsage, type AiPriceRow } from '@/lib/platformApi'
+import { confirmAction } from '@/lib/confirmAction'
 
 const errText = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? (e instanceof Error ? e.message : 'Something went wrong')
 const inr = (v: number) => `₹${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -87,7 +88,7 @@ function PriceRow({ p }: { p: AiPriceRow }) {
       <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">in {usd(d.inputPerMtok * f)}<br />out {usd(d.outputPerMtok * f)}</td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
         <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>Save</Button>
-        <Button size="icon" variant="ghost" aria-label={`Remove ${p.model}`} title="Remove from the list" disabled={remove.isPending} onClick={() => { if (window.confirm(`Remove ${p.model} from the price list? Calls of it are recorded but not billed until it is priced again.`)) remove.mutate() }}><Trash2 className="h-4 w-4" /></Button>
+        <Button size="icon" variant="ghost" aria-label={`Remove ${p.model}`} title="Remove from the list" disabled={remove.isPending} onClick={() => { void confirmAction(`Remove ${p.model} from the price list? Calls of it are recorded but not billed until it is priced again.`).then((ok) => { if (ok) remove.mutate() }) }}><Trash2 className="h-4 w-4" /></Button>
       </td>
     </tr>
   )

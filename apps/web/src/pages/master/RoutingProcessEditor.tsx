@@ -33,6 +33,7 @@ import { useItemPhotos } from '@/components/master/ItemPhotos'
 import { WORK_KINDS, WORK_TYPE_ORDER, defaultWorkTypeFor, workTypeOf, type WorkType } from '@/lib/workType'
 import { SearchPicker as RoutingPicker } from './routing/SearchPicker'
 import { type EditableOp, blankGauge, blankOp, fromRouting, num, tempId, toolProblem } from './routing/editableOps'
+import { confirmAction } from '@/lib/confirmAction'
 
 export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange, itemCode, onOpenDimensions }: {
   /** Opens the drawing's dimensions in a window beside the setups (Quality tab → Add from drawing dimensions) */
@@ -488,7 +489,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Next operation" disabled={opIndex >= ops.length - 1} onClick={() => setSelected(opIndex + 1)}><ChevronRight className="h-4 w-4" /></Button>
                   {!readOnly && (
                     <Button type="button" variant="outline" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" aria-label="Remove operation" title="Remove operation"
-                      onClick={() => window.confirm(`Remove operation ${opIndex + 1}${opTitle ? ` (${opTitle})` : ''}?`) && removeOp(opIndex)}>
+                      onClick={() => void confirmAction(`Remove operation ${opIndex + 1}${opTitle ? ` (${opTitle})` : ''}?`).then((ok) => ok && removeOp(opIndex))}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   )}
@@ -641,7 +642,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
           <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-300 bg-sky-50 px-4 py-2 text-sm shadow-md">
             <span className="text-sky-900">Unsaved routing changes{routing.approvedAt ? ': saving puts the approved routing back to Draft' : ''}.</span>
             <div className="flex gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => window.confirm('Discard the unsaved routing changes?') && discard()}>
+              <Button type="button" size="sm" variant="outline" onClick={() => void confirmAction('Discard the unsaved routing changes?').then((ok) => ok && discard())}>
                 <Undo2 className="mr-1 h-3.5 w-3.5" />Discard
               </Button>
               <Button type="button" size="sm" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>

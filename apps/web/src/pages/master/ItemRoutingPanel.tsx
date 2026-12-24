@@ -32,6 +32,7 @@ import { RoutingProcessEditor } from './RoutingProcessEditor'
 import { formatDate } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 import { OperationCard } from './routing/OperationCard'
+import { confirmAction } from '@/lib/confirmAction'
 
 // ── Main panel ────────────────────────────────────────────────────────────────
 
@@ -123,7 +124,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
           </span>
           {editing && (
             <Button size="sm" variant="outline" disabled={reviewedMutation.isPending || opsDirty}
-              onClick={() => window.confirm('Keep the steps as they are for the new drawing revision? The routing then needs approving again.') && reviewedMutation.mutate()}>
+              onClick={() => void confirmAction('Keep the steps as they are for the new drawing revision? The routing then needs approving again.').then((ok) => ok && reviewedMutation.mutate())}>
               Mark reviewed
             </Button>
           )}
@@ -171,7 +172,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
               {editing && !routing.approvedAt && !opsDirty && ops.length > 0 && (
                 <Button size="sm" variant="outline"
                   className="text-green-600 border-green-300 hover:bg-green-50"
-                  onClick={() => window.confirm('Approve the routing? Quotes and production then use these steps.') && approveMutation.mutate()}
+                  onClick={() => void confirmAction('Approve the routing? Quotes and production then use these steps.').then((ok) => ok && approveMutation.mutate())}
                   disabled={approveMutation.isPending || routing.needsReview}
                   title={routing.needsReview ? 'Review the routing first' : undefined}>
                   <Check className="mr-1 h-3 w-3" /> Approve

@@ -29,6 +29,7 @@ import { ConvertUnitsDialog } from './dimensions/ConvertUnitsDialog'
 import { UnitSelect } from './dimensions/UnitSelect'
 import { DIMENSION_TYPES, DefaultToleranceForm, type Dim, type Draft, DrawingViewer, type NewRow, ReviewFlags, RunInfo, SOURCE_LABEL, blankRow, errMsg, tableRange, toleranceText } from './dimensions/dimensionParts'
 import { SuggestInput } from '@/components/shared/SuggestInput'
+import { confirmAction } from '@/lib/confirmAction'
 
 export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string; onGoToDrawings: () => void }) {
   const { data: gaugeList } = useQuery({ queryKey: ['gauges', 'form-source'], queryFn: () => masterApi.getGauges({ page: 1, limit: 500 }), staleTime: 300_000, retry: false })
@@ -268,7 +269,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
         {editing && (
           <>
             <Button size="sm" variant="outline" disabled={readAi.isPending || !fileUrl}
-              onClick={() => (!dims.length || window.confirm('Read the drawing again with AI? AI / text rows are replaced; manual and Excel rows are kept.')) && readAi.mutate()}>
+              onClick={() => void (!dims.length ? Promise.resolve(true) : confirmAction('Read the drawing again with AI? AI / text rows are replaced; manual and Excel rows are kept.')).then((ok) => ok && readAi.mutate())}>
               <RefreshCw className={`mr-1 h-3.5 w-3.5 ${readAi.isPending ? 'animate-spin' : ''}`} />{dims.length ? 'Re-read with AI' : 'Read with AI'}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setNewRows(rows => [...rows, blankRow()])}>
@@ -315,7 +316,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
           </div>
           {editing && dims.some(d => !deleted.has(d.id) && !shownVerified(d)) && (
             <Button size="sm" variant="outline" className="h-6 text-xs"
-              onClick={() => window.confirm('Tick every remaining dimension as verified? Only after checking them against the drawing. It is saved with "Save changes".') && tickAll()}>
+              onClick={() => void confirmAction('Tick every remaining dimension as verified? Only after checking them against the drawing. It is saved with "Save changes".').then((ok) => ok && tickAll())}>
               <CheckCircle className="mr-1 h-3 w-3 text-green-600" />Verify all
             </Button>
           )}
@@ -336,7 +337,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
           {editing && (changingSize ? (
             <select defaultValue={titleBlock.selectedVariant} disabled={variant.isPending} autoFocus
               onChange={e => {
-                if (e.target.value !== titleBlock.selectedVariant && window.confirm(`Change the size to ${e.target.value}? Nominals and limits are filled again from the table; manual / Excel rows and operation links are kept.`)) variant.mutate(e.target.value)
+                if (e.target.value !== titleBlock.selectedVariant) void confirmAction(`Change the size to ${e.target.value}? Nominals and limits are filled again from the table; manual / Excel rows and operation links are kept.`).then((ok) => { if (ok) variant.mutate(e.target.value) })
                 setChangingSize(false)
               }}
               onBlur={() => setChangingSize(false)}
@@ -589,7 +590,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
             {' '}({Object.keys(drafts).length} edited, {newRows.length} new, {deleted.size} to delete, {pendingTicks} tick{pendingTicks === 1 ? '' : 's'})
           </span>
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => window.confirm('Discard all unsaved changes?') && discard()}>Discard</Button>
+            <Button size="sm" variant="outline" onClick={() => void confirmAction('Discard all unsaved changes?').then((ok) => ok && discard())}>Discard</Button>
             <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
               <Save className="mr-1 h-3.5 w-3.5" />{save.isPending ? 'Saving…' : 'Save changes'}
             </Button>

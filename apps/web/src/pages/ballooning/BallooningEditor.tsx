@@ -25,6 +25,7 @@ import { apiMessage } from '@/lib/errors'
 import { BalloonStyleBar } from './BalloonStyleBar'
 import { BalloonedDrawing } from '@/pages/master/dimensions/BalloonedDrawing'
 import { DIMENSION_TYPES } from '@/pages/master/dimensions/dimensionParts'
+import { confirmAction } from '@/lib/confirmAction'
 
 type Row = BalloonSave['rows'][number] & { key: string }
 interface Draft { rows: Row[]; deletes: string[] }
@@ -154,8 +155,7 @@ export default function BallooningEditor() {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => activeTab && !tabNavigation.on && dirty && currentLocation.pathname !== nextLocation.pathname)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (window.confirm('The balloons are not saved. Leave and lose the changes?')) blocker.proceed()
-    else blocker.reset()
+    void confirmAction('The balloons are not saved. Leave and lose the changes?').then((ok) => { if (ok) blocker.proceed(); else blocker.reset() })
   }, [blocker.state]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading) return <MachineLoader label="Opening the drawing..." size="sm" />
@@ -192,7 +192,7 @@ export default function BallooningEditor() {
             {dirty && <Badge variant="warning">Not saved yet</Badge>}
             {editable && hasAi && (
               <Button variant="outline" disabled={busy || dirty} title={dirty ? 'Save or discard your changes first' : undefined}
-                onClick={() => (!rows.length || window.confirm('Read the drawing again with AI? Balloons the AI made are replaced; the ones you added are kept.')) && read.mutate()}>
+                onClick={() => void (!rows.length ? Promise.resolve(true) : confirmAction('Read the drawing again with AI? Balloons the AI made are replaced; the ones you added are kept.')).then((ok) => ok && read.mutate())}>
                 <Sparkles className="mr-2 h-4 w-4" />{rows.length ? 'Read again with AI' : 'Read drawing with AI'}
               </Button>
             )}

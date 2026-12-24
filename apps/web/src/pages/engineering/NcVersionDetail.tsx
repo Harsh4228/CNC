@@ -44,6 +44,7 @@ import { ProofBadge } from '@/components/engineering/ProofBadge'
 import { ProveOutTab } from '@/components/engineering/ProveOutTab'
 import { useAuth } from '@/hooks/useAuth'
 import { type MachineOption, type NcProgramDetail, type NcVersionDetail, ProgressBar, SIM_TOOLS, SOURCE_LABEL, STATUS_MAP, SimulationForm } from './ncVersion/SimulationForm'
+import { confirmAction } from '@/lib/confirmAction'
 
 const TAB_HINT: Record<string, string> = {
   plan: 'How the part is held and where zero is. The AI suggests it; you check it and approve it.',
@@ -532,7 +533,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
                     size="sm"
                     disabled={prove.isPending || !canProve}
                     title={proveBlocker ?? undefined}
-                    onClick={() => window.confirm(`Mark v${version.version} as proven? Do this after the first piece was made OK on the machine.`) && prove.mutate()}
+                    onClick={() => void confirmAction(`Mark v${version.version} as proven? Do this after the first piece was made OK on the machine.`).then((ok) => ok && prove.mutate())}
                   >
                     <FlaskConical className="mr-1 h-3.5 w-3.5" />{prove.isPending ? 'Saving…' : 'Mark Proven'}
                   </Button>
@@ -541,7 +542,7 @@ export function NcVersionWorkflow({ programId, versionId, embedded = false, onOp
                   <Button
                     size="sm"
                     disabled={release.isPending}
-                    onClick={() => window.confirm(`Release v${version.version}? Operators get this version from now on.`) && release.mutate()}
+                    onClick={() => void confirmAction(`Release v${version.version}? Operators get this version from now on.`).then((ok) => ok && release.mutate())}
                   >
                     <Rocket className="mr-1 h-3.5 w-3.5" />{release.isPending ? 'Releasing…' : 'Release to Shop Floor'}
                   </Button>

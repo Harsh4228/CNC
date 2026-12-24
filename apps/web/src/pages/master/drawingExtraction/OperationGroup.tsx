@@ -11,6 +11,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { DIMENSION_TYPES, GDT_SYMBOLS, SOURCE_LABEL, TYPE_COLORS, errMsg, limitsOf, missingFields, printProcessSheet, tableRange } from './helpers'
 import type { DrawingRow } from './UploadForm'
+import { confirmAction } from '@/lib/confirmAction'
 
 // ── Operation group card ──────────────────────────────────────────────────────
 
@@ -264,7 +265,7 @@ export function OperationGroup({
                   <td className="px-2 py-1.5">
                     <button
                       className="text-muted-foreground hover:text-destructive transition-colors"
-                      onClick={() => { if (window.confirm(`Delete "${dim.dimensionName}"?`)) deleteMutation.mutate(dim.id) }}
+                      onClick={() => { void confirmAction(`Delete "${dim.dimensionName}"?`).then((ok) => { if (ok) deleteMutation.mutate(dim.id) }) }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

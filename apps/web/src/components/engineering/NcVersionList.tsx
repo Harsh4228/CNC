@@ -8,6 +8,7 @@ import { engineeringApi } from '@/lib/api'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
 import { formatDateTime, getFileUrl } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
+import { confirmAction } from '@/lib/confirmAction'
 
 export type NcVersionStatus = 'DRAFT' | 'PROVEN' | 'RELEASED' | 'OBSOLETE'
 
@@ -114,13 +115,13 @@ export function NcVersionList({ programId, versions, canManage = true }: {
                 {/* A version with a setup plan is proven by its prove-out run's first-off approval (version page) */}
                 {manage && ver.status === 'DRAFT' && !ver.setupPlan && (
                   <Button variant="outline" size="sm" disabled={prove.isPending}
-                    onClick={() => window.confirm(`Mark v${ver.version} as proven? Do this after the first piece was made OK on the machine.`) && prove.mutate(ver.id)}>
+                    onClick={() => void confirmAction(`Mark v${ver.version} as proven? Do this after the first piece was made OK on the machine.`).then((ok) => ok && prove.mutate(ver.id))}>
                     <FlaskConical className="mr-1 h-3.5 w-3.5" />Mark Proven
                   </Button>
                 )}
                 {manage && ver.status === 'PROVEN' && (
                   <Button size="sm" disabled={release.isPending}
-                    onClick={() => window.confirm(`Release v${ver.version}? Operators get this version from now on.`) && release.mutate(ver.id)}>
+                    onClick={() => void confirmAction(`Release v${ver.version}? Operators get this version from now on.`).then((ok) => ok && release.mutate(ver.id))}>
                     <Rocket className="mr-1 h-3.5 w-3.5" />Release
                   </Button>
                 )}

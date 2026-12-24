@@ -19,6 +19,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useLiveEvents } from '@/lib/live'
 import { formatDateTime } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
+import { confirmAction } from '@/lib/confirmAction'
 
 type Source = 'FANUC' | 'MTCONNECT' | 'OPCUA' | 'SIMULATOR'
 interface Connection {
@@ -102,7 +103,7 @@ export function MachineConnectionPanel({ machineId, machineCode }: { machineId: 
               {canEdit && (
                 <div className="ml-auto flex gap-2">
                   <Button variant="outline" size="sm" disabled={issue.isPending}
-                    onClick={() => window.confirm(`Make a new key for ${machineCode}? The connector stops reporting until it has the new key.`) && issue.mutate()}>
+                    onClick={() => void confirmAction(`Make a new key for ${machineCode}? The connector stops reporting until it has the new key.`).then((ok) => ok && issue.mutate())}>
                     <KeyRound className="mr-1.5 h-4 w-4" />New key
                   </Button>
                   <Button variant="outline" size="sm" disabled={toggle.isPending} onClick={() => toggle.mutate(!c.isActive)}>

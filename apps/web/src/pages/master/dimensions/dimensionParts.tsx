@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { EDITABLE } from '@/components/shared/EditMode'
 import { errorText } from '@/lib/errors'
+import { confirmAction } from '@/lib/confirmAction'
 
 export const DIMENSION_TYPES = ['DIAMETER', 'RADIUS', 'LENGTH', 'ANGLE', 'THREAD', 'GDT', 'DEPTH', 'CHAMFER', 'OTHER']
 export const SOURCE_LABEL: Record<string, string> = { AI: 'AI', TEXT: 'Text', EXCEL: 'Excel', MANUAL: 'Manual', COPY: 'Copied' }
@@ -127,10 +128,10 @@ export function DefaultToleranceForm({ linear, angular, generalTolerance, disabl
     : ''
 
   return (
-    <form onSubmit={e => {
+    <form onSubmit={async e => {
       e.preventDefault()
       if (bad) return
-      if (!text && current && !window.confirm(`Remove the default ${kind === 'linear' ? 'length' : 'angle'} tolerance?`)) return
+      if (!text && current && !await confirmAction(`Remove the default ${kind === 'linear' ? 'length' : 'angle'} tolerance?`)) return
       onApply(kind, text)
     }} className="flex flex-wrap items-end gap-2 rounded-md border border-dashed p-3 text-xs">
       <div className="mr-2">

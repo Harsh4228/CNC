@@ -11,6 +11,7 @@ import { engineeringApi, masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import type { DrawingConflict, Item } from '@/types'
 import { apiMessage } from '@/lib/errors'
+import { confirmAction } from '@/lib/confirmAction'
 
 const errMsg = (e: unknown) => apiMessage(e)
 
@@ -56,7 +57,7 @@ export function ItemReleaseBar({ item }: { item: Item }) {
           onRevert={(reason) => unrelease.mutate(reason)} />
       ) : editing ? (
         <Button size="sm" disabled={release.isPending || blockers.length > 0} title={blockers.length ? blockers.join(' · ') : undefined}
-          onClick={() => window.confirm('Release the item? It can then be quoted and produced.') && release.mutate()}>
+          onClick={() => void confirmAction('Release the item? It can then be quoted and produced.').then((ok) => ok && release.mutate())}>
           <Rocket className="mr-1 h-3.5 w-3.5" />Release Item
         </Button>
       ) : null}

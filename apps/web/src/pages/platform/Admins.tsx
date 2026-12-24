@@ -12,6 +12,7 @@ import { PasswordStrength } from '@/components/auth/PasswordStrength'
 import { toast } from '@/components/ui/use-toast'
 import { fmtDate } from './shared'
 import { MfaSettings } from '@/components/auth/MfaSettings'
+import { confirmAction } from '@/lib/confirmAction'
 
 export default function Admins() {
   const qc = useQueryClient()
@@ -63,7 +64,7 @@ export default function Admins() {
                         type="button"
                         className="ml-2 text-primary hover:underline"
                         disabled={resetMfa.isPending}
-                        onClick={() => { if (window.confirm(`Switch off 2-step sign-in for ${a.name}? Use it only when they lost their phone.`)) resetMfa.mutate(a.id) }}
+                        onClick={() => { void confirmAction(`Switch off 2-step sign-in for ${a.name}? Use it only when they lost their phone.`).then((ok) => { if (ok) resetMfa.mutate(a.id) }) }}
                       >
                         Reset 2-step
                       </button>

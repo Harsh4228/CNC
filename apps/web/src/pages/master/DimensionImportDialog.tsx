@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { errorText } from '@/lib/errors'
+import { confirmAction } from '@/lib/confirmAction'
 
 type RowStatus = 'NEW' | 'UPDATED' | 'UNCHANGED' | 'ERROR'
 interface ImportRow {
@@ -110,8 +111,8 @@ export function DimensionImportDialog({ open, onOpenChange, revId, label, onImpo
   const c = preview?.counts
   const nothingToDo = !!c && !c.new && !c.updated && !c.removed
   const visible = (preview?.rows ?? []).filter(r => showUnchanged || r.status !== 'UNCHANGED')
-  const confirmApply = () => {
-    if (c?.removed && !window.confirm(`${c.removed} dimension(s) are not in the sheet and will be deleted. Continue?`)) return
+  const confirmApply = async () => {
+    if (c?.removed && !await confirmAction(`${c.removed} dimension(s) are not in the sheet and will be deleted. Continue?`)) return
     applyMutation.mutate()
   }
 

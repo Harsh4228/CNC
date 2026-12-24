@@ -19,6 +19,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
 import type { PermissionGroup, RoleInfo } from '@/types'
 import { diffPermissions, filterPermissionGroups, type PermissionView } from './permissionMatrix'
+import { confirmAction } from '@/lib/confirmAction'
 
 const errMsg = (e: any, fallback: string) => e?.response?.data?.message || fallback
 
@@ -82,9 +83,9 @@ export default function RolesPermissions() {
     onError: (e) => toast({ title: 'Could not delete', description: errMsg(e, 'Try again'), variant: 'destructive' }),
   })
 
-  const selectRole = (code: string) => {
+  const selectRole = async (code: string) => {
     if (code === selected?.code) return
-    if (changes.count && !window.confirm(`Discard ${changes.count} unsaved change(s) to ${selected?.name}?`)) return
+    if (changes.count && !await confirmAction(`Discard ${changes.count} unsaved change(s) to ${selected?.name}?`)) return
     setSelectedCode(code)
     setSearch('')
   }
@@ -192,7 +193,7 @@ export default function RolesPermissions() {
                           disabled={!!lockReason || selected.userCount > 0 || deleteMutation.isPending}
                           title={selected.userCount > 0 ? 'Give its users another role first' : undefined}
                           onClick={() => {
-                            if (window.confirm(`Delete the role ${selected.name}? This cannot be undone.`)) deleteMutation.mutate(selected.code)
+                            void confirmAction(`Delete the role ${selected.name}? This cannot be undone.`).then((ok) => { if (ok) deleteMutation.mutate(selected.code) })
                           }}
                         >
                           <Trash2 className="mr-1 h-3.5 w-3.5" />Delete

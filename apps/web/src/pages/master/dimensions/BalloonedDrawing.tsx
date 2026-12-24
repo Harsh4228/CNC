@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, leaderEnd, MARK_SIZE, markFrom, movedWith, panTo } from '@/lib/ballooning'
 import { errMsg, type Dim } from './dimensionParts'
+import { confirmAction } from '@/lib/confirmAction'
 
 interface Spot { x: number; y: number }
 export interface PageSpot extends Spot { page: number }
@@ -261,7 +262,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
           {onRenumber && editing && dims.length > 0 && (
             <Button size="sm" variant="outline" className="h-6 text-xs" disabled={busy}
               title="Number 1, 2, 3… again: clockwise from the top left"
-              onClick={() => window.confirm('Number all balloons again, 1 at the top left and then clockwise? Numbers already used in reports or printed on the drawing will change.') && onRenumber()}>
+              onClick={() => void confirmAction('Number all balloons again, 1 at the top left and then clockwise? Numbers already used in reports or printed on the drawing will change.').then((ok) => ok && onRenumber())}>
               <ListOrdered className="mr-1 h-3 w-3" />Renumber
             </Button>
           )}

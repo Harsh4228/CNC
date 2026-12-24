@@ -16,6 +16,7 @@ import { type DrawingRow, UploadForm } from './UploadForm'
 import { AddDimensionRow, OperationGroup } from './OperationGroup'
 import { type Plan, type PlanOp, PlanReview } from './PlanReview'
 import { NeedsModelBox, isNoModel } from '@/components/engineering/NeedsModelBox'
+import { confirmAction } from '@/lib/confirmAction'
 
 // ── Main panel ────────────────────────────────────────────────────────────────
 
@@ -262,8 +263,8 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
         <div className="flex items-center gap-1.5">
           {revId && (
             <Button variant="outline" size="sm" className="h-7 text-xs"
-              onClick={() => {
-                if (titleBlock && !window.confirm('Read the drawing again? Extracted dimensions are replaced (manually added ones are kept) and their operation links are lost.')) return
+              onClick={async () => {
+                if (titleBlock && !await confirmAction('Read the drawing again? Extracted dimensions are replaced (manually added ones are kept) and their operation links are lost.')) return
                 extractMutation.mutate()
               }}
               disabled={aiBusy || !fileUrl}
@@ -316,7 +317,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
           <div className="ml-auto flex gap-2">
             <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setViewRevId(null)}>Back to current</Button>
             <Button size="sm" className="h-7 text-xs" disabled={setCurrentMutation.isPending}
-              onClick={() => window.confirm(`Make Rev ${viewRev.revision} the current revision of this drawing?`) && setCurrentMutation.mutate(viewRev.id)}>
+              onClick={() => void confirmAction(`Make Rev ${viewRev.revision} the current revision of this drawing?`).then((ok) => ok && setCurrentMutation.mutate(viewRev.id))}>
               Make current
             </Button>
           </div>
@@ -368,7 +369,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
               ) : (
                 <select defaultValue={titleBlock.selectedVariant} disabled={variantMutation.isPending} autoFocus
                   onChange={e => {
-                    if (e.target.value !== titleBlock.selectedVariant && window.confirm(`Change size to ${e.target.value}? Values and limits are replaced; operation links and manual rows are kept.`)) variantMutation.mutate(e.target.value)
+                    if (e.target.value !== titleBlock.selectedVariant) void confirmAction(`Change size to ${e.target.value}? Values and limits are replaced; operation links and manual rows are kept.`).then((ok) => { if (ok) variantMutation.mutate(e.target.value) })
                     setChangingSize(false)
                   }}
                   onBlur={() => setChangingSize(false)}
@@ -471,7 +472,7 @@ export function DrawingExtractionPanel({ drawing, onRoutingCreated }: { drawing:
               </div>
               {unverified > 0 && (
                 <Button size="sm" variant="outline" className="h-6 text-xs" disabled={verifyAllMutation.isPending}
-                  onClick={() => window.confirm(`Mark all ${unverified} remaining dimensions as verified? Only do this after checking them against the drawing.`) && verifyAllMutation.mutate()}>
+                  onClick={() => void confirmAction(`Mark all ${unverified} remaining dimensions as verified? Only do this after checking them against the drawing.`).then((ok) => ok && verifyAllMutation.mutate())}>
                   <CheckCircle className="h-3 w-3 mr-1 text-green-600" />Verify all
                 </Button>
               )}

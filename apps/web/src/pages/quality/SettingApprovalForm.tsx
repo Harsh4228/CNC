@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi, qualityApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
+import { confirmAction } from '@/lib/confirmAction'
 
 const OBS = 8
 const EMPTY_MACHINE_PARAM = { seqNo: 1, tooling: '', rpm: '', feed: '', coolantRatio: '', checkPressure: '', remarks: '' }
@@ -111,9 +112,9 @@ export default function SettingApprovalForm() {
 
   const hasRows = productParams.some(p => p.productCharacteristic || p.observations.some((o: string) => o !== ''))
     || machineParams.some(m => m.tooling || m.rpm || m.feed)
-  const fillFromStep = () => {
+  const fillFromStep = async () => {
     if (!pickStepId) return
-    if (hasRows && !window.confirm('Replace the machine settings and characteristics with the ones of this routing step? Observations typed so far are cleared.')) return
+    if (hasRows && !await confirmAction('Replace the machine settings and characteristics with the ones of this routing step? Observations typed so far are cleared.')) return
     prefillMutation.mutate({ routingOperationId: pickStepId })
   }
   const createMutation = useMutation({
