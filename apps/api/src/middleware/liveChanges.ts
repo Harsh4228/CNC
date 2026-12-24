@@ -16,7 +16,7 @@ const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
  */
 const QUIET = [
   /^\/auth\//, /^\/connector\//, /^\/machine-connect\/signals/, /^\/notifications/,
-  /^\/engineering\/ai-/, /\/(preview|calculate[\w-]*|check[\w-]*|search|export[\w-]*|estimate[\w-]*)$/,
+  /^\/engineering\/ai-/, /\/(preview|calculate[\w-]*|check[\w-]*|search|export[\w-]*|estimate[\w-]*|price)$/,
 ]
 
 /** "/master/customers/3f…/photo" → "master/customers" */

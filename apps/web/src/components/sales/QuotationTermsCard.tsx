@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { FileText, Save } from 'lucide-react'
+import { SectionToggle } from '@/components/shared/SectionToggle'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -26,10 +27,11 @@ const termsOf = (q: Quotation): Terms => ({
 
 /**
  * Terms printed on the customer's quotation. A new quote starts from Quote settings; a draft can change them,
- * a sent quote keeps them (Revise to change).
+ * a sent quote keeps them (Revise to change). The card opens and hides so the page stays short when the terms are fine.
  */
 export function QuotationTermsCard({ quotation, editable }: { quotation: Quotation; editable: boolean }) {
   const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
   const [terms, setTerms] = useState<Terms>(termsOf(quotation))
   useEffect(() => { setTerms(termsOf(quotation)) }, [quotation])
   const saved = termsOf(quotation)
@@ -46,18 +48,21 @@ export function QuotationTermsCard({ quotation, editable }: { quotation: Quotati
 
   return (
     <Card>
-      <CardHeader className="flex-row items-start justify-between space-y-0">
-        <div>
+      <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
+        <div className="min-w-0">
           <CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5" />Terms &amp; Conditions</CardTitle>
           <CardDescription>Printed on the customer's quotation{editable ? '' : ' — revise the quotation to change them'}.</CardDescription>
         </div>
-        {editable && dirty && (
-          <Button size="sm" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
-            <Save className="mr-1 h-3.5 w-3.5" />{mutation.isPending ? 'Saving…' : 'Save terms'}
-          </Button>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {editable && dirty && (
+            <Button size="sm" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
+              <Save className="mr-1 h-3.5 w-3.5" />{mutation.isPending ? 'Saving…' : 'Save terms'}
+            </Button>
+          )}
+          <SectionToggle open={open} onToggle={() => setOpen(o => !o)} controls="quotation-terms-body" />
+        </div>
       </CardHeader>
-      <CardContent>
+      {open && <CardContent id="quotation-terms-body">
         {editable ? (
           <div className="grid gap-4 md:grid-cols-2">
             {FIELDS.map((f) => (
@@ -76,7 +81,7 @@ export function QuotationTermsCard({ quotation, editable }: { quotation: Quotati
             ))}
           </dl>
         )}
-      </CardContent>
+      </CardContent>}
     </Card>
   )
 }

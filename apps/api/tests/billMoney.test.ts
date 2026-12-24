@@ -2,7 +2,7 @@
 import { test, expect } from 'bun:test'
 import {
   balancePaise, creditPaise, duePaise, invoiceStatusFor, vendorBillStatusFor, paymentProblem, takeCredit, ageingBucket,
-  toPaise, paiseText, isOpenInvoice, isBilledInvoice,
+  toPaise, paiseText, isOpenInvoice, isBilledInvoice, creditNoteIssueProblem, invoiceCancelProblem,
 } from '../src/modules/finance/billMoney'
 
 test('paise maths is exact: ₹0.10 + ₹0.20 paid on a ₹0.30 bill leaves nothing', () => {
@@ -104,4 +104,33 @@ test('ageing buckets use the same edges as the receivables report', () => {
   expect(ageingBucket(daysAgo(60), now)).toBe('31_60')
   expect(ageingBucket(daysAgo(61), now)).toBe('61_90')
   expect(ageingBucket(daysAgo(91), now)).toBe('90_PLUS')
+})
+
+// Bug: a draft credit note left on an invoice that was then cancelled could still be issued, and went to Tally
+// against a cancelled bill. Now the invoice cannot be cancelled while a draft note points at it, and issuing a note
+// on a cancelled (or draft) invoice is refused.
+test('INV-00012 (₹1,18,000) cancelled → its draft credit note of ₹11,800 cannot be issued; cancelling an issued one still can', () => {
+  const noteP = toPaise('11800.00')
+  expect(creditNoteIssueProblem('CANCELLED', noteP)).toContain('cancelled')
+  expect(creditNoteIssueProblem('DRAFT', noteP)).toContain('draft')
+  for (const s of ['SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE']) expect(creditNoteIssueProblem(s, noteP)).toBeNull()
+  // Taking an issued note back off is always allowed, so a mistake can be undone
+  expect(creditNoteIssueProblem('CANCELLED', -noteP)).toBeNull()
+})
+
+test('INV-00012 cannot be cancelled while draft credit note CN-00004 is made against it', () => {
+  const clean = { status: 'SENT', paidP: 0, issuedNotes: 0, draftNoteNos: [] as string[], creditMoves: 0, irnOpen: false }
+  expect(invoiceCancelProblem(clean)).toBeNull()
+  expect(invoiceCancelProblem({ ...clean, draftNoteNos: ['CN-00004'] })).toBe(
+    'Draft credit note CN-00004 is made against this invoice: cancel it first (Dispatch → Credit notes)')
+  expect(invoiceCancelProblem({ ...clean, draftNoteNos: ['CN-00004', 'CN-00007'] })).toBe(
+    'Draft credit notes CN-00004, CN-00007 are made against this invoice: cancel them first (Dispatch → Credit notes)')
+  // The other blockers keep working, in this order
+  expect(invoiceCancelProblem({ ...clean, status: 'CANCELLED' })).toBe('Invoice is already cancelled')
+  expect(invoiceCancelProblem({ ...clean, paidP: toPaise('50000.00') })).toBe('Cannot cancel an invoice with recorded payments')
+  expect(invoiceCancelProblem({ ...clean, issuedNotes: 1 })).toContain('issued credit notes')
+  expect(invoiceCancelProblem({ ...clean, creditMoves: 1 })).toContain('Customer credit')
+  expect(invoiceCancelProblem({ ...clean, irnOpen: true })).toContain('IRN')
+  // A draft invoice with nothing on it can still be cancelled
+  expect(invoiceCancelProblem({ ...clean, status: 'DRAFT' })).toBeNull()
 })

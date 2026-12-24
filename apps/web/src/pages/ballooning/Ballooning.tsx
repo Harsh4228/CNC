@@ -36,7 +36,6 @@ export default function Ballooning() {
     { id: 'drawingNo', header: 'Drawing no', accessorKey: 'drawingNo', cell: ({ row: { original: r } }) => <span className="font-mono font-semibold">{r.drawingNo}</span> },
     { id: 'revision', header: 'Rev', accessorKey: 'revision' },
     { id: 'title', header: 'Title', accessorKey: 'title' },
-    { id: 'item.code', header: 'Item', accessorFn: r => r.itemCode ? `${r.itemCode} ${r.itemName ?? ''}` : '' },
     {
       id: 'balloons', header: 'Balloons', enableSorting: false, accessorFn: r => `${r.balloons}/${r.dimensions}`,
       cell: ({ row: { original: r } }) => r.dimensions === 0
@@ -50,7 +49,7 @@ export default function Ballooning() {
     <div>
       <PageHeader
         title="Ballooning"
-        description="Upload a drawing, balloon every dimension, correct the numbers and values, and download it. Click a drawing to open it."
+        description="Upload a drawing, balloon every dimension, correct the numbers and values, and download it. Click a drawing to open it. An item's own drawings are ballooned from the item's Dimensions tab."
         actions={canEdit ? <Button onClick={() => setUploading(true)}><Upload className="mr-2 h-4 w-4" />Upload drawing</Button> : undefined}
       />
       <DataTable
@@ -60,7 +59,7 @@ export default function Ballooning() {
         onExport={() => tableQuery.exportAll<BalloonDrawingRow>(params => ballooningApi.list(params))}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
         {...tableQuery.tableProps}
-        searchable searchPlaceholder="Search by drawing no, title or item..."
+        searchable searchPlaceholder="Search by drawing no or title..."
         onRowClick={r => navigate(`/ballooning/${r.revId}`)}
         emptyMessage="No drawings yet. Upload the first one with the button above."
       />

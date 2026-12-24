@@ -9,7 +9,9 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { toast } from '@/components/ui/use-toast'
-import { RevertButton, useEditMode } from '@/components/shared/EditMode'
+import { RevertButton } from '@/components/shared/EditMode'
+import { useEditAction } from '@/components/shared/editModeContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import { engineeringApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
 import { type DrawingRow, type PackageKind } from '../DrawingExtractionPanel'
@@ -25,7 +27,9 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
   unused?: boolean
 }) {
   const qc = useQueryClient()
-  const { editing } = useEditMode()
+  // Buttons show to everyone who may change drawings; in View mode a click switches to Edit mode first
+  const canEdit = usePermissions().can('engineering.edit')
+  const withEdit = useEditAction()
   const [open, setOpen] = useState(kind !== 'SPEC' && !unused)
 
   const { data: detail , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
@@ -104,15 +108,15 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
                 <Button size="sm" variant="outline"><Eye className="mr-1 h-3.5 w-3.5" />View</Button>
               </a>
             )}
-            {editing && !drawing.isPrimary && kind === 'FINISH' && (
+            {canEdit && !drawing.isPrimary && kind === 'FINISH' && (
               <Button size="sm" variant="outline" disabled={primary.isPending}
-                onClick={() => void confirmAction(`Make ${drawing.drawingNo} the primary drawing? The routing and item are built for the primary drawing.`).then((ok) => ok && primary.mutate())}>
+                onClick={() => void confirmAction(`Make ${drawing.drawingNo} the primary drawing? The routing and item are built for the primary drawing.`).then((ok) => ok && withEdit(() => primary.mutate())())}>
                 <Star className="mr-1 h-3.5 w-3.5" />Make primary
               </Button>
             )}
-            {editing && unused && (
+            {canEdit && unused && (
               <Button size="sm" variant="outline" className="text-destructive" disabled={unlink.isPending}
-                onClick={() => void confirmAction(`Remove ${drawing.drawingNo} from this item? It moves to "Unassigned" drawings (nothing is deleted).`).then((ok) => ok && unlink.mutate())}>
+                onClick={() => void confirmAction(`Remove ${drawing.drawingNo} from this item? It moves to "Unassigned" drawings (nothing is deleted).`).then((ok) => ok && withEdit(() => unlink.mutate())())}>
                 Remove from item
               </Button>
             )}
@@ -162,15 +166,15 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
                                       {r.modelFilePath && (<a href={getFileUrl(r.modelFilePath) ?? undefined} target="_blank" rel="noreferrer">
                                           <Button size="sm" variant="ghost" className="h-7"><Box className="mr-1 h-3.5 w-3.5"/>3D model</Button>
                                         </a>)}
-                                      {editing && (<label className="inline-flex h-7 cursor-pointer items-center rounded-md border px-2 text-xs hover:bg-muted">
+                                      {canEdit && (<label className="inline-flex h-7 cursor-pointer items-center rounded-md border px-2 text-xs hover:bg-muted">
                                           <Box className="mr-1 h-3.5 w-3.5"/>{r.modelFilePath ? 'Replace 3D' : 'Attach 3D'}
                                           <input type="file" className="hidden" accept={MODEL_3D_ACCEPT} onChange={e => { const f = e.target.files?.[0]; if (f)
-                                attachModel.mutate({ revId: r.id, file: f }); e.target.value = ''; }}/>
+                                withEdit(() => attachModel.mutate({ revId: r.id, file: f }))(); e.target.value = ''; }}/>
                                         </label>)}
-                                      {editing && !r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => void confirmAction(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`).then((ok) => ok && setCurrent.mutate(r.id))}>
+                                      {canEdit && !r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => void confirmAction(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`).then((ok) => ok && withEdit(() => setCurrent.mutate(r.id))())}>
                                           Make current
                                         </Button>)}
-                                      {editing && !r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>
+                                      {canEdit && !r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={withEdit(() => approve.mutate(r.id))}>
                                           <CheckCircle className="mr-1 h-3.5 w-3.5 text-green-600"/>Approve
                                         </Button>)}
                                       {r.approvedAt && (<RevertButton what="drawing approval" permission="engineering.revert" isPending={revert.isPending} consequence={`Rev ${r.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`} onRevert={(reason) => revert.mutate({ revId: r.id, reason })}/>)}

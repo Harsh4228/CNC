@@ -1,20 +1,20 @@
-// Quotation → add / edit a line: costs from the item's routing (or typed in), rejection, overhead, margin, packing,
-// freight and a live price from the server (the same formula it saves with).
+// Quotation → add / edit a line, right on the quotation (not a popup): costs from the item's routing (or typed in), rejection, overhead, margin, packing,
+// freight and a live price from the server (the same formula it saves with). The card's parts are shared with the
+// new quotation's lines (components/sales/QuoteLineParts), so the two look and work the same.
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
-import { AlertTriangle, Calculator } from 'lucide-react'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { FormField } from '@/components/shared/FormField'
-import { Modal } from '@/components/shared/Modal'
-import { RejectionInput, rejectionText } from '@/components/sales/RejectionInput'
-import { Button } from '@/components/ui/button'
+import { LineEntryPanel } from '@/components/shared/LineEntryPanel'
+import { RejectionInput } from '@/components/sales/RejectionInput'
+import { CostInput, CostWarnings, LineSection, PriceBuildUp, QUOTE_DOT, UnitInput, moneyOrDash, quotePriceParts } from '@/components/sales/QuoteLineParts'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
-import { formatCurrency } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 import type { CostingSettings, ItemCostEstimate, QuotationItem } from '@/types'
 
@@ -82,6 +82,8 @@ export function QuotationLineDialog({ quotationId, line, items, settings, onClos
     enabled: wantEstimate,
     retry: false,
     staleTime: 30_000,
+    // Keep the last costing on screen while a new qty / lot size is costed (no flashing)
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === form.itemId ? prev : undefined),
   })
   const routingValues = wantEstimate && estimate ? estimate : null
   // Shop cost reaches a piece only through machine time (machine hour rates). A line saved before that may still
@@ -186,158 +188,155 @@ export function QuotationLineDialog({ quotationId, line, items, settings, onClos
     onError: (err) => toast({ title: 'Error', description: apiMessage(err), variant: 'destructive' }),
   })
 
-  const costInput = (name: keyof ItemFormData, label: string, fromRouting?: number) => (
-    <FormField label={label}>
-      <Input
-        {...register(name)}
-        type="number" step="0.01" min="0"
-        disabled={usesRouting && fromRouting !== undefined}
-        {...(usesRouting && routingValues && fromRouting !== undefined ? { value: String(fromRouting) } : {})}
-        placeholder="0"
-      />
-    </FormField>
+  if (!open) return null
+  const rejectionPlaceholder = routingValues ? routingValues.scrapPct : settings?.defaultScrapPercent ?? 0
+  const qtyNum = Number(form.qty) || 0
+  const overridden = form.unitPrice !== ''
+  const finalPrice = overridden ? Number(form.unitPrice) : previewUnitPrice
+  const lineTotal = finalPrice === undefined ? undefined : overridden ? finalPrice * qtyNum : preview?.totalPrice
+
+  // A cost per piece: from the routing (locked) or typed in
+  const locked = (fromRouting?: number) => usesRouting && fromRouting !== undefined
+  const costOf = (name: keyof ItemFormData, fromRouting?: number) => (locked(fromRouting) && routingValues ? Number(fromRouting) : Number(form[name] || 0))
+  const r = {
+    materialCost: routingValues?.materialCost ?? (usesRouting ? Number(form.materialCost) : undefined),
+    machineCost: routingValues?.machineCost ?? (usesRouting ? Number(form.machineCost) : undefined),
+    toolingCost: routingValues?.toolingCost ?? (usesRouting ? Number(form.toolingCost) : undefined),
+    outsourcingCost: routingValues?.outsourcingCost ?? (usesRouting ? Number(form.outsourcingCost) : undefined),
+    handlingCost: routingValues?.handlingCost ?? (usesRouting ? Number(form.handlingCost) : undefined),
+  }
+  const showHandling = Number(routingValues?.handlingCost ?? form.handlingCost) > 0
+
+  // What the price is made of, for the bar and the list beside it
+  const parts = quotePriceParts({
+    material: costOf('materialCost', r.materialCost), machining: costOf('machineCost', r.machineCost),
+    tooling: costOf('toolingCost', r.toolingCost), outsourced: costOf('outsourcingCost', r.outsourcingCost),
+    handling: showHandling ? costOf('handlingCost', r.handlingCost) : 0, other: Number(form.otherCost || 0),
+  }, preview, form.marginPct)
+
+  const summary = (
+    <PriceBuildUp className="lg:sticky lg:top-36" parts={parts} baseCost={preview?.baseCost} calculated={previewUnitPrice}
+      finalPrice={finalPrice} overridden={overridden} qty={qtyNum} lineTotal={lineTotal} />
   )
 
   return (
-        <Modal
-          open={open}
-          onOpenChange={(o) => { if (!o) onClose() }}
-          title="Line Item Cost Breakdown"
-          size="lg"
-          footer={
-            <>
-              <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button onClick={handleSubmit((d) => upsertItemMutation.mutate(d))} disabled={upsertItemMutation.isPending || (wantEstimate && !!estimateError)}>
-                {upsertItemMutation.isPending ? 'Saving…' : 'Save Item'}
-              </Button>
-            </>
-          }
-        >
-          <form className="space-y-4">
-            <FormField label="Part / Item" required error={itemErrors.itemId?.message}>
-              <Controller
-                name="itemId"
-                control={control}
-                rules={{ required: 'Item is required' }}
-                render={({ field }) => (
-                  <ItemCombobox value={field.value} onChange={field.onChange} placeholder="Search part..." addNew />
-                )}
-              />
-            </FormField>
-
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Quantity (pcs)" required error={itemErrors.qty?.message}>
-                <Input {...register('qty', { required: 'Qty required' })} type="number" min="1" />
-              </FormField>
-              <FormField label="Lot size (pcs per setup)">
-                <Input {...register('lotSize')} type="number" min="1" placeholder={`= qty (${form.qty || 1})`} />
-              </FormField>
-            </div>
-
-            {!form.id ? (
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={autoCost} onCheckedChange={v => setAutoCost(!!v)} />
-                Cost from routing (material, machining, tooling, outsourcing)
-              </label>
-            ) : editingCosted ? (
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={recost} onCheckedChange={v => setRecost(!!v)} />
-                Recalculate from the current routing, rates and tools
-                <span className="text-xs text-muted-foreground">(changing qty or lot size does this too)</span>
-              </label>
-            ) : null}
-
-            {wantEstimate && (
-              <div className="rounded-md border px-3 py-2 text-xs">
-                {estimating && <p className="text-muted-foreground">Costing from routing…</p>}
-                {estimateError && <p className="text-destructive">{apiMessage(estimateError) ?? 'Cannot cost this item'}</p>}
-                {estimate && !estimateError && (
-                  <div className="space-y-1">
-                    <p>
-                      {estimate.routingId ? 'From routing' : 'No routing'}
-                      {estimate.isEstimate && <Badge variant="warning" className="ml-2 text-2xs">Estimate — routing not approved</Badge>}
-                      {estimate.drawingNo && <span className="ml-2 text-muted-foreground">Dwg {estimate.drawingNo} rev {estimate.drawingRevision}</span>}
-                      <span className="ml-2 text-muted-foreground">Rejection {rejectionText(estimate.scrapPct)} ({estimate.breakdown?.scrap.source === 'HISTORY' ? 'history' : 'default'})</span>
-                    </p>
-                    {estimate.breakdown?.warnings.map((w, i) => (
-                      <p key={i} className="flex items-start gap-1 text-yellow-800"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{w}</p>
-                    ))}
-                  </div>
-                )}
-              </div>
+    <LineEntryPanel
+      title={form.id ? `Edit line — ${editingLine?.item?.code ?? ''}` : `Add line ${items.length + 1}`}
+      hint="Pick the part and quantity; the price on the right follows every change."
+      onCancel={onClose}
+      onSave={handleSubmit((d) => upsertItemMutation.mutate(d))}
+      saving={upsertItemMutation.isPending}
+      saveDisabled={wantEstimate && !!estimateError}
+      saveLabel={form.id ? 'Save line' : 'Add line'}
+      footerAside={<span className="text-muted-foreground">Line total <b className="ml-1 text-base tabular-nums text-foreground">{moneyOrDash(lineTotal)}</b></span>}
+      aside={summary}
+      flush
+    >
+      <section aria-label="Line details">
+      {/* Where the costs come from, and what the routing said */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-2.5 text-sm">
+        <div className="min-w-0">
+          {!wantEstimate && <p className="text-muted-foreground">{usesRouting ? 'Pick a part — its costs fill in from the routing and BOM.' : 'Costs are typed in per piece.'}</p>}
+          {wantEstimate && estimating && !estimate && <p className="text-muted-foreground">Costing from routing…</p>}
+          {wantEstimate && estimateError && <p className="text-destructive">{apiMessage(estimateError) ?? 'Cannot cost this item'}</p>}
+          {wantEstimate && estimate && !estimateError && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-medium">{estimate.routingId ? 'Priced from the routing' : 'This item has no routing'}</span>
+              {estimate.drawingNo && <span className="text-xs text-muted-foreground">Drawing {estimate.drawingNo}, rev {estimate.drawingRevision}</span>}
+              {estimate.isEstimate && <Badge variant="warning" className="text-2xs">Estimate — routing not approved</Badge>}
+            </p>
+          )}
+        </div>
+        {!form.id ? (
+          <div className="inline-flex rounded-md border bg-background p-0.5" role="group" aria-label="Where the costs come from">
+            {([[true, 'From routing'], [false, 'Type in']] as const).map(([v, label]) => (
+              <button key={label} type="button" aria-pressed={autoCost === v} onClick={() => setAutoCost(v)}
+                className={cn('rounded px-2.5 py-1 text-xs font-medium', autoCost === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : editingCosted ? (
+          <label className="flex items-center gap-2 text-xs">
+            <Checkbox checked={recost} onCheckedChange={v => setRecost(!!v)} />Recalculate from routing
+          </label>
+        ) : null}
+      </div>
+      {wantEstimate && !estimateError && <CostWarnings warnings={estimate?.breakdown?.warnings ?? []} />}
+      <div className="divide-y">
+      {/* What is being quoted */}
+      <LineSection className="md:grid-cols-[minmax(0,1fr)_8rem_8rem]">
+        <FormField label="Part / item" required error={itemErrors.itemId?.message} className="col-span-2 md:col-span-1">
+          <Controller
+            name="itemId"
+            control={control}
+            rules={{ required: 'Item is required' }}
+            render={({ field }) => (
+              <ItemCombobox value={field.value} onChange={field.onChange} placeholder="Search part..." addNew />
             )}
+          />
+        </FormField>
+        <FormField label="Quantity" required error={itemErrors.qty?.message}>
+          <UnitInput unit="pcs"><Input {...register('qty', { required: 'Qty required' })} type="number" min="1" className="pr-10 text-right tabular-nums" /></UnitInput>
+        </FormField>
+        <FormField label="Lot size" hint="Pcs per setup">
+          <UnitInput unit="pcs"><Input {...register('lotSize')} type="number" min="1" className="pr-10 text-right tabular-nums" placeholder={form.qty || '1'} /></UnitInput>
+        </FormField>
+      </LineSection>
 
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {costInput('materialCost', 'Material (₹/pc)', routingValues?.materialCost ?? (usesRouting ? Number(form.materialCost) : undefined))}
-              {costInput('machineCost', 'Machining (₹/pc)', routingValues?.machineCost ?? (usesRouting ? Number(form.machineCost) : undefined))}
-              {costInput('toolingCost', 'Tooling (₹/pc)', routingValues?.toolingCost ?? (usesRouting ? Number(form.toolingCost) : undefined))}
-              {costInput('outsourcingCost', 'Outsourced (₹/pc)', routingValues?.outsourcingCost ?? (usesRouting ? Number(form.outsourcingCost) : undefined))}
-              {(Number(routingValues?.handlingCost ?? form.handlingCost) > 0) && costInput('handlingCost', 'Handling (₹/pc)', routingValues?.handlingCost ?? (usesRouting ? Number(form.handlingCost) : undefined))}
-            </div>
-            {usesRouting && !form.id && !form.itemId && (
-              <p className="-mt-2 text-xs text-muted-foreground">Pick an item — these come from its routing and BOM.</p>
-            )}
+      {/* 1 · cost to make one piece */}
+      <LineSection
+        title="Cost to make one piece"
+        hint={usesRouting && form.itemId ? 'Read from the routing and BOM — change qty or lot size and they follow.' : undefined}
+        className="sm:grid-cols-3 xl:grid-cols-6"
+      >
+        <CostInput label="Material" dot={QUOTE_DOT.material} locked={locked(r.materialCost)} fromRouting={routingValues ? r.materialCost : undefined} {...register('materialCost')} />
+        <CostInput label="Machining" dot={QUOTE_DOT.machining} locked={locked(r.machineCost)} fromRouting={routingValues ? r.machineCost : undefined} {...register('machineCost')} />
+        <CostInput label="Tooling" dot={QUOTE_DOT.tooling} locked={locked(r.toolingCost)} fromRouting={routingValues ? r.toolingCost : undefined} {...register('toolingCost')} />
+        <CostInput label="Outsourced" dot={QUOTE_DOT.outsourced} locked={locked(r.outsourcingCost)} fromRouting={routingValues ? r.outsourcingCost : undefined} {...register('outsourcingCost')} />
+        {showHandling && <CostInput label="Handling" dot={QUOTE_DOT.other} locked={locked(r.handlingCost)} fromRouting={routingValues ? r.handlingCost : undefined} {...register('handlingCost')} />}
+        <CostInput label="Other" dot={QUOTE_DOT.other} {...register('otherCost')} />
+      </LineSection>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              {costInput('otherCost', 'Other (₹/pc)')}
-              <FormField label="Rejection" className="col-span-2" hint="Empty = item history / shop default">
-                <Controller name="scrapPct" control={control} render={({ field }) => (
-                  <RejectionInput value={field.value ?? ''} onChange={field.onChange}
-                    placeholderPct={routingValues ? routingValues.scrapPct : settings?.defaultScrapPercent ?? 0} />
-                )} />
-              </FormField>
-              <FormField label="NRE — one-time (₹)">
-                <Input {...register('nreCost')} type="number" step="0.01" min="0" placeholder="Fixture, CAM…" />
-              </FormField>
-            </div>
+      {/* 2 · losses and one-time cost */}
+      <LineSection title="Losses and one-time cost" className="sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <FormField label="Rejection" hint="Empty = item history / shop default">
+          <Controller name="scrapPct" control={control} render={({ field }) => (
+            <RejectionInput value={field.value ?? ''} onChange={field.onChange} placeholderPct={rejectionPlaceholder} />
+          )} />
+        </FormField>
+        <FormField label="NRE (one-time)" hint={`Fixture, CAM… spread over ${qtyNum.toLocaleString('en-IN')} pcs`}>
+          <UnitInput unit="₹"><Input {...register('nreCost')} type="number" step="0.01" min="0" placeholder="0" className="pr-8 text-right tabular-nums" /></UnitInput>
+        </FormField>
+        {legacyOverhead && (
+          <FormField label={overheadInRupees ? 'Overhead' : 'Overhead %'} hint="Older line — shop cost is now in the machine rates; set 0 to drop it">
+            {overheadInRupees
+              ? <UnitInput unit="₹/pc"><Input {...register('overheadCost')} type="number" step="0.01" min="0" placeholder="0" className="pr-12 text-right tabular-nums" /></UnitInput>
+              : <UnitInput unit="%"><Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder="0" className="pr-8 text-right tabular-nums" /></UnitInput>}
+          </FormField>
+        )}
+      </LineSection>
 
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Packing & forwarding %">
-                <Input {...register('packingPct')} type="number" step="0.1" min="0" max="50" placeholder={String(settings?.packingPercent ?? 0)} />
-              </FormField>
-              <FormField label="Freight (₹/pc)">
-                <Input {...register('freightCost')} type="number" step="0.01" min="0"
-                  placeholder={autoFreight !== undefined ? `${autoFreight} (${settings?.freightPerKg}/kg × ${weightKg} kg)` : 'Ex-works'} />
-              </FormField>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              {legacyOverhead && (overheadInRupees ? (
-                <FormField label="Overhead (₹/pc)" hint="Saved on this older line — shop cost is now in the machine rates; set 0 to drop it">
-                  <Input {...register('overheadCost')} type="number" step="0.01" min="0" placeholder="0" />
-                </FormField>
-              ) : (
-                <FormField label="Overhead %" hint="Saved on this older line — shop cost is now in the machine rates; set 0 to drop it">
-                  <Input {...register('overheadPct')} type="number" step="0.1" min="0" max="100" placeholder="0" />
-                </FormField>
-              ))}
-              <FormField label="Margin %">
-                <Input {...register('marginPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultMargin} />
-              </FormField>
-              <FormField label="Override Unit Price (₹)">
-                <Input {...register('unitPrice')} type="number" step="0.01" min="0" placeholder="Auto" />
-              </FormField>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2">
-              <Calculator className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">Calculated unit price:</span>
-              <span className="font-bold">{previewUnitPrice !== undefined ? formatCurrency(previewUnitPrice) : '-'}</span>
-              <span className="text-xs text-muted-foreground">(before override)</span>
-              {preview?.totalPrice !== undefined && (
-                <span className="ml-auto text-xs text-muted-foreground">Line total: {formatCurrency(preview.totalPrice)}</span>
-              )}
-              {preview && (
-                <p className="w-full text-xs text-muted-foreground">
-                  Base {formatCurrency(preview.baseCost)} + rejection {formatCurrency(preview.scrapAmount)} + overhead {formatCurrency(preview.overheadAmount)}
-                  {' '}+ margin {formatCurrency(preview.marginAmount)}
-                  {preview.packingAmount ? ` + P&F ${formatCurrency(preview.packingAmount)}` : ''}
-                  {preview.freightCost ? ` + freight ${formatCurrency(preview.freightCost)}` : ''}
-                  {preview.nrePerPiece ? ` + NRE ${formatCurrency(preview.nrePerPiece)}/pc` : ''}
-                </p>
-              )}
-            </div>
-          </form>
-        </Modal>
+      {/* 3 · what the customer pays on top */}
+      <LineSection title="Price to the customer" className="sm:grid-cols-4">
+        <FormField label="Margin">
+          <UnitInput unit="%"><Input {...register('marginPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultMargin} className="pr-8 text-right tabular-nums" /></UnitInput>
+        </FormField>
+        <FormField label="Packing & fwd.">
+          <UnitInput unit="%"><Input {...register('packingPct')} type="number" step="0.1" min="0" max="50" placeholder={String(settings?.packingPercent ?? 0)} className="pr-8 text-right tabular-nums" /></UnitInput>
+        </FormField>
+        <FormField label="Freight" hint={autoFreight !== undefined ? `Empty = ${settings?.freightPerKg}/kg × ${weightKg} kg` : 'Empty = ex-works'}>
+          <UnitInput unit="₹/pc"><Input {...register('freightCost')} type="number" step="0.01" min="0" placeholder={autoFreight !== undefined ? String(autoFreight) : '0'} className="pr-12 text-right tabular-nums" /></UnitInput>
+        </FormField>
+        <FormField label="Your price" hint="Empty = calculated">
+          <UnitInput unit="₹/pc">
+            <Input {...register('unitPrice')} type="number" step="0.01" min="0" placeholder={previewUnitPrice !== undefined ? String(previewUnitPrice) : 'Auto'}
+              className={cn('pr-12 text-right tabular-nums', overridden && 'border-amber-400 bg-amber-50/60 dark:bg-amber-950/30')} />
+          </UnitInput>
+        </FormField>
+      </LineSection>
+      </div>
+      </section>
+    </LineEntryPanel>
   )
 }

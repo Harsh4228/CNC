@@ -74,6 +74,41 @@ export const paymentProblem = (amountP: number, b: BillMoney, what: 'invoice' | 
   return null
 }
 
+/**
+ * Why a credit note may not add to an invoice's credit (deltaP > 0, issuing a note), else null. Taking credit off
+ * (cancelling an issued note) is always allowed, so a mistake can be undone whatever the invoice's state.
+ */
+export const creditNoteIssueProblem = (invoiceStatus: string, deltaP: number): string | null => {
+  if (deltaP <= 0) return null
+  if (invoiceStatus === 'CANCELLED') return 'The invoice of this credit note is cancelled, so the note cannot be issued: cancel the credit note instead'
+  if (invoiceStatus === 'DRAFT') return 'The invoice of this credit note is still a draft: mark the invoice as sent first'
+  return null
+}
+
+/** What is on an invoice that stops it from being cancelled */
+export interface InvoiceCancelFacts {
+  status: string
+  paidP: number
+  issuedNotes: number
+  draftNoteNos: string[]
+  creditMoves: number
+  irnOpen: boolean
+}
+
+/** Why the invoice cannot be cancelled, else null: anything still pointing at it has to be undone first */
+export const invoiceCancelProblem = (f: InvoiceCancelFacts): string | null => {
+  if (f.status === 'CANCELLED') return 'Invoice is already cancelled'
+  if (f.paidP > 0) return 'Cannot cancel an invoice with recorded payments'
+  if (f.issuedNotes > 0) return 'This invoice has issued credit notes: cancel them first'
+  if (f.draftNoteNos.length) {
+    const many = f.draftNoteNos.length > 1
+    return `Draft credit note${many ? 's' : ''} ${f.draftNoteNos.join(', ')} ${many ? 'are' : 'is'} made against this invoice: cancel ${many ? 'them' : 'it'} first (Dispatch → Credit notes)`
+  }
+  if (f.creditMoves > 0) return 'Customer credit was used on or taken from this invoice: undo that in Finance → Receivables first'
+  if (f.irnOpen) return 'This invoice has an IRN. Cancel it on the e-invoice portal (within 24 hours), mark it cancelled here, then cancel the invoice.'
+  return null
+}
+
 export interface CreditSource { id: string; creditP: number }
 
 /**

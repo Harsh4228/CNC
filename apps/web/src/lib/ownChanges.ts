@@ -7,7 +7,7 @@ import { queryClient } from './queryClient'
 const WRITES = new Set(['post', 'put', 'patch', 'delete'])
 const QUIET = [
   /^\/auth\//, /^\/connector\//, /^\/machine-connect\/signals/, /^\/shopfloor\//, /^\/notifications/,
-  /^\/engineering\/ai-/, /\/(preview|calculate[\w-]*|check[\w-]*|search|export[\w-]*|estimate[\w-]*)$/,
+  /^\/engineering\/ai-/, /\/(preview|calculate[\w-]*|check[\w-]*|search|export[\w-]*|estimate[\w-]*|price)$/,
 ]
 
 let timer: ReturnType<typeof setTimeout> | undefined

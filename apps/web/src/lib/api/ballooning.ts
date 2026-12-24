@@ -12,7 +12,7 @@ export interface BalloonDimension {
   balloonColor: string | null; balloonSize: number | null; markW: string | null; markH: string | null
 }
 export interface BalloonDrawing {
-  drawing: { revId: string; revision: string; approvedAt: string | null; drawingId: string; drawingNo: string; title: string | null; itemCode: string | null }
+  drawing: { revId: string; revision: string; approvedAt: string | null; drawingId: string; drawingNo: string; title: string | null; itemCode: string | null; itemId?: string | null }
   dimensions: BalloonDimension[]
 }
 export interface BalloonSave {

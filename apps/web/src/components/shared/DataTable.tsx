@@ -438,8 +438,9 @@ export function DataTable<TData, TValue = unknown>({
   return (
     <div className={cn('dt-shell min-w-0 max-w-full space-y-4 rounded-xl border border-border/70 bg-card p-4 shadow-[0_1px_3px_hsl(var(--foreground)/0.06),0_4px_16px_hsl(var(--foreground)/0.04)] sm:p-5', className)} aria-busy={isLoading} data-table-id={tableId}>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
         {searchable && (
-          <div className="relative w-full min-w-0 sm:max-w-sm">
+          <div className="relative w-full min-w-0 sm:w-80">
             <label htmlFor={searchId} className="sr-only">{searchPlaceholder}</label>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input id={searchId} placeholder={searchPlaceholder} value={searchValue} maxLength={server ? 200 : undefined} onChange={(e) => setSearchValue(e.target.value)}
@@ -453,6 +454,7 @@ export function DataTable<TData, TValue = unknown>({
           columns={leafColumns.filter((c) => c.columnDef.meta?.filterType === 'date' && c.getCanFilter()).map((c) => ({ id: c.id, label: columnLabel(c) }))}
           filters={query.filters}
           onChange={(filters) => changeQuery({ filters })} />
+        </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {toolbar}
           {(query.search || query.filters.length > 0 || query.sorting.length > 0) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear all</Button>}

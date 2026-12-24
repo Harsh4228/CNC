@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Modal } from '@/components/shared/Modal'
 import { AiProgress } from '@/components/shared/AiProgress'
 import { EDITABLE, useEditMode } from '@/components/shared/EditMode'
+import { useEditAction } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
 import { byNumber } from '@/lib/ballooning'
 import { engineeringApi, runAiJob } from '@/lib/api'
@@ -75,6 +76,7 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
   const missingModel = useMissingModel(itemId)
   // Why the last try failed, shown in the dialog with what to do next
   const [failed, setFailed] = useState<string | null>(null)
+  const withEdit = useEditAction()
   const { data: aiStatus, isLoading: aiStatusLoading } = useQuery({ queryKey: ['ai-status'], queryFn: engineeringApi.getAiStatus, staleTime: 60_000 })
   const { data: ext, isLoading: extLoading } = useQuery({
     queryKey: ['item-dimensions', revId],
@@ -135,7 +137,7 @@ export function PlanWithAiButton({ itemId, hasOps }: { itemId: string; hasOps: b
       {blocked && !aiStatusLoading && !extLoading && <span className="self-center text-xs text-muted-foreground">{blocked}</span>}
       <Button size="sm" variant="outline" className="border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100"
         disabled={!!blocked || planMutation.isPending} title={blocked ?? `Plan from ${drawing?.drawingNo ?? 'the primary drawing'}`}
-        onClick={() => { setFailed(null); setAsking(true) }}>
+        onClick={withEdit(() => { setFailed(null); setAsking(true) })}>
         <Sparkles className="mr-1 h-3 w-3" />{hasOps ? 'Re-plan with AI' : 'Plan with AI'}
       </Button>
 

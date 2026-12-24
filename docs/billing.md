@@ -36,6 +36,12 @@ balance = total − paid − notes − adjusted
 - **Payments** lock the invoice row, refuse more than the balance, and are audited (`PAYMENT_RECORDED`). Both payment
   screens (invoice list, receivables) use the same code.
 - **Credit notes** (Dispatch → Credit notes) lower the invoice once issued; cancelling puts the amount back.
+  A note can be issued only while its invoice is sent (not draft, not cancelled); cancelling an issued note is always
+  allowed.
+- **Cancel invoice** locks the invoice row and is audited (`INVOICE_CANCELLED`). It is refused while the invoice has
+  payments, issued **or draft** credit notes, credit moves, or a live IRN — each has to be undone first, so nothing
+  reaches Tally against a cancelled invoice. A draft note already left on a cancelled invoice shows "Invoice
+  cancelled" in the list instead of Issue; cancel it from the row menu.
 - **Customer credit**: an invoice with a negative balance holds credit. "Use or refund" on the receivables page:
   - *Use on an invoice*: moves credit to another open (sent) invoice of the same customer, oldest credit first.
   - *Refund*: records the money paid back (date, mode, reference).

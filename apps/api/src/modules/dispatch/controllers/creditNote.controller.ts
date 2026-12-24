@@ -73,7 +73,7 @@ const noteHeader = {
   placeOfSupply: creditNotes.placeOfSupply, status: creditNotes.status, notes: creditNotes.notes,
   issuedAt: creditNotes.issuedAt, cancelledAt: creditNotes.cancelledAt, createdAt: creditNotes.createdAt,
   irn: creditNotes.irn, ackNo: creditNotes.ackNo, ackDate: creditNotes.ackDate,
-  invNo: invoices.invNo, invoiceDate: invoices.invoiceDate, customerName: vendors.name,
+  invNo: invoices.invNo, invoiceDate: invoices.invoiceDate, invoiceStatus: invoices.status, customerName: vendors.name,
 }
 
 export const creditNoteController = {

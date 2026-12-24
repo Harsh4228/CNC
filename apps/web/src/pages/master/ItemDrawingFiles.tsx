@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
+import { useEditAction } from '@/components/shared/editModeContext'
 import { engineeringApi, masterApi } from '@/lib/api'
 import { formatDate, getFileUrl } from '@/lib/utils'
 import { UploadForm } from './DrawingExtractionPanel'
@@ -22,8 +23,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { FileViewer, ViewFileLink, type ViewSource } from '@/components/shared/FileViewer'
 import { type Dialog, DrawingCard, FINISH_TYPES, type ItemDocument, LEGACY_DOC_TYPES, type PackageDrawing, type Revision, errMsg } from './drawingFiles/DrawingCard'
 import { AddDocumentForm, CastingCheckPanel, CastingForRevision } from './drawingFiles/CastingParts'
-import { AddPhotosButton, isImageFile } from '@/components/master/ItemPhotos'
-import { ImageLightbox, PhotoThumb, type LightboxImage } from '@/components/shared/ImageLightbox'
+import { isImageFile } from '@/components/master/ItemPhotos'
 import { confirmAction } from '@/lib/confirmAction'
 
 /**
@@ -34,6 +34,8 @@ import { confirmAction } from '@/lib/confirmAction'
 export function ItemDrawingFiles({ itemId }: { itemId: string }) {
   const { editing, requestEdit } = useEditMode()
   const canUpload = usePermissions().can('engineering.edit')
+  // Buttons show to everyone who may change drawings; in View mode a click switches to Edit mode first
+  const withEdit = useEditAction()
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<Dialog | null>(null)
   // A casting drawing / revision just uploaded: read it and compare weight / material with the item
@@ -66,16 +68,12 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
     queryFn: () => engineeringApi.getDrawing(castingDrawing!.id),
     enabled: !!castingDrawing,
   })
-  const { data: documents = [] , error: tableReadError2, refetch: retryReadTable2 } = useQuery<ItemDocument[]>({
+  const { data: allDocuments = [] , error: tableReadError2, refetch: retryReadTable2 } = useQuery<ItemDocument[]>({
     queryKey: ['item-documents', itemId],
     queryFn: () => masterApi.getItemDocuments(itemId),
   })
-  // Photos of the part (image files among the documents), main first as the API orders them; shown in the viewer on this page
-  const photoImages: LightboxImage[] = documents.flatMap(d => {
-    const url = isImageFile(d.filePath) ? getFileUrl(d.filePath) : null
-    return url ? [{ id: d.id, url, name: d.name, isMain: !!d.isMain }] : []
-  })
-  const [photoIndex, setPhotoIndex] = useState<number | null>(null)
+  // Photos (image files) are managed in "Photos of the part" on the Details tab, so they are left out here
+  const documents = allDocuments.filter(d => !isImageFile(d.filePath))
   const revisions: Revision[] = finishDetail?.revisions ?? []
   const castingRevs: Revision[] = castingDetail?.revisions ?? []
   const castingRevById = new Map(castingRevs.map(r => [r.id, r]))
@@ -147,12 +145,11 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
               : 'No finish drawing yet'}
           </p>
         </div>
-        {editing && (
+        {canUpload && (
           <div className="flex flex-wrap gap-2">
             {/* No finish drawing yet: its upload button is in the box below, so there is one button for it */}
-            {finish && <Button size="sm" onClick={() => setDialog({ type: 'revision' })}><Upload className="mr-1 h-3.5 w-3.5" />New revision</Button>}
-            <Button size="sm" variant="outline" onClick={() => setDialog({ type: 'document' })}><Plus className="mr-1 h-3.5 w-3.5" />Add document</Button>
-            <AddPhotosButton itemId={itemId} />
+            {finish && <Button size="sm" onClick={withEdit(() => setDialog({ type: 'revision' }))}><Upload className="mr-1 h-3.5 w-3.5" />New revision</Button>}
+            <Button size="sm" variant="outline" onClick={withEdit(() => setDialog({ type: 'document' }))}><Plus className="mr-1 h-3.5 w-3.5" />Add document</Button>
           </div>
         )}
       </div>
@@ -205,10 +202,10 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                       const r = tableRow.original;
                       return <div className="px-3 py-2.5"><div className="flex flex-col items-start gap-1">
                                   {link(r.modelFilePath, 'View', <Box className="h-3.5 w-3.5"/>) ?? dash}
-                                  {editing && (<label className="cursor-pointer text-xs text-primary hover:underline">
+                                  {canUpload && (<label className="cursor-pointer text-xs text-primary hover:underline">
                                       {r.modelFilePath ? 'Replace' : 'Attach'}
                                       <input type="file" className="hidden" accept={MODEL_3D_ACCEPT} onChange={e => { const f = e.target.files?.[0]; if (f)
-                              attachModel.mutate({ revId: r.id, file: f }); e.target.value = ''; }}/>
+                              withEdit(() => attachModel.mutate({ revId: r.id, file: f }))(); e.target.value = ''; }}/>
                                     </label>)}
                                 </div></div>;
                   }
@@ -222,11 +219,11 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                               ? link(cast.filePath, <><span className="font-mono">{castingDrawing.drawingNo}</span> Rev {cast.revision}</>, <FileText className="h-3.5 w-3.5"/>)
                                   ?? <span><span className="font-mono">{castingDrawing.drawingNo}</span> Rev {cast.revision}</span>
                               : dash}
-                                  {editing && (<span className="flex gap-2 text-xs">
-                                      <button type="button" className="text-primary hover:underline" onClick={() => setDialog({ type: 'casting', finishRev: r })}>
+                                  {canUpload && (<span className="flex gap-2 text-xs">
+                                      <button type="button" className="text-primary hover:underline" onClick={withEdit(() => setDialog({ type: 'casting', finishRev: r }))}>
                                         {cast ? 'Change' : 'Add'}
                                       </button>
-                                      {cast && (<button type="button" className="text-muted-foreground hover:underline" disabled={unlinkCasting.isPending} onClick={() => void confirmAction(`Rev ${r.revision} has no casting (bar stock)?`).then((ok) => ok && unlinkCasting.mutate(r.id))}>
+                                      {cast && (<button type="button" className="text-muted-foreground hover:underline" disabled={unlinkCasting.isPending} onClick={() => void confirmAction(`Rev ${r.revision} has no casting (bar stock)?`).then((ok) => ok && withEdit(() => unlinkCasting.mutate(r.id))())}>
                                           None
                                         </button>)}
                                     </span>)}
@@ -241,18 +238,18 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                               : r.isCurrent ? <span className="text-amber-700">Pending approval</span> : <span className="text-muted-foreground">Not approved</span>}{!r.isCurrent && <p className="text-xs text-muted-foreground">Superseded</p>}</div>;
                   }
               },
-              ...(editing ? [{
+              ...(canUpload ? [{
                       id: 'actions55', header: "Actions", enableSorting: false, enableColumnFilter: false, cell: ({ row: tableRow }) => {
                           const r = tableRow.original;
                           return <div className="px-3 py-2.5"><div className="flex flex-wrap justify-end gap-1.5">
-                                    {!r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => void confirmAction(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`).then((ok) => ok && setCurrent.mutate(r.id))}>
+                                    {!r.isCurrent && (<Button size="sm" variant="outline" className="h-7" disabled={setCurrent.isPending} onClick={() => void confirmAction(`Make Rev ${r.revision} the current revision? The item is then made to Rev ${r.revision}, with the routing kept for it (steps, tools, NC programs).`).then((ok) => ok && withEdit(() => setCurrent.mutate(r.id))())}>
                                         Make current
                                       </Button>)}
-                                    {!r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={() => approve.mutate(r.id)}>
+                                    {!r.approvedAt && (<Button size="sm" variant="outline" className="h-7" disabled={approve.isPending} title="Needs every dimension verified (Dimensions tab)" onClick={withEdit(() => approve.mutate(r.id))}>
                                         <CheckCircle className="mr-1 h-3.5 w-3.5 text-green-600"/>Approve
                                       </Button>)}
                                     {!r.approvedAt && (<Button size="sm" variant="outline" className="h-7 text-destructive" title="Uploaded by mistake? Delete this revision"
-                                      onClick={() => setDeletingRev({ id: r.id, label: `${finish?.drawingNo ?? ''} Rev ${r.revision}` })}>
+                                      onClick={withEdit(() => setDeletingRev({ id: r.id, label: `${finish?.drawingNo ?? ''} Rev ${r.revision}` }))}>
                                         <Trash2 className="mr-1 h-3.5 w-3.5"/>Delete
                                       </Button>)}
                                     {r.approvedAt && (<RevertButton what="drawing approval" permission="engineering.revert" isPending={revert.isPending} consequence={`Rev ${r.revision} goes back to "Pending approval". The item release and routing approval may need redoing.`} onRevert={(reason) => revert.mutate({ revId: r.id, reason })}/>)}
@@ -291,19 +288,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">Other documents</h3>
         </div>
-        {/* Photos of the part, as pictures (they are also listed below) */}
-        {photoImages.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {photoImages.map((p, i) => (
-              <button key={p.id} type="button" onClick={() => setPhotoIndex(i)} title={`${p.name} — click to see it large`} aria-label={`View ${p.name} large`}
-                className="h-28 w-28 cursor-zoom-in overflow-hidden rounded-md border bg-muted/40 hover:ring-2 hover:ring-primary/40">
-                <PhotoThumb src={p.url} alt={p.name} />
-              </button>
-            ))}
-          </div>
-        )}
-        <ImageLightbox images={photoImages} index={photoIndex} onIndexChange={setPhotoIndex} onClose={() => setPhotoIndex(null)} />
-        {documents.length === 0 && legacyDocs.length === 0 && <p className="text-sm text-muted-foreground">No documents.</p>}
+        {documents.length === 0 && legacyDocs.length === 0 && <p className="text-sm text-muted-foreground">No documents. Photos of the part are on the Details tab.</p>}
         {documents.length > 0 && (
           <div className="overflow-x-auto rounded-md border">
             <DataTable<NonNullable<typeof documents>[number], unknown> error={tableReadError2 ? String(tableReadError2) : undefined} onRetry={() => { void retryReadTable2() }} tableId="pages-master-item-drawing-files-detail-3" data={documents ?? []} columns={[
@@ -336,7 +321,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
                         const doc = row.original;
                         return <div className="px-3 py-2"><div className="flex justify-end gap-3 text-sm">
                                     {link(doc.filePath, 'Open', <Download className="h-3.5 w-3.5"/>)}
-                                    {editing && (<button type="button" className="text-destructive hover:underline" disabled={removeDoc.isPending} onClick={() => void confirmAction(`Remove "${doc.name}"?`).then((ok) => ok && removeDoc.mutate(doc.id))}>Remove</button>)}
+                                    {canUpload && (<button type="button" className="text-destructive hover:underline" disabled={removeDoc.isPending} onClick={() => void confirmAction(`Remove "${doc.name}"?`).then((ok) => ok && withEdit(() => removeDoc.mutate(doc.id))())}>Remove</button>)}
                                   </div></div>;
                     }
                 }

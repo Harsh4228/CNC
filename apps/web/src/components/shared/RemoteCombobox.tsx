@@ -77,7 +77,7 @@ export function RemoteCombobox(props: RemoteComboboxProps & Config) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" role="combobox" aria-expanded={open} disabled={disabled}
-          className={cn('h-9 w-full justify-between px-3 font-normal', !label && 'text-muted-foreground', className)}>
+          className={cn('h-9 w-full justify-between px-3 font-normal border-input bg-card hover:border-muted-foreground/60 hover:bg-card data-[state=open]:border-primary', !label && 'text-muted-foreground', className)}>
           <span className="min-w-0 truncate">{label || placeholder}</span>
           <span className="ml-2 flex shrink-0 items-center gap-1">
             {value && !disabled && <X className="h-3.5 w-3.5 opacity-50 hover:opacity-100" aria-label="Clear" onClick={(e) => { e.stopPropagation(); onChange('') }} />}
