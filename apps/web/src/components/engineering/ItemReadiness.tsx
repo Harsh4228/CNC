@@ -33,22 +33,23 @@ export function ItemReadiness({ itemId, onOpenTab }: { itemId: string; onOpenTab
 
   const allDone = doneCount === required.length
   const pct = required.length ? doneCount / required.length : 1
-  // A small ring with "5/7" next to the title; the steps open in a panel under it
-  const R = 14, C = 2 * Math.PI * R
+  // A chip with a small progress ring and "5 of 7 steps" next to the title; the steps open in a panel under it
+  const R = 7.5, C = 2 * Math.PI * R
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" aria-label={`Make this part ready: ${doneCount} of ${required.length} steps done`}
           title={allDone ? (data.released ? 'Part is ready — released' : 'All steps done') : `Make this part ready — next: ${next?.label ?? ''}`}
-          className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <svg viewBox="0 0 36 36" className="absolute inset-0 h-9 w-9 -rotate-90" aria-hidden>
-            <circle cx="18" cy="18" r={R} fill="none" strokeWidth="3" className="stroke-muted" />
-            <circle cx="18" cy="18" r={R} fill="none" strokeWidth="3" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)}
-              className={allDone ? 'stroke-emerald-600' : 'stroke-primary'} />
-          </svg>
+          className={cn('inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border pl-1.5 pr-2.5 text-xs font-medium transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            allDone ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-border bg-background text-foreground')}>
           {allDone
-            ? <Check className="h-4 w-4 text-emerald-600" />
-            : <span className="text-2xs font-semibold tabular-nums">{doneCount}/{required.length}</span>}
+            ? <Check className="h-4 w-4 text-emerald-600" aria-hidden />
+            : <svg viewBox="0 0 18 18" className="h-[18px] w-[18px] shrink-0 -rotate-90" aria-hidden>
+                <circle cx="9" cy="9" r={R} fill="none" strokeWidth="2.5" className="stroke-muted" />
+                <circle cx="9" cy="9" r={R} fill="none" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)}
+                  className="stroke-primary" />
+              </svg>}
+          <span className="tabular-nums">{allDone ? 'Ready' : `${doneCount} of ${required.length} steps`}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(92vw,30rem)] p-3">

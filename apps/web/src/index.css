@@ -38,7 +38,7 @@
 
     /* Borders — clean light grey */
     --border:           215  20%  88%;
-    --input:            215  20%  88%;
+    --input:            215  16%  70%;
     --ring:             216  75%  29%;
     --radius:           0.5rem;
 
@@ -53,6 +53,10 @@
 @layer base {
   * {
     @apply border-border;
+  }
+  /* Form boxes: a clearly visible border so a field reads as a field (darker than card / table lines) */
+  select:not([multiple]), textarea, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']) {
+    @apply border-input;
   }
   /* Number boxes: no ▲▼ spin arrows anywhere (they confuse users; values are typed) */
   input[type='number']::-webkit-outer-spin-button,

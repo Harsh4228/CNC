@@ -357,10 +357,15 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                 </span>
               </Link>
             )}
-            <div className="flex items-center justify-between gap-2 px-2 pt-1 text-xs text-muted-foreground">
-              <span className="font-semibold uppercase tracking-wide">Operations · {ops.length}</span>
-              {!readOnly && ops.length > 1 && <span>drag to reorder</span>}
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Fold the operations list" title="Fold the list for more room" onClick={toggleRail}><PanelLeftClose className="h-4 w-4" /></Button>
+            <div className="flex items-start justify-between gap-2 border-t px-2 pt-3">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-semibold">
+                  Operations
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">{ops.length}</span>
+                </p>
+                {!readOnly && ops.length > 1 && <p className="mt-0.5 text-xs text-muted-foreground">Drag a step to change the order</p>}
+              </div>
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Fold the operations list" title="Fold the list for more room" onClick={toggleRail}><PanelLeftClose className="h-4 w-4" /></Button>
             </div>
             <ol className="space-y-1">
               {ops.map((o, i) => {
@@ -434,25 +439,13 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
             </div>
           ) : (
             <div className="min-w-0 space-y-3 rounded-lg border p-3 sm:p-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-foreground">{opIndex + 1}</span>
-                {!readOnly && ops.length > 1 && (
-                  <label className="order-last flex items-center gap-1.5 text-xs text-muted-foreground sm:order-none">
-                    Position
-                    <input
-                      key={`${opKey}-${opIndex}`} type="number" min={1} max={ops.length} defaultValue={opIndex + 1} aria-label="Position of this operation"
-                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
-                      onBlur={(e) => { const n = Math.round(Number(e.currentTarget.value)); if (n >= 1 && n !== opIndex + 1) moveOp(opIndex, Math.min(ops.length, n) - 1) }}
-                      className="h-8 w-14 rounded-md border bg-background text-center text-sm font-bold tabular-nums text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                    />
-                    of {ops.length}
-                  </label>
-                )}
-                <div className="min-w-0 flex-1 basis-56">
+              <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-bold tabular-nums text-primary-foreground" aria-hidden>{opIndex + 1}</span>
+                <div className="min-w-0 flex-1 basis-60">
                   {readOnly ? (
-                    <h3 className="truncate text-lg font-semibold">{opTitle || 'Unknown operation'}</h3>
+                    <h3 className="truncate text-lg font-semibold leading-tight">{opTitle || 'Unknown operation'}</h3>
                   ) : (
-                    <div className="max-w-sm">
+                    <div className="max-w-md">
                       <RoutingPicker
                         ariaLabel="Operation"
                         value={op.operationId}
@@ -470,12 +463,12 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       />
                     </div>
                   )}
-                  <p className={cn('mt-0.5 flex items-center gap-1 text-xs', WORK_KINDS[kind].tone)}>
+                  <p className={cn('mt-1 flex items-center gap-1.5 text-xs font-medium', WORK_KINDS[kind].tone)}>
                     {kind === 'OUTSIDE'
-                      ? <><Truck className="h-3 w-3" />Outside work — a vendor does it</>
+                      ? <><Truck className="h-3.5 w-3.5" />Outside work — a vendor does it</>
                       : kind === 'MANUAL'
-                        ? <><Hand className="h-3 w-3" />In-house work — no machine, any operator</>
-                        : <><Cpu className="h-3 w-3" />Machine operation · setup {setupNo}</>}
+                        ? <><Hand className="h-3.5 w-3.5" />In-house work — no machine, any operator</>
+                        : <><Cpu className="h-3.5 w-3.5" />Machine operation · setup {setupNo}</>}
                   </p>
                   {kind !== 'OUTSIDE' && op.isExternal && (
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-700">
@@ -483,21 +476,42 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                     </p>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Previous operation" disabled={opIndex === 0} onClick={() => setSelected(opIndex - 1)}><ChevronLeft className="h-4 w-4" /></Button>
-                  <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Next operation" disabled={opIndex >= ops.length - 1} onClick={() => setSelected(opIndex + 1)}><ChevronRight className="h-4 w-4" /></Button>
-                  {!readOnly && (
-                    <Button type="button" variant="outline" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" aria-label="Remove operation" title="Remove operation"
-                      onClick={() => window.confirm(`Remove operation ${opIndex + 1}${opTitle ? ` (${opTitle})` : ''}?`) && removeOp(opIndex)}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  )}
+
+                {/* Where this step sits: Step [n] of N, with previous / next and remove */}
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex items-center gap-1.5 rounded-md border bg-muted/30 px-2 py-1 text-xs text-muted-foreground">
+                    <span>Step</span>
+                    {!readOnly && ops.length > 1 ? (
+                      <input
+                        key={`${opKey}-${opIndex}`} type="number" min={1} max={ops.length} defaultValue={opIndex + 1}
+                        aria-label="Position of this operation" title="Type a number to move this step"
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                        onBlur={(e) => { const n = Math.round(Number(e.currentTarget.value)); if (n >= 1 && n !== opIndex + 1) moveOp(opIndex, Math.min(ops.length, n) - 1) }}
+                        className="h-7 w-11 rounded border bg-background text-center text-sm font-semibold tabular-nums text-foreground outline-none [appearance:textfield] focus:border-primary focus:ring-1 focus:ring-primary [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                    ) : (
+                      <span className="font-semibold tabular-nums text-foreground">{opIndex + 1}</span>
+                    )}
+                    <span>of {ops.length}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Previous operation" disabled={opIndex === 0} onClick={() => setSelected(opIndex - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+                    <Button type="button" variant="outline" size="icon" className="h-8 w-8" aria-label="Next operation" disabled={opIndex >= ops.length - 1} onClick={() => setSelected(opIndex + 1)}><ChevronRight className="h-4 w-4" /></Button>
+                    {!readOnly && (
+                      <Button type="button" variant="outline" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" aria-label="Remove operation" title="Remove operation"
+                        onClick={() => window.confirm(`Remove operation ${opIndex + 1}${opTitle ? ` (${opTitle})` : ''}?`) && removeOp(opIndex)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {/* How the step is done */}
-                <div role="radiogroup" aria-label="How the operation is done" className="inline-flex rounded-lg border bg-muted/40 p-1">
+              {/* How the step is done, and on what: two labelled fields side by side */}
+              <div className="grid gap-x-6 gap-y-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+                <div className="space-y-1.5">
+                  <p id={`${opKey}-kind`} className="text-xs font-medium text-muted-foreground">Done by</p>
+                  <div role="radiogroup" aria-labelledby={`${opKey}-kind`} className="inline-flex rounded-lg border bg-background p-1">
                   {WORK_TYPE_ORDER.filter(k => k !== 'OUTSIDE').map(k => {
                     const K = WORK_KINDS[k]
                     const on = kind === k
@@ -505,29 +519,34 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
                       <button key={k} type="button" role="radio" aria-checked={on} disabled={readOnly} title={K.hint}
                         onClick={() => !on && setKind(opIndex, k)}
                         className={cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-default',
-                          on ? cn('bg-background shadow-sm', K.tone) : 'text-muted-foreground hover:text-foreground')}>
+                          on ? cn('bg-muted shadow-sm', K.tone) : 'text-muted-foreground hover:text-foreground')}>
                         <K.icon className="h-4 w-4" />{K.label}
                       </button>
                     )
                   })}
+                  </div>
                 </div>
                 {kind === 'MACHINE' && (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">Runs on
-                    <Button type="button" variant="outline" disabled={readOnly} onClick={() => setRunsOnOpen(true)} aria-label="Runs on"
-                      className={`h-9 min-w-44 justify-start gap-2 font-normal text-foreground disabled:opacity-100 ${ed}`}>
-                      <Cpu className="h-4 w-4 text-muted-foreground" />{runsOnLabel(op)}
-                      {op.machine?.name && <span className="truncate text-xs text-muted-foreground">{op.machine.name}</span>}
-                    </Button>
-                    {op.machine && op.machine.isActive === false && <span className="text-xs text-destructive">not active</span>}
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">Runs on</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="button" variant="outline" disabled={readOnly} onClick={() => setRunsOnOpen(true)} aria-label="Runs on"
+                        className={`h-10 min-w-52 max-w-full justify-start gap-2 bg-background font-normal text-foreground disabled:opacity-100 ${ed}`}>
+                        <Cpu className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="truncate font-medium">{runsOnLabel(op)}</span>
+                        {op.machine?.name && <span className="truncate text-xs text-muted-foreground">{op.machine.name}</span>}
+                      </Button>
+                      {op.machine && op.machine.isActive === false && <span className="text-xs font-medium text-destructive">Not active</span>}
+                    </div>
+                    {!op.machineType && showToolCost && (
+                      <p className="text-xs text-muted-foreground">Quotes use the shop labour rate until a machine type is picked.</p>
+                    )}
                   </div>
-                )}
-                {kind === 'MACHINE' && !op.machineType && showToolCost && (
-                  <p className="basis-full text-xs text-muted-foreground">Quotes use the shop labour rate until a machine type is picked.</p>
                 )}
               </div>
 
               <Tabs key={opKey} value={activeTab} onValueChange={setTab}>
-                <TabsList className="h-auto flex-wrap justify-start">
+                <TabsList className="h-auto w-full flex-wrap justify-start">
                   {kind !== 'OUTSIDE' && <TabsTrigger value="timing">Timing</TabsTrigger>}
                   {kind === 'MACHINE' && <TabsTrigger value="tools">Tools &amp; inserts{op.tools.length ? ` (${op.tools.length})` : ''}</TabsTrigger>}
                   <TabsTrigger value="quality">Dimensions{op.gauges.length ? ` (${op.gauges.length})` : ''}</TabsTrigger>

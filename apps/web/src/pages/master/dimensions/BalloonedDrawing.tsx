@@ -7,11 +7,11 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, CircleDot, Download, ListOrdered, Plus, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleDot, Download, FileText, ListOrdered, PanelRightOpen, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, leaderEnd, MARK_SIZE, markFrom, movedWith, panTo } from '@/lib/ballooning'
-import { errMsg, type Dim } from './dimensionParts'
+import { DrawingPicture, FloatingDrawing, errMsg, type Dim } from './dimensionParts'
 
 interface Spot { x: number; y: number }
 export interface PageSpot extends Spot { page: number }
@@ -59,7 +59,7 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not make the picture')), 'image/png'))
 }
 
-export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onMoveMark, onSizeMark, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom }: {
+export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onMoveMark, onSizeMark, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom, startHidden, fileUrl, onOpenBeside, besideOpen, canRenumber }: {
   /** Which drawing (cache key of its page pictures) and how to get one */
   pageKey: string; loadPage: (page: number) => Promise<{ blob: Blob; pageCount: number }>
   dims: Dim[]; editing: boolean; selected: string | null; onSelect: (id: string) => void
@@ -77,8 +77,20 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   busy?: boolean; fileName: string; tall?: boolean
   /** The mouse wheel alone zooms (a screen that is mainly the drawing). Otherwise Ctrl + wheel, so the page still scrolls */
   wheelZoom?: boolean
+  /** Starts folded (Show opens it); a row clicked in the list still brings it into view */
+  startHidden?: boolean
+  /** The drawing file: given, this is the page's one drawing panel — Ballooned / Plain switch and "Open beside" */
+  fileUrl?: string | null
+  /** The page opens the one "beside" window itself (so only one is open at a time); besideOpen disables the button */
+  onOpenBeside?: () => void; besideOpen?: boolean
+  /** Show Renumber also outside editing (the page switches to editing when it is clicked) */
+  canRenumber?: boolean
 }) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(!startHidden)
+  /** Plain = the drawing file as it is, without balloons (only with fileUrl) */
+  const [plain, setPlain] = useState(false)
+  const [floating, setFloating] = useState(false)
+  const showBalloons = open && !plain
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(1)
   /** The page picture on the screen, and the one the browser has finished drawing */
@@ -105,7 +117,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   const { data: picture, error, isLoading } = useQuery({
     queryKey: ['drawing-page', pageKey, page],
     queryFn: () => loadPage(page),
-    enabled: open,
+    enabled: showBalloons,
     staleTime: 600_000,
     retry: false,
   })
@@ -126,11 +138,12 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   useEffect(() => {
     if (!locate) return
     setOpen(true)
+    setPlain(false)
     viewport.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [locate])
   useEffect(() => {
     const view = viewport.current
-    if (!pending.current || !open || !view || !sheet.current || !target || !image) return
+    if (!pending.current || !showBalloons || !view || !sheet.current || !target || !image) return
     if (image.page !== targetPage || shown !== image.url) return
     const at = spotOf(target, 'anchor') ?? spotOf(target, 'balloon')
     if (!at) return
@@ -160,7 +173,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
     }
     view.addEventListener('wheel', wheel, { passive: false })
     return () => view.removeEventListener('wheel', wheel)
-  }, [open, wheelZoom])
+  }, [showBalloons, wheelZoom])
   useLayoutEffect(() => {
     const at = keep.current
     const view = viewport.current
@@ -240,15 +253,27 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
     <div className="rounded-md border">
       <div data-keeps-pick className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5">
         <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <CircleDot className="h-3.5 w-3.5 text-red-600" />Ballooned drawing
-          <span className="font-normal">{dims.length - unplaced.length}/{dims.length} on the drawing</span>
+          {fileUrl
+            ? <><FileText className="h-3.5 w-3.5" />Drawing</>
+            : <><CircleDot className="h-3.5 w-3.5 text-red-600" />Ballooned drawing</>}
+          <span className="font-normal"><CircleDot className="mr-0.5 inline h-3 w-3 text-red-600" aria-hidden />{dims.length - unplaced.length}/{dims.length} balloons on the drawing</span>
           {target && !targetPage && <span role="status" className="font-medium text-amber-700">{target.dimensionName || 'This dimension'} is not on the drawing yet</span>}
         </span>
         <div className="flex flex-wrap items-center gap-1">
-          {open && pageCount > 1 && Array.from({ length: pageCount }, (_, i) => i + 1).map(n => (
+          {fileUrl && open && (
+            <div role="group" aria-label="Show the drawing" className="mr-1 inline-flex rounded-md border bg-background p-0.5">
+              {([[false, 'Ballooned'], [true, 'Plain']] as const).map(([v, label]) => (
+                <button key={label} type="button" aria-pressed={plain === v} onClick={() => setPlain(v)}
+                  className={`rounded px-2 py-0.5 text-xs ${plain === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {showBalloons && pageCount > 1 && Array.from({ length: pageCount }, (_, i) => i + 1).map(n => (
             <Button key={n} size="sm" variant={n === page ? 'secondary' : 'ghost'} className="h-6 px-2 text-xs" onClick={() => setPage(n)}>Page {n}</Button>
           ))}
-          {onAdd && editing && open && (
+          {onAdd && editing && showBalloons && (
             <Button size="sm" variant={adding ? 'default' : 'outline'} className="h-6 text-xs" onClick={() => { setAdding(v => !v); setPlacing(null) }}>
               <Plus className="mr-1 h-3 w-3" />{adding ? 'Click on the drawing…' : 'Add balloon'}
             </Button>
@@ -258,14 +283,14 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
               <CircleDot className="mr-1 h-3 w-3" />{busy ? 'Placing…' : 'Auto balloon'}
             </Button>
           )}
-          {onRenumber && editing && dims.length > 0 && (
+          {onRenumber && (editing || canRenumber) && dims.length > 0 && (
             <Button size="sm" variant="outline" className="h-6 text-xs" disabled={busy}
               title="Number 1, 2, 3… again: clockwise from the top left"
               onClick={() => window.confirm('Number all balloons again, 1 at the top left and then clockwise? Numbers already used in reports or printed on the drawing will change.') && onRenumber()}>
               <ListOrdered className="mr-1 h-3 w-3" />Renumber
             </Button>
           )}
-          {open && (
+          {showBalloons && (
             <>
               <button type="button" title="Zoom out" aria-label="Zoom out" className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={() => zoomBy(1 / 1.25)}><ZoomOut className="h-3.5 w-3.5" /></button>
               <button type="button" title="Fit the page to the width" aria-label="Fit the page to the width" className="min-w-[3rem] rounded px-1 py-0.5 text-xs tabular-nums text-muted-foreground hover:bg-accent" onClick={fit}>{Math.round(zoom * 100)}%</button>
@@ -273,13 +298,23 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
               <Button size="sm" variant="ghost" className="h-6 text-xs" disabled={!picture} onClick={download}><Download className="mr-1 h-3 w-3" />Download</Button>
             </>
           )}
-          <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setOpen(v => !v)}>
+          {fileUrl && (
+            <Button size="sm" variant="ghost" className="h-6 text-xs" disabled={besideOpen}
+              title={besideOpen ? 'A drawing window is already open: close it first' : 'Open the drawing in a window beside the table'}
+              onClick={() => { if (onOpenBeside) onOpenBeside(); else setFloating(true); setOpen(false) }}>
+              <PanelRightOpen className="mr-1 h-3 w-3" />Open beside
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => { setOpen(v => !v); setFloating(false) }}>
             {open ? <><ChevronUp className="mr-1 h-3 w-3" />Hide</> : <><ChevronDown className="mr-1 h-3 w-3" />Show</>}
           </Button>
         </div>
       </div>
 
-      {open && editing && unplaced.length > 0 && (
+      {open && plain && fileUrl && <DrawingPicture url={fileUrl} fill={false} />}
+      {floating && fileUrl && <FloatingDrawing url={fileUrl} onClose={() => setFloating(false)} />}
+
+      {showBalloons && editing && unplaced.length > 0 && (
         <div data-keeps-pick className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5 text-xs">
           <span className="text-muted-foreground">{placing ? 'Now click its place on the drawing:' : 'Not on the drawing:'}</span>
           {unplaced.map(d => (
@@ -291,7 +326,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
         </div>
       )}
 
-      {open && (
+      {showBalloons && (
         <div ref={viewport} onPointerDown={panStart} onPointerMove={panMove}
           // The click that ends a drag of the drawing must not put a balloon there
           onClickCapture={e => { if (pan.current?.moved) e.stopPropagation(); pan.current = null }}

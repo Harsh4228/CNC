@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
 import { Plus, Trash2 } from 'lucide-react'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { FormSection, FormSectionPart, LinesHeader, linesTable } from '@/components/shared/FormSection'
 import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
@@ -14,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
-import { formatQty, isPieceUnit } from '@/lib/utils'
+import { cn, formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 
 type Line = { itemId: string; qtyOnChallan: string; qtyReceived: string; qtyRejected: string; rejectionReason: string; storageLocation: string; supplierLotNo: string }
@@ -96,145 +97,207 @@ export default function ItemInwardForm() {
       onSubmit={handleSubmit((d) => save.mutate(d))}
       saving={save.isPending}
       submitLabel="Book Receipt"
+      actionsAt="top"
+      card={false}
     >
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <FormField label="Received from" required>
-            <Select value={source} onValueChange={(v) => changeSource(v as 'VENDOR' | 'CUSTOMER')}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="CUSTOMER">Customer (job work)</SelectItem>
-                <SelectItem value="VENDOR">Vendor (own stock)</SelectItem>
-              </SelectContent>
-            </Select>
-          </FormField>
-          {fromCustomer ? (
-            <FormField label="Customer" required error={errors.customerId?.message}>
-              <Controller control={control} name="customerId" rules={{ required: 'Select the customer' }}
-                render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} addNew />} />
+      <div className="space-y-5">
+        <FormSection label="Challan details">
+          <FormSectionPart className="lg:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
+            <FormField label="Received from" required>
+              <Select value={source} onValueChange={(v) => changeSource(v as 'VENDOR' | 'CUSTOMER')}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CUSTOMER">Customer (job work)</SelectItem>
+                  <SelectItem value="VENDOR">Vendor (own stock)</SelectItem>
+                </SelectContent>
+              </Select>
             </FormField>
-          ) : (
-            <FormField label="Vendor" required error={errors.vendorId?.message}>
-              <Controller control={control} name="vendorId" rules={{ required: 'Select the vendor' }}
-                render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />} />
+            {fromCustomer ? (
+              <FormField label="Customer" required error={errors.customerId?.message}>
+                <Controller control={control} name="customerId" rules={{ required: 'Select the customer' }}
+                  render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} addNew />} />
+              </FormField>
+            ) : (
+              <FormField label="Vendor" required error={errors.vendorId?.message}>
+                <Controller control={control} name="vendorId" rules={{ required: 'Select the vendor' }}
+                  render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />} />
+              </FormField>
+            )}
+            <FormField label="Challan no." required error={errors.challanNo?.message}>
+              <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
             </FormField>
-          )}
-          <FormField label="Challan No." required error={errors.challanNo?.message}>
-            <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
-          </FormField>
-          <FormField label="Challan Date" required error={errors.challanDate?.message}>
-            <Input type="date" max={today()} {...register('challanDate', { required: 'Required' })} />
-          </FormField>
-          <FormField label="Vehicle No.">
-            <Input {...register('vehicleNo')} className="font-mono" />
-          </FormField>
-          <FormField label="Notes">
-            <Textarea {...register('notes')} rows={1} />
-          </FormField>
-        </div>
+            <FormField label="Challan date" required error={errors.challanDate?.message}>
+              <Input type="date" max={today()} {...register('challanDate', { required: 'Required' })} />
+            </FormField>
+          </FormSectionPart>
+          <FormSectionPart title="How it came" className="lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">
+            <FormField label="Vehicle no.">
+              <Input {...register('vehicleNo')} placeholder="GJ-03-AB-1234" className="font-mono" />
+            </FormField>
+            <FormField label="Notes">
+              <Textarea {...register('notes')} rows={1} className="min-h-9 resize-y" placeholder="Anything the store should know about this delivery…" />
+            </FormField>
+          </FormSectionPart>
+        </FormSection>
 
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Items on the challan</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => append({ ...EMPTY_LINE })}>
-              <Plus className="mr-1 h-3.5 w-3.5" />Add line
-            </Button>
-          </div>
+        <section aria-label="Items on the challan" className="space-y-2">
+          <LinesHeader title="On the challan" hint="One row per item. Accepted = received − rejected goes to stock."
+            action={<Button type="button" size="sm" variant="outline" onClick={() => append({ ...EMPTY_LINE })}><Plus className="mr-1 h-3.5 w-3.5" />Add line</Button>} />
 
-          {fields.map((field, i) => {
-            const unit = picked[i]?.unit
-            const whole = isPieceUnit(unit)
-            const received = Number(lines?.[i]?.qtyReceived || 0)
-            const rejected = Number(lines?.[i]?.qtyRejected || 0)
-            const onChallan = lines?.[i]?.qtyOnChallan === '' || lines?.[i]?.qtyOnChallan === undefined ? null : Number(lines[i].qtyOnChallan)
-            const gap = onChallan === null || !received ? 0 : Math.round((onChallan - received) * 1000) / 1000
-            const step = whole ? 1 : 0.001
-            const lineErr = errors.items?.[i]
-            return (
-              <div key={field.id} className="space-y-3 rounded-md border p-3">
-                <div className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1">
-                    <FormField label="Item" required error={lineErr?.itemId?.message}>
-                      <Controller control={control} name={`items.${i}.itemId`} rules={{ required: 'Select an item' }}
-                        render={({ field: f }) => (
-                          <ItemCombobox
-                            addNew
-                            value={f.value}
-                            onChange={(id, it) => {
-                              f.onChange(id)
-                              setPicked((p) => ({ ...p, [i]: it ? { unit: it.unit, itemType: it.itemType, customerId: it.customerId } : (undefined as never) }))
-                            }}
+          <div className={linesTable.wrap}>
+            <table className={cn(linesTable.table, 'min-w-[1040px]')}>
+              <thead>
+                <tr className={linesTable.headRow}>
+                  <th className="w-10 px-3 py-2 font-medium">#</th>
+                  <th className={linesTable.th}>Item <span className="text-destructive" aria-hidden>*</span></th>
+                  <th className={cn(linesTable.th, 'w-28 text-right')}>On their challan</th>
+                  <th className={cn(linesTable.th, 'w-32 text-right')}>Received <span className="text-destructive" aria-hidden>*</span></th>
+                  <th className={cn(linesTable.th, 'w-28 text-right')}>Rejected</th>
+                  <th className={cn(linesTable.th, 'w-28 text-right')}>To stock</th>
+                  <th className={cn(linesTable.th, 'w-40')}>Supplier lot / heat no.</th>
+                  <th className={cn(linesTable.th, 'w-36')}>Storage location</th>
+                  <th className="w-10 px-2 py-2"><span className="sr-only">Remove</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {fields.map((field, i) => {
+                  const unit = picked[i]?.unit
+                  const whole = isPieceUnit(unit)
+                  const received = Number(lines?.[i]?.qtyReceived || 0)
+                  const rejected = Number(lines?.[i]?.qtyRejected || 0)
+                  const onChallan = lines?.[i]?.qtyOnChallan === '' || lines?.[i]?.qtyOnChallan === undefined ? null : Number(lines[i].qtyOnChallan)
+                  const gap = onChallan === null || !received ? 0 : Math.round((onChallan - received) * 1000) / 1000
+                  const step = whole ? 1 : 0.001
+                  const lineErr = errors.items?.[i]
+                  const wrongType = picked[i] && (fromCustomer ? picked[i].itemType !== 'JOB_WORK' : picked[i].itemType !== 'IN_HOUSE')
+                  const otherCustomer = picked[i] && fromCustomer && picked[i].customerId && customerId && picked[i].customerId !== customerId
+                  return (
+                    <Fragment key={field.id}>
+                      <tr className={cn((rejected > 0 || gap !== 0) && '[&>td]:pb-1')}>
+                        <td className="px-3 py-2 align-top text-xs text-muted-foreground"><span className="inline-block pt-2.5">{i + 1}</span></td>
+                        <td className={linesTable.td}>
+                          <Controller control={control} name={`items.${i}.itemId`} rules={{ required: 'Select an item' }}
+                            render={({ field: f }) => (
+                              <ItemCombobox
+                                addNew
+                                value={f.value}
+                                onChange={(id, it) => {
+                                  f.onChange(id)
+                                  setPicked((p) => ({ ...p, [i]: it ? { unit: it.unit, itemType: it.itemType, customerId: it.customerId } : (undefined as never) }))
+                                }}
+                              />
+                            )}
                           />
-                        )}
-                      />
-                    </FormField>
-                    {picked[i] && (fromCustomer ? picked[i].itemType !== 'JOB_WORK' : picked[i].itemType !== 'IN_HOUSE') && (
-                      <p className="mt-1 text-xs text-destructive">
-                        {fromCustomer ? 'This is an in-house item — it is bought from a vendor.' : 'This is a job-work item — it comes from the customer.'}
-                      </p>
-                    )}
-                    {picked[i] && fromCustomer && picked[i].customerId && customerId && picked[i].customerId !== customerId && (
-                      <p className="mt-1 text-xs text-destructive">This item belongs to a different customer.</p>
-                    )}
-                  </div>
-                  {fields.length > 1 && (
-                    <Button type="button" variant="ghost" size="sm" className="mt-6" onClick={() => removeLine(i)} title="Remove line">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                  <FormField label={unit ? `Qty on their challan (${unit})` : 'Qty on their challan'} hint="Blank = same as received">
-                    <Input type="number" step={step} min={0} placeholder="Same" {...register(`items.${i}.qtyOnChallan`)} />
-                  </FormField>
-                  <FormField label={unit ? `Qty Received (${unit})` : 'Qty Received'} required error={lineErr?.qtyReceived?.message}>
-                    <Input type="number" step={step} min={step} placeholder={whole ? '0' : '0.000'}
-                      {...register(`items.${i}.qtyReceived`, {
-                        required: 'Required',
-                        validate: (v) => (Number(v) > 0 && (!whole || Number.isInteger(Number(v)))) || (whole ? 'Whole number of pieces' : 'Must be greater than 0'),
-                      })} />
-                  </FormField>
-                  <FormField label={unit ? `Qty Rejected (${unit})` : 'Qty Rejected'} error={lineErr?.qtyRejected?.message}>
-                    <Input type="number" step={step} min={0} placeholder="0"
-                      {...register(`items.${i}.qtyRejected`, {
-                        validate: (v) => {
-                          if (!v) return true
-                          if (whole && !Number.isInteger(Number(v))) return 'Whole number of pieces'
-                          return Number(v) <= received || 'More than received'
-                        },
-                      })} />
-                  </FormField>
-                  <FormField label="Heat / Supplier Lot No." hint="Optional. Add its certificate later under Stock → Items.">
-                    <Input {...register(`items.${i}.supplierLotNo`)} className="font-mono" />
-                  </FormField>
-                  <FormField label="Storage Location">
-                    <Input {...register(`items.${i}.storageLocation`)} />
-                  </FormField>
-                </div>
-
-                {gap !== 0 && (
-                  <p className={gap > 0 ? 'rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100' : 'rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100'}>
-                    {gap > 0 ? `Short ${formatQty(gap, unit)} against their challan — it is recorded on the receipt` : `${formatQty(-gap, unit)} more than their challan says — recorded as excess`}
-                  </p>
-                )}
-
-                {rejected > 0 && (
-                  <FormField label="Rejection Reason" required error={lineErr?.rejectionReason?.message}>
-                    <Input {...register(`items.${i}.rejectionReason`, { validate: (v) => rejected <= 0 || v.trim() !== '' || 'Say why it was rejected' })} />
-                  </FormField>
-                )}
-
-                {unit && received > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    To stock: <span className="font-medium text-foreground">{formatQty(Math.max(received - rejected, 0), unit)}</span>
-                    {rejected > 0 && <> · Rejected: {formatQty(rejected, unit)}</>}
-                  </p>
-                )}
-              </div>
-            )
-          })}
-        </div>
+                          {lineErr?.itemId?.message && <p className="mt-1 text-xs text-destructive">{lineErr.itemId.message}</p>}
+                          {wrongType && (
+                            <p className="mt-1 text-xs text-destructive">
+                              {fromCustomer ? 'This is an in-house item — it is bought from a vendor.' : 'This is a job-work item — it comes from the customer.'}
+                            </p>
+                          )}
+                          {otherCustomer && <p className="mt-1 text-xs text-destructive">This item belongs to a different customer.</p>}
+                        </td>
+                        <td className={linesTable.td}>
+                          <Input type="number" step={step} min={0} placeholder="Same" title="Blank = same as received" className="h-9 text-right tabular-nums"
+                            aria-label={`Qty on their challan, line ${i + 1}`} {...register(`items.${i}.qtyOnChallan`)} />
+                        </td>
+                        <td className={linesTable.td}>
+                          <div className="relative">
+                            <Input type="number" step={step} min={step} placeholder={whole ? '0' : '0.000'} aria-label={`Qty received, line ${i + 1}`}
+                              className={cn('h-9 text-right tabular-nums', unit && 'pr-11')}
+                              {...register(`items.${i}.qtyReceived`, {
+                                required: 'Required',
+                                validate: (v) => (Number(v) > 0 && (!whole || Number.isInteger(Number(v)))) || (whole ? 'Whole number of pieces' : 'Must be greater than 0'),
+                              })} />
+                            {unit && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">{unit}</span>}
+                          </div>
+                          {lineErr?.qtyReceived?.message && <p className="mt-1 text-xs text-destructive">{lineErr.qtyReceived.message}</p>}
+                        </td>
+                        <td className={linesTable.td}>
+                          <Input type="number" step={step} min={0} placeholder="0" aria-label={`Qty rejected, line ${i + 1}`} className="h-9 text-right tabular-nums"
+                            {...register(`items.${i}.qtyRejected`, {
+                              validate: (v) => {
+                                if (!v) return true
+                                if (whole && !Number.isInteger(Number(v))) return 'Whole number of pieces'
+                                return Number(v) <= received || 'More than received'
+                              },
+                            })} />
+                          {lineErr?.qtyRejected?.message && <p className="mt-1 text-xs text-destructive">{lineErr.qtyRejected.message}</p>}
+                        </td>
+                        <td className={cn(linesTable.td, 'text-right tabular-nums')}>
+                          <span className={cn('inline-block pt-2 font-medium', received > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}>
+                            {unit && received > 0 ? formatQty(Math.max(received - rejected, 0), unit) : '—'}
+                          </span>
+                        </td>
+                        <td className={linesTable.td}><Input {...register(`items.${i}.supplierLotNo`)} className="h-9 font-mono" aria-label={`Supplier lot, line ${i + 1}`} /></td>
+                        <td className={linesTable.td}><Input {...register(`items.${i}.storageLocation`)} className="h-9" placeholder="Bar Rack A-1" aria-label={`Storage location, line ${i + 1}`} /></td>
+                        <td className={linesTable.td}>
+                          {fields.length > 1 && (
+                            <Button type="button" variant="ghost" size="icon" className="h-9 w-9" onClick={() => removeLine(i)} aria-label={`Remove line ${i + 1}`}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                      {(rejected > 0 || gap !== 0) && (
+                        <tr className="!border-t-0">
+                          <td />
+                          <td colSpan={8} className="px-2 pb-3">
+                            <div className="flex flex-wrap items-start gap-3">
+                              {rejected > 0 && (
+                                <div className="w-full max-w-md">
+                                  <Input placeholder="Why rejected (required)" aria-label={`Rejection reason, line ${i + 1}`} className="h-9"
+                                    {...register(`items.${i}.rejectionReason`, { validate: (v) => rejected <= 0 || v.trim() !== '' || 'Say why it was rejected' })} />
+                                  {lineErr?.rejectionReason?.message && <p className="mt-1 text-xs text-destructive">{lineErr.rejectionReason.message}</p>}
+                                </div>
+                              )}
+                              {gap !== 0 && (
+                                <p className={gap > 0 ? 'rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100' : 'rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100'}>
+                                  {gap > 0 ? `Short ${formatQty(gap, unit)} against their challan — it is recorded on the receipt` : `${formatQty(-gap, unit)} more than their challan says — recorded as excess`}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+              {/* Totals of all lines, per unit (pieces and kg are never added together) */}
+              {(() => {
+                const byUnit = new Map<string, { received: number; rejected: number }>()
+                fields.forEach((_, i) => {
+                  const unit = picked[i]?.unit
+                  if (!unit) return
+                  const t = byUnit.get(unit) ?? { received: 0, rejected: 0 }
+                  t.received += Number(lines?.[i]?.qtyReceived || 0)
+                  t.rejected += Number(lines?.[i]?.qtyRejected || 0)
+                  byUnit.set(unit, t)
+                })
+                const totals = [...byUnit.entries()]
+                const cell = (pick: (t: { received: number; rejected: number }) => number, tone = '') => totals.length
+                  ? <div className="space-y-0.5">{totals.map(([u, t]) => <div key={u} className={cn('tabular-nums', tone)}>{formatQty(pick(t), u)}</div>)}</div>
+                  : <span className="text-muted-foreground">—</span>
+                return (
+                  <tfoot>
+                    <tr className={linesTable.footRow}>
+                      <td className="px-3 py-2.5" />
+                      <td colSpan={2} className={linesTable.ft}>
+                        Total
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">{fields.length} line{fields.length === 1 ? '' : 's'}</span>
+                      </td>
+                      <td className={cn(linesTable.ft, 'text-right')}>{cell(t => t.received)}</td>
+                      <td className={cn(linesTable.ft, 'text-right')}>{cell(t => t.rejected, 'text-red-700 dark:text-red-400')}</td>
+                      <td className={cn(linesTable.ft, 'text-right')}>{cell(t => Math.max(t.received - t.rejected, 0), 'text-emerald-700 dark:text-emerald-400')}</td>
+                      <td colSpan={3} />
+                    </tr>
+                  </tfoot>
+                )
+              })()}
+            </table>
+          </div>
+          <p className="text-xs text-muted-foreground">Add a lot's certificate later under Stores → Stock → Items.</p>
+        </section>
       </div>
     </FormPage>
   )

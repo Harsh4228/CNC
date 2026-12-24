@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { FormField } from '@/components/shared/FormField'
-import { Modal } from '@/components/shared/Modal'
+import { LineEntryPanel, LineGroup } from '@/components/shared/LineEntryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -71,7 +71,7 @@ export default function SalesOrderDetail() {
   const dispatchPct: number = so?.summary?.dispatchPct ?? 0
 
   // Add item form
-  const { control, register, handleSubmit, reset: resetAdd, formState: { errors: addErrors } } = useForm<AddItemForm>({
+  const { control, register, handleSubmit, reset: resetAdd, watch: watchAdd, formState: { errors: addErrors } } = useForm<AddItemForm>({
     defaultValues: { itemId: '', qty: '1', unitPrice: '', drawingRev: '', deliveryDate: '' },
   })
 
@@ -178,21 +178,21 @@ export default function SalesOrderDetail() {
                 <span className="flex items-center gap-2">
                   <Package className="h-5 w-5" />Line Items
                 </span>
-                {isOpen && (
-                  <Button size="sm" onClick={() => { resetAdd({ itemId: '', qty: '1', unitPrice: '', drawingRev: '', deliveryDate: '' }); setAddItemModal(true) }}>
+                {isOpen && !addItemModal && (
+                  <Button size="sm" onClick={() => { resetAdd({ itemId: '', qty: '1', unitPrice: '', drawingRev: '', deliveryDate: so?.deliveryDate ? String(so.deliveryDate).slice(0, 10) : '' }); setAddItemModal(true) }}>
                     <Plus className="mr-1 h-3.5 w-3.5" />Add item
                   </Button>
                 )}
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              {items.length === 0 ? (
+            <CardContent className="space-y-4">
+              {items.length === 0 ? (!addItemModal && (
                 <div className="py-10 text-center text-sm text-muted-foreground">
                   <Package className="mx-auto mb-2 h-8 w-8 opacity-30" />
                   <p>No items on this order.</p>
                   {isOpen && <p className="mt-1">Press "Add item" above to add the first line.</p>}
                 </div>
-              ) : (
+              )) : (
                 <div className="min-w-0">
                   <><DataTable<NonNullable<typeof items>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-sales-order-detail-detail-items" data={items ?? []} columns={[
                       {
@@ -299,6 +299,47 @@ export default function SalesOrderDetail() {
                     </div></>
                 </div>
               )}
+              {/* Add a line right here, under the lines (no popup) */}
+              {addItemModal && (
+                <LineEntryPanel
+                  title={`Add line ${items.length + 1}`}
+                  hint="The price is what the customer agreed; the delivery date defaults to the order's."
+                  onCancel={() => setAddItemModal(false)}
+                  onSave={handleSubmit((d) => addItemMutation.mutate(d))}
+                  saving={addItemMutation.isPending}
+                  saveLabel="Add line"
+                  footerAside={Number(watchAdd('qty')) > 0 && Number(watchAdd('unitPrice')) > 0 && (
+                    <span className="text-muted-foreground">Line total <b className="ml-1 text-base tabular-nums text-foreground">{formatCurrency(Number(watchAdd('qty')) * Number(watchAdd('unitPrice')))}</b></span>
+                  )}
+                >
+                  <LineGroup title="Item and quantity" className="sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                    <FormField label="Part / Item" required error={addErrors.itemId?.message} className="col-span-2 sm:col-span-1">
+                      <Controller
+                        name="itemId"
+                        control={control}
+                        rules={{ required: 'Item is required' }}
+                        render={({ field }) => (
+                          <ItemCombobox value={field.value} onChange={field.onChange} placeholder="Search part..." addNew />
+                        )}
+                      />
+                    </FormField>
+                    <FormField label="Qty (pcs)" required error={addErrors.qty?.message}>
+                      <Input {...register('qty', { required: 'Qty required' })} type="number" min="1" className="text-right tabular-nums" />
+                    </FormField>
+                    <FormField label="Unit price (₹/pc)" required error={addErrors.unitPrice?.message}>
+                      <Input {...register('unitPrice', { required: 'Unit price required' })} type="number" step="0.01" min="0" placeholder="0.00" className="text-right tabular-nums" />
+                    </FormField>
+                  </LineGroup>
+                  <LineGroup title="Drawing and delivery" className="sm:grid-cols-4">
+                    <FormField label="Drawing rev">
+                      <Input {...register('drawingRev')} placeholder="Rev A" className="font-mono" />
+                    </FormField>
+                    <FormField label="Delivery date">
+                      <Input {...register('deliveryDate')} type="date" />
+                    </FormField>
+                  </LineGroup>
+                </LineEntryPanel>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -395,50 +436,6 @@ export default function SalesOrderDetail() {
           </div>
         </TabsContent>
       </Tabs>
-
-      {/* Add Item Modal */}
-      <Modal
-        open={addItemModal}
-        onOpenChange={setAddItemModal}
-        title="Add Item to Sales Order"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setAddItemModal(false)}>Cancel</Button>
-            <Button onClick={handleSubmit((d) => addItemMutation.mutate(d))} disabled={addItemMutation.isPending}>
-              {addItemMutation.isPending ? 'Adding…' : 'Add Item'}
-            </Button>
-          </>
-        }
-      >
-        <form className="space-y-4">
-          <FormField label="Part / Item" required error={addErrors.itemId?.message}>
-            <Controller
-              name="itemId"
-              control={control}
-              rules={{ required: 'Item is required' }}
-              render={({ field }) => (
-                <ItemCombobox value={field.value} onChange={field.onChange} placeholder="Search part..." addNew />
-              )}
-            />
-          </FormField>
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Qty (pcs)" required error={addErrors.qty?.message}>
-              <Input {...register('qty', { required: 'Qty required' })} type="number" min="1" />
-            </FormField>
-            <FormField label="Unit Price (₹)" required error={addErrors.unitPrice?.message}>
-              <Input {...register('unitPrice', { required: 'Unit price required' })} type="number" step="0.01" min="0" />
-            </FormField>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Drawing Rev">
-              <Input {...register('drawingRev')} placeholder="Rev A" />
-            </FormField>
-            <FormField label="Item Delivery Date">
-              <Input {...register('deliveryDate')} type="date" />
-            </FormField>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={!!removeItemId}

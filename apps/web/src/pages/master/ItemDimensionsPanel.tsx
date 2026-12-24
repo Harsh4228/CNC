@@ -8,7 +8,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle, Circle, FileSpreadsheet, Plus, RefreshCw, Save, ShieldCheck, Star, Trash2, Undo2, FileText, Ruler, CircleDot } from 'lucide-react'
+import { AlertTriangle, CheckCircle, Circle, FileSpreadsheet, Plus, RefreshCw, Save, ShieldCheck, Star, Trash2, Undo2, FileText, Ruler, CircleDot, PanelRightOpen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -16,6 +16,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { AiProgress } from '@/components/shared/AiProgress'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { EDITABLE, CHANGED, EDIT_ACTION, useEditMode, useEditSection } from '@/components/shared/EditMode'
+import { useEditAction } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, masterApi, runAiJob } from '@/lib/api'
 import { getFileUrl } from '@/lib/utils'
@@ -29,6 +30,7 @@ import { ConvertUnitsDialog } from './dimensions/ConvertUnitsDialog'
 import { UnitSelect } from './dimensions/UnitSelect'
 import { DIMENSION_TYPES, DefaultToleranceForm, type Dim, type Draft, DrawingViewer, type NewRow, ReviewFlags, RunInfo, SOURCE_LABEL, blankRow, errMsg, tableRange, toleranceText } from './dimensions/dimensionParts'
 import { SuggestInput } from '@/components/shared/SuggestInput'
+import { FloatingWindow } from '@/components/shared/FloatingWindow'
 
 export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string; onGoToDrawings: () => void }) {
   const { data: gaugeList } = useQuery({ queryKey: ['gauges', 'form-source'], queryFn: () => masterApi.getGauges({ page: 1, limit: 500 }), staleTime: 300_000, retry: false })
@@ -39,6 +41,8 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   const { editing, requestEdit, scoped } = useEditMode()
   const { can } = usePermissions()
   const canEditDims = can('engineering.edit')
+  // Toolbar buttons show to everyone who may change dimensions; in View mode a click switches to Edit mode first
+  const withEdit = useEditAction()
   const navigate = useNavigate()
   const [drawingId, setDrawingId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
@@ -86,6 +90,8 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
   // ── Drafts: edited rows, new rows, deleted rows — saved together ──
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [newRows, setNewRows] = useState<NewRow[]>([])
+  // The one drawing window beside the table: 'all' (from the drawing bar) or the dimension it was opened for
+  const [beside, setBeside] = useState<boolean>(false)
   const [deleted, setDeleted] = useState<Set<string>>(new Set())
   /** Pending ✓ changes: id → verified (saved with the rest) */
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
@@ -265,20 +271,17 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
             <CircleDot className="mr-1 h-3.5 w-3.5" />Open in Ballooning
           </Button>
         )}
-        {editing && (
+        {canEditDims && (
           <>
             <Button size="sm" variant="outline" disabled={readAi.isPending || !fileUrl}
-              onClick={() => (!dims.length || window.confirm('Read the drawing again with AI? AI / text rows are replaced; manual and Excel rows are kept.')) && readAi.mutate()}>
+              onClick={() => (!dims.length || window.confirm('Read the drawing again with AI? AI / text rows are replaced; manual and Excel rows are kept.')) && withEdit(() => readAi.mutate())()}>
               <RefreshCw className={`mr-1 h-3.5 w-3.5 ${readAi.isPending ? 'animate-spin' : ''}`} />{dims.length ? 'Re-read with AI' : 'Read with AI'}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setNewRows(rows => [...rows, blankRow()])}>
-              <Plus className="mr-1 h-3.5 w-3.5" />Add dimension
-            </Button>
-            <Button size="sm" variant="outline" disabled={!dims.length} title="Inch → mm or mm → inch" onClick={() => setConvertOpen(true)}>
+            <Button size="sm" variant="outline" disabled={!dims.length} title="Inch → mm or mm → inch" onClick={withEdit(() => setConvertOpen(true))}>
               <Ruler className="mr-1 h-3.5 w-3.5" />Convert units
             </Button>
             <Button size="sm" variant="outline" disabled={changeCount > 0} title={changeCount ? 'Save or discard your changes first' : undefined}
-              onClick={() => setImportOpen(true)}>
+              onClick={withEdit(() => setImportOpen(true))}>
               <FileSpreadsheet className="mr-1 h-3.5 w-3.5 text-green-700" />Excel
             </Button>
           </>
@@ -287,16 +290,38 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
       </div>
 
       {titleBlock?.run && <RunInfo run={titleBlock.run} />}
-      <DrawingViewer url={fileUrl} />
+      {/* One drawing panel: ballooned (or plain) once there are dimensions; before that just the drawing */}
+      {sorted.length === 0 && <DrawingViewer url={fileUrl} />}
       {sorted.length > 0 && fileUrl && (
-        <BalloonedDrawing pageKey={revId} loadPage={page => engineeringApi.getDrawingPage(revId, page)} dims={sorted} editing={editing} selected={picked} locate={locate}
+        <BalloonedDrawing startHidden fileUrl={fileUrl} onOpenBeside={() => setBeside(true)} besideOpen={beside} pageKey={revId} loadPage={page => engineeringApi.getDrawingPage(revId, page)} dims={sorted} editing={editing} selected={picked} locate={locate}
           fileName={drawing.drawingNo ?? 'drawing'} busy={balloon.isPending}
-          onAuto={canEditDims ? () => balloon.mutate(false) : undefined} onRenumber={canEditDims ? () => balloon.mutate(true) : undefined}
+          onAuto={canEditDims ? () => balloon.mutate(false) : undefined} onRenumber={canEditDims ? withEdit(() => balloon.mutate(true)) : undefined} canRenumber={canEditDims}
           onMove={async (id, spot) => {
             try { await engineeringApi.moveBalloon(id, spot) } catch (e) { toast({ title: 'Balloon not moved', description: errMsg(e), variant: 'destructive' }) }
             invalidate()
           }}
           onSelect={id => { setPicked(id); document.getElementById(`dim-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} />
+      )}
+      {/* One round button at the bottom right: the drawing beside the table, at the row picked (click a row first) */}
+      {fileUrl && sorted.length > 0 && (
+        <button type="button"
+          onClick={() => setBeside(b => !b)}
+          aria-pressed={beside}
+          aria-label={beside ? 'Close the drawing window' : picked ? 'Open the drawing beside, at the picked dimension' : 'Open the drawing beside the table'}
+          title={beside ? 'Close the drawing window' : picked ? `Open the drawing beside, at balloon ${sorted.find(x => x.id === picked)?.balloonNo ?? ''}` : 'Open the drawing beside the table (click a row first to go to its balloon)'}
+          className={`fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-full shadow-lg ring-1 ring-black/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${beside ? 'bg-foreground text-background hover:bg-foreground/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}>
+          {beside ? <X className="h-5 w-5" aria-hidden /> : <PanelRightOpen className="h-5 w-5" aria-hidden />}
+        </button>
+      )}
+      {/* The one drawing window beside the table (closing it allows the next one) */}
+      {beside && fileUrl && (
+        <FloatingWindow id="item-drawing-beside" onClose={() => setBeside(false)}
+          title={picked ? `Drawing — balloon ${sorted.find(x => x.id === picked)?.balloonNo ?? ''} (click a row to move to its balloon)` : 'Drawing — click a row to go to its balloon'}>
+          <BalloonedDrawing pageKey={revId} loadPage={page => engineeringApi.getDrawingPage(revId, page)} dims={sorted} editing={false}
+            selected={picked} locate={locate} fileName={drawing.drawingNo ?? 'drawing'} tall
+            onMove={() => undefined}
+            onSelect={id => { setPicked(id); document.getElementById(`dim-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} />
+        </FloatingWindow>
       )}
       {readAi.isPending && <AiProgress label="Reading the drawing — title block, dimensions, tolerances, notes…" elapsedSec={elapsed} />}
 
@@ -313,9 +338,9 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
               <p key={i} className="flex items-start gap-1"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{m}</p>
             ))}
           </div>
-          {editing && dims.some(d => !deleted.has(d.id) && !shownVerified(d)) && (
+          {canEditDims && dims.some(d => !deleted.has(d.id) && !shownVerified(d)) && (
             <Button size="sm" variant="outline" className="h-6 text-xs"
-              onClick={() => window.confirm('Tick every remaining dimension as verified? Only after checking them against the drawing. It is saved with "Save changes".') && tickAll()}>
+              onClick={() => window.confirm('Tick every remaining dimension as verified? Only after checking them against the drawing. It is saved with "Save changes".') && withEdit(tickAll)()}>
               <CheckCircle className="mr-1 h-3 w-3 text-green-600" />Verify all
             </Button>
           )}
@@ -389,7 +414,18 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
         />
       )}
 
-      {/* ── Table ── */}
+      {/* ── Table, with "Add dimension" just above it (Edit mode): a new row goes at the end of the table ── */}
+      {canEditDims && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            {sorted.length + newRows.length} dimension{sorted.length + newRows.length === 1 ? '' : 's'}
+            {newRows.length > 0 && <> · {newRows.length} new, saved with <b>Save</b></>}
+          </p>
+          <Button size="sm" variant="outline" onClick={withEdit(() => setNewRows(rows => [...rows, blankRow()]))}>
+            <Plus className="mr-1 h-3.5 w-3.5" />Add dimension
+          </Button>
+        </div>
+      )}
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
@@ -410,7 +446,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
                 </div>
               )}
               {editing ? (
-                <p className="mt-1 text-xs">Use "Read with AI", "Add dimension" or "Excel" above.</p>
+                <p className="mt-1 text-xs">Use "Read with AI" or "Excel" at the top, or "Add dimension" just above.</p>
               ) : canEditDims ? (
                 <>
                   <p className="mt-1 text-xs">Read the drawing's balloons and tolerances with AI, then check each row.</p>

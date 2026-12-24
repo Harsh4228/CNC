@@ -153,8 +153,8 @@ export function EditingPill() {
   const { editing, dirtyCount } = useEditMode()
   if (!editing) return null
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-semibold text-white">
-      <Pencil className="h-3 w-3" />Edit mode{dirtyCount ? ` · ${dirtyCount} unsaved` : ''}
+    <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+      <Pencil className="h-3.5 w-3.5" aria-hidden />Edit mode{dirtyCount ? ` · ${dirtyCount} unsaved` : ''}
     </span>
   )
 }

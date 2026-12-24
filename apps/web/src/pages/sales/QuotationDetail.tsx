@@ -1,5 +1,5 @@
 import { DataTable } from '@/components/shared/DataTable'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Send, Check, X, Plus, Edit2, Trash2, RefreshCw, GitBranch, CalendarClock, AlertTriangle, ListTree, Printer, ChevronRight, ChevronsUpDown } from 'lucide-react'
@@ -17,7 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
-import { formatDate, formatCurrency } from '@/lib/utils'
+import { cn, formatDate, formatCurrency } from '@/lib/utils'
 import type { CostingSettings, Quotation, QuotationItem } from '@/types'
 import { apiMessage } from '@/lib/errors'
 import { LinePriceBreakdown } from './quotation/LinePriceBreakdown'
@@ -255,107 +255,128 @@ export default function QuotationDetail() {
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center justify-between gap-2">
             <span>Line items <span className="text-sm font-normal text-muted-foreground">({items.length})</span></span>
-            {isDraft && (
+            {isDraft && lineEdit === null && (
               <Button size="sm" onClick={() => setLineEdit('new')}>
                 <Plus className="mr-1 h-3.5 w-3.5" />Add item
               </Button>
             )}
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          {items.length === 0 ? (
+        <CardContent className="space-y-4">
+          {items.length === 0 ? (lineEdit === null && (
             <div className="py-10 text-center text-sm text-muted-foreground">
               <p className="font-medium text-foreground">No lines on this quotation yet.</p>
               {isDraft && <p className="mt-1">Press "Add item" above to price the first part.</p>}
             </div>
-          ) : (
-            <div className="min-w-0">
-              <><DataTable<NonNullable<typeof items>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-sales-quotation-detail-detail-items" onRowClick={showCosts ? (item) => toggleLine(item.id) : undefined} data={items ?? []} columns={[
-                  {
-                      id: 'column0', header: () => <>{showCosts && items.length > 1 && (<Button variant="ghost" size="icon" className="h-6 w-6" title={openLines.size ? 'Close all' : 'Open all'} onClick={() => setOpenLines(openLines.size ? new Set() : new Set(items.map(i => i.id)))}>
-                                        <ChevronsUpDown className="h-3.5 w-3.5"/>
-                                      </Button>)}</>, accessorFn: (_row, index) => index + 1, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
-                          const item = tableRow.original;
-                          const isLineOpen = showCosts && openLines.has(item.id);
-                          return <div className="py-2 pl-1">{showCosts && <ChevronRight className={`mt-0.5 h-4 w-4 text-muted-foreground transition-transform ${isLineOpen ? 'rotate-90' : ''}`}/>}</div>;
-                      }
-                  },
-                  {
-                      id: 'item', header: "Item", accessorFn: (item) => { const check = item?.check; return [item?.item?.name || item?.itemId, item?.item?.code, item?.drawingNo, item?.drawingRevision, check?.currentDrawingRevision, item?.costBreakdown!.gaps!.length, item?.costBreakdown!.gaps!.length === 1 ? '' : 's']?.filter(value => value !== null && value !== undefined)?.join(' '); }, cell: ({ row: tableRow }) => {
-                          const item = tableRow.original;
-                          const check = item.check;
-                          return <div className="py-2"><p className="font-medium">{item.item?.name || item.itemId}</p><p className="text-xs text-muted-foreground">{item.item?.code}</p><div className="mt-1 flex flex-wrap gap-1">
-                                          {item.drawingNo && <Badge variant="outline" className="text-2xs">Dwg {item.drawingNo} rev {item.drawingRevision ?? '—'}</Badge>}
-                                          {item.routingId
-                                  ? <Badge variant="outline" className="text-2xs">From routing</Badge>
-                                  : !item.costedAt && <Badge variant="secondary" className="text-2xs">Manual price</Badge>}
-                                          {check?.isEstimate && <Badge variant="warning" className="text-2xs">Estimate — routing not approved</Badge>}
-                                          {check?.needsReview && <Badge variant="error" className="text-2xs">Routing needs review</Badge>}
-                                          {check?.drawingChanged && <Badge variant="warning" className="text-2xs">Drawing now rev {check.currentDrawingRevision}</Badge>}
-                                          {check?.routingChanged && <Badge variant="warning" className="text-2xs">Routing changed — recalculate</Badge>}
-                                          {(item.costBreakdown?.gaps?.length ?? 0) > 0 && (<Badge variant="error" className="cursor-help text-2xs" title={item.costBreakdown!.gaps!.join('\n')}>
-                                              {item.costBreakdown!.gaps!.length} missing input{item.costBreakdown!.gaps!.length === 1 ? '' : 's'} — price too low
-                                            </Badge>)}
-                                        </div></div>;
-                      }
-                  },
-                  {
-                      id: 'qty', header: "Qty", accessorFn: (item) => Number(item?.qty), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
-                          const item = tableRow.original;
-                          return <div className="py-2 text-right whitespace-nowrap">{Number(item.qty).toLocaleString()} pcs
-                                        {item.lotSize && Number(item.lotSize) !== Number(item.qty) && (<p className="text-xs text-muted-foreground">lot {item.lotSize}</p>)}</div>;
-                      }
-                  },
-                  {
-                      id: 'unitPrice', header: "Price / pc", accessorFn: (item) => Number(item?.unitPrice ?? 0), meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
-                          const item = tableRow.original;
-                          return <div className="py-2 text-right font-medium whitespace-nowrap">{formatCurrency(Number(item.unitPrice ?? 0))}</div>;
-                      }
-                  },
-                  {
-                      id: 'totalPrice', header: "Total", accessorFn: (item) => Number(item?.totalPrice ?? 0), cell: ({ row: tableRow }) => {
-                          const item = tableRow.original;
-                          return <div className="py-2 text-right font-bold whitespace-nowrap">{formatCurrency(Number(item.totalPrice ?? 0))}</div>;
-                      }, meta: { filterType: 'number' }
-                  },
-                  {
-                      id: 'actions55', header: "", enableSorting: false, enableColumnFilter: false, cell: ({ row: tableRow }) => {
-                          const item = tableRow.original;
-                          return <div className="py-2" onClick={e => e.stopPropagation()}><div className="flex gap-1 justify-end">
-                                          {showCosts && item.costBreakdown && (<Button variant="ghost" size="icon" className="h-7 w-7" title="Cost build-up per routing step" onClick={() => setBreakdownLine(item)}>
-                                              <ListTree className="h-3.5 w-3.5"/>
-                                            </Button>)}
-                                          {isDraft && (<>
-                                              <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit line" onClick={() => setLineEdit(item)}>
-                                                <Edit2 className="h-3.5 w-3.5"/>
-                                              </Button>
-                                              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Remove line" onClick={() => setRemoveItemId(item.id)}>
-                                                <Trash2 className="h-3.5 w-3.5"/>
-                                              </Button>
-                                            </>)}
-                                        </div></div>;
-                      }
-                  },
-                  {
-                      id: 'details', header: 'Details', enableSorting: false, cell: ({ row: tableRow }) => {
-                          const item = tableRow.original;
-                          const isLineOpen = showCosts && openLines.has(item.id);
-                          return <>{isLineOpen && (<div className="bg-muted/30">
-                                        <div />
-                                        <div className="pb-4 pr-2">
-                                          <LinePriceBreakdown item={item}/>
-                                        </div>
-                                      </div>)}</>;
-                      }
-                  }
-              ]} /><div>
-                  <div className="flex items-center justify-end gap-6 border-t pt-3 font-semibold tabular-nums">
-                    <div>Subtotal</div>
-                    <div>{formatCurrency(summary?.subtotal)}</div>
-                  </div>
-                </div></>
+          )) : (
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[760px] border-collapse text-sm">
+                <thead>
+                  <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
+                    <th className="w-10 px-3 py-2 font-medium">
+                      {showCosts && items.length > 1 ? (
+                        <Button variant="ghost" size="icon" className="h-6 w-6" title={openLines.size ? 'Close all' : 'Open all'} aria-label={openLines.size ? 'Close all' : 'Open all'}
+                          onClick={() => setOpenLines(openLines.size ? new Set() : new Set(items.map(i => i.id)))}>
+                          <ChevronsUpDown className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : '#'}
+                    </th>
+                    <th className="px-2 py-2 font-medium">Item</th>
+                    <th className="w-28 px-2 py-2 text-right font-medium">Qty</th>
+                    <th className="w-32 px-2 py-2 text-right font-medium">Price / pc</th>
+                    <th className="w-36 px-2 py-2 text-right font-medium">Total</th>
+                    <th className="w-28 px-2 py-2"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item, i) => {
+                    const check = item.check
+                    const gaps = item.costBreakdown?.gaps ?? []
+                    const isLineOpen = showCosts && openLines.has(item.id)
+                    const editingThis = lineEdit !== null && lineEdit !== 'new' && lineEdit.id === item.id
+                    return (
+                      <Fragment key={item.id}>
+                        <tr className={cn('border-b align-top', showCosts && 'cursor-pointer hover:bg-muted/30', (isLineOpen || editingThis) && 'bg-muted/20')}
+                          onClick={showCosts ? () => toggleLine(item.id) : undefined}>
+                          <td className="px-3 py-3 text-xs text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              {showCosts && <ChevronRight className={cn('h-4 w-4 transition-transform', isLineOpen && 'rotate-90')} aria-hidden />}
+                              {i + 1}
+                            </span>
+                          </td>
+                          <td className="px-2 py-3">
+                            <p className="font-medium">{item.item?.name || item.itemId}</p>
+                            <p className="font-mono text-xs text-muted-foreground">{item.item?.code}</p>
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {item.drawingNo && <Badge variant="outline" className="text-2xs">Dwg {item.drawingNo} rev {item.drawingRevision ?? '—'}</Badge>}
+                              {item.routingId
+                                ? <Badge variant="outline" className="text-2xs">From routing</Badge>
+                                : !item.costedAt && <Badge variant="secondary" className="text-2xs">Manual price</Badge>}
+                              {check?.isEstimate && <Badge variant="warning" className="text-2xs">Estimate — routing not approved</Badge>}
+                              {check?.needsReview && <Badge variant="error" className="text-2xs">Routing needs review</Badge>}
+                              {check?.drawingChanged && <Badge variant="warning" className="text-2xs">Drawing now rev {check.currentDrawingRevision}</Badge>}
+                              {check?.routingChanged && <Badge variant="warning" className="text-2xs">Routing changed — recalculate</Badge>}
+                              {gaps.length > 0 && (
+                                <Badge variant="error" className="cursor-help text-2xs" title={gaps.join('\n')}>
+                                  {gaps.length} missing input{gaps.length === 1 ? '' : 's'} — price too low
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums">
+                            {Number(item.qty).toLocaleString('en-IN')} pcs
+                            {item.lotSize && Number(item.lotSize) !== Number(item.qty) && <p className="text-xs text-muted-foreground">lot {item.lotSize}</p>}
+                          </td>
+                          <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{formatCurrency(Number(item.unitPrice ?? 0))}</td>
+                          <td className="whitespace-nowrap px-2 py-3 text-right font-semibold tabular-nums">{formatCurrency(Number(item.totalPrice ?? 0))}</td>
+                          <td className="px-2 py-2.5" onClick={e => e.stopPropagation()}>
+                            <div className="flex justify-end gap-1">
+                              {showCosts && item.costBreakdown && (
+                                <Button variant="ghost" size="icon" className="h-8 w-8" title="Cost per routing step" aria-label="Cost per routing step" onClick={() => setBreakdownLine(item)}>
+                                  <ListTree className="h-4 w-4" />
+                                </Button>
+                              )}
+                              {isDraft && (
+                                <>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" title="Edit line" aria-label="Edit line" onClick={() => setLineEdit(item)}>
+                                    <Edit2 className="h-4 w-4" />
+                                  </Button>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" title="Remove line" aria-label="Remove line" onClick={() => setRemoveItemId(item.id)}>
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                        {isLineOpen && (
+                          <tr className="border-b bg-muted/20">
+                            <td />
+                            <td colSpan={5} className="px-2 pb-4 pt-1"><LinePriceBreakdown item={item} /></td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    )
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 bg-muted/40 text-sm font-semibold">
+                    <td className="px-3 py-2.5" />
+                    <td className="px-2 py-2.5">
+                      Subtotal
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">{items.length} line{items.length === 1 ? '' : 's'}, before discount and tax</span>
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">{items.reduce((s, it) => s + Number(it.qty || 0), 0).toLocaleString('en-IN')} pcs</td>
+                    <td />
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right text-base tabular-nums">{formatCurrency(summary?.subtotal)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           )}
+          {/* Add / edit a line right here, under the lines (no popup) */}
+          <QuotationLineDialog quotationId={id} line={lineEdit} items={items} settings={settings} showCosts={showCosts} onClose={() => setLineEdit(null)} />
         </CardContent>
       </Card>
 
@@ -402,8 +423,6 @@ export default function QuotationDetail() {
           </CardContent>
         </Card>
       )}
-
-      <QuotationLineDialog quotationId={id} line={lineEdit} items={items} settings={settings} showCosts={showCosts} onClose={() => setLineEdit(null)} />
 
       <CostBreakdownModal
         open={!!breakdownLine}

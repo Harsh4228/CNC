@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle, Rocket, FileSearch, EyeOff } from 'lucide-react'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
+import { useEditAction } from '@/components/shared/editModeContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -20,7 +22,9 @@ const errMsg = (e: unknown) => apiMessage(e)
  */
 export function ItemReleaseBar({ item }: { item: Item }) {
   const qc = useQueryClient()
-  const { editing } = useEditMode()
+  // Release shows to everyone who may change items; in View mode a click switches to Edit mode first
+  const canRelease = usePermissions().can('items.edit')
+  const withEdit = useEditAction()
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['item', item.id] })
     qc.invalidateQueries({ queryKey: ['items'] })
@@ -54,9 +58,9 @@ export function ItemReleaseBar({ item }: { item: Item }) {
         <RevertButton what="item release" permission="items.revert" isPending={unrelease.isPending}
           consequence="The item goes back to Draft: it cannot be quoted or put into a batch until it is released again."
           onRevert={(reason) => unrelease.mutate(reason)} />
-      ) : editing ? (
+      ) : canRelease ? (
         <Button size="sm" disabled={release.isPending || blockers.length > 0} title={blockers.length ? blockers.join(' · ') : undefined}
-          onClick={() => window.confirm('Release the item? It can then be quoted and produced.') && release.mutate()}>
+          onClick={() => window.confirm('Release the item? It can then be quoted and produced.') && withEdit(() => release.mutate())()}>
           <Rocket className="mr-1 h-3.5 w-3.5" />Release Item
         </Button>
       ) : null}

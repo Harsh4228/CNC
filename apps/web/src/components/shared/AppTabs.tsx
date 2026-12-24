@@ -195,13 +195,25 @@ export function AppTabsHost() {
     window.requestAnimationFrame(() => window.scrollTo(0, next.scrollY ?? 0))
   }
 
+  // Its height as --app-tabs-h: a page's sticky header (DetailHeader) stays fixed just below the strip
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const set = () => document.documentElement.style.setProperty('--app-tabs-h', `${el.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => { ro.disconnect(); document.documentElement.style.removeProperty('--app-tabs-h') }
+  }, [])
+
   const setTitle = (id: string, title: string) =>
     setState((s) => (s.tabs.find((t) => t.id === id)?.title === title ? s : { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)) }))
 
   return (
     <>
       {/* Tab bar */}
-      <div className="no-print sticky top-16 z-[9] -mx-4 -mt-4 mb-3 flex items-end gap-1 overflow-x-auto border-b bg-muted/60 px-3 pt-1.5 backdrop-blur md:-mx-6 md:-mt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Open pages">
+      <div ref={bar} className="no-print sticky top-16 z-[9] -mx-4 -mt-4 mb-3 flex items-end gap-1 overflow-x-auto border-b bg-muted/60 px-3 pt-1.5 backdrop-blur md:-mx-6 md:-mt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Open pages">
         {state.tabs.map((t) => {
           const on = t.id === state.active
           return (

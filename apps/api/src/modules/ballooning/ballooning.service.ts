@@ -1,7 +1,7 @@
 // Ballooning: any drawing, with or without an item — upload it, balloon it, number and edit the list.
 // The rows are the drawing's ordinary dimensions, so a ballooned drawing is ready for Engineering and inspection.
 // This module never changes an approved drawing: that stays with Engineering.
-import { and, count, desc, eq, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { db, inTransaction } from '@/config/database'
 import { drawingDimensions, drawingRevisions, drawings, items } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -21,7 +21,9 @@ export async function listDrawings({ search, page = 1, pageSize = 20 }: { search
   const term = search ? `%${search}%` : null
   const where = tq.whereWith(and(
     ne(drawings.drawingType, 'MODEL_3D'),
-    term ? or(ilike(drawings.drawingNo, term), ilike(drawings.title, term), ilike(items.code, term), ilike(items.name, term)) : undefined,
+    // Only drawings uploaded on the Ballooning page (no item): an item's drawings are ballooned from the item's Dimensions tab
+    isNull(drawings.itemId),
+    term ? or(ilike(drawings.drawingNo, term), ilike(drawings.title, term)) : undefined,
   ))
   const current = and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true), isNotNull(drawingRevisions.filePath))
   const rows = await db.select({
@@ -41,7 +43,7 @@ export async function listDrawings({ search, page = 1, pageSize = 20 }: { search
 const findRevision = async (revId: string) => {
   const [rev] = await db.select({
     revId: drawingRevisions.id, revision: drawingRevisions.revision, approvedAt: drawingRevisions.approvedAt,
-    drawingId: drawings.id, drawingNo: drawings.drawingNo, title: drawings.title, itemCode: items.code,
+    drawingId: drawings.id, drawingNo: drawings.drawingNo, title: drawings.title, itemCode: items.code, itemId: drawings.itemId,
   }).from(drawingRevisions).innerJoin(drawings, eq(drawingRevisions.drawingId, drawings.id))
     .leftJoin(items, eq(drawings.itemId, items.id)).where(eq(drawingRevisions.id, revId)).limit(1)
   if (!rev) throw new AppError('Drawing not found', 404)

@@ -68,7 +68,7 @@ export function SearchPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" role="combobox" disabled={disabled}
-          className={cn('h-10 w-full justify-between px-3 font-normal', !selected && 'text-muted-foreground', className)}>
+          className={cn('h-10 w-full justify-between px-3 font-normal border-input bg-card hover:border-slate-500 hover:bg-card data-[state=open]:border-primary', !selected && 'text-muted-foreground', className)}>
           <span className="min-w-0 truncate">{selected ? `${selected.label}${selected.sub ? ` · ${selected.sub}` : ''}` : (value === '' && clearLabel) ? clearLabel : placeholder}</span>
           <span className="ml-2 flex shrink-0 items-center gap-1">
             {value && !disabled && clearLabel === undefined && (

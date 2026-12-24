@@ -8,13 +8,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
-import { cn } from '@/lib/utils'
+import { cn, formatDate } from '@/lib/utils'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Calendar } from '@/components/ui/calendar'
+import { format, isValid, parseISO } from 'date-fns'
 import { MachineLoader } from './MachineLoader'
 import {
   compareTableValues, createTableCsv, inferFilterType, initialTableQuery, matchesTableFilter,
   type TableCapabilities, type TableFilter, type TableQueryState,
 } from './tableQuery'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight, Download, Inbox, Search, Settings2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Download, Inbox, Search, Settings2, X } from 'lucide-react'
 
 export interface DataTableProps<TData, TValue = unknown> {
   tableId?: string
@@ -103,34 +106,96 @@ function DateRangeBar({ columns, filters, onChange }: {
     onChange(from || to ? [...rest, { id, type: 'date', value: from, to: to || undefined }] : rest)
   }
   const now = new Date()
-  const quick: Record<string, () => [string, string]> = {
-    today: () => [day(now), day(now)],
-    week: () => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [day(d), day(now)] },
-    month: () => [day(new Date(now.getFullYear(), now.getMonth(), 1)), day(now)],
-    lastMonth: () => [day(new Date(now.getFullYear(), now.getMonth() - 1, 1)), day(new Date(now.getFullYear(), now.getMonth(), 0))],
-    days30: () => { const d = new Date(now); d.setDate(d.getDate() - 29); return [day(d), day(now)] },
-    year: () => { const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; return [day(new Date(fy, 3, 1)), day(now)] },
-  }
+  const quick: { key: string; label: string; range: () => [string, string] }[] = [
+    { key: 'today', label: 'Today', range: () => [day(now), day(now)] },
+    { key: 'week', label: 'This week', range: () => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [day(d), day(now)] } },
+    { key: 'month', label: 'This month', range: () => [day(new Date(now.getFullYear(), now.getMonth(), 1)), day(now)] },
+    { key: 'lastMonth', label: 'Last month', range: () => [day(new Date(now.getFullYear(), now.getMonth() - 1, 1)), day(new Date(now.getFullYear(), now.getMonth(), 0))] },
+    { key: 'days30', label: 'Last 30 days', range: () => { const d = new Date(now); d.setDate(d.getDate() - 29); return [day(d), day(now)] } },
+    { key: 'year', label: 'This financial year', range: () => { const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; return [day(new Date(fy, 3, 1)), day(now)] } },
+  ]
+  const label = columns.find((c) => c.id === id)?.label ?? 'Date'
   return (
-    <div className="flex flex-wrap items-center gap-1.5 text-sm" role="group" aria-label="Date filter">
-      <CalendarDays className="h-4 w-4 text-muted-foreground" />
+    <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Date filter">
       {columns.length > 1 && (
-        <select aria-label="Which date" className="h-9 rounded-md border bg-background px-2 text-sm" value={id}
+        <select aria-label="Which date" className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={id}
           onChange={(e) => { setColId(e.target.value); if (active) { const rest = filters.filter((f) => f !== active); onChange([...rest, { ...active, id: e.target.value }]) } }}>
           {columns.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
       )}
-      <select aria-label="Quick date range" className="h-9 rounded-md border bg-background px-2 text-sm" value=""
-        onChange={(e) => { const f = quick[e.target.value]; if (f) set(...f()) }}>
-        <option value="">{columns.length === 1 ? `${columns[0].label}…` : 'Range…'}</option>
-        <option value="today">Today</option><option value="week">This week</option><option value="month">This month</option>
-        <option value="lastMonth">Last month</option><option value="days30">Last 30 days</option><option value="year">This financial year</option>
-      </select>
-      <Input type="date" aria-label="From date" className="h-9 w-[9.5rem]" value={active?.value ?? ''} onChange={(e) => set(e.target.value, active?.to ?? '')} />
-      <span className="text-muted-foreground">to</span>
-      <Input type="date" aria-label="To date" className="h-9 w-[9.5rem]" value={active?.to ?? ''} onChange={(e) => set(active?.value ?? '', e.target.value)} />
-      {active && <Button type="button" variant="ghost" size="sm" className="h-9 px-2" onClick={() => set('', '')} aria-label="Clear the date filter"><X className="h-4 w-4" /></Button>}
+      <DateRangeField label={columns.length > 1 ? null : label} from={active?.value ?? ''} to={active?.to ?? ''} onChange={set} quick={quick} />
     </div>
+  )
+}
+
+/** One field showing the date range. It opens quick ranges plus a From and a To calendar; Clear empties it. */
+function DateRangeField({ label, from, to, onChange, quick }: {
+  /** Which date the range is on (left out when a picker beside it says so) */
+  label: string | null
+  from: string; to: string; onChange: (from: string, to: string) => void
+  quick: { key: string; label: string; range: () => [string, string] }[]
+}) {
+  const [open, setOpen] = React.useState(false)
+  const toDate = (v: string) => { const d = v ? parseISO(v) : undefined; return d && isValid(d) ? d : undefined }
+  const ymd = (d: Date | undefined) => (d ? format(d, 'yyyy-MM-dd') : '')
+  const fromDate = toDate(from)
+  const toDay = toDate(to)
+  const set = !!(from || to)
+  const picked = quick.find((q) => { const [f, t] = q.range(); return f === from && t === to })
+  const value = picked ? picked.label : set ? `${from ? formatDate(from) : 'Any date'} – ${to ? formatDate(to) : 'Any date'}` : 'Any date'
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <div className={cn('inline-flex h-9 items-center rounded-md border border-input bg-background shadow-sm', set && 'border-primary/50 bg-primary/5')}>
+        <PopoverTrigger asChild>
+          <button type="button" aria-label={`${label ?? 'Date'}: ${value}`}
+            className="inline-flex h-full min-w-[11rem] items-center gap-1.5 rounded-md px-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {label && <span className="text-muted-foreground">{label}:</span>}
+            <span className={cn('truncate', set ? 'font-medium text-foreground' : 'text-muted-foreground')}>{value}</span>
+            <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        </PopoverTrigger>
+        {set && (
+          <button type="button" aria-label="Clear the date filter" onClick={() => onChange('', '')}
+            className="mr-1 grid h-7 w-7 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      <PopoverContent align="start" className="w-auto p-0">
+        <div className="flex flex-col md:flex-row">
+          <div className="flex flex-wrap gap-1 border-b p-2 md:w-44 md:flex-col md:flex-nowrap md:border-b-0 md:border-r" role="group" aria-label="Quick ranges">
+            {quick.map((q) => (
+              <button key={q.key} type="button" onClick={() => { onChange(...q.range()); setOpen(false) }}
+                className={cn('rounded-md px-3 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  picked?.key === q.key && 'bg-primary/10 font-medium text-primary')}>
+                {q.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col sm:flex-row sm:divide-x">
+            <div>
+              <p className="px-4 pt-3 text-sm font-medium">From</p>
+              <Calendar mode="single" selected={fromDate} defaultMonth={fromDate ?? toDay}
+                disabled={toDay ? { after: toDay } : undefined}
+                onSelect={(d) => onChange(ymd(d), to)} />
+            </div>
+            <div>
+              <p className="px-4 pt-3 text-sm font-medium">To</p>
+              <Calendar mode="single" selected={toDay} defaultMonth={toDay ?? fromDate}
+                disabled={fromDate ? { before: fromDate } : undefined}
+                onSelect={(d) => onChange(from, ymd(d))} />
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
+          <span className="text-xs text-muted-foreground">{set ? value : 'Pick a quick range or the From and To dates'}</span>
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" size="sm" disabled={!set} onClick={() => onChange('', '')}>Clear</Button>
+            <Button type="button" size="sm" onClick={() => setOpen(false)}>Done</Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -364,8 +429,9 @@ export function DataTable<TData, TValue = unknown>({
   return (
     <div className={cn('min-w-0 max-w-full space-y-4', className)} aria-busy={isLoading} data-table-id={tableId}>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
         {searchable && (
-          <div className="relative w-full min-w-0 sm:max-w-sm">
+          <div className="relative w-full min-w-0 sm:w-80">
             <label htmlFor={searchId} className="sr-only">{searchPlaceholder}</label>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input id={searchId} placeholder={searchPlaceholder} value={searchValue} onChange={(e) => setSearchValue(e.target.value)}
@@ -379,6 +445,7 @@ export function DataTable<TData, TValue = unknown>({
           columns={leafColumns.filter((c) => c.columnDef.meta?.filterType === 'date' && c.getCanFilter()).map((c) => ({ id: c.id, label: columnLabel(c) }))}
           filters={query.filters}
           onChange={(filters) => changeQuery({ filters })} />
+        </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {toolbar}
           {(query.search || query.filters.length > 0 || query.sorting.length > 0) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear all</Button>}

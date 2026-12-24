@@ -56,7 +56,7 @@ export function DrawingCombobox({ value, onChange, selectedName, placeholder = '
           variant="outline"
           role="combobox"
           disabled={disabled}
-          className={cn('w-full justify-between font-normal h-9 px-3', !label && 'text-muted-foreground', className)}
+          className={cn('w-full justify-between font-normal h-9 px-3 border-input bg-card hover:border-slate-500 hover:bg-card data-[state=open]:border-primary', !label && 'text-muted-foreground', className)}
         >
           <span className="truncate">{label || placeholder}</span>
           <span className="ml-2 flex shrink-0 items-center gap-1">

@@ -3,7 +3,7 @@
 //   came. More than pending: increase the PO to what came (amendment) or keep it as extra. Less, and the rest will
 //   not come: close the rest of that line here. No PO picked: type the lines as on the vendor's challan (Without PO).
 // The PO page's Receive opens this form with the PO already picked (?poId=).
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
@@ -208,46 +208,54 @@ export default function DirectReceiptForm() {
       onSubmit={handleSubmit(submit)}
       saving={saveDirect.isPending || savePo.isPending}
       submitLabel={withPo ? `Book Receipt against ${po.data?.poNo ?? 'PO'}` : 'Book Receipt'}
+      actionsAt="top"
+      card={false}
     >
-      <div className="space-y-6">
-        {/* The GRN number and lot numbers this receipt will get (accepted = received − rejected) */}
-        <ReceiptNumbersPreview vendorId={vendorId} challanNo={watch('challanNo')} qtys={previewQtys} />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <FormField label="Vendor" required error={errors.vendorId?.message}>
-            <Controller
-              control={control}
-              name="vendorId"
-              rules={{ required: 'Select a vendor' }}
-              render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />}
-            />
-          </FormField>
-          <FormField label="Purchase order" hint={!vendorId ? 'Pick the vendor first' : openPos.isLoading ? 'Loading the open POs…' : pos.length ? `${pos.length} open PO${pos.length === 1 ? '' : 's'} for this vendor` : 'No open PO for this vendor — receive without PO'}>
-            <select className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:opacity-50" disabled={!vendorId}
-              value={poId} onChange={(e) => setPoId(e.target.value)} aria-label="Purchase order">
-              <option value="">Without PO — on the vendor's challan</option>
-              {pos.map((p) => <option key={p.id} value={p.id}>{p.poNo} · {formatDate(p.poDate)}{p.expectedDelivery ? ` · due ${formatDate(p.expectedDelivery)}` : ''}{p.status === 'PARTIAL' ? ' · part received' : ''}</option>)}
-              {/* Opened from a PO page before the list loaded */}
-              {poId && po.data && !pos.some((p) => p.id === poId) && <option value={poId}>{po.data.poNo}</option>}
-            </select>
-          </FormField>
-          <FormField label="Challan No." required error={errors.challanNo?.message} hint="As written on the vendor's challan — it goes into the lot numbers">
-            <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
-          </FormField>
-          <FormField label="Challan Date" required error={errors.challanDate?.message}>
-            <Input type="date" max={today()} {...register('challanDate', { required: 'Required' })} />
-          </FormField>
-          <FormField label="Vehicle No.">
-            <Input {...register('vehicleNo')} placeholder="GJ-03-AB-1234" className="font-mono" />
-          </FormField>
+      <div className="space-y-5">
+        {/* ── The challan: the numbers this receipt gets, who sent it and against what, then how it came ── */}
+        <section aria-label="Challan details" className="overflow-hidden rounded-lg border bg-card shadow-sm">
+          {/* The GRN number and lot numbers this receipt will get (accepted = received − rejected) */}
+          <div className="border-b bg-muted/30 px-4 py-2.5 [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent [&>div]:p-0">
+            <ReceiptNumbersPreview vendorId={vendorId} challanNo={watch('challanNo')} qtys={previewQtys} />
+          </div>
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
+            <FormField label="Vendor" required error={errors.vendorId?.message}>
+              <Controller
+                control={control}
+                name="vendorId"
+                rules={{ required: 'Select a vendor' }}
+                render={({ field }) => <VendorCombobox value={field.value} onChange={field.onChange} addNew />}
+              />
+            </FormField>
+            <FormField label="Purchase order" hint={!vendorId ? 'Pick the vendor first' : openPos.isLoading ? 'Loading the open POs…' : pos.length ? `${pos.length} open PO${pos.length === 1 ? '' : 's'} for this vendor` : 'No open PO — receive on the challan'}>
+              <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm disabled:opacity-50" disabled={!vendorId}
+                value={poId} onChange={(e) => setPoId(e.target.value)} aria-label="Purchase order">
+                <option value="">Without PO — on the vendor's challan</option>
+                {pos.map((p) => <option key={p.id} value={p.id}>{p.poNo} · {formatDate(p.poDate)}{p.expectedDelivery ? ` · due ${formatDate(p.expectedDelivery)}` : ''}{p.status === 'PARTIAL' ? ' · part received' : ''}</option>)}
+                {/* Opened from a PO page before the list loaded */}
+                {poId && po.data && !pos.some((p) => p.id === poId) && <option value={poId}>{po.data.poNo}</option>}
+              </select>
+            </FormField>
+            <FormField label="Challan no." required error={errors.challanNo?.message} hint="Goes into the lot numbers">
+              <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
+            </FormField>
+            <FormField label="Challan date" required error={errors.challanDate?.message}>
+              <Input type="date" max={today()} {...register('challanDate', { required: 'Required' })} />
+            </FormField>
+          </div>
           {/* Printed on the receipt note */}
-          <FormField label="Transport Name"><Input {...register('transportName')} placeholder="Who brought it" /></FormField>
-          <FormField label="Transport"><Input {...register('transporter')} placeholder="e.g. Activa, tempo, courier" /></FormField>
-          <FormField label="Loading Name"><Input {...register('loadingName')} placeholder="Who unloaded it" /></FormField>
-          <FormField label="Time"><Input type="time" {...register('arrivalTime')} /></FormField>
-          <FormField label="Notes" className="md:col-span-2">
-            <Textarea {...register('notes')} rows={2} placeholder="Anything the store should know about this delivery…" />
-          </FormField>
-        </div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 border-t p-4 pt-3 sm:grid-cols-3 lg:grid-cols-5">
+            <p className="col-span-full text-xs font-medium text-muted-foreground">How it came</p>
+            <FormField label="Vehicle no."><Input {...register('vehicleNo')} placeholder="GJ-03-AB-1234" className="font-mono" /></FormField>
+            <FormField label="Transport"><Input {...register('transporter')} placeholder="Tempo, courier…" /></FormField>
+            <FormField label="Brought by"><Input {...register('transportName')} placeholder="Driver / person" /></FormField>
+            <FormField label="Unloaded by"><Input {...register('loadingName')} placeholder="Who unloaded it" /></FormField>
+            <FormField label="Arrived at"><Input type="time" {...register('arrivalTime')} /></FormField>
+            <FormField label="Notes" className="col-span-2 sm:col-span-3 lg:col-span-5">
+              <Textarea {...register('notes')} rows={1} className="min-h-9 resize-y" placeholder="Anything the store should know about this delivery…" />
+            </FormField>
+          </div>
+        </section>
 
         {poId ? (
           po.isLoading ? <MachineLoader label="Loading the PO…" size="sm" /> : po.isError || !po.data ? <p className="text-sm text-destructive">Could not load the PO.</p> : (
@@ -337,14 +345,33 @@ export default function DirectReceiptForm() {
             </div>
           )
         ) : (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Material and items on the challan (without PO)</p>
+        <section aria-label="Lines on the challan" className="space-y-2">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">On the challan</h3>
+              <p className="text-xs text-muted-foreground">One row per item or material. Accepted = received − rejected goes to stock.</p>
+            </div>
             <Button type="button" size="sm" variant="outline" onClick={() => append({ ...EMPTY_LINE })}>
               <Plus className="mr-1 h-3.5 w-3.5" />Add line
             </Button>
           </div>
 
+          <div className="overflow-x-auto rounded-lg border bg-card shadow-sm">
+            <table className="w-full min-w-[960px] border-collapse text-sm">
+              <thead>
+                <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
+                  <th className="w-10 px-3 py-2 font-medium">#</th>
+                  <th className="w-36 px-2 py-2 font-medium">Type</th>
+                  <th className="px-2 py-2 font-medium">Item / material <span className="text-destructive" aria-hidden>*</span></th>
+                  <th className="w-32 px-2 py-2 text-right font-medium">Received <span className="text-destructive" aria-hidden>*</span></th>
+                  <th className="w-28 px-2 py-2 text-right font-medium">Rejected</th>
+                  <th className="w-28 px-2 py-2 text-right font-medium">To stock</th>
+                  <th className="w-40 px-2 py-2 font-medium">Supplier lot / heat no.</th>
+                  <th className="w-40 px-2 py-2 font-medium">Storage location</th>
+                  <th className="w-10 px-2 py-2"><span className="sr-only">Remove</span></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
           {fields.map((field, i) => {
             const kind = lines?.[i]?.kind ?? 'MATERIAL'
             const unit = kind === 'ITEM' ? 'pcs' : picked[i]?.unit
@@ -354,32 +381,34 @@ export default function DirectReceiptForm() {
             const accepted = Math.max(received - rejected, 0)
             const step = whole ? 1 : 0.001
             const lineErr = errors.items?.[i]
+            const bars = kind === 'MATERIAL' && !!picked[i]?.shape
+            const err = (m?: string) => m ? <p role="alert" className="mt-1 text-xs text-destructive">{m}</p> : null
             return (
-              <div key={field.id} className="space-y-3 rounded-md border p-3">
-                <div className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1 space-y-2">
+              <Fragment key={field.id}>
+                <tr className="align-top">
+                  <td className="px-3 py-2.5 text-xs font-medium tabular-nums text-muted-foreground">{i + 1}</td>
+                  <td className="px-2 py-2">
                     <Controller control={control} name={`items.${i}.kind`} render={({ field: k }) => (
-                      <div className="inline-flex rounded-md border p-0.5" role="group" aria-label={`Line ${i + 1} type`}>
+                      <div className="inline-flex rounded-md border bg-background p-0.5" role="group" aria-label={`Line ${i + 1} type`}>
                         {([['ITEM', 'Item'], ['MATERIAL', 'Material']] as const).map(([v, l]) => (
                           <button key={v} type="button" aria-pressed={k.value === v}
                             onClick={() => { k.onChange(v); setValue(`items.${i}.materialId`, ''); setValue(`items.${i}.itemId`, '') }}
-                            className={cn('rounded px-3 py-1 text-xs font-medium', k.value === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
+                            className={cn('rounded px-2.5 py-1 text-xs font-medium', k.value === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
                             {l}
                           </button>
                         ))}
                       </div>
                     )} />
+                  </td>
+                  <td className="min-w-[16rem] px-2 py-2" aria-label={kind === 'ITEM' ? 'Item' : 'Material'}>
                     {kind === 'ITEM' ? (
-                      <FormField label="Item" required hint="Goes into Stores → Stock → Items as a lot" error={lineErr?.itemId?.message}>
-                        <Controller
-                          control={control}
-                          name={`items.${i}.itemId`}
-                          rules={{ validate: (v, all) => !!poId || all.items[i]?.kind !== 'ITEM' || !!v || 'Select an item' }}
-                          render={({ field: f }) => <ItemCombobox addNew value={f.value} onChange={(id) => f.onChange(id)} />}
-                        />
-                      </FormField>
+                      <Controller
+                        control={control}
+                        name={`items.${i}.itemId`}
+                        rules={{ validate: (v, all) => !!poId || all.items[i]?.kind !== 'ITEM' || !!v || 'Select an item' }}
+                        render={({ field: f }) => <ItemCombobox addNew value={f.value} onChange={(id) => f.onChange(id)} />}
+                      />
                     ) : (
-                    <FormField label="Material" required error={lineErr?.materialId?.message}>
                       <Controller
                         control={control}
                         name={`items.${i}.materialId`}
@@ -396,27 +425,22 @@ export default function DirectReceiptForm() {
                           />
                         )}
                       />
-                    </FormField>
                     )}
-                  </div>
-                  {fields.length > 1 && (
-                    <Button type="button" variant="ghost" size="sm" className="mt-6" onClick={() => removeLine(i)} title="Remove line">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <FormField label={unit ? `Qty Received (${unit})` : 'Qty Received'} required error={lineErr?.qtyReceived?.message}>
-                    <Input
-                      type="number" step={step} min={step} placeholder={whole ? '0' : '0.000'}
-                      {...register(`items.${i}.qtyReceived`, {
+                    {err(kind === 'ITEM' ? lineErr?.itemId?.message : lineErr?.materialId?.message)}
+                  </td>
+                  <td className="px-2 py-2">
+                    <div className="relative">
+                      <Input aria-label={`Line ${i + 1} received`} className="pr-10 text-right tabular-nums"
+                        type="number" step={step} min={step} placeholder={whole ? '0' : '0.000'}
+                        {...register(`items.${i}.qtyReceived`, {
                         validate: (v) => !!poId || (Number(v) > 0 && (!whole || Number.isInteger(Number(v)))) || (whole ? 'Whole number of pieces' : 'Must be greater than 0'),
-                      })}
-                    />
-                  </FormField>
-                  <FormField label={unit ? `Qty Rejected (${unit})` : 'Qty Rejected'} error={lineErr?.qtyRejected?.message}>
-                    <Input
+                      })} />
+                      {unit && <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{unit}</span>}
+                    </div>
+                    {err(lineErr?.qtyReceived?.message)}
+                  </td>
+                  <td className="px-2 py-2">
+                    <Input aria-label={`Line ${i + 1} rejected`} className="text-right tabular-nums"
                       type="number" step={step} min={0} placeholder="0"
                       {...register(`items.${i}.qtyRejected`, {
                         validate: (v) => {
@@ -424,43 +448,90 @@ export default function DirectReceiptForm() {
                           if (whole && !Number.isInteger(Number(v))) return 'Whole number of pieces'
                           return Number(v) <= received || 'More than received'
                         },
-                      })}
-                    />
-                  </FormField>
-                  <FormField label="Supplier Lot / Heat No.">
-                    <Input {...register(`items.${i}.supplierLotNo`)} className="font-mono" />
-                  </FormField>
-                  <FormField label="Storage Location">
-                    <Input {...register(`items.${i}.storageLocation`)} placeholder="e.g. Bar Rack A-1" />
-                  </FormField>
-                  {kind === 'MATERIAL' && picked[i]?.shape && (
-                    <>
-                      <FormField label="Bars (accepted)" hint="Count of bars, so stock shows whole bars">
-                        <Input type="number" min={0} step={1} placeholder="e.g. 20" {...register(`items.${i}.bars`)} />
-                      </FormField>
-                      <FormField label="Length of each bar (mm)">
-                        <Input type="number" min={0} step="0.1" placeholder="e.g. 6096" {...register(`items.${i}.barLengthMm`)} />
-                      </FormField>
-                    </>
-                  )}
-                </div>
-
-                {rejected > 0 && (
-                  <FormField label="Rejection Reason" required error={lineErr?.rejectionReason?.message}>
-                    <Input {...register(`items.${i}.rejectionReason`, { validate: (v) => !!poId || rejected <= 0 || v.trim() !== '' || 'Say why it was rejected' })} />
-                  </FormField>
+                      })} />
+                    {err(lineErr?.qtyRejected?.message)}
+                  </td>
+                  <td className="px-2 py-2.5 text-right">
+                    {unit && received > 0
+                      ? <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{formatQty(accepted, unit, picked[i]?.weightPerPieceKg)}</span>
+                      : <span className="text-muted-foreground">—</span>}
+                  </td>
+                  <td className="px-2 py-2"><Input aria-label={`Line ${i + 1} supplier lot or heat no.`} {...register(`items.${i}.supplierLotNo`)} className="font-mono" /></td>
+                  <td className="px-2 py-2"><Input aria-label={`Line ${i + 1} storage location`} {...register(`items.${i}.storageLocation`)} placeholder="Bar Rack A-1" /></td>
+                  <td className="px-2 py-2 text-right">
+                    {fields.length > 1 && (
+                      <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive" onClick={() => removeLine(i)} aria-label={`Remove line ${i + 1}`} title="Remove line">
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+                {/* Only when needed: bar count / length for bar stock, and why something was rejected */}
+                {(bars || rejected > 0) && (
+                  <tr className="bg-muted/20">
+                    <td />
+                    <td colSpan={8} className="px-2 pb-3 pt-1">
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {bars && (
+                          <>
+                            <FormField label="Bars (accepted)" hint="So stock shows whole bars">
+                              <Input type="number" min={0} step={1} placeholder="e.g. 20" {...register(`items.${i}.bars`)} />
+                            </FormField>
+                            <FormField label="Length of each bar (mm)">
+                              <Input type="number" min={0} step="0.1" placeholder="e.g. 6096" {...register(`items.${i}.barLengthMm`)} />
+                            </FormField>
+                          </>
+                        )}
+                        {rejected > 0 && (
+                          <FormField label="Why rejected" required error={lineErr?.rejectionReason?.message} className="sm:col-span-2">
+                            <Input {...register(`items.${i}.rejectionReason`, { validate: (v) => !!poId || rejected <= 0 || v.trim() !== '' || 'Say why it was rejected' })} placeholder="Dimension out, surface damage…" />
+                          </FormField>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
                 )}
-
-                {unit && received > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    To stock: <span className="font-medium text-foreground">{formatQty(accepted, unit, picked[i]?.weightPerPieceKg)}</span>
-                    {rejected > 0 && <> · Rejected: {formatQty(rejected, unit)}</>}
-                  </p>
-                )}
-              </div>
+              </Fragment>
             )
           })}
-        </div>
+              </tbody>
+              {/* Totals of all lines, per unit (pieces and kg are never added together) */}
+              {(() => {
+                const byUnit = new Map<string, { received: number; rejected: number; lines: number }>()
+                fields.forEach((_, i) => {
+                  const kind = lines?.[i]?.kind ?? 'MATERIAL'
+                  const unit = kind === 'ITEM' ? 'pcs' : picked[i]?.unit
+                  if (!unit) return
+                  const t = byUnit.get(unit) ?? { received: 0, rejected: 0, lines: 0 }
+                  t.received += Number(lines?.[i]?.qtyReceived || 0)
+                  t.rejected += Number(lines?.[i]?.qtyRejected || 0)
+                  t.lines += 1
+                  byUnit.set(unit, t)
+                })
+                const totals = [...byUnit.entries()]
+                const cell = (pick: (t: { received: number; rejected: number }) => number, tone = '') => totals.length
+                  ? <div className="space-y-0.5">{totals.map(([u, t]) => <div key={u} className={cn('tabular-nums', tone)}>{formatQty(pick(t), u)}</div>)}</div>
+                  : <span className="text-muted-foreground">—</span>
+                return (
+                  <tfoot>
+                    <tr className="border-t-2 bg-muted/40 align-top text-sm font-semibold">
+                      <td className="px-3 py-2.5" />
+                      <td colSpan={2} className="px-2 py-2.5">
+                        Total
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">{fields.length} line{fields.length === 1 ? '' : 's'}</span>
+                      </td>
+                      <td className="px-2 py-2.5 text-right">{cell(t => t.received)}</td>
+                      <td className="px-2 py-2.5 text-right">{cell(t => t.rejected, 'text-red-700 dark:text-red-400')}</td>
+                      <td className="px-2 py-2.5 text-right">{cell(t => Math.max(t.received - t.rejected, 0), 'text-emerald-700 dark:text-emerald-400')}</td>
+                      <td colSpan={3} />
+                    </tr>
+                  </tfoot>
+                )
+              })()}
+            </table>
+          </div>
+          <p className="text-xs text-muted-foreground">Items go into Stores → Stock → Items as a lot; material into its stock with the heat no.</p>
+        </section>
         )}
       </div>
     </FormPage>

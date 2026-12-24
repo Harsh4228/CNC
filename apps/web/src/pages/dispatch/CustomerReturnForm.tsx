@@ -6,12 +6,13 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { FormSection, FormSectionPart, LinesHeader, linesTable } from '@/components/shared/FormSection'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
-import { formatDate } from '@/lib/utils'
+import { cn, formatDate, formatQty } from '@/lib/utils'
 import { serverMessage } from '@/lib/gstNotes'
 
 interface NoteOption { id: string; dnNo: string; status: string; dispatchDate: string | null; customer?: { name?: string } | null }
@@ -69,70 +70,114 @@ export default function CustomerReturnForm() {
   return (
     <FormPage
       title="Receive Customer Return"
+      description="Pick the dispatch note the goods went out on, then how many of each came back and why."
       breadcrumbs={[{ label: 'Dispatch' }, { label: 'Customer Returns', href: '/dispatch/customer-returns' }, { label: 'Receive' }]}
       backTo="/dispatch/customer-returns"
       onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate() }}
       saving={create.isPending}
       submitLabel="Receive"
+      actionsAt="top"
+      card={false}
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Dispatch note the goods went out on" required className="md:col-span-2">
-          <Select value={dnId || undefined} onValueChange={(v) => { setDnId(v); setQty({}); setReason({}); setComplaintId('') }}>
-            <SelectTrigger aria-label="Dispatch note"><SelectValue placeholder="Pick the dispatch note" /></SelectTrigger>
-            <SelectContent>
-              {(dnOptions ?? []).map(n => <SelectItem key={n.id} value={n.id}>{n.dnNo} · {n.customer?.name ?? ''}{n.dispatchDate ? ` · ${formatDate(n.dispatchDate)}` : ''}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </FormField>
-        <FormField label="Received on" required><Input type="date" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} /></FormField>
-        <FormField label="Customer's rejection note / challan no."><Input value={customerRef} maxLength={100} onChange={(e) => setCustomerRef(e.target.value)} /></FormField>
-        <FormField label="Vehicle no."><Input value={vehicleNo} maxLength={50} onChange={(e) => setVehicleNo(e.target.value)} /></FormField>
-        <FormField label="Complaint" hint="Optional: the customer complaint this return answers">
-          <Select value={complaintId || NONE} onValueChange={(v) => setComplaintId(v === NONE ? '' : v)} disabled={!returnable?.complaints.length}>
-            <SelectTrigger aria-label="Complaint"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>No complaint</SelectItem>
-              {(returnable?.complaints ?? []).map(c => <SelectItem key={c.id} value={c.id}>{c.complaintNo} · {c.description.slice(0, 60)}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </FormField>
+      <div className="space-y-5">
+        <FormSection label="Return details">
+          <FormSectionPart className="lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,2fr)]">
+            <FormField label="Dispatch note the goods went out on" required>
+              <Select value={dnId || undefined} onValueChange={(v) => { setDnId(v); setQty({}); setReason({}); setComplaintId('') }}>
+                <SelectTrigger aria-label="Dispatch note"><SelectValue placeholder="Pick the dispatch note" /></SelectTrigger>
+                <SelectContent>
+                  {(dnOptions ?? []).map(n => <SelectItem key={n.id} value={n.id}>{n.dnNo} · {n.customer?.name ?? ''}{n.dispatchDate ? ` · ${formatDate(n.dispatchDate)}` : ''}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField label="Received on" required><Input type="date" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} /></FormField>
+            <FormField label="Complaint" hint="Optional: the customer complaint this return answers">
+              <Select value={complaintId || NONE} onValueChange={(v) => setComplaintId(v === NONE ? '' : v)} disabled={!returnable?.complaints.length}>
+                <SelectTrigger aria-label="Complaint"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>No complaint</SelectItem>
+                  {(returnable?.complaints ?? []).map(c => <SelectItem key={c.id} value={c.id}>{c.complaintNo} · {c.description.slice(0, 60)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </FormField>
+          </FormSectionPart>
+          <FormSectionPart title="How it came" className="lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,3fr)]">
+            <FormField label="Customer's rejection note / challan no."><Input value={customerRef} maxLength={100} className="font-mono" onChange={(e) => setCustomerRef(e.target.value)} /></FormField>
+            <FormField label="Vehicle no."><Input value={vehicleNo} maxLength={50} placeholder="GJ-03-AB-1234" className="font-mono" onChange={(e) => setVehicleNo(e.target.value)} /></FormField>
+            <FormField label="Notes"><Input value={notes} maxLength={2000} placeholder="Anything the store should know about this return…" onChange={(e) => setNotes(e.target.value)} /></FormField>
+          </FormSectionPart>
+        </FormSection>
 
         {dnId && (
-          <div className="md:col-span-2">
+          <section aria-label="What came back" className="space-y-2">
+            <LinesHeader title="What came back" hint="Enter the pieces that came back now. What happens to them is decided after inspection." />
             {isLoading && <MachineLoader label="Loading the dispatch note…" size="sm" />}
+            {!isLoading && !lines.length && <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">This dispatch note has no lines.</p>}
             {!!lines.length && (
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full min-w-[620px] text-sm">
+              <div className={linesTable.wrap}>
+                <table className={cn(linesTable.table, 'min-w-[720px]')}>
                   <thead>
-                    <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="p-2">Item</th><th className="p-2 text-right">Dispatched</th><th className="p-2 text-right">Back already</th>
-                      <th className="p-2">Came back now</th><th className="p-2">Why (customer's words)</th>
+                    <tr className={linesTable.headRow}>
+                      <th className="w-10 px-3 py-2 font-medium">#</th>
+                      <th className={linesTable.th}>Item</th>
+                      <th className={cn(linesTable.th, 'w-28 text-right')}>Dispatched</th>
+                      <th className={cn(linesTable.th, 'w-28 text-right')}>Back already</th>
+                      <th className={cn(linesTable.th, 'w-32 text-right')}>Came back now</th>
+                      <th className={linesTable.th}>Why (customer's words)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {lines.map(l => {
+                    {lines.map((l, i) => {
                       const left = Math.max(0, l.qty - l.returnedQty)
                       const label = `${l.itemCode} ${l.itemName}`
                       return (
                         <tr key={l.id}>
-                          <td className="p-2"><span className="font-mono text-xs">{l.itemCode}</span> {l.itemName}</td>
-                          <td className="p-2 text-right tabular-nums">{l.qty} {l.unit ?? ''}</td>
-                          <td className="p-2 text-right tabular-nums">{l.returnedQty || '—'}</td>
-                          <td className="p-2"><Input type="number" min={0} max={left} step="any" className="h-9 w-24" disabled={!left} value={qty[l.id] ?? ''} placeholder="0"
+                          <td className="px-3 py-2 align-top text-xs text-muted-foreground"><span className="inline-block pt-2.5">{i + 1}</span></td>
+                          <td className={linesTable.td}><span className="inline-block pt-2"><span className="font-mono text-xs">{l.itemCode}</span> {l.itemName}</span></td>
+                          <td className={cn(linesTable.td, 'text-right tabular-nums')}><span className="inline-block pt-2">{l.qty} {l.unit ?? ''}</span></td>
+                          <td className={cn(linesTable.td, 'text-right tabular-nums')}><span className="inline-block pt-2">{l.returnedQty || '—'}</span></td>
+                          <td className={linesTable.td}><Input type="number" min={0} max={left} step="any" className="h-9 text-right tabular-nums" disabled={!left} value={qty[l.id] ?? ''} placeholder="0"
                             onChange={(e) => setQty(q => ({ ...q, [l.id]: e.target.value }))} aria-label={`Pieces of ${label} back`} /></td>
-                          <td className="p-2"><Input className="h-9 min-w-48" maxLength={1000} value={reason[l.id] ?? ''} placeholder="e.g. bore 20.06, oversize"
+                          <td className={linesTable.td}><Input className="h-9 min-w-48" maxLength={1000} value={reason[l.id] ?? ''} placeholder="e.g. bore 20.06, oversize"
                             onChange={(e) => setReason(r => ({ ...r, [l.id]: e.target.value }))} aria-label={`Reason for ${label}`} /></td>
                         </tr>
                       )
                     })}
                   </tbody>
+                  {(() => {
+                    // Per unit (pieces and kg are never added together)
+                    const byUnit = new Map<string, { sent: number; back: number; now: number }>()
+                    lines.forEach(l => {
+                      const u = l.unit ?? 'pcs'
+                      const t = byUnit.get(u) ?? { sent: 0, back: 0, now: 0 }
+                      t.sent += l.qty; t.back += l.returnedQty; t.now += Number(qty[l.id]) || 0
+                      byUnit.set(u, t)
+                    })
+                    const totals = [...byUnit.entries()]
+                    const cell = (pick: (t: { sent: number; back: number; now: number }) => number, tone = '') =>
+                      <div className="space-y-0.5">{totals.map(([u, t]) => <div key={u} className={cn('tabular-nums', tone)}>{formatQty(pick(t), u)}</div>)}</div>
+                    return (
+                      <tfoot>
+                        <tr className={linesTable.footRow}>
+                          <td className="px-3 py-2.5" />
+                          <td className={linesTable.ft}>
+                            Total
+                            <span className="ml-2 text-xs font-normal text-muted-foreground">{entered.length} of {lines.length} line{lines.length === 1 ? '' : 's'} coming back</span>
+                          </td>
+                          <td className={cn(linesTable.ft, 'text-right')}>{cell(t => t.sent)}</td>
+                          <td className={cn(linesTable.ft, 'text-right')}>{cell(t => t.back, 'text-muted-foreground')}</td>
+                          <td className={cn(linesTable.ft, 'text-right')}>{cell(t => t.now, 'text-red-700 dark:text-red-400')}</td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    )
+                  })()}
                 </table>
               </div>
             )}
-          </div>
+          </section>
         )}
-        <FormField label="Notes" className="md:col-span-2"><Input value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} /></FormField>
-        {error && <p role="alert" className="text-sm text-destructive md:col-span-2">{error}</p>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
     </FormPage>
   )

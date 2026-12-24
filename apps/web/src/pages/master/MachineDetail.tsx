@@ -16,7 +16,7 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { masterApi } from '@/lib/api'
-import { formatDate, formatCurrency } from '@/lib/utils'
+import { formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { COST_BASIS_LABEL, enumLabel } from '@/lib/machineCost'
 import { useMachineTypes } from '@/hooks/useMachineTypes'
@@ -27,6 +27,7 @@ import {
 } from './MachineFields'
 import type { Machine } from '@/types'
 import { MachineStateTab } from './machineDetail/MachineStateTab'
+import { MachineDetailsView } from './machineDetail/MachineDetailsView'
 import { useAuth } from '@/hooks/useAuth'
 import { MachinePmSchedules, MachineTickets, MachineOee, MachineCurrentJobs, usePmSchedules } from './machineDetail/MachineRecordTabs'
 
@@ -178,121 +179,7 @@ function MachineDetailPage() {
               }}
             />
           )}
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Card>
-              <CardHeader>
-                <CardTitle>Machine Details</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Code</span>
-                  <span className="font-mono">{machine?.code}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Type</span>
-                  <span>{typeLabel(machine?.machineType)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Controller</span>
-                  <span>{machine?.controllerMake || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Manufacturer</span>
-                  <span>{machine?.manufacturer || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Model</span>
-                  <span>{machine?.model || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Serial No.</span>
-                  <span className="font-mono">{machine?.serialNo || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Location</span>
-                  <span>{machine?.location || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Status</span>
-                  <StatusBadge status={machine?.currentStatus || ''} />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Technical Specification</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Year of Manufacture</span>
-                  <span>{machine?.yearOfManufacture || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Shift Capacity (hrs)</span>
-                  <span>{machine?.shiftCapacityHours || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Connected Load (kW)</span>
-                  <span>{machine?.energyRatingKw || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Axes / Spindle RPM</span>
-                  <span>{machine?.numberOfAxes || '-'} / {machine?.spindleMaxRpm || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Spindle Power (kW)</span>
-                  <span>{machine?.spindlePowerKw || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Tool Magazine</span>
-                  <span>{machine?.toolMagazineCapacity || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Travel X / Y / Z (mm)</span>
-                  <span>{[machine?.xTravelMm, machine?.yTravelMm, machine?.zTravelMm].map((v) => v || '-').join(' / ')}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Table Size</span>
-                  <span>{machine?.tableSize || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Max Job Weight (kg)</span>
-                  <span>{machine?.maxJobWeightKg || '-'}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Max Turning Dia (mm)</span>
-                  <span>{machine?.maxTurningDiaMm || '-'}</span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Maintenance</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Purchase Date</span>
-                  <span>{formatDate(machine?.purchaseDate)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Warranty Expiry</span>
-                  <span>{formatDate(machine?.warrantyExpiry)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">AMC Expiry</span>
-                  <span>{formatDate(machine?.amcExpiry)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Next PM Due</span>
-                  <span className={nextPmDue && new Date(nextPmDue) < new Date() ? 'text-destructive font-medium' : ''}>
-                    {formatDate(nextPmDue)}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          <MachineDetailsView machine={machine} typeLabel={typeLabel} nextPmDue={nextPmDue} />
           {machine?.notes && (
             <Card className="mt-4">
               <CardHeader><CardTitle>Notes</CardTitle></CardHeader>

@@ -4,11 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FormPage } from '@/components/shared/FormPage'
 import { Section } from '@/components/sales/DocBlocks'
 import { FormField } from '@/components/shared/FormField'
+import { linesTable } from '@/components/shared/FormSection'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
-import { formatQty } from '@/lib/utils'
+import { cn, formatQty } from '@/lib/utils'
 
 type NoteRow = { id: string; dnNo: string; status: string; customer?: { name?: string } | null; salesOrder?: { soNo?: string } | null }
 type NoteDetail = { items?: { id?: string; qty: string | number; item?: { code?: string; name?: string } | null }[] }
@@ -66,8 +67,10 @@ export default function InvoiceForm() {
       onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate() }}
       saving={create.isPending}
       submitLabel="Create invoice"
+      actionsAt="top"
+      card={false}
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
       <Section title="1. What are you billing?" hint="Pick a dispatch note that has gone out and has no invoice yet.">
       <div className="grid grid-cols-1 gap-4">
         <FormField label="Dispatch note" required hint={notes && !notes.length ? 'Nothing to invoice: dispatch the goods first.' : undefined}>
@@ -79,14 +82,36 @@ export default function InvoiceForm() {
           </Select>
         </FormField>
         {!!note?.items?.length && (
-          <ul className="divide-y rounded-lg border text-sm">
-            {note.items.map((l, i) => (
-              <li key={l.id ?? i} className="flex justify-between gap-3 px-3 py-2">
-                <span><span className="font-mono">{l.item?.code}</span> {l.item?.name}</span>
-                <span className="tabular-nums">{formatQty(l.qty, 'pcs')}</span>
-              </li>
-            ))}
-          </ul>
+          <div className={linesTable.wrap}>
+            <table className={linesTable.table}>
+              <thead>
+                <tr className={linesTable.headRow}>
+                  <th className="w-10 px-3 py-2 font-medium">#</th>
+                  <th className={linesTable.th}>Item</th>
+                  <th className={cn(linesTable.th, 'w-32 text-right')}>Qty</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {note.items.map((l, i) => (
+                  <tr key={l.id ?? i}>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">{i + 1}</td>
+                    <td className="px-2 py-2"><span className="font-mono text-xs">{l.item?.code}</span> {l.item?.name}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{formatQty(l.qty, 'pcs')}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className={linesTable.footRow}>
+                  <td className="px-3 py-2.5" />
+                  <td className={linesTable.ft}>
+                    Total
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">{note.items.length} line{note.items.length === 1 ? '' : 's'}</span>
+                  </td>
+                  <td className={cn(linesTable.ft, 'text-right tabular-nums')}>{formatQty(note.items.reduce((s, l) => s + (Number(l.qty) || 0), 0), 'pcs')}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         )}
       </div>
       </Section>
