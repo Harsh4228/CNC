@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { DataTable } from '../src/components/shared/DataTable'
 import {
   collectTableExport, compareTableValues, createTableCsv, inferFilterType, initialTableQuery,
-  matchesTableFilter, tableRequestParams,
+  matchesTableFilter, tableRequestParams, updateDateRange,
 } from '../src/components/shared/tableQuery'
 
 describe('global data table', () => {
@@ -22,14 +22,25 @@ describe('global data table', () => {
 
   test('renders sortable headers, column controls, export and page sizes', () => {
     const markup = renderToStaticMarkup(<DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={[{ name: 'Shaft' }]} />)
-    expect(markup).toContain('aria-sort="none"')
+    expect(markup).not.toContain('aria-sort=')
     expect(markup).toContain('Shift-click')
     expect(markup).toContain('Resize Part')
     expect(markup).toContain('Columns')
     expect(markup).toContain('Export CSV')
     expect(markup).toContain('Rows per page')
-    expect(markup).toContain('value="100"')
+    expect(markup).toContain('>Records<') // page sizes 10/20/50/100 render in the opened list (ui/select)
     expect(markup).toContain('sticky top-0')
+    const headerWidth = markup.match(/<th[^>]*style="width:(\d+)px"/)?.[1]
+    expect(headerWidth).toBeDefined()
+    expect(markup).toContain(`aria-valuenow="${headerWidth}"`)
+  })
+
+  test('infers filter types from the accessor even when the column has a different id', () => {
+    const markup = renderToStaticMarkup(
+      <DataTable columns={[{ id: 'madeAt', accessorKey: 'when', header: 'Made' }]}
+        data={[{ when: '2026-12-01T10:00:00Z' }]} />,
+    )
+    expect(markup).toContain('aria-label="Date filter"')
   })
 
   test('does not pretend a server page can be sorted without server capabilities', () => {
@@ -41,7 +52,51 @@ describe('global data table', () => {
     expect(markup).toContain('Header sorting is unavailable')
     expect(markup).not.toContain('Sort Part.')
     expect(markup).not.toContain('Export CSV')
-    expect(markup).toContain('of 70 results')
+    expect(markup).toContain('of 70 records')
+  })
+
+  test('keeps legacy pagination server-side while its first page is loading', () => {
+    const markup = renderToStaticMarkup(
+      <DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={[]}
+        isLoading onPageChange={() => {}} />,
+    )
+    expect(markup).not.toContain('Sort Part.')
+    expect(markup).not.toContain('Export CSV')
+    expect(markup).not.toContain('0 records')
+    expect(markup).toContain('maxLength="200"')
+  })
+
+  test('shows a pencil Edit button first only on rows that may be edited', () => {
+    const rows = [{ id: 'a', name: 'Shaft', isActive: true }, { id: 'b', name: 'Old shaft', isActive: false }]
+    const markup = renderToStaticMarkup(
+      <DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={rows}
+        onEdit={() => {}} canEditRow={(r) => r.isActive} />,
+    )
+    expect(markup).toContain('>Action<')
+    expect(markup.match(/aria-label="Edit"/g)).toHaveLength(1)
+    expect(markup.indexOf('>Action<')).toBeLessThan(markup.indexOf('Sort Part.'))
+    const without = renderToStaticMarkup(<DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={rows} />)
+    expect(without).not.toContain('>Action<')
+  })
+
+  test('puts the row menu in the same Action column as the pencil', () => {
+    const markup = renderToStaticMarkup(
+      <DataTable data={[{ id: 'a', name: 'Shaft' }]} onEdit={() => {}}
+        columns={[{ accessorKey: 'name', header: 'Part' }, { id: 'actions', header: 'Actions', cell: () => <button type="button">Row menu</button> }]} />,
+    )
+    expect(markup).not.toContain('>Actions<')
+    expect(markup.indexOf('Row menu')).toBeLessThan(markup.indexOf('Shaft'))
+  })
+
+  test('keeps the rows on screen while a new sort or page loads', () => {
+    const markup = renderToStaticMarkup(
+      <DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={[{ name: 'Shaft' }]} isLoading
+        serverQuery={initialTableQuery()} onQueryChange={() => {}} capabilities={{ columns: ['name'], search: true }}
+        pagination={{ page: 1, limit: 20, total: 1, totalPages: 1 }} />,
+    )
+    expect(markup).toContain('Shaft')
+    expect(markup).toContain('role="progressbar"')
+    expect(markup).not.toContain('Loading records...')
   })
 
   test('shows explicit errors rather than an empty success state', () => {
@@ -73,6 +128,9 @@ describe('global data table', () => {
     expect(compareTableValues('100', '20', 'number')).toBeGreaterThan(0)
     expect(compareTableValues('Part 2', 'Part 12', 'text')).toBeLessThan(0)
     expect(compareTableValues('2026-02-01', '2026-01-30', 'date')).toBeGreaterThan(0)
+    expect(compareTableValues(null, -5, 'number')).toBeGreaterThan(0)
+    expect(compareTableValues('', 0, 'number')).toBeGreaterThan(0)
+    expect(compareTableValues(undefined, null, 'number')).toBe(0)
     expect(inferFilterType('totalAmount', ['120.25'])).toBe('number')
     expect(inferFilterType('createdAt', ['2026-11-03T10:00:00Z'])).toBe('date')
     expect(inferFilterType('isActive', [true])).toBe('select')
@@ -100,6 +158,50 @@ describe('global data table', () => {
     expect(matchesTableFilter(10, { id: 'qty', type: 'number', value: '10', to: '20' })).toBe(true)
     expect(matchesTableFilter(null, { id: 'qty', type: 'number', value: '0' })).toBe(false)
     expect(matchesTableFilter('2026-11-03T23:59:59Z', { id: 'date', type: 'date', value: '', to: '2026-11-03' })).toBe(true)
+  })
+
+  test('clears only the conflicting date bound when changing a range', () => {
+    expect(updateDateRange('2026-12-10', '2026-12-01', 'from')).toEqual(['2026-12-10', ''])
+    expect(updateDateRange('2026-12-10', '2026-12-01', 'to')).toEqual(['', '2026-12-01'])
+    expect(updateDateRange('2026-12-01', '2026-12-10', 'to')).toEqual(['2026-12-01', '2026-12-10'])
+    expect(updateDateRange('', '2026-12-10', 'from')).toEqual(['', '2026-12-10'])
+  })
+
+  test('announces only the primary sort column', () => {
+    const markup = renderToStaticMarkup(
+      <DataTable columns={[{ accessorKey: 'name', header: 'Part' }, { accessorKey: 'qty', header: 'Quantity' }]}
+        data={[{ name: 'Shaft', qty: 1 }]}
+        serverQuery={{ ...initialTableQuery(), sorting: [{ id: 'name', desc: false }, { id: 'qty', desc: true }] }}
+        capabilities={{ columns: ['name', 'qty'], search: true }} />,
+    )
+    expect(markup.match(/aria-sort=/g)).toHaveLength(1)
+    expect(markup).toContain('aria-sort="ascending"')
+  })
+
+  test('shows a clear indicator for each sortable header and its sort direction', () => {
+    const columns = [{ accessorKey: 'name', header: 'Part' }, { accessorKey: 'qty', header: 'Quantity' }, { id: 'actions', header: 'Actions' }]
+    const data = [{ name: 'Shaft', qty: 1 }]
+    const unsorted = renderToStaticMarkup(<DataTable columns={columns} data={data} />)
+    expect(unsorted.match(/lucide-arrow-up\b/g)).toHaveLength(2)
+    expect(unsorted.match(/lucide-arrow-down\b/g)).toHaveLength(2)
+    const sorted = renderToStaticMarkup(
+      <DataTable columns={columns} data={data}
+        serverQuery={{ ...initialTableQuery(), sorting: [{ id: 'name', desc: false }, { id: 'qty', desc: true }] }}
+        capabilities={{ columns: ['name', 'qty'], search: true }} />,
+    )
+    expect(sorted.match(/lucide-arrow-up\b/g)).toHaveLength(2)
+    expect(sorted.match(/lucide-arrow-down\b/g)).toHaveLength(2)
+    expect(sorted.match(/data-sort-active="true"/g)).toHaveLength(2)
+  })
+
+  test('shows accessible first and last page controls with the current page', () => {
+    const markup = renderToStaticMarkup(
+      <DataTable data={[{ name: 'Shaft' }]} serverQuery={{ ...initialTableQuery(), page: 2 }}
+        pagination={{ page: 2, limit: 20, total: 45, totalPages: 3 }} />,
+    )
+    expect(markup).toContain('aria-label="First page"')
+    expect(markup).toContain('aria-label="Last page"')
+    expect(markup).toContain('aria-label="Page 2 of 3"')
   })
 
   test('exports all matching server pages, not only the visible page', async () => {

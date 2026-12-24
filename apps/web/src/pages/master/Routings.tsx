@@ -2,14 +2,13 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, Edit, MoreHorizontal, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { editUrl } from '@/components/shared/DetailPage'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
@@ -60,23 +59,6 @@ export default function Routings() {
       cell: ({ row }) => row.original.approvedAt ? (
         <span className="text-xs text-muted-foreground">{formatDate(row.original.approvedAt)}</span>
       ) : <span className="text-xs text-muted-foreground">-</span>, accessorFn: (record) => record?.approvedAt},
-    {
-      id: 'actions',
-      header: 'Actions',
-      cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-          {/* Portal events still bubble through the React tree — keep them off the row's onRowClick */}
-          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-            <DropdownMenuItem onClick={() => navigate(`/master/routings/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
-            {/* Old routings are read-only: they open in view mode */}
-            {canEdit('master/routings') && row.original.isActive !== false && (
-              <DropdownMenuItem onClick={() => navigate(editUrl(`/master/routings/${row.original.id}`))}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-    },
   ]
 
   return (
@@ -87,7 +69,7 @@ export default function Routings() {
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Routings' }]}
         actions={canEdit('master/routings') && <Button onClick={() => navigate('/master/routings/new')}><Plus className="mr-2 h-4 w-4" />New Routing</Button>}
       />
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Routing>(params => masterApi.getRoutings({ ...params }))}
+      <DataTable onEdit={canEdit('master/routings') ? (r) => navigate(editUrl(`/master/routings/${r.id}`)) : undefined} canEditRow={(r) => r.isActive !== false} error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Routing>(params => masterApi.getRoutings({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}

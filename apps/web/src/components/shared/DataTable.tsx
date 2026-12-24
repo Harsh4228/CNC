@@ -10,11 +10,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSepar
 import { toast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { MachineLoader } from './MachineLoader'
+import { DateRangeBar, TableSelect } from './DataTableFilters'
 import {
   compareTableValues, createTableCsv, inferFilterType, initialTableQuery, matchesTableFilter,
   type TableCapabilities, type TableFilter, type TableQueryState,
 } from './tableQuery'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight, Download, Inbox, Search, Settings2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Download, Inbox, Search, Settings2, SquarePen, X } from 'lucide-react'
 
 export interface DataTableProps<TData, TValue = unknown> {
   tableId?: string
@@ -31,6 +32,10 @@ export interface DataTableProps<TData, TValue = unknown> {
   emptyMessage?: string
   toolbar?: React.ReactNode
   onRowClick?: (row: TData) => void
+  /** A pencil button at the start of each row (the list's one Edit action) */
+  onEdit?: (row: TData) => void
+  /** Rows that may be edited (default: all) — the others show no pencil */
+  canEditRow?: (row: TData) => boolean
   serverQuery?: TableQueryState
   onQueryChange?: (query: TableQueryState) => void
   capabilities?: TableCapabilities
@@ -89,77 +94,55 @@ function automaticColumns<T, TValue>(data: T[]): ColumnDef<T, TValue>[] {
     }))
 }
 
-/** A date range on one of the table's date columns, with quick ranges (today, this week, this month…) */
-function DateRangeBar({ columns, filters, onChange }: {
-  columns: { id: string; label: string }[]; filters: TableFilter[]; onChange: (filters: TableFilter[]) => void
-}) {
-  const active = filters.find((f) => f.type === 'date' && columns.some((c) => c.id === f.id))
-  const [colId, setColId] = React.useState<string | null>(null)
-  if (!columns.length) return null
-  const id = active?.id ?? colId ?? columns[0].id
-  const day = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
-  const set = (from: string, to: string) => {
-    const rest = filters.filter((f) => !(f.type === 'date' && columns.some((c) => c.id === f.id)))
-    onChange(from || to ? [...rest, { id, type: 'date', value: from, to: to || undefined }] : rest)
-  }
-  const now = new Date()
-  const quick: Record<string, () => [string, string]> = {
-    today: () => [day(now), day(now)],
-    week: () => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [day(d), day(now)] },
-    month: () => [day(new Date(now.getFullYear(), now.getMonth(), 1)), day(now)],
-    lastMonth: () => [day(new Date(now.getFullYear(), now.getMonth() - 1, 1)), day(new Date(now.getFullYear(), now.getMonth(), 0))],
-    days30: () => { const d = new Date(now); d.setDate(d.getDate() - 29); return [day(d), day(now)] },
-    year: () => { const fy = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; return [day(new Date(fy, 3, 1)), day(now)] },
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 text-sm" role="group" aria-label="Date filter">
-      <CalendarDays className="h-4 w-4 text-muted-foreground" />
-      {columns.length > 1 && (
-        <select aria-label="Which date" className="h-9 rounded-md border bg-background px-2 text-sm" value={id}
-          onChange={(e) => { setColId(e.target.value); if (active) { const rest = filters.filter((f) => f !== active); onChange([...rest, { ...active, id: e.target.value }]) } }}>
-          {columns.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-        </select>
-      )}
-      <select aria-label="Quick date range" className="h-9 rounded-md border bg-background px-2 text-sm" value=""
-        onChange={(e) => { const f = quick[e.target.value]; if (f) set(...f()) }}>
-        <option value="">{columns.length === 1 ? `${columns[0].label}…` : 'Range…'}</option>
-        <option value="today">Today</option><option value="week">This week</option><option value="month">This month</option>
-        <option value="lastMonth">Last month</option><option value="days30">Last 30 days</option><option value="year">This financial year</option>
-      </select>
-      <Input type="date" aria-label="From date" className="h-9 w-[9.5rem]" value={active?.value ?? ''} onChange={(e) => set(e.target.value, active?.to ?? '')} />
-      <span className="text-muted-foreground">to</span>
-      <Input type="date" aria-label="To date" className="h-9 w-[9.5rem]" value={active?.to ?? ''} onChange={(e) => set(active?.value ?? '', e.target.value)} />
-      {active && <Button type="button" variant="ghost" size="sm" className="h-9 px-2" onClick={() => set('', '')} aria-label="Clear the date filter"><X className="h-4 w-4" /></Button>}
-    </div>
-  )
-}
-
 function columnLabel<T>(column: Column<T, unknown>): string {
   return column.columnDef.meta?.label
-    ?? (typeof column.columnDef.header === 'string' && column.columnDef.header ? column.columnDef.header : column.id)
+    ?? (typeof column.columnDef.header === 'string' && column.columnDef.header ? column.columnDef.header
+      // No header text (e.g. an "actions" column): a readable name from its id
+      : column.id.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()))
 }
 
 const DEFAULT_COLUMN_SIZE = 180
 
 /** Narrowest a column may get before the table scrolls sideways: its header stays on whole words. */
-function columnMinWidth<T>(column: Column<T, unknown>): number {
-  const header = column.columnDef.header
+function headerMinWidth(header: unknown): number {
   const label = typeof header === 'string' ? header : ''
   const longestWord = label.split(/\s+/).reduce((n, w) => Math.max(n, w.length), 0)
-  // Uppercase 12px header ≈ 8px a letter, plus padding and the sort icon
-  const fromHeader = label ? Math.min(220, Math.max(longestWord * 10, Math.ceil(label.length / 2) * 9) + 52) : 56
+  // Allow room for the header text, padding, and sort control.
+  const fromHeader = label ? Math.min(240, Math.max(longestWord * 10, Math.ceil(label.length / 2) * 9) + 68) : 56
   return label ? Math.max(104, fromHeader) : 64
 }
 
+function columnMinWidth<T>(column: Column<T, unknown>): number {
+  // Columns without header text (photo, icon actions) stay narrow: a 40px thumbnail + padding
+  return Math.max(headerMinWidth(column.columnDef.header), column.columnDef.minSize ?? (column.columnDef.header === '' ? 64 : 80))
+}
+
 export function DataTable<TData, TValue = unknown>({
-  tableId, columns, data, isLoading, error, onRetry, pagination, onPageChange,
+  tableId, columns, data: incomingData, isLoading, error, onRetry, pagination: incomingPagination, onPageChange,
   searchable = true, onSearch, searchPlaceholder = 'Search all columns…', emptyMessage = 'No records found.',
-  toolbar, onRowClick, serverQuery, onQueryChange, capabilities, onExport,
+  toolbar, onRowClick, onEdit, canEditRow, serverQuery, onQueryChange, capabilities: incomingCapabilities, onExport,
   enableRowSelection = false, onSelectionChange, getRowId, stickyHeader = true, className,
 }: DataTableProps<TData, TValue>) {
   const [localQuery, setLocalQuery] = React.useState(initialTableQuery)
+  // Smooth reloads: while a new sort / page / search loads, the rows already on screen stay (dimmed, with a
+  // progress line) instead of the whole table turning into a loader. Only the very first load shows the loader.
+  const [kept, setKept] = React.useState({ data: incomingData, pagination: incomingPagination })
+  if (!isLoading && !error && (kept.data !== incomingData || kept.pagination !== incomingPagination)) {
+    setKept({ data: incomingData, pagination: incomingPagination })
+  }
+  const refreshing = !!isLoading && !error && kept.data.length > 0
+  const data = refreshing ? kept.data : incomingData
+  const pagination = refreshing && kept.pagination
+    ? { ...kept.pagination, page: serverQuery?.page ?? kept.pagination.page }
+    : incomingPagination
+  const loadingFirst = !!isLoading && !refreshing
+  // The list's sort / search abilities come with its data: while a new page loads they are briefly missing, which
+  // must not flash "sorting unavailable" or drop the sort arrows — the last known ones stay until the data is back
+  const [keptCapabilities, setKeptCapabilities] = React.useState(incomingCapabilities)
+  if (incomingCapabilities && incomingCapabilities !== keptCapabilities) setKeptCapabilities(incomingCapabilities)
+  const capabilities = incomingCapabilities ?? (isLoading ? keptCapabilities : undefined)
   const query = serverQuery ?? localQuery
-  const server = !!serverQuery || !!pagination && !!onPageChange
+  const server = !!serverQuery || !!onPageChange
   const [searchValue, setSearchValue] = React.useState(query.search)
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({})
   const [columnOrder, setColumnOrder] = React.useState<ColumnOrderState>([])
@@ -181,19 +164,25 @@ export function DataTable<TData, TValue = unknown>({
   }, [query, serverQuery, onQueryChange, onPageChange])
 
   React.useEffect(() => { setSearchValue(query.search) }, [query.search])
+  React.useEffect(() => {
+    if (server && capabilities?.search === false) setSearchValue(query.search)
+  }, [server, capabilities?.search, query.search])
   // Opened from the top bar search (…?q=GRN-0012): the list starts searched for it
   React.useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('q')
-    if (q) setSearchValue(q)
+    if (searchable && q && !(server && capabilities?.search === false)) setSearchValue(server ? q.slice(0, 200) : q)
+    // The URL supplies only the initial search.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   React.useEffect(() => {
+    if (server && (isLoading || capabilities?.search === false)) return
     if (searchValue === query.search) return
     const timer = setTimeout(() => {
       changeQuery({ search: searchValue })
       onSearch?.(searchValue)
     }, server || onSearch ? 300 : 0)
     return () => clearTimeout(timer)
-  }, [searchValue, query.search, changeQuery, server, onSearch])
+  }, [searchValue, query.search, changeQuery, server, onSearch, capabilities?.search, isLoading])
 
   React.useEffect(() => {
     setStorageFailed(false)
@@ -238,13 +227,17 @@ export function DataTable<TData, TValue = unknown>({
     if (!id) return column
     const values = data.map((row, index) => {
       if ('accessorFn' in column && column.accessorFn) return column.accessorFn(row, index)
-      return id.split('.').reduce<unknown>((current, key) => current && typeof current === 'object' ? Reflect.get(current, key) : undefined, row)
+      const key = 'accessorKey' in column ? String(column.accessorKey) : id
+      return key.split('.').reduce<unknown>((current, part) => current && typeof current === 'object' ? Reflect.get(current, part) : undefined, row)
     })
     const type = column.meta?.filterType ?? inferFilterType(id, values)
     const allowed = !server || !!capabilities?.columns.includes(id)
+    const minSize = Math.max(headerMinWidth(column.header), column.minSize ?? (column.header === '' ? 64 : 80))
     return {
       ...column,
       id,
+      minSize,
+      size: Math.max(column.size ?? minSize, minSize),
       meta: { ...column.meta, filterType: type },
       enableSorting: column.enableSorting !== false && allowed,
       enableColumnFilter: column.enableColumnFilter !== false && allowed,
@@ -302,14 +295,36 @@ export function DataTable<TData, TValue = unknown>({
   const visibleColumns = table.getVisibleLeafColumns()
   // Column widths in px: the header's whole words fit; a column someone resized (or the page sized) keeps that size.
   // The table is at least as wide as the screen area and scrolls sideways when the columns need more.
-  const columnWidth = (column: Column<TData, unknown>) => {
-    // columnDef already carries the default size, so "sized by the page" = a size other than the default
-    const pageSized = (column.columnDef.size ?? DEFAULT_COLUMN_SIZE) !== DEFAULT_COLUMN_SIZE
-    const resized = columnSizing[column.id] !== undefined && columnSizing[column.id] !== (column.columnDef.size ?? DEFAULT_COLUMN_SIZE)
-    return resized || pageSized ? Math.max(columnMinWidth(column), column.getSize()) : columnMinWidth(column)
-  }
+  const columnWidth = (column: Column<TData, unknown>) => Math.max(columnMinWidth(column), column.getSize())
   const selectionEnabled = enableRowSelection && !!onSelectionChange
-  const tableWidth = visibleColumns.reduce((sum, c) => sum + columnWidth(c), 0) + (selectionEnabled ? 48 : 0)
+  // With a pencil, the page's own row menu (the `actions` column) moves into the same Action column, right after
+  // the pencil: one action column per table, not "Action" at the start and "Actions" at the end
+  const mergedActions = onEdit ? visibleColumns.find((c) => c.id === 'actions') : undefined
+  const shownColumns = mergedActions ? visibleColumns.filter((c) => c !== mergedActions) : visibleColumns
+  const EDIT_COL = mergedActions ? 104 : 68
+  const tableWidth = shownColumns.reduce((sum, c) => sum + columnWidth(c), 0) + (selectionEnabled ? 48 : 0) + (onEdit ? EDIT_COL : 0)
+  // Spare width (table narrower than its box) goes to the text columns only. Icon / action columns (no header text
+  // or not resizable), the checkbox and pencil columns, and columns someone resized keep their width; otherwise
+  // the browser spreads the spare over every column and a photo column next to the checkbox becomes a wide gap.
+  const boxRef = React.useRef<HTMLDivElement>(null)
+  const [boxWidth, setBoxWidth] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const measure = () => setBoxWidth(box.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [])
+  const keepsWidth = (column: Column<TData, unknown>) => column.columnDef.header === '' || column.columnDef.enableResizing === false
+    || columnSizing[column.id] !== undefined
+  const fixedWidth = shownColumns.filter(keepsWidth).reduce((sum, c) => sum + columnWidth(c), 0) + (selectionEnabled ? 48 : 0) + (onEdit ? EDIT_COL : 0)
+  const flexWidth = tableWidth - fixedWidth
+  const innerWidth = Math.max(0, boxWidth - 2) // the table's 1px border on each side
+  const spread = innerWidth > tableWidth && flexWidth > 0 ? (innerWidth - fixedWidth) / flexWidth : 1
+  const shownWidth = (column: Column<TData, unknown>) => keepsWidth(column) ? columnWidth(column) : Math.floor(columnWidth(column) * spread)
+  const shownTableWidth = spread > 1 ? innerWidth : tableWidth
 
   React.useEffect(() => {
     if (!server && query.page > totalPages) setLocalQuery((current) => ({ ...current, page: totalPages }))
@@ -318,7 +333,7 @@ export function DataTable<TData, TValue = unknown>({
     }
   }, [server, query.page, totalPages, serverQuery, pagination?.page, isLoading, error, onQueryChange])
 
-  React.useEffect(() => { setRowSelection({}) }, [query.page, query.pageSize, query.search, query.sorting, query.filters])
+  React.useEffect(() => { setRowSelection({}) }, [query.page, query.pageSize, query.search, query.sorting, query.filters, pagination?.page, pagination?.limit])
   React.useEffect(() => {
     const selected = data.map((row, index) => ({ row, id: rowId(row, index) })).filter(({ id }) => rowSelection[id])
     const ids = selected.map(({ id }) => id)
@@ -339,6 +354,10 @@ export function DataTable<TData, TValue = unknown>({
     setSearchValue('')
     changeQuery({ search: '', sorting: [], filters: [] })
     onSearch?.('')
+  }
+  const goToPage = (nextPage: number) => {
+    if (server && !serverQuery) onPageChange?.(nextPage)
+    else changeQuery({ page: nextPage }, false)
   }
   const exportCsv = async () => {
     setExporting(true)
@@ -362,16 +381,16 @@ export function DataTable<TData, TValue = unknown>({
   }
 
   return (
-    <div className={cn('min-w-0 max-w-full space-y-4', className)} aria-busy={isLoading} data-table-id={tableId}>
+    <div className={cn('dt-shell min-w-0 max-w-full space-y-4 rounded-xl border border-border/70 bg-card p-4 shadow-[0_1px_3px_hsl(var(--foreground)/0.06),0_4px_16px_hsl(var(--foreground)/0.04)] sm:p-5', className)} aria-busy={isLoading} data-table-id={tableId}>
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         {searchable && (
           <div className="relative w-full min-w-0 sm:max-w-sm">
             <label htmlFor={searchId} className="sr-only">{searchPlaceholder}</label>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id={searchId} placeholder={searchPlaceholder} value={searchValue} onChange={(e) => setSearchValue(e.target.value)}
+            <Input id={searchId} placeholder={searchPlaceholder} value={searchValue} maxLength={server ? 200 : undefined} onChange={(e) => setSearchValue(e.target.value)}
               className="pl-9 pr-9" disabled={server && capabilities?.search === false} />
-            {searchValue && <button type="button" aria-label="Clear search" onClick={() => setSearchValue('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>}
+            {searchValue && !(server && capabilities?.search === false) && <button type="button" aria-label="Clear search" onClick={() => setSearchValue('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"><X className="h-4 w-4" /></button>}
           </div>
         )}
         {/* Date filter next to the search: every list with a date column (pick which date when it has several) */}
@@ -388,8 +407,8 @@ export function DataTable<TData, TValue = unknown>({
               <DropdownMenuLabel>Show, hide and reorder columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {leafColumns.map((column, index) => <div key={column.id} className="flex items-center gap-2 px-2 py-1">
-                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-                  <input type="checkbox" checked={column.getIsVisible()}
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
+                  <input type="checkbox" className="h-4 w-4 accent-primary" checked={column.getIsVisible()}
                     disabled={column.getIsVisible() && visibleColumns.length === 1 || !column.getCanHide()}
                     onChange={column.getToggleVisibilityHandler()} />
                   <span className="truncate">{columnLabel(column)}</span>
@@ -412,56 +431,66 @@ export function DataTable<TData, TValue = unknown>({
       </div>
 
       {server && !capabilities && <p className="text-xs text-muted-foreground">Header sorting is unavailable for this data source.</p>}
-      {query.sorting.length > 0 && <p className="text-xs text-muted-foreground" aria-live="polite">
+      {/* Not shown on screen (the header arrows show the sort); read out to screen readers when the sort changes */}
+      {query.sorting.length > 0 && <p className="sr-only" aria-live="polite">
         Sorted by {query.sorting.map((sort) => {
           const column = table.getColumn(sort.id)
           return `${column ? columnLabel(column) : sort.id} ${sort.desc ? 'descending' : 'ascending'}`
         }).join(', ')}. Shift-click a header to add another sort.
       </p>}
       {selectionEnabled && Object.values(rowSelection).some(Boolean) && <p className="text-xs text-muted-foreground" aria-live="polite">{Object.keys(rowSelection).filter((key) => rowSelection[key]).length} selected on this page</p>}
-      <div className="min-w-0 max-w-full [container-type:inline-size]">
+      <div ref={boxRef} className="min-w-0 max-w-full [container-type:inline-size]">
         {error ? <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-center">
           <p className="text-sm text-destructive">{error}</p>{onRetry && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>Try again</Button>}
-        </div> : isLoading ? <div className="flex min-h-48 items-center rounded-lg border border-border">
+        </div> : loadingFirst ? <div className="flex min-h-48 items-center rounded-lg border border-border">
           <MachineLoader label="Loading records..." size="sm" />
-        </div> : <Table containerClassName={stickyHeader ? 'print:overflow-visible' : undefined}
-          className="table-fixed" style={{ width: `max(100%, ${tableWidth}px)` }}>
-          <TableHeader className={stickyHeader ? 'sticky top-0 z-10 bg-muted shadow-sm' : undefined}>
-            {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id}>
-              {selectionEnabled && <TableHead className="w-12" style={{ width: 48 }}>
-                <input type="checkbox" aria-label="Select all rows on this page" checked={table.getIsAllPageRowsSelected()}
+        </div> : <div className="relative">
+          {refreshing && <div role="progressbar" aria-label="Loading records" className="dt-progress pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden rounded-t-lg" />}
+          <Table containerClassName={cn(stickyHeader && 'print:overflow-visible', 'transition-opacity duration-200', refreshing && 'opacity-60 [&_tbody]:pointer-events-none')}
+          className="table-fixed" style={{ width: spread > 1 ? `${shownTableWidth}px` : `max(100%, ${tableWidth}px)` }}>
+          <TableHeader className={cn('bg-muted', stickyHeader && 'sticky top-0 z-10 shadow-sm')}>
+            {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id} className="hover:bg-transparent">
+              {selectionEnabled && <TableHead className="w-12 px-3 align-middle" style={{ width: 48 }}>
+                <input type="checkbox" className="block h-4 w-4 accent-primary" aria-label="Select all rows on this page" checked={table.getIsAllPageRowsSelected()}
                   ref={(el) => { if (el) el.indeterminate = table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected() }}
                   onChange={table.getToggleAllPageRowsSelectedHandler()} />
               </TableHead>}
-              {headerGroup.headers.map((header) => {
+              {onEdit && <TableHead className="px-3 align-middle text-[13px] font-semibold normal-case tracking-[0.01em] text-foreground/70" style={{ width: EDIT_COL }}>Action</TableHead>}
+              {headerGroup.headers.filter((header) => header.column !== mergedActions).map((header) => {
                 const column = header.column, sorted = column.getIsSorted(), label = columnLabel(column)
                 return <TableHead key={header.id} colSpan={header.colSpan}
-                  style={{ width: columnWidth(column) }}
-                  className="relative h-auto min-w-0 px-2 py-2 align-top"
-                  aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}>
-                  {!header.isPlaceholder && <div className="flex min-h-7 min-w-0 items-center pr-2">
-                    {column.getCanSort() ? <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold uppercase tracking-wider hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  style={{ width: shownWidth(column) }}
+                  className="relative h-11 min-w-0 px-3 py-1.5 align-middle text-[13px] font-semibold normal-case leading-tight tracking-[0.01em] text-foreground/70"
+                  aria-sort={sorted && column.getSortIndex() === 0 ? sorted === 'asc' ? 'ascending' : 'descending' : undefined}>
+                  {!header.isPlaceholder && <div className="flex min-h-7 min-w-0 items-center pr-3">
+                    {column.getCanSort() ? <button type="button" className="group inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-left font-semibold hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                       title={`Sort ${label}. Shift-click to sort multiple columns.`}
                       onClick={(e) => column.toggleSorting(undefined, e.shiftKey)}>
-                      <span className="min-w-0 flex-1 break-words">{flexRender(column.columnDef.header, header.getContext())}</span>
-                      {sorted === 'asc' ? <ArrowUp className="h-3.5 w-3.5 shrink-0" /> : sorted === 'desc' ? <ArrowDown className="h-3.5 w-3.5 shrink-0" /> : <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />}
-                      {sorted && query.sorting.length > 1 && <span>{column.getSortIndex() + 1}</span>}
+                      <span className="min-w-0 break-words">{flexRender(column.columnDef.header, header.getContext())}</span>
+                      {/* ↑↓ pair: both soft when unsorted; the active direction bright, the other faded */}
+                      <span aria-hidden="true" className="inline-flex shrink-0 items-center -space-x-1">
+                        <ArrowUp data-sort-active={sorted === 'asc' || undefined} strokeWidth={2.25}
+                          className={cn('h-3.5 w-3.5', !sorted ? 'opacity-60 group-hover:opacity-100' : sorted === 'asc' ? 'text-primary' : 'opacity-30')} />
+                        <ArrowDown data-sort-active={sorted === 'desc' || undefined} strokeWidth={2.25}
+                          className={cn('h-3.5 w-3.5', !sorted ? 'opacity-60 group-hover:opacity-100' : sorted === 'desc' ? 'text-primary' : 'opacity-30')} />
+                      </span>
+                      {sorted && query.sorting.length > 1 && <span aria-hidden="true">{column.getSortIndex() + 1}</span>}
                     </button> : flexRender(column.columnDef.header, header.getContext())}
                   </div>}
-                  {column.getCanResize() && <div role="separator" aria-label={`Resize ${label}`} aria-orientation="vertical" aria-valuenow={column.getSize()}
-                    aria-valuemin={column.columnDef.minSize ?? 80} aria-valuemax={column.columnDef.maxSize ?? 800}
+                  {column.getCanResize() && <div role="separator" aria-label={`Resize ${label}`} aria-orientation="vertical" aria-valuenow={columnWidth(column)}
+                    aria-valuemin={Math.max(columnMinWidth(column), column.columnDef.minSize ?? 80)} aria-valuemax={column.columnDef.maxSize ?? 800}
                     tabIndex={0} onMouseDown={header.getResizeHandler()} onTouchStart={header.getResizeHandler()}
                     onDoubleClick={() => column.resetSize()} onKeyDown={(e) => {
                       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
                       e.preventDefault()
-                      setColumnSizing((current) => ({ ...current, [column.id]: Math.max(column.columnDef.minSize ?? 80,
-                        Math.min(column.columnDef.maxSize ?? 800, column.getSize() + (e.key === 'ArrowRight' ? 16 : -16))) }))
-                    }} className="absolute bottom-0 right-0 top-0 w-1 cursor-col-resize touch-none bg-transparent hover:bg-primary/40 focus-visible:bg-primary/40 print:hidden" />}
+                      setColumnSizing((current) => ({ ...current, [column.id]: Math.max(columnMinWidth(column), column.columnDef.minSize ?? 80,
+                        Math.min(column.columnDef.maxSize ?? 800, columnWidth(column) + (e.key === 'ArrowRight' ? 16 : -16))) }))
+                    }} className="absolute bottom-0 right-0 top-0 w-2 cursor-col-resize touch-none bg-transparent hover:bg-primary/20 focus-visible:bg-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring print:hidden" />}
                 </TableHead>
               })}
             </TableRow>)}
           </TableHeader>
-          <TableBody>
+          <TableBody className="[&_tr:nth-child(even)]:bg-transparent">
             {table.getRowModel().rows.length > 0 ? table.getRowModel().rows.map((row) => <TableRow key={row.id}
               data-state={row.getIsSelected() ? 'selected' : undefined}
               tabIndex={onRowClick ? 0 : undefined}
@@ -470,42 +499,55 @@ export function DataTable<TData, TValue = unknown>({
                 e.preventDefault()
                 onRowClick(row.original)
               } : undefined}
-              className={onRowClick ? 'cursor-pointer hover:bg-muted/50' : undefined}
+              className={cn('data-[state=selected]:!bg-primary/10', onRowClick && 'cursor-pointer hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]')}
               onClick={onRowClick ? (e) => {
                 const target = e.target
                 if (target instanceof Element && target.closest('a,button,input,select,textarea,[role="button"],[role="checkbox"],[role^="menuitem"],[data-no-row-click]')) return
                 onRowClick(row.original)
               } : undefined}>
-              {selectionEnabled && <TableCell className="w-12"><input type="checkbox" aria-label={`Select row ${row.index + 1}`}
+              {selectionEnabled && <TableCell className="w-12 px-3 align-middle"><input type="checkbox" className="block h-4 w-4 accent-primary" aria-label={`Select row ${row.index + 1}`}
                 checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} /></TableCell>}
-              {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className="break-words px-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
-            </TableRow>) : <TableRow><TableCell colSpan={Math.max(1, visibleColumns.length + (selectionEnabled ? 1 : 0))} className="h-32 text-center">
+              {onEdit && <TableCell className="px-3 py-1.5 align-middle">
+                {/* Icon buttons side by side; the focus outline only for keyboard use (not left behind after a click / menu) */}
+                <div className="flex items-center gap-1 [&_button:focus:not(:focus-visible)]:ring-0 [&_button:focus:not(:focus-visible)]:ring-offset-0 [&_button]:shrink-0">
+                  {(canEditRow?.(row.original) ?? true) && <Button type="button" variant="ghost" size="icon" aria-label="Edit" title="Edit"
+                    className="h-8 w-8 text-primary hover:bg-primary/10 hover:text-primary" onClick={() => onEdit(row.original)}>
+                    <SquarePen className="h-[18px] w-[18px]" />
+                  </Button>}
+                  {mergedActions && (() => {
+                    const cell = row.getVisibleCells().find((c) => c.column === mergedActions)
+                    return cell ? flexRender(cell.column.columnDef.cell, cell.getContext()) : null
+                  })()}
+                </div>
+              </TableCell>}
+              {row.getVisibleCells().filter((cell) => cell.column !== mergedActions).map((cell) => <TableCell key={cell.id} className="break-words px-3 py-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
+            </TableRow>) : <TableRow><TableCell colSpan={Math.max(1, shownColumns.length + (selectionEnabled ? 1 : 0) + (onEdit ? 1 : 0))} className="h-32 text-center">
               {/* Stays in view when the (empty) table is wider than a phone screen */}
               <div className="sticky left-4 flex w-[min(100%,calc(100cqw-2rem))] flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{emptyMessage}</p></div>
             </TableCell></TableRow>}
           </TableBody>
-        </Table>}
+        </Table></div>}
       </div>
-      {!error && <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+      {!error && !loadingFirst && <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          Showing {total ? Math.min((page - 1) * pageSize + 1, total) : 0}–{Math.min(page * pageSize, total)} of {total} results
+          Showing {total ? Math.min((page - 1) * pageSize + 1, total) : 0} to {Math.min(page * pageSize, total)} of {total} records
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-sm">Rows
-            <select aria-label="Rows per page" className="h-9 rounded-md border bg-card px-2 text-sm" value={pageSize}
-              disabled={server && !serverQuery} onChange={(e) => changeQuery({ pageSize: Number(e.target.value) })}>
-              {Array.from(new Set([...pageSizes, pageSize])).sort((a, b) => a - b).map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
-          </label>
-          <Button type="button" variant="outline" size="sm" disabled={page <= 1 || isLoading} onClick={() => {
-            if (server && !serverQuery) onPageChange?.(page - 1)
-            else changeQuery({ page: page - 1 }, false)
-          }}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button>
-          <span className="text-sm font-medium">Page {page} of {Math.max(1, totalPages)}</span>
-          <Button type="button" variant="outline" size="sm" disabled={page >= totalPages || isLoading} onClick={() => {
-            if (server && !serverQuery) onPageChange?.(page + 1)
-            else changeQuery({ page: page + 1 }, false)
-          }}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <TableSelect label="Rows per page" prefix="Records" value={String(pageSize)} disabled={server && !serverQuery}
+            options={Array.from(new Set([...pageSizes, pageSize])).sort((a, b) => a - b).map((size) => ({ value: String(size), label: String(size) }))}
+            onChange={(v) => changeQuery({ pageSize: Number(v) })} />
+          <nav aria-label="Table pagination" className="flex items-center gap-1.5">
+            <Button type="button" variant="outline" size="icon" className="border-primary/25 text-primary hover:bg-primary/5 disabled:border-border disabled:text-muted-foreground" aria-label="First page" title="First page"
+              disabled={page <= 1 || isLoading} onClick={() => goToPage(1)}><ChevronFirst className="h-4 w-4" /></Button>
+            <Button type="button" variant="outline" size="icon" className="border-primary/25 text-primary hover:bg-primary/5 disabled:border-border disabled:text-muted-foreground" aria-label="Previous page" title="Previous page"
+              disabled={page <= 1 || isLoading} onClick={() => goToPage(page - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+            <span aria-current="page" aria-label={`Page ${page} of ${totalPages}`}
+              className="inline-flex h-9 min-w-9 items-center justify-center rounded-md bg-primary px-2 text-sm font-medium text-primary-foreground">{page}</span>
+            <Button type="button" variant="outline" size="icon" className="border-primary/25 text-primary hover:bg-primary/5 disabled:border-border disabled:text-muted-foreground" aria-label="Next page" title="Next page"
+              disabled={page >= totalPages || isLoading} onClick={() => goToPage(page + 1)}><ChevronRight className="h-4 w-4" /></Button>
+            <Button type="button" variant="outline" size="icon" className="border-primary/25 text-primary hover:bg-primary/5 disabled:border-border disabled:text-muted-foreground" aria-label="Last page" title="Last page"
+              disabled={page >= totalPages || isLoading} onClick={() => goToPage(totalPages)}><ChevronLast className="h-4 w-4" /></Button>
+          </nav>
         </div>
       </div>}
     </div>

@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Check, Copy, Edit, KeyRound, MoreHorizontal, Plus, ShieldOff, UserCheck, UserX } from 'lucide-react'
+import { Check, Copy, KeyRound, MoreHorizontal, Plus, ShieldOff, UserCheck, UserX } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -126,9 +126,6 @@ export default function UserManagement() {
               <Button variant="ghost" size="icon" aria-label={`Actions for ${displayName(u)}`}><MoreHorizontal className="h-4 w-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => navigate(`/admin/users/${u.id}/edit`, { state: { user: u } })}>
-                <Edit className="mr-2 h-4 w-4" />Edit and photo
-              </DropdownMenuItem>
               {usesPin(u)
                 ? <DropdownMenuItem disabled={!u.isActive || !u.employeeId} onClick={() => setPinFor(u)}>
                     <KeyRound className="mr-2 h-4 w-4" />{u.employeeId ? (u.hasTabletPin ? 'Set new tablet PIN' : 'Set tablet PIN') : 'Tablet PIN: link an employee first'}
@@ -175,6 +172,7 @@ export default function UserManagement() {
       <p className="-mt-2 max-w-3xl text-xs text-muted-foreground">Office staff sign in with a password. Operators sign in on the tablet with a PIN, set from the row menu.</p>
 
       <DataTable
+        onEdit={(u) => navigate(`/admin/users/${u.id}/edit`, { state: { user: u } })}
         error={tableError0 ? String(tableError0) : undefined}
         onRetry={() => { void retryTable0() }}
         capabilities={data?.tableCapabilities}

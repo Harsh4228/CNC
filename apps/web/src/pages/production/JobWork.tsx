@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { AlertTriangle, FileText, Pencil } from 'lucide-react'
+import { AlertTriangle, FileText } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -112,9 +112,6 @@ function ChallanList() {
           <EwayBillButton url={`/production/job-work/challans/${row.original.id}/eway-bill`} className="inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs hover:bg-muted disabled:opacity-50" />
           {editable && row.original.status === 'OPEN' && !row.original.taskId && (
             <Button size="sm" onClick={() => setReceiving(row.original)}>Receive</Button>
-          )}
-          {editable && row.original.status === 'OPEN' && (
-            <Button size="sm" variant="ghost" onClick={() => setEditing(row.original)} aria-label={`Edit ${row.original.challanNo}`}><Pencil className="h-3.5 w-3.5" /></Button>
           )}
         </div>
       ),

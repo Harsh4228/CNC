@@ -176,7 +176,7 @@ function PieceView({ h }: { h: PieceHistory }) {
                   }
               },
               {
-                  id: 'minutesByActivity', header: "Time on this piece", accessorFn: (o) => o?.minutesByActivity, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                  id: 'minutesByActivity', header: "Time on this piece", accessorFn: (o) => Object.entries(o.minutesByActivity).map(([a, m]) => `${ACTIVITY_LABEL[a] ?? a} ${m} min`).join(' '), cell: ({ row: tableRow }) => {
                       const o = tableRow.original;
                       return <div className="py-2 text-xs">{Object.keys(o.minutesByActivity).length
                               ? Object.entries(o.minutesByActivity).map(([a, m]) => <span key={a} className="mr-2 inline-block">{ACTIVITY_LABEL[a] ?? a} {m} min</span>)

@@ -91,7 +91,7 @@ export default function DailyProductionReport() {
             <div className="overflow-x-auto">
               <><DataTable<NonNullable<typeof hourlySlots>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void refetch() }} tableId="pages-shopfloor-daily-production-report-detail-hourlyslots" data={hourlySlots ?? []} columns={[
                   {
-                      id: 'slot', header: "Time Slot", accessorFn: (row) => row?.slot, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      id: 'slot', header: "Time Slot", accessorFn: (row) => row?.slot, cell: ({ row: tableRow }) => {
                           const row = tableRow.original;
                           return <div className="border px-3 py-1.5 font-mono">{row.slot}</div>;
                       }

@@ -134,7 +134,7 @@ export function OperatorShiftReportBody({ r, title, shiftId, canBook }: { r: Ope
                         }
                     },
                     {
-                        id: 'minutes', header: "Time", accessorFn: (a) => a?.minutes, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                        id: 'minutes', header: "Time", accessorFn: (a) => a?.minutes, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                             const a = tableRow.original;
                             return <div className="text-right">{hm(a.minutes)}</div>;
                         }
@@ -204,7 +204,7 @@ export function OperatorShiftReportBody({ r, title, shiftId, canBook }: { r: Ope
                       }
                   },
                   {
-                      id: 'totalMin', header: "Time", accessorFn: (j) => j?.totalMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      id: 'totalMin', header: "Time", accessorFn: (j) => j?.totalMin, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                           const j = tableRow.original;
                           return <div className="text-right">{hm(j.totalMin)}</div>;
                       }
@@ -387,7 +387,7 @@ export function OperatorShiftReportBody({ r, title, shiftId, canBook }: { r: Ope
                       }
                   },
                   {
-                      id: 'minutes', header: "Time", accessorFn: (t) => t?.minutes, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                      id: 'minutes', header: "Time", accessorFn: (t) => t?.minutes, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                           const t = tableRow.original;
                           return <div className="text-right">{hm(t.minutes)}</div>;
                       }

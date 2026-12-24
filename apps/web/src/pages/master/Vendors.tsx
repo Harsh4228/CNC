@@ -3,12 +3,11 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Edit, MoreHorizontal } from 'lucide-react'
+import { Ban, CheckCircle2, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { PhoneLink, EmailLink, StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { editUrl } from '@/components/shared/DetailPage'
@@ -70,28 +69,12 @@ export default function Vendors() {
       id: 'actions',
       header: '',
       cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Row actions" onClick={(e) => e.stopPropagation()}>
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => navigate(`/master/vendors/${row.original.id}`)}>
-              <Eye className="mr-2 h-4 w-4" />View Details
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigate(editUrl(`/master/vendors/${row.original.id}`))}>
-              <Edit className="mr-2 h-4 w-4" />Edit
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => toggleMutation.mutate(row.original)}
-              className={row.original.isActive ? 'text-red-600' : 'text-green-600'}
-            >
-              {row.original.isActive ? 'Deactivate' : 'Activate'}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button variant="ghost" size="icon" disabled={toggleMutation.isPending}
+          className={row.original.isActive ? 'h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive' : 'h-8 w-8 text-[hsl(var(--brand-green))] hover:bg-[hsl(var(--brand-green)/0.1)]'}
+          aria-label={`${row.original.isActive ? 'Deactivate' : 'Activate'} ${row.original.name}`} title={row.original.isActive ? 'Deactivate' : 'Activate'}
+          onClick={() => toggleMutation.mutate(row.original)}>
+          {row.original.isActive ? <Ban className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+        </Button>
       ),
     },
   ]
@@ -105,7 +88,7 @@ export default function Vendors() {
         actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="vendors" /><Button onClick={() => navigate('/master/vendors/new')}><Plus className="mr-2 h-4 w-4" />New Vendor</Button></div>}
       />
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Vendor>(params => masterApi.getVendors({ ...params }))}
+      <DataTable onEdit={(r) => navigate(editUrl(`/master/vendors/${r.id}`))} error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Vendor>(params => masterApi.getVendors({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}

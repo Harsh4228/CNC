@@ -3,7 +3,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { AlertTriangle, Ban, CalendarClock, Plus, Edit, Eye, MoreHorizontal, PackageMinus, Ruler, Send, Warehouse } from 'lucide-react'
+import { AlertTriangle, Ban, CalendarClock, Plus, PackageMinus, Ruler, Send, Warehouse } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { KPICard } from '@/components/shared/KPICard'
 import { RecordThumb } from '@/components/master/CatalogForm'
@@ -14,7 +14,6 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { masterApi } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import type { Gauge } from '@/types'
@@ -73,18 +72,6 @@ export default function Gauges() {
     { accessorKey: 'lastCalibratedAt', header: 'Calibrated on', cell: ({ getValue }) => (getValue() ? formatDate(getValue() as string) : '—'), meta: { filterType: 'date' } },
     { accessorKey: 'nextCalibrationDue', header: 'Due date', cell: ({ getValue }) => formatDate(getValue() as string) , meta: { filterType: 'date' }},
     { accessorKey: 'calibrationStatus', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() as string} /> , meta: { filterType: 'select' }},
-    {
-      id: 'actions', header: 'Actions',
-      cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Row actions"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => navigate(`/master/gauges/${row.original.id}`)}><Eye className="mr-2 h-4 w-4" />View</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigate(`/master/gauges/${row.original.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-    },
   ]
 
   return (
@@ -126,7 +113,7 @@ export default function Gauges() {
             { accessorKey: 'value', header: 'Value', cell: ({ getValue }) => <span className="tabular-nums">{formatCurrency(getValue() as number)}</span> },
           ]} />
       ) : (
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Gauge>(params => masterApi.getGauges({ ...params }))}
+      <DataTable onEdit={(r) => navigate(`/master/gauges/${r.id}/edit`)} error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Gauge>(params => masterApi.getGauges({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}

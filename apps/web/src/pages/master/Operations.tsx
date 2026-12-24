@@ -4,12 +4,11 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Edit, Trash2, MoreHorizontal } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import type { Operation } from '@/types'
@@ -52,15 +51,12 @@ export default function Operations() {
     },
     { accessorKey: 'description', header: 'Description', cell: ({ getValue }) => <span className="text-muted-foreground text-sm">{(getValue() as string) || '-'}</span> },
     {
-      id: 'actions', header: 'Actions',
+      id: 'actions', header: '',
       cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Row actions"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => navigate(`/master/operations/${row.original.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
-            <DropdownMenuItem className="text-destructive" onClick={() => { setDeleting(row.original.id); setDeleteOpen(true) }}><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          aria-label={`Delete ${row.original.code}`} title="Delete" onClick={() => { setDeleting(row.original.id); setDeleteOpen(true) }}>
+          <Trash2 className="h-4 w-4" />
+        </Button>
       ),
     },
   ]
@@ -73,7 +69,7 @@ export default function Operations() {
         breadcrumbs={[{ label: 'Master Data' }, { label: 'Operations' }]}
         actions={<div className="flex flex-wrap gap-2"><MasterImportButton master="operations" /><Button onClick={() => navigate('/master/operations/new')}><Plus className="mr-2 h-4 w-4" />New Operation</Button></div>}
       />
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Operation>(params => masterApi.getOperations({ ...params }))}
+      <DataTable onEdit={(r) => navigate(`/master/operations/${r.id}/edit`)} error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Operation>(params => masterApi.getOperations({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}

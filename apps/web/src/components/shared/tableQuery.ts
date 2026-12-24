@@ -72,7 +72,15 @@ export function matchesTableFilter(value: unknown, filter: TableFilter): boolean
   return (!filter.value || day >= filter.value) && (!filter.to || day <= filter.to)
 }
 
+export function updateDateRange(from: string, to: string, changed: 'from' | 'to'): [string, string] {
+  if (from && to && from > to) return changed === 'from' ? [from, ''] : ['', to]
+  return [from, to]
+}
+
 export function compareTableValues(a: unknown, b: unknown, type: TableFilterType): number {
+  const leftEmpty = a === null || a === undefined || a === ''
+  const rightEmpty = b === null || b === undefined || b === ''
+  if (leftEmpty || rightEmpty) return leftEmpty === rightEmpty ? 0 : leftEmpty ? 1 : -1
   if (type === 'number') {
     const left = Number(a), right = Number(b)
     if (Number.isFinite(left) && Number.isFinite(right)) return left - right

@@ -4,7 +4,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Upload, CheckCircle, Download, History, Pencil, Star, Sparkles, MoreHorizontal } from 'lucide-react'
+import { Upload, CheckCircle, Download, History, Star, Sparkles, MoreHorizontal } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
@@ -124,7 +124,6 @@ export default function Drawings() {
               <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`More actions for ${r.drawingNo}`}><MoreHorizontal className="h-4 w-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => navigate(`/engineering/drawings/${r.id}/edit`)}><Pencil className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setRevise(r)}><Upload className="mr-2 h-4 w-4" />Upload new revision</DropdownMenuItem>
               {r.currentRevisionData?.filePath && (
                 <DropdownMenuItem onSelect={() => setExtracting(r)}><Sparkles className="mr-2 h-4 w-4" />Read dimensions with AI</DropdownMenuItem>
@@ -153,7 +152,7 @@ export default function Drawings() {
         </ScrollTabs>
       </Tabs>
 
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Drawing>(params => engineeringApi.getDrawings({ unassigned: tab === 'unassigned' || undefined, ...params }))}
+      <DataTable onEdit={(r) => navigate(`/engineering/drawings/${r.id}/edit`)} error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<Drawing>(params => engineeringApi.getDrawings({ unassigned: tab === 'unassigned' || undefined, ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

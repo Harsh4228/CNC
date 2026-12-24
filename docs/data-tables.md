@@ -30,7 +30,13 @@ permissions.
 
 The table provides one global search, ascending/descending header sorting,
 Shift-click multi-column sorting, page sizes 10/20/50/100 (default 20), totals,
-CSV export, sticky headers, and column visibility, order, and resizing controls.
+first/previous/next/last page controls, CSV export, sticky headers, and column
+visibility, order, and resizing controls.
+Sortable headers show a small ↑↓ pair right after the column name; the active direction turns navy (`text-primary`)
+and the other fades.
+Date columns can also be narrowed using a date range or a quick range. Changing
+one bound past the other clears the conflicting bound. Date ranges include
+both selected days and use UTC for timestamp comparisons, matching the API.
 There are no per-column search fields or filter rows.
 
 Local tables search, sort, paginate, and export the entire supplied array.
@@ -55,6 +61,63 @@ For computed accessors, set `id` explicitly. Column metadata can set:
 
 Action-only columns without accessors are excluded from CSV. Formula-like text
 is escaped to prevent spreadsheet formula execution.
+
+## How the table looks (do not restyle it per page)
+
+All of this lives in `DataTable.tsx`, `components/ui/table.tsx` and `index.css`. A page **never** adds its own colours,
+borders or header styles to a table; change the shared component (and this document) instead.
+
+- **Card**: the whole table (toolbar, table, footer) is a white card (`dt-shell` class: `rounded-xl border bg-card
+  p-4 shadow`) on the page tint. Inside a `Card` (`.bg-card`) or a dialog (`[role=dialog]`) the shell turns flat by a
+  rule in `index.css`, so there is never a card inside a card. Do not wrap a `DataTable` in another card to get a box.
+- **Header**: light gray (`bg-muted`), dark text (`text-foreground/70`, 13 px semibold, sentence case), sticky.
+- **Rows**: compact (`py-2`), thin dividers, hover tint; selected rows `bg-primary/10`.
+- **Footer**: "Showing 1 to 20 of 45 records", then the **Records** page-size box and first / previous / current /
+  next / last buttons (outlined with `border-primary/25`, current page solid `bg-primary`).
+- **Colours** only through theme tokens (`primary`, `muted`, `muted-foreground`, `card`, `border`, `foreground`).
+  Never hex values such as `#5d6eaa`: a hard-coded colour was tried once and removed because it broke the theme.
+
+## Dropdowns inside the table
+
+The table's own small dropdowns (Records, which date, quick date range) use `TableSelect` in `DataTable.tsx`, a thin
+wrapper over `@/components/ui/select` (Radix): the open list is the app's themed list, not the browser's native one.
+`prefix` puts a quiet label inside the box ("Records 20"). To add another table-level dropdown, use `TableSelect`;
+never a native `<select>` (its open list cannot be styled and looks out of place).
+
+Dropdowns in **forms** use `@/components/ui/select` (shadcn) through `FormField`; row action menus use
+`@/components/ui/dropdown-menu` (see below).
+
+## Edit button (pencil) and row actions
+
+A list whose rows can be edited passes `onEdit`; the table then shows an **Action** column first with a pencil
+(`SquarePen`) button. `canEditRow` hides the pencil on rows that may not be edited (e.g. old versions).
+
+```tsx
+<DataTable
+  {...tableQuery.tableProps}
+  columns={columns}
+  data={rows}
+  onEdit={canEdit('master/routings') ? (r) => navigate(editUrl(`/master/routings/${r.id}`)) : undefined}
+  canEditRow={(r) => r.isActive !== false}
+/>
+```
+
+- Pass `onEdit` only when the user may edit (permission check on the page); otherwise pass `undefined` and the
+  column disappears. The server still checks permission; the button is not security.
+- **One button per action**: when a list has the pencil, its `⋯` row menu (`DropdownMenu` in an `id: 'actions'`
+  column) must **not** also contain "Edit". The menu keeps the other actions (View, Deactivate, Reset PIN...).
+- The pencil does not trigger `onRowClick` (buttons are excluded from row clicks).
+- Lists wired today: Users, Vendors, Operations, Cost heads, Gauges, Routings, Employees, Drawings, Job work,
+  Fixtures. Other lists open the record on row click and have no edit action in the list.
+
+## Loading and reloading
+
+- First load (no rows yet): `MachineLoader` inside the table area.
+- Reload after sort / page / search / filter while rows are on screen: the rows **stay**, dimmed (`opacity-60`, not
+  clickable), and a thin moving line (`dt-progress`, `index.css`) runs over the header until the new rows arrive.
+  This is automatic: pass the query's `isLoading` as usual. Do not add your own spinner or `placeholderData` for
+  this, and do not show the full-page loader for a re-sort.
+- Errors still replace the table with the message and "Try again".
 
 ## Server lists
 
@@ -93,13 +156,14 @@ filters in both the list request and the export callback.
 
 `tableQuery` is a JSON query parameter containing `search`, ordered `sorting`
 entries (`id`, `desc`), and optional validated `filters`. `page`, `pageSize`, and
-the legacy `search` alias are sent separately. The shared UI currently exposes
-only global search and header sorting.
+the legacy `search` alias are sent separately. The shared UI exposes global
+search, header sorting, and date ranges.
 
-Server sorting is enabled only for IDs advertised by
+Server sorting and date filters are enabled only for IDs advertised by
 `tableCapabilities.columns`; `tableCapabilities.search` controls search support.
 The backend must apply the query before pagination and use the same predicates
-for rows and counts. Never sort or filter a server page locally.
+for rows and counts. Server search is limited to 200 characters. Never sort or
+filter a server page locally.
 
 The supported API route/field inventory and exclusions are documented in
 [`apps/api/docs/table-query.md`](../apps/api/docs/table-query.md). Complete-array

@@ -4,7 +4,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, Edit, Trash2, Wrench } from 'lucide-react'
+import { Plus, Trash2, Wrench } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -55,9 +55,6 @@ export default function FixtureAssets() {
       id: 'actions', header: 'Actions',
       cell: ({ row }) => (
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => navigate(`/toolroom/fixtures/${row.original.id}/edit`, { state: { row: row.original } })}>
-            <Edit className="mr-1 h-3 w-3" />Edit
-          </Button>
           <Button variant="destructive" size="sm" onClick={() => setDeleteId(row.original.id)}>
             <Trash2 className="h-3 w-3" />
           </Button>
@@ -81,7 +78,7 @@ export default function FixtureAssets() {
         <KPICard title="In Maintenance" value={maintenance} icon={Wrench} color="yellow" />
       </div>
 
-      <DataTable<any, unknown> error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => toolroomApi.getFixtures({ ...params }))}
+      <DataTable<any, unknown> onEdit={(r) => navigate(`/toolroom/fixtures/${r.id}/edit`, { state: { row: r } })} error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => toolroomApi.getFixtures({ ...params }))}
         columns={columns}
         data={allItems}
         isLoading={isLoading}

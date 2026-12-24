@@ -4,12 +4,11 @@ import { forwardRef, useImperativeHandle, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Edit, Trash2, MoreHorizontal } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { DataTable } from '@/components/shared/DataTable'
 import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
@@ -54,15 +53,12 @@ export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHead
     { accessorKey: 'defaultAmount', header: 'Default Amount', cell: ({ getValue }) => formatCurrency(Number(getValue() ?? 0)) , meta: { filterType: 'number' }},
     { accessorKey: 'isActive', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
     {
-      id: 'actions', header: 'Actions',
+      id: 'actions', header: '',
       cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Row actions"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => navigate(`/master/cost-heads/${row.original.id}/edit`)}><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
-            <DropdownMenuItem className="text-destructive" onClick={() => { setDeleting(row.original.id); setDeleteOpen(true) }}><Trash2 className="mr-2 h-4 w-4" />Deactivate</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          aria-label={`Deactivate ${row.original.name}`} title="Deactivate" onClick={() => { setDeleting(row.original.id); setDeleteOpen(true) }}>
+          <Trash2 className="h-4 w-4" />
+        </Button>
       ),
     },
   ]
@@ -72,7 +68,7 @@ export const CostHeadsPanel = forwardRef<CostHeadsPanelHandle>(function CostHead
       <p className="mb-4 text-sm text-muted-foreground">
         Charges that can be assigned to machines: electricity, maintenance, grease, coolant and more
       </p>
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<CostHead>(params => masterApi.getCostHeads({ ...params }))}
+      <DataTable onEdit={(r) => navigate(`/master/cost-heads/${r.id}/edit`)} error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<CostHead>(params => masterApi.getCostHeads({ ...params }))}
         columns={columns}
         data={data?.items || []}
         isLoading={isLoading}

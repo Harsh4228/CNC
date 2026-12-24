@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -27,18 +26,12 @@ interface FinishedGoodRow {
 }
 
 export default function FinishedGoods() {
-  const [search, setSearch] = useState('')
-
   const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
-    queryKey: ['finished-goods', search],
+    queryKey: ['finished-goods'],
     queryFn: () => dispatchApi.getFinishedGoods({}),
   })
 
   const allItems: FinishedGoodRow[] = Array.isArray(data) ? data : (data?.items || [])
-  const filteredItems = search
-    ? allItems.filter((g) => g.lotNo?.toLowerCase().includes(search.toLowerCase()) || g.status.toLowerCase().includes(search.toLowerCase()))
-    : allItems
-
   // KPI counts across all statuses come from the API
   const summary = Array.isArray(data) ? undefined : data?.summary
   const totalCount: number = summary?.total ?? allItems.length
@@ -52,13 +45,13 @@ export default function FinishedGoods() {
       cell: ({ getValue }) => <span className="font-mono font-medium">{(getValue() as string) || '—'}</span>,
     },
     {
-      accessorKey: 'itemId', header: 'Item',
+      id: 'item', accessorFn: (row) => [row.itemName, row.itemCode].filter(Boolean).join(' ') || row.itemId, header: 'Item',
       cell: ({ row }) => row.original.itemName
         ? <span><span className="font-medium">{row.original.itemName}</span> <span className="text-xs text-muted-foreground">{row.original.itemCode}</span></span>
         : <span className="font-mono text-xs text-muted-foreground">{row.original.itemId?.slice(0, 8)}…</span>,
     },
     {
-      accessorKey: 'woId', header: 'Batch',
+      id: 'batch', accessorFn: (row) => row.woNo ?? row.woId, header: 'Batch',
       cell: ({ row }) => <span className="font-mono text-xs text-muted-foreground">{row.original.woNo ?? `${row.original.woId?.slice(0, 8)}…`}</span>,
     },
     {
@@ -95,11 +88,10 @@ export default function FinishedGoods() {
 
       <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-dispatch-finished-goods"
         columns={columns}
-        data={filteredItems}
+        data={allItems}
         isLoading={isLoading}
         searchable
-        onSearch={setSearch}
-        searchPlaceholder="Search by lot or status…"
+        searchPlaceholder="Search finished goods…"
       />
     </div>
   )
