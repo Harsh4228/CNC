@@ -23,7 +23,11 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction
 ): void => {
-  console.error(`[ERROR] ${req.method} ${req.path}:`, err)
+  if (err instanceof AppError && err.statusCode >= 400 && err.statusCode < 500) {
+    console.warn(`[WARN] ${req.method} ${req.path}: ${err.statusCode}${err.code ? ` ${err.code}` : ''}`)
+  } else {
+    console.error(`[ERROR] ${req.method} ${req.path}:`, err)
+  }
 
   // Zod validation errors
   if (err instanceof ZodError) {
