@@ -2,16 +2,44 @@
 // a loop) and a repeat target. Every change hands back a whole new feature; nothing here touches the kernel.
 // Every number can be a plain number or an expression of the part's parameters, typed with a leading "=" ("=width/2").
 import { useContext, useState } from 'react'
-import { Input } from '@/components/ui/input'
+import { MousePointerClick } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
-import { type Feature, type Loop, type Profile, FEATURE_LABEL } from '@/lib/cad/cadDoc'
-import { type Field, LOOP_FIELDS, LOOP_KINDS, type LoopKind, defaultLoop, getAt, pathToText, pointsToText, setAt, textToPath, textToPoints } from '@/lib/cad/cadFields'
+import { type Feature, type Loop, type PlaneName, type Profile, FEATURE_LABEL } from '@/lib/cad/cadDoc'
+import { type Field, LOOP_FIELDS, LOOP_KINDS, type LoopKind, type PickWhat, defaultLoop, getAt, pathToText, pointsToText, setAt, textToPath, textToPoints } from '@/lib/cad/cadFields'
 import { dropExprUnder } from '@/lib/cad/cadParams'
 import { FeatureCtx, Num } from './CadNum'
+import { PickCtx } from './CadPickCtx'
 import { SketchEditor } from './CadSketchEditor'
 import { rectTemplate } from '@/lib/cad/cadSketchEdit'
+
+/** Edges or faces clicked in the view: how many, the button that starts / ends picking, and Clear */
+function PickField({ path, label, what, value, readOnly, onClear }: { path: string; label: string; what: PickWhat; value: unknown; readOnly: boolean; onClear: () => void }) {
+  const pc = useContext(PickCtx)
+  const n = what === 'FACE' ? (value ? 1 : 0) : Array.isArray(value) ? value.length : 0
+  const on = pc?.active === path
+  const text = what === 'FACE' ? (n ? 'Face picked' : 'No face picked yet') : `${n} ${what === 'EDGES' ? 'edge' : 'face'}${n === 1 ? '' : 's'} picked`
+  return (
+    <div className="space-y-1.5 rounded-md border p-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm">{label}</span>
+        <span className={`text-xs ${n ? 'font-medium text-blue-700' : 'text-muted-foreground'}`}>{text}</span>
+      </div>
+      {!readOnly && pc && (
+        <div className="flex items-center gap-3">
+          <Button type="button" size="sm" variant={on ? 'default' : 'outline'} disabled={!pc.can && !on} onClick={() => on ? pc.stop() : pc.start(path, what)}>
+            <MousePointerClick className="mr-1.5 h-3.5 w-3.5" />{on ? 'Done picking' : 'Pick in the view'}
+          </Button>
+          {n > 0 && <button type="button" className="text-xs underline" onClick={onClear}>Clear</button>}
+        </div>
+      )}
+      {pc && !pc.can && <p className="text-xs text-muted-foreground">Nothing to pick on yet: add a solid before this feature.</p>}
+      {on && <p className="text-xs text-muted-foreground">{what === 'EDGES' ? 'Click edges in the view to add or remove them.' : what === 'FACES' ? 'Click faces in the view to add or remove them.' : 'Click one flat face in the view.'} Esc ends.</p>}
+    </div>
+  )
+}
 
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 
@@ -66,24 +94,42 @@ function LoopEditor({ loop, path, onChange, readOnly }: { loop: Loop; path: stri
   )
 }
 
-function ProfileEditor({ profile, path, onChange, readOnly }: { profile: Profile; path: string; onChange: (p: Profile) => void; readOnly: boolean }) {
+function ProfileEditor({ profile, path, onChange, readOnly, on = false }: { profile: Profile; path: string; onChange: (p: Profile) => void; readOnly: boolean; on?: boolean }) {
   const ctx = useContext(FeatureCtx)
+  const pc = useContext(PickCtx)
+  // "A flat face I click" is chosen before a face is picked: remember the choice until then
+  const [wantFace, setWantFace] = useState(false)
   // Removing a hole renumbers the ones after it: their expressions would point at the wrong loops
   const removeInner = (i: number) => {
     const inner = (profile.inner ?? []).filter((_, j) => j !== i)
     if (ctx) ctx.onChange(dropExprUnder(setAt(ctx.feature, `${path}.inner`, inner), `${path}.inner`))
     else onChange({ ...profile, inner })
   }
+  const onFace = wantFace || !!profile.face
+  const where = onFace ? 'FACE' : profile.datum !== undefined ? `datum:${profile.datum}` : profile.plane
+  const place = (v: string) => {
+    const { datum: _d, face: _f, ...rest } = profile
+    if (v === 'FACE') { setWantFace(true); onChange(rest); pc?.start(`${path}.face`, 'FACE'); return }
+    setWantFace(false)
+    if (pc?.active === `${path}.face`) pc.stop()
+    onChange(v.startsWith('datum:') ? { ...rest, datum: v.slice(6) } : { ...rest, plane: v as PlaneName })
+  }
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
         <FormField label="Plane">
-          <select className={sel} value={profile.plane} disabled={readOnly} onChange={e => onChange({ ...profile, plane: e.target.value as Profile['plane'] })}>
+          <select className={sel} value={where} disabled={readOnly} onChange={e => place(e.target.value)}>
             <option value="XY">XY (top)</option><option value="XZ">XZ (front)</option><option value="YZ">YZ (side)</option>
+            {on && pc?.datums.map(d => <option key={d.id} value={`datum:${d.id}`}>{d.label}</option>)}
+            {on && <option value="FACE">A flat face I click</option>}
           </select>
         </FormField>
-        <FormField label="Offset (mm)"><Num path={`${path}.offset`} disabled={readOnly} value={profile.offset} /></FormField>
+        <FormField label={where === profile.plane ? 'Offset (mm)' : 'Offset along its normal (mm)'}><Num path={`${path}.offset`} disabled={readOnly} value={profile.offset} /></FormField>
       </div>
+      {onFace && (
+        <PickField path={`${path}.face`} label="Face (0,0 is its middle)" what="FACE" value={profile.face} readOnly={readOnly}
+          onClear={() => { const { face: _f, ...rest } = profile; onChange(rest) }} />
+      )}
       {/* The outline comes either from typed shapes or from a sketch held by constraints */}
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm">Constrained sketch (dimensions and rules)</span>
@@ -119,7 +165,7 @@ export function FeatureForm({ feature, fields, earlier, readOnly, onChange }: {
           case 'number':
             return (
               <FormField key={f.path} label={f.unit ? `${f.label} (${f.unit})` : f.label}>
-                <Num path={f.path} disabled={readOnly} min={f.min} step={f.step} empty={f.path === 'draft' || f.path === 'twist' || f.path === 'cx' || f.path === 'cy' || f.path === 'offset'} value={value as number | undefined} />
+                <Num path={f.path} disabled={readOnly} min={f.min} step={f.step} empty={f.path === 'draft' || f.path === 'twist' || f.path === 'cx' || f.path === 'cy' || f.path === 'offset' || (f.path === 'angle' && feature.type === 'DATUM')} value={value as number | undefined} />
               </FormField>
             )
           case 'through':
@@ -158,7 +204,7 @@ export function FeatureForm({ feature, fields, earlier, readOnly, onChange }: {
             return (
               <div key={f.path} className="space-y-1">
                 <span className="text-sm font-medium">{f.label}</span>
-                <ProfileEditor readOnly={readOnly} profile={value as Profile} path={f.path} onChange={p => set(f.path, p)} />
+                <ProfileEditor readOnly={readOnly} profile={value as Profile} path={f.path} on={f.on} onChange={p => set(f.path, p)} />
               </div>
             )
           case 'loop':
@@ -177,6 +223,10 @@ export function FeatureForm({ feature, fields, earlier, readOnly, onChange }: {
                 </select>
               </FormField>
             )
+          case 'pick':
+            if (f.when && getAt(feature, f.when.path) !== f.when.is) return null
+            return <PickField key={f.path} path={f.path} label={f.label} what={f.what} value={value} readOnly={readOnly}
+              onClear={() => set(f.path, f.what === 'FACE' ? undefined : [])} />
         }
       })}
     </div>

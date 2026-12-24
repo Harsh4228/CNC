@@ -102,6 +102,36 @@ describe('CAD model document', () => {
     expect(bad(s => ({ ...s, points: Array.from({ length: 201 }, (_, i) => ({ id: `p${i}`, x: 0, y: 0 })) }))).toBe(false)
     expect(bad(s => ({ ...s, constraints: Array.from({ length: 401 }, (_, i) => ({ id: `k${i}`, t: 'HORIZONTAL', e: 'l1' })) }))).toBe(false)
   })
+  test('keeps picked edges and faces, datum planes, drafts and sketches on a face', () => {
+    const edge = { kind: 'LINE', at: [20, 10, 5], u: [1, 1, 0.5], dir: [0, 0, 1], len: 10 }
+    const face = { kind: 'PLANE', at: [0, 0, 10], u: [0.5, 0.5, 1], normal: [0, 0, 1] }
+    const doc = {
+      version: 1, features: [
+        block,
+        { id: 'd', type: 'DATUM', base: 'XY', offset: 20, angle: 15, about: 'Y' },
+        { id: 'd2', type: 'DATUM', base: 'FACE', face, offset: 0 },
+        { id: 'e', type: 'EXTRUDE', profile: { ...block.profile, datum: 'd' }, depth: 5, mode: 'ADD', reverse: true },
+        { id: 'e2', type: 'EXTRUDE', profile: { ...block.profile, face }, depth: 2, mode: 'CUT' },
+        { id: 'f', type: 'FILLET', radius: 1, edges: 'PICKED', picked: [edge] },
+        { id: 'ch', type: 'CHAMFER', distance: 1, edges: 'PICKED', picked: [edge, { kind: 'CIRCLE', at: [0, 0, 10], u: [0.5, 0.5, 1], dir: [0, 0, -1], len: 25.1 }] },
+        { id: 'sh', type: 'SHELL', thickness: 1, open: 'PICKED', faces: [face] },
+        { id: 'dr', type: 'DRAFT', angle: 3, faces: [face], plane: 'XY', offset: 0 },
+        { id: 'ho', type: 'HOLE', x: 2, y: 3, dia: 5, depth: 4, face: 'PICKED', on: face },
+      ],
+    }
+    const r = cadDocSchema.safeParse(doc)
+    expect(r.success).toBe(true)
+    // nothing picked is dropped on the way in
+    expect(JSON.stringify(r.success && r.data)).toBe(JSON.stringify(doc))
+    const with_ = (f: object) => cadDocSchema.safeParse({ version: 1, features: [block, f] }).success
+    expect(with_({ id: 'f', type: 'FILLET', radius: 1, edges: 'PICKED', picked: [{ ...edge, kind: 'ARC' }] })).toBe(false)
+    expect(with_({ id: 'f', type: 'FILLET', radius: 1, edges: 'PICKED', picked: [{ ...edge, dir: [0, 0, 5] }] })).toBe(false)
+    expect(with_({ id: 'f', type: 'FILLET', radius: 1, edges: 'PICKED', picked: Array.from({ length: 201 }, () => edge) })).toBe(false)
+    expect(with_({ id: 'dr', type: 'DRAFT', angle: 50, faces: [face], plane: 'XY', offset: 0 })).toBe(false)
+    expect(with_({ id: 'd', type: 'DATUM', base: 'XY', offset: 0, angle: 400 })).toBe(false)
+    expect(with_({ id: 'd', type: 'DATUM', base: 'TOP', offset: 0 })).toBe(false)
+    expect(with_({ id: 'e', type: 'EXTRUDE', profile: { ...block.profile, face: { ...face, at: [0, 0] } }, depth: 1, mode: 'ADD' })).toBe(false)
+  })
   test('a saved model needs a name', () => {
     expect(cadModelSchema.safeParse({ name: '', doc: { version: 1, features: [] } }).success).toBe(false)
     expect(cadModelSchema.safeParse({ name: 'Bracket', doc: { version: 1, features: [] } }).success).toBe(true)

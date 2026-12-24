@@ -31,19 +31,31 @@ export type Field =
   | { path: string; label: string; kind: 'bool' }
   /** A number where empty means "through" */
   | { path: string; label: string; kind: 'through'; unit?: string }
-  | { path: string; label: string; kind: 'profile' }
+  /** `on`: the sketch may also go on a datum plane or a picked face (extrudes and lofts) */
+  | { path: string; label: string; kind: 'profile'; on?: boolean }
   | { path: string; label: string; kind: 'loop' }
   /** One of the earlier features (patterns and mirrors repeat it) */
   | { path: string; label: string; kind: 'ref' }
+  /**
+   * Edges or faces clicked in the 3D view (a list), or one flat face. Shown only while the field at `when.path` holds
+   * `when.is` (edges: "Edges I click").
+   */
+  | { path: string; label: string; kind: 'pick'; what: PickWhat; when?: { path: string; is: string } }
+
+/** What a pick field takes: several edges, several faces, or one flat face */
+export type PickWhat = 'EDGES' | 'FACES' | 'FACE'
 
 const opts = (...v: string[]) => v.map(x => ({ value: x, label: x }))
 const MODE: Field = { path: 'mode', label: 'Adds or cuts', kind: 'select', options: [
   { value: 'ADD', label: 'Adds material' }, { value: 'CUT', label: 'Cuts material' }, { value: 'INTERSECT', label: 'Keeps only the overlap' },
 ] }
 const EDGES: Field = { path: 'edges', label: 'Edges', kind: 'select', options: [
+  { value: 'PICKED', label: 'Edges I click in the view' },
   { value: 'ALL', label: 'All edges' }, { value: 'VERTICAL', label: 'Vertical edges' }, { value: 'HORIZONTAL', label: 'Edges across' },
   { value: 'TOP', label: 'Top edges' }, { value: 'BOTTOM', label: 'Bottom edges' }, { value: 'CIRCULAR', label: 'Round edges' },
 ] }
+const PICKED_EDGES: Field = { path: 'picked', label: 'Edges', kind: 'pick', what: 'EDGES', when: { path: 'edges', is: 'PICKED' } }
+const PLANES = [{ value: 'XY', label: 'XY (top)' }, { value: 'XZ', label: 'XZ (front)' }, { value: 'YZ', label: 'YZ (side)' }]
 const AXIS: Field = { path: 'axis', label: 'Axis', kind: 'select', options: opts('X', 'Y', 'Z') }
 const XYZ: Field[] = [
   { path: 'cx', label: 'X', kind: 'number', unit: 'mm' }, { path: 'cy', label: 'Y', kind: 'number', unit: 'mm' }, { path: 'cz', label: 'Z', kind: 'number', unit: 'mm' },
@@ -51,8 +63,9 @@ const XYZ: Field[] = [
 
 export const FIELDS: Record<FeatureType, Field[]> = {
   EXTRUDE: [
-    { path: 'profile', label: 'Sketch', kind: 'profile' }, { path: 'depth', label: 'Depth', kind: 'number', min: 0.001, unit: 'mm' },
-    { path: 'symmetric', label: 'Both sides of the sketch', kind: 'bool' }, { path: 'draft', label: 'Draft angle', kind: 'number', unit: '°' },
+    { path: 'profile', label: 'Sketch', kind: 'profile', on: true }, { path: 'depth', label: 'Depth', kind: 'number', min: 0.001, unit: 'mm' },
+    { path: 'symmetric', label: 'Both sides of the sketch', kind: 'bool' }, { path: 'reverse', label: 'Other way', kind: 'bool' },
+    { path: 'draft', label: 'Draft angle', kind: 'number', unit: '°' },
     { path: 'twist', label: 'Twist', kind: 'number', unit: '°' }, MODE,
   ],
   REVOLVE: [
@@ -60,11 +73,12 @@ export const FIELDS: Record<FeatureType, Field[]> = {
   ],
   SWEEP: [{ path: 'profile', label: 'Section', kind: 'profile' }, { path: 'path', label: 'Path (on the XY plane)', kind: 'loop' }, MODE],
   LOFT: [
-    { path: 'sections.0', label: 'First section', kind: 'profile' }, { path: 'sections.1', label: 'Second section', kind: 'profile' },
+    { path: 'sections.0', label: 'First section', kind: 'profile', on: true }, { path: 'sections.1', label: 'Second section', kind: 'profile', on: true },
     { path: 'ruled', label: 'Straight sides', kind: 'bool' }, MODE,
   ],
   HOLE: [
-    { path: 'face', label: 'From the', kind: 'select', options: [{ value: 'TOP', label: 'Top face' }, { value: 'BOTTOM', label: 'Bottom face' }] },
+    { path: 'face', label: 'From the', kind: 'select', options: [{ value: 'TOP', label: 'Top face' }, { value: 'BOTTOM', label: 'Bottom face' }, { value: 'PICKED', label: 'A flat face I click' }] },
+    { path: 'on', label: 'Face (X and Y run across it from its middle)', kind: 'pick', what: 'FACE', when: { path: 'face', is: 'PICKED' } },
     { path: 'x', label: 'X', kind: 'number', unit: 'mm' }, { path: 'y', label: 'Y', kind: 'number', unit: 'mm' },
     { path: 'thread', label: 'Tapped (thread size sets the diameter)', kind: 'select', options: [{ value: '', label: 'Plain hole' }, ...THREADS.map(t => ({ value: t.name, label: `${t.name} — drill Ø${t.tapDrill}` }))] },
     { path: 'dia', label: 'Diameter', kind: 'number', min: 0.001, unit: 'mm' }, { path: 'depth', label: 'Depth (empty = through)', kind: 'through', unit: 'mm' },
@@ -74,9 +88,26 @@ export const FIELDS: Record<FeatureType, Field[]> = {
   BOX: [...XYZ, { path: 'w', label: 'Width (X)', kind: 'number', min: 0.001, unit: 'mm' }, { path: 'l', label: 'Length (Y)', kind: 'number', min: 0.001, unit: 'mm' }, { path: 'h', label: 'Height (Z)', kind: 'number', min: 0.001, unit: 'mm' }, MODE],
   CYLINDER: [...XYZ, { path: 'r', label: 'Radius', kind: 'number', min: 0.001, unit: 'mm' }, { path: 'h', label: 'Height', kind: 'number', min: 0.001, unit: 'mm' }, AXIS, MODE],
   SPHERE: [...XYZ, { path: 'r', label: 'Radius', kind: 'number', min: 0.001, unit: 'mm' }, MODE],
-  FILLET: [{ path: 'radius', label: 'Radius', kind: 'number', min: 0.001, unit: 'mm' }, EDGES],
-  CHAMFER: [{ path: 'distance', label: 'Distance', kind: 'number', min: 0.001, unit: 'mm' }, EDGES],
-  SHELL: [{ path: 'thickness', label: 'Wall thickness', kind: 'number', min: 0.001, unit: 'mm' }, { path: 'open', label: 'Open face', kind: 'select', options: [{ value: 'TOP', label: 'Top' }, { value: 'BOTTOM', label: 'Bottom' }] }],
+  FILLET: [{ path: 'radius', label: 'Radius', kind: 'number', min: 0.001, unit: 'mm' }, EDGES, PICKED_EDGES],
+  CHAMFER: [{ path: 'distance', label: 'Distance', kind: 'number', min: 0.001, unit: 'mm' }, EDGES, PICKED_EDGES],
+  SHELL: [
+    { path: 'thickness', label: 'Wall thickness', kind: 'number', min: 0.001, unit: 'mm' },
+    { path: 'open', label: 'Open face', kind: 'select', options: [{ value: 'TOP', label: 'Top' }, { value: 'BOTTOM', label: 'Bottom' }, { value: 'PICKED', label: 'Faces I click in the view' }] },
+    { path: 'faces', label: 'Open faces', kind: 'pick', what: 'FACES', when: { path: 'open', is: 'PICKED' } },
+  ],
+  DRAFT: [
+    { path: 'angle', label: 'Draft angle', kind: 'number', unit: '°' },
+    { path: 'faces', label: 'Faces to tilt', kind: 'pick', what: 'FACES' },
+    { path: 'plane', label: 'Pull along the normal of', kind: 'select', options: PLANES },
+    { path: 'offset', label: 'Plane offset (faces keep their size there)', kind: 'number', unit: 'mm' },
+  ],
+  DATUM: [
+    { path: 'base', label: 'Starts on', kind: 'select', options: [...PLANES, { value: 'FACE', label: 'A flat face I click' }] },
+    { path: 'face', label: 'Face', kind: 'pick', what: 'FACE', when: { path: 'base', is: 'FACE' } },
+    { path: 'offset', label: 'Offset along its normal', kind: 'number', unit: 'mm' },
+    { path: 'angle', label: 'Tilt', kind: 'number', unit: '°' },
+    { path: 'about', label: 'Tilt about its', kind: 'select', options: [{ value: 'X', label: 'X axis' }, { value: 'Y', label: 'Y axis' }] },
+  ],
   PATTERN_LINEAR: [
     { path: 'of', label: 'Repeat', kind: 'ref' }, { path: 'count', label: 'Count', kind: 'number', min: 2, step: 1 },
     { path: 'dx', label: 'Step X', kind: 'number', unit: 'mm' }, { path: 'dy', label: 'Step Y', kind: 'number', unit: 'mm' }, { path: 'dz', label: 'Step Z', kind: 'number', unit: 'mm' },
@@ -112,6 +143,8 @@ export function newFeature(type: FeatureType, doc: CadDoc, id = newFeatureId()):
     case 'FILLET': return { ...b, type, radius: 2, edges: 'VERTICAL' }
     case 'CHAMFER': return { ...b, type, distance: 1, edges: 'TOP' }
     case 'SHELL': return { ...b, type, thickness: 2, open: 'TOP' }
+    case 'DRAFT': return { ...b, type, angle: 3, faces: [], plane: 'XY', offset: 0 }
+    case 'DATUM': return { ...b, type, base: 'XY', offset: 20 }
     case 'PATTERN_LINEAR': return { ...b, type, of: lastRepeatable, count: 3, dx: 10, dy: 0, dz: 0 }
     case 'PATTERN_CIRCULAR': return { ...b, type, of: lastRepeatable, count: 4, axis: 'Z', angle: 360 }
     case 'MIRROR': return { ...b, type, of: lastRepeatable, plane: 'YZ' }

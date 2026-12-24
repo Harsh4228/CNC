@@ -17,8 +17,8 @@ Replicad library, running in a Web Worker in the browser; the server only stores
 ## Features
 Sketch loops: rectangle (corner radius), circle, ellipse, regular polygon, slot, polygon by points, path (line, arc, spline).
 Features: extrude (draft, twist, both sides, cut), revolve, sweep along a path, loft (two sections), hole (through, blind,
-counterbore, countersink, from top or bottom), block, cylinder, sphere, fillet, chamfer, shell, linear and circular
-pattern, mirror, move, rotate, scale. Hide a feature, reorder, undo and redo.
+counterbore, countersink, from top or bottom or a picked face), block, cylinder, sphere, fillet, chamfer, shell, draft,
+datum plane, linear and circular pattern, mirror, move, rotate, scale. Hide a feature, reorder, undo and redo.
 
 ### Parameters and expressions
 Name a size once (**Parameters** under the feature list: `width = 40`, `half = width / 2`; each may use the ones above it)
@@ -66,6 +66,31 @@ with an independent parser (same entity counts, layers and arc angles). `lib/cad
 Replicad names its cameras the other way round from drawing practice (its `top` looks from below); `projectViews` documents the
 planes used and a test with an off-centre boss guards the orientation.
 
+### Picking edges and faces in the view
+Fillet and chamfer can take **Edges I click in the view**, shell **Faces I click** (the faces left open), **Draft** the faces
+to tilt, and a hole **A flat face I click**. *Pick in the view* starts picking: the part is shown **as it was before this
+feature** (the edges and faces the feature works on), the edge or face under the mouse lights orange, a click (not a drag,
+which still turns the view) adds it in blue, a second click takes it away. *Done picking* or Esc ends it; *Make STEP* and *2D
+drawing* wait until then. An edge hidden behind a face cannot be picked.
+
+A pick is kept as **where** the edge or face was — its kind (line, circle, flat, round), its middle, its place inside the
+part's box, its direction or outward normal — not as a kernel id, because the kernel numbers edges afresh on every rebuild
+(`lib/cad/cadPick.ts`). Each build takes the nearest edge / face of the same kind and direction (within about 10°), measured
+in millimetres or by place in the box, whichever is nearer: so the right-hand edge stays picked when the part gets wider,
+and the top face is never taken for the bottom one. If nothing is near enough (a quarter of the part's size), the feature
+says the pick is gone and asks to pick again; the part before it still builds.
+
+### Datum planes, sketches on a face, draft
+**Datum plane** (Add a feature → Reference) starts on XY, XZ, YZ or a picked flat face, moves along its normal and can tilt
+about its own X or Y axis. It adds no material and shows as a see-through square. An extrude's or loft's sketch can then go
+on an earlier datum plane or straight **on a picked flat face**: 0,0 is the face's middle (the middle of its outline, so a
+hole cut in the face later does not move it), X runs along the model's X — or level across an upright face, so on the front
+face X is to the right and Y up. An extrude goes along the plane's normal; a **cut** sketched on a face goes into the solid;
+**Other way** turns either round. Revolve and sweep sketches stay on XY / XZ / YZ (their axis is given in model X, Y, Z).
+A hole **on a picked face** is drilled square into it, with X, Y measured across the face from its middle; through holes,
+counterbores and countersinks work as on the top face. **Draft** tilts the picked faces by an angle (positive leans them in,
+like a mould draft) about a neutral plane, where they keep their size.
+
 ### Stop marker (rollback)
 The flag on a feature row builds the part only up to that feature; the later ones wait, unchanged and not an error. A new
 feature added while a marker is set goes right after it and the marker moves onto it. *Make STEP for CAM* is off while a
@@ -95,20 +120,27 @@ the sheet inside its frame on every size).
 fillet, loft, sweep, patterns, mirror, scale), STEP and mesh output, and that failures are reported per feature.
 `cadSlice2.test.ts` (real kernel): intersect, tapped holes, geometry driven by parameters, failing expressions, the stop
 marker. `cadParams.test.ts`: the expression parser (precedence, functions, errors, no code execution), parameter order,
-thread table. `apps/api/tests/cadModel.test.ts`: the saved-tree checks for parameters, expressions, thread sizes and the marker.
+thread table. `apps/api/tests/cadModel.test.ts`: the saved-tree checks for parameters, expressions, thread sizes and the marker,
+and that picked edges / faces, datum planes and drafts are kept whole.
+`cadPick.test.ts` (finding picks again after the part changes, toggling, frames, the view's hit tests), `cadSlice6.test.ts`
+(real kernel: picked fillet / chamfer / shell / draft against hand sums, a pick surviving a wider part, a lost pick reported,
+datum planes, sketches and countersunk holes on picked faces) and `CadPickForm.test.tsx` (the pick fields and plane choices
+rendered). Picking was also driven in headless Chrome with real mouse events on the real worker: edges picked, unpicked,
+a drag ignored, a face picked, and the fillet and boss built from those picks matched the hand sums.
 
 ## Not done / limits
-- **Not run in a browser or against a database.** The screen, the worker in a real browser and migration 0133 were not
-  exercised (no local Postgres, and never test on production).
+- **Not run against a database.** The kernel worker, the 3D view, picking, the drawing dialog and the weight panel ran in
+  headless Chrome on test pages; the full screen with a real login, saving to the server and migration 0133 were not
+  exercised locally (no local Postgres, and never test on production).
 - Drawings have no section views, detail views, tolerances on individual dimensions, surface-finish or GD&T symbols, bills of
   material or balloons; dimensions are the overall size and the hole positions and diameters only (no slots, steps or chamfers
   yet). The sheet is a standard one, not a user template.
-- Sketches are edited in tables, not by drawing on the picture or on a face of the model; no trim / extend / offset /
-  project / sketch fillet; no splines or ellipses in a constrained sketch (use the plain loops for those); no datum planes
-  or sketching on a face (planes are XY / XZ / YZ with an offset). The solver is a local one: a sketch that can be flipped
-  (an arc the other way round) stays on the side where it was typed. No picking edges or faces on the
-  model: fillet and chamfer choose edges by a rule (all, vertical, top ...).
-- Loft joins exactly two sections. Sweep needs the path on the XY plane. Shell opens the top or bottom face only.
+- Sketches are edited in tables, not by drawing on the picture; no trim / extend / offset / project / sketch fillet; no
+  splines or ellipses in a constrained sketch (use the plain loops for those). The solver is a local one: a sketch that can
+  be flipped (an arc the other way round) stays on the side where it was typed. No datum axes or points, no datum plane
+  through an edge or three points. A pick is found again by place and direction: a change that moves an edge further than a
+  quarter of the part, or makes two edges look alike, needs a fresh pick.
+- Loft joins exactly two sections. Sweep needs the path on the XY plane.
 - A pattern or mirror repeats a shape-making feature, not a fillet.
-- No assemblies, 2D drawings, surfacing, sheet metal, simulation or analysis. See the NX feature list in the chat.
+- No assemblies, surfacing, sheet metal, simulation or analysis. See the NX feature list in the chat.
 - LGPL-2.1: OpenCascade is LGPL; check with your legal adviser before selling.

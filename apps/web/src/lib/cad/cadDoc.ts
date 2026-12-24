@@ -7,6 +7,15 @@ import { tapDrillOf } from './cadThreads'
 
 export type PlaneName = 'XY' | 'XZ' | 'YZ'
 export type Pt = [number, number]
+export type V3 = [number, number, number]
+
+/**
+ * An edge picked in the view, kept as where it was: kind, middle (`at`), place inside the part's box (`u`, 0 to 1 per
+ * axis), a line's direction or a circle's axis, and length. Each build finds it again (cadPick.ts), as kernel ids change.
+ */
+export interface EdgeRef { kind: 'LINE' | 'CIRCLE' | 'OTHER'; at: V3; u: V3; dir?: V3; len: number }
+/** A face picked in the view: kind, middle, place in the part's box, and (flat faces) its outward normal */
+export interface FaceRef { kind: 'PLANE' | 'CYLINDER' | 'OTHER'; at: V3; u: V3; normal?: V3 }
 
 /** One closed loop in a sketch */
 export type Loop =
@@ -28,13 +37,16 @@ export type PathSeg =
 /**
  * A profile: one outer loop and the holes cut in it. With `sketch`, the outline and holes come from a constrained sketch
  * (cadSketch.ts) and `outer` / `inner` are kept equal to its solution (cadParams.resolveDoc writes them).
+ * `datum` (an earlier datum plane's id) or `face` (a flat face picked in the view) puts the sketch there instead of on
+ * `plane`; its 0,0 is then the datum's origin or the face's middle, and `offset` moves it along that plane's normal.
  */
-export interface Profile { plane: PlaneName; offset: number; outer: Loop; inner?: Loop[]; sketch?: SketchDef }
+export interface Profile { plane: PlaneName; offset: number; outer: Loop; inner?: Loop[]; sketch?: SketchDef; datum?: string; face?: FaceRef }
 
 /** ADD joins the shape to the solid, CUT removes it, INTERSECT keeps only what the solid and the shape share */
 export type Mode = 'ADD' | 'CUT' | 'INTERSECT'
 
-export type Selector = 'ALL' | 'VERTICAL' | 'HORIZONTAL' | 'TOP' | 'BOTTOM' | 'CIRCULAR'
+/** Which edges a fillet or chamfer takes; PICKED: the ones clicked in the view (`picked`) */
+export type Selector = 'ALL' | 'VERTICAL' | 'HORIZONTAL' | 'TOP' | 'BOTTOM' | 'CIRCULAR' | 'PICKED'
 
 /**
  * `expr` maps a dotted path of a number in the feature ("depth", "profile.outer.w") to an expression of the part's
@@ -46,18 +58,30 @@ export interface Base { id: string; name?: string; suppressed?: boolean; expr?: 
 export interface Param { name: string; expr: string }
 
 export type Feature = Base & (
-  | { type: 'EXTRUDE'; profile: Profile; depth: number; symmetric?: boolean; mode: Mode; draft?: number; twist?: number }
+  /** Goes along the sketch plane's normal; `reverse` the other way. A cut sketched on a face goes into the solid. */
+  | { type: 'EXTRUDE'; profile: Profile; depth: number; symmetric?: boolean; mode: Mode; draft?: number; twist?: number; reverse?: boolean }
   | { type: 'REVOLVE'; profile: Profile; angle: number; axis: 'X' | 'Y' | 'Z'; mode: Mode }
   | { type: 'SWEEP'; profile: Profile; path: Loop; mode: Mode }
   | { type: 'LOFT'; sections: Profile[]; ruled?: boolean; mode: Mode }
-  /** `thread` ("M8", "M10x1.25"): a tapped hole, drilled at its tap-drill diameter; `dia` is then not used */
-  | { type: 'HOLE'; x: number; y: number; dia: number; depth: number | null; face: 'TOP' | 'BOTTOM'; thread?: string; cbore?: { dia: number; depth: number }; csk?: { dia: number; angle: number } }
+  /**
+   * `thread` ("M8", "M10x1.25"): a tapped hole, drilled at its tap-drill diameter; `dia` is then not used.
+   * face PICKED: drilled square into the flat face `on`, with x, y measured across that face from its middle.
+   */
+  | { type: 'HOLE'; x: number; y: number; dia: number; depth: number | null; face: 'TOP' | 'BOTTOM' | 'PICKED'; on?: FaceRef; thread?: string; cbore?: { dia: number; depth: number }; csk?: { dia: number; angle: number } }
   | { type: 'BOX'; cx: number; cy: number; cz: number; w: number; l: number; h: number; mode: Mode }
   | { type: 'CYLINDER'; cx: number; cy: number; cz: number; r: number; h: number; axis: 'X' | 'Y' | 'Z'; mode: Mode }
   | { type: 'SPHERE'; cx: number; cy: number; cz: number; r: number; mode: Mode }
-  | { type: 'FILLET'; radius: number; edges: Selector }
-  | { type: 'CHAMFER'; distance: number; edges: Selector }
-  | { type: 'SHELL'; thickness: number; open: 'TOP' | 'BOTTOM' }
+  | { type: 'FILLET'; radius: number; edges: Selector; picked?: EdgeRef[] }
+  | { type: 'CHAMFER'; distance: number; edges: Selector; picked?: EdgeRef[] }
+  /** open PICKED: the faces clicked in the view (`faces`) are left open */
+  | { type: 'SHELL'; thickness: number; open: 'TOP' | 'BOTTOM' | 'PICKED'; faces?: FaceRef[] }
+  /** Tilts the picked faces by `angle`, pulling along the normal of `plane` (moved by `offset`), which they keep their size on */
+  | { type: 'DRAFT'; angle: number; faces: FaceRef[]; plane: PlaneName; offset: number }
+  /**
+   * A datum plane: no material, a place to sketch on. It starts on a named plane or on a picked flat face, moves `offset`
+   * along its normal, then tilts `angle` about its own X or Y axis.
+   */
+  | { type: 'DATUM'; base: PlaneName | 'FACE'; face?: FaceRef; offset: number; angle?: number; about?: 'X' | 'Y' }
   | { type: 'PATTERN_LINEAR'; of: string; count: number; dx: number; dy: number; dz: number }
   | { type: 'PATTERN_CIRCULAR'; of: string; count: number; axis: 'X' | 'Y' | 'Z'; angle: number; cx?: number; cy?: number }
   | { type: 'MIRROR'; of: string; plane: PlaneName; offset?: number }
@@ -80,6 +104,7 @@ export const FEATURE_LABEL: Record<FeatureType, string> = {
   EXTRUDE: 'Extrude', REVOLVE: 'Revolve', SWEEP: 'Sweep', LOFT: 'Loft', HOLE: 'Hole', BOX: 'Block', CYLINDER: 'Cylinder',
   SPHERE: 'Sphere', FILLET: 'Fillet', CHAMFER: 'Chamfer', SHELL: 'Shell', PATTERN_LINEAR: 'Linear pattern',
   PATTERN_CIRCULAR: 'Circular pattern', MIRROR: 'Mirror', TRANSLATE: 'Move', ROTATE: 'Rotate', SCALE: 'Scale',
+  DRAFT: 'Draft', DATUM: 'Datum plane',
 }
 
 const fin = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
@@ -100,29 +125,40 @@ export function loopProblem(l: Loop): string | null {
   }
 }
 
-export function profileProblem(p: Profile): string | null {
+export function profileProblem(p: Profile, ids?: Set<string>): string | null {
   if (!['XY', 'XZ', 'YZ'].includes(p.plane)) return 'Choose a plane'
   if (!fin(p.offset)) return 'The plane offset is not a number'
+  if (p.face && p.face.kind !== 'PLANE') return 'A sketch goes on a flat face: pick a flat one'
+  if (p.datum !== undefined && ids && !ids.has(p.datum)) return 'The datum plane is not before this feature'
   return loopProblem(p.outer) ?? (p.inner ?? []).map(loopProblem).find(Boolean) ?? null
 }
+
+/** Sketches on a face or datum plane are for extrudes and lofts (a revolve or sweep axis is given in model X, Y, Z) */
+const onlyNamedPlane = (p: Profile) => p.face || p.datum !== undefined ? 'Revolve and sweep sketches go on the XY, XZ or YZ plane' : null
 
 /** What is wrong with a feature (shown on its row), or null. `ids` are the ids that come before it. */
 export function featureProblem(f: Feature, ids: Set<string>): string | null {
   switch (f.type) {
-    case 'EXTRUDE': return profileProblem(f.profile) ?? (!(f.depth > 0) ? 'Depth must be above 0' : f.draft !== undefined && Math.abs(f.draft) >= 45 ? 'Draft must be under 45°' : null)
-    case 'REVOLVE': return profileProblem(f.profile) ?? (!(f.angle > 0 && f.angle <= 360) ? 'Angle must be 1 to 360°' : null)
-    case 'SWEEP': return profileProblem(f.profile) ?? loopProblem(f.path)
-    case 'LOFT': return f.sections.length !== 2 ? 'A loft joins exactly 2 sections' : f.sections.map(profileProblem).find(Boolean) ?? null
+    case 'EXTRUDE': return profileProblem(f.profile, ids) ?? (!(f.depth > 0) ? 'Depth must be above 0' : f.draft !== undefined && Math.abs(f.draft) >= 45 ? 'Draft must be under 45°' : null)
+    case 'REVOLVE': return onlyNamedPlane(f.profile) ?? profileProblem(f.profile) ?? (!(f.angle > 0 && f.angle <= 360) ? 'Angle must be 1 to 360°' : null)
+    case 'SWEEP': return onlyNamedPlane(f.profile) ?? profileProblem(f.profile) ?? loopProblem(f.path)
+    case 'LOFT': return f.sections.length !== 2 ? 'A loft joins exactly 2 sections' : f.sections.map(s => profileProblem(s, ids)).find(Boolean) ?? null
     case 'HOLE': {
       const d = holeDia(f)
+      if (f.face === 'PICKED' && !f.on) return 'Click the flat face to drill into'
+      if (f.face === 'PICKED' && f.on?.kind !== 'PLANE') return 'A hole is drilled into a flat face: pick a flat one'
       return f.thread && tapDrillOf(f.thread) === null ? `Unknown thread size "${f.thread}"` : !(d > 0) ? 'Hole diameter must be above 0' : f.depth !== null && !(f.depth > 0) ? 'Depth must be above 0' : f.cbore && f.cbore.dia <= d ? 'The counterbore must be wider than the hole' : f.csk && f.csk.dia <= d ? 'The countersink must be wider than the hole' : null
     }
     case 'BOX': return !(f.w > 0 && f.l > 0 && f.h > 0) ? 'A block needs all three sizes above 0' : null
     case 'CYLINDER': return !(f.r > 0 && f.h > 0) ? 'A cylinder needs a radius and a height above 0' : null
     case 'SPHERE': return !(f.r > 0) ? 'A sphere needs a radius above 0' : null
-    case 'FILLET': return !(f.radius > 0) ? 'Radius must be above 0' : null
-    case 'CHAMFER': return !(f.distance > 0) ? 'Distance must be above 0' : null
-    case 'SHELL': return !(f.thickness > 0) ? 'Wall thickness must be above 0' : null
+    case 'FILLET': return !(f.radius > 0) ? 'Radius must be above 0' : f.edges === 'PICKED' && !f.picked?.length ? 'Click the edges to round in the view' : null
+    case 'CHAMFER': return !(f.distance > 0) ? 'Distance must be above 0' : f.edges === 'PICKED' && !f.picked?.length ? 'Click the edges to chamfer in the view' : null
+    case 'SHELL': return !(f.thickness > 0) ? 'Wall thickness must be above 0' : f.open === 'PICKED' && !f.faces?.length ? 'Click the faces to leave open in the view' : null
+    case 'DRAFT': return !(Math.abs(f.angle) > 0 && Math.abs(f.angle) < 45) ? 'Draft angle must be between 0 and 45°' : !f.faces.length ? 'Click the faces to draft in the view' : !fin(f.offset) ? 'The plane offset is not a number' : null
+    case 'DATUM': return f.base === 'FACE' && !f.face ? 'Click the flat face the plane starts from'
+      : f.base === 'FACE' && f.face?.kind !== 'PLANE' ? 'A datum plane starts from a flat face: pick a flat one'
+      : !fin(f.offset) ? 'The offset is not a number' : f.angle !== undefined && !(Math.abs(f.angle) <= 180) ? 'Tilt must be within ±180°' : null
     case 'PATTERN_LINEAR': return !ids.has(f.of) ? 'The feature to repeat is not before this one' : !(Number.isInteger(f.count) && f.count >= 2 && f.count <= 500) ? 'Count must be 2 to 500' : null
     case 'PATTERN_CIRCULAR': return !ids.has(f.of) ? 'The feature to repeat is not before this one' : !(Number.isInteger(f.count) && f.count >= 2 && f.count <= 500) ? 'Count must be 2 to 500' : !(f.angle > 0 && f.angle <= 360) ? 'Angle must be 1 to 360°' : null
     case 'MIRROR': return !ids.has(f.of) ? 'The feature to mirror is not before this one' : null

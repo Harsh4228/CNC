@@ -2,14 +2,18 @@
 // (a Web Worker in the app, a plain `await` in tests): call `initKernel(factory)` once, then `buildDoc(doc)`.
 // A feature that fails is skipped and reported on its own row; the ones after it still build.
 import {
-  type Shape3D, type Drawing, draw, drawCircle, drawEllipse, drawPolysides, drawRoundedRectangle, makeCylinder, makeSphere,
-  makeBaseBox, measureVolume, measureShapeSurfaceProperties, measureShapeVolumeProperties, drawProjection, setOC, getOC, cast, type EdgeFinder,
+  type Shape3D, type Drawing, type Edge, type Face, draw, drawCircle, drawEllipse, drawPolysides, drawRoundedRectangle, makeCylinder, makeSphere,
+  makeBaseBox, measureVolume, measureShapeSurfaceProperties, measureShapeVolumeProperties, drawProjection, setOC, getOC, cast, Plane, type EdgeFinder,
 } from 'replicad'
-import type { CadDoc, Feature, Loop, Mode, Profile, Selector, Pt } from './cadDoc'
+import type { CadDoc, Feature, Loop, Mode, Profile, Selector, Pt, V3 } from './cadDoc'
 import { builtCount, docProblems, holeDia } from './cadDoc'
 import { resolveDoc } from './cadParams'
 import type { RawView } from './cadDrawing'
 import { shapeProps, type ShapeProps } from './cadProps'
+import {
+  type EdgeDesc, type FaceDesc, type Frame, across, cross, diag, dot, faceFrame, matchEdges, matchFace, matchFaces, moveFrame, mul,
+  planeFrame, sub, toWorld, unit,
+} from './cadPick'
 
 type Factory = () => Promise<unknown>
 let ready = false
@@ -26,7 +30,55 @@ export interface Built {
   features: BuiltFeature[]
   volume: number
   bounds: { min: [number, number, number]; max: [number, number, number] } | null
+  /** Where each built datum plane is, to show it in the view */
+  datums: { id: string; frame: Frame }[]
 }
+
+// ---- measuring edges and faces, so a pick can be found again (cadPick.ts) ----
+
+/** An edge's kind, middle, direction (a line's run, a circle's axis) and length */
+export function edgeDesc(e: Edge): EdgeDesc {
+  const g = e.geomType
+  const kind = g === 'LINE' ? 'LINE' : g === 'CIRCLE' ? 'CIRCLE' : 'OTHER'
+  // the middle of a few points along it: a full circle's centre, a line's midpoint
+  const pts = (e.isClosed ? [0, 0.25, 0.5, 0.75] : [0, 0.5, 1]).map(t => e.pointAt(t).toTuple() as V3)
+  const at = mul(pts.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]] as V3, [0, 0, 0] as V3), 1 / pts.length)
+  const dir = kind === 'LINE' ? unit(sub(pts[pts.length - 1], pts[0])) : kind === 'CIRCLE' ? unit(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]))) : undefined
+  return { kind, at, ...(dir ? { dir } : {}), len: e.length }
+}
+
+/**
+ * A face's kind, middle and (flat faces) outward normal. A flat face's middle is the middle of its outline box, put back
+ * on its plane: holes cut in the face later do not move it.
+ */
+export function faceDesc(f: Face): FaceDesc {
+  const g = f.geomType
+  const kind = g === 'PLANE' ? 'PLANE' : g === 'CYLINDRE' ? 'CYLINDER' : 'OTHER'
+  const c = f.center.toTuple() as V3
+  if (kind !== 'PLANE') return { kind, at: c }
+  const normal = unit(f.normalAt().toTuple() as V3)
+  const box = f.boundingBox.center as V3
+  return { kind, at: sub(box, mul(normal, dot(sub(box, c), normal))), normal }
+}
+
+/** Edges and faces of the shown solid for picking: each with where its lines / triangles are in the view's mesh */
+export interface PickInfo {
+  edges: (EdgeDesc & { start: number; count: number })[]
+  faces: (FaceDesc & { start: number; count: number })[]
+  /** the edges as line pieces, two points (six numbers) per piece; an edge's start / count are in points */
+  lines: Float32Array
+}
+
+export function pickInfo(shape: Shape3D, mesh: { faceGroups: { start: number; count: number; faceId: number }[] }): PickInfo {
+  const em = shape.meshEdges({ tolerance: 0.1, angularTolerance: 0.2 })
+  const eg = new Map(em.edgeGroups.map(g => [g.edgeId, g]))
+  const fg = new Map(mesh.faceGroups.map(g => [g.faceId, g]))
+  const edges = shape.edges.flatMap(e => { const g = eg.get(e.hashCode); return g ? [{ ...edgeDesc(e), start: g.start, count: g.count }] : [] })
+  const faces = shape.faces.flatMap(f => { const g = fg.get(f.hashCode); return g ? [{ ...faceDesc(f), start: g.start, count: g.count }] : [] })
+  return { edges, faces, lines: new Float32Array(em.lines) }
+}
+
+const kernelPlane = (f: Frame) => new Plane(f.o, f.x, f.n)
 
 const AXIS = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] } as const
 
@@ -64,10 +116,21 @@ interface SketchLike {
   loftWith(other: SketchLike, c: { ruled?: boolean }): Shape3D
 }
 
-function profileSketch(p: Profile): SketchLike {
+/** A sketch on its named plane, or on `frame` (a datum plane or a picked face) when given */
+function profileSketch(p: Profile, frame?: Frame | null): SketchLike {
   let d = loopToDrawing(p.outer)
   for (const hole of p.inner ?? []) d = d.cut(loopToDrawing(hole))
-  return d.sketchOnPlane(p.plane, p.offset) as unknown as SketchLike
+  return (frame ? d.sketchOnPlane(kernelPlane(frame)) : d.sketchOnPlane(p.plane, p.offset)) as unknown as SketchLike
+}
+
+/** The flat face of `solid` a picked face ref points at now, or an error that says to pick again */
+function findFlatFace(solid: Shape3D | null, ref: NonNullable<Profile['face']>, what: string): Frame {
+  if (!solid) throw new Error(`There is no solid yet to put the ${what} on`)
+  const descs = solid.faces.map(faceDesc)
+  const i = matchFace(ref, descs, bounds(solid))
+  const fr = i < 0 ? null : faceFrame(descs[i])
+  if (!fr) throw new Error(`The face the ${what} was on is gone. Pick the face again.`)
+  return fr
 }
 
 function edgeFilter(sel: Selector, zTop: number, zBottom: number): ((f: EdgeFinder) => EdgeFinder) | undefined {
@@ -78,6 +141,8 @@ function edgeFilter(sel: Selector, zTop: number, zBottom: number): ((f: EdgeFind
     case 'TOP': return f => f.inPlane('XY', zTop)
     case 'BOTTOM': return f => f.inPlane('XY', zBottom)
     case 'CIRCULAR': return f => f.ofCurveType('CIRCLE')
+    // picked edges are found by pickedEdges, not by a rule
+    case 'PICKED': return undefined
   }
 }
 
@@ -89,29 +154,59 @@ const smallest = (l: Loop): number => l.kind === 'RECT' ? Math.min(l.w, l.h) : l
 
 const bounds = (s: Shape3D) => { const [min, max] = s.boundingBox.bounds; return { min: min as [number, number, number], max: max as [number, number, number] } }
 
-/** The tool a hole cuts, from the current top / bottom of the solid */
+/**
+ * The tool a hole cuts: from the current top / bottom of the solid, or square into a picked flat face (x, y then run
+ * across the face from its middle).
+ */
 function holeTool(f: Extract<Feature, { type: 'HOLE' }>, solid: Shape3D): Shape3D {
   const b = bounds(solid)
-  const down = f.face === 'TOP'
-  const z0 = down ? b.max[2] : b.min[2]
-  const dir: [number, number, number] = [0, 0, down ? -1 : 1]
-  const total = b.max[2] - b.min[2]
+  let at: V3, dir: V3, total: number
+  if (f.face === 'PICKED') {
+    if (!f.on) throw new Error('Click the flat face to drill into')
+    const fr = findFlatFace(solid, f.on, 'hole')
+    at = toWorld(fr, f.x, f.y)
+    dir = mul(fr.n, -1)
+    total = diag(b)
+  } else {
+    const down = f.face === 'TOP'
+    at = [f.x, f.y, down ? b.max[2] : b.min[2]]
+    dir = [0, 0, down ? -1 : 1]
+    total = b.max[2] - b.min[2]
+  }
   const depth = f.depth === null ? total + 2 : f.depth
-  // a through hole starts 1 above the face so the cut leaves no skin
-  const start: [number, number, number] = [f.x, f.y, z0 - dir[2] * (f.depth === null ? 1 : 0)]
+  // a through hole starts 1 before the face so the cut leaves no skin
+  const start = f.depth === null ? sub(at, dir) : at
   const dia = holeDia(f)
   let tool = makeCylinder(dia / 2, depth, start, dir)
-  if (f.cbore) tool = tool.fuse(makeCylinder(f.cbore.dia / 2, f.cbore.depth, [f.x, f.y, z0], dir))
+  if (f.cbore) tool = tool.fuse(makeCylinder(f.cbore.dia / 2, f.cbore.depth, at, dir))
   if (f.csk) {
-    // a cone: a triangle turned about the hole axis
+    // a cone: a triangle drawn on a plane through the hole axis (its Y pointing out of the material), turned about the axis
     const r1 = f.csk.dia / 2, r0 = dia / 2
     const h = (r1 - r0) / Math.tan((f.csk.angle / 2) * Math.PI / 180)
-    const tri = (draw([0, 0]).lineTo([r1, 0]).lineTo([r0, -h]).lineTo([0, -h]).close().sketchOnPlane('XZ') as unknown as SketchLike).revolve([0, 0, 1])
-    const placed = tri.translate(f.x, f.y, z0)
-    tool = tool.fuse(down ? placed : (placed.mirror('XY', [0, 0, z0]) as Shape3D))
+    const out = mul(dir, -1), side = across(out)
+    const tri = draw([0, 0]).lineTo([r1, 0]).lineTo([r0, -h]).lineTo([0, -h]).close().sketchOnPlane(new Plane(at, side, cross(side, out)))
+    tool = tool.fuse((tri as unknown as { revolve(a: V3, o: { origin: V3 }): Shape3D }).revolve(out, { origin: at }))
   }
   return tool
 }
+
+/** The edges of `s` the picked refs point at now; an error names how many are gone */
+function pickedEdges(s: Shape3D, refs: NonNullable<Extract<Feature, { type: 'FILLET' }>['picked']>): Edge[] {
+  const edges = s.edges
+  const { found, missing } = matchEdges(refs, edges.map(edgeDesc), bounds(s))
+  if (missing) throw new Error(`${missing === refs.length ? 'The picked edges are' : `${missing} of the picked edges ${missing === 1 ? 'is' : 'are'}`} gone. Pick them again.`)
+  return found.map(i => edges[i])
+}
+
+function pickedFaces(s: Shape3D, refs: NonNullable<Extract<Feature, { type: 'SHELL' }>['faces']>): Face[] {
+  const faces = s.faces
+  const { found, missing } = matchFaces(refs, faces.map(faceDesc), bounds(s))
+  if (missing) throw new Error(`${missing === refs.length ? 'The picked faces are' : `${missing} of the picked faces ${missing === 1 ? 'is' : 'are'}`} gone. Pick them again.`)
+  return found.map(i => faces[i])
+}
+
+/** A finder that keeps exactly the given edges / faces */
+const only = <T extends { isSame(o: never): boolean }>(list: T[]) => ({ element }: { element: unknown }) => list.some(x => x.isSame(element as never))
 
 /** An open path (not closed): a line, arc or spline run from its start */
 function pathSketch(l: Loop): any {
@@ -150,8 +245,19 @@ export function buildDoc(input: CadDoc): Built {
   for (const p of exprProblems) problems.set(p.id, p.message)
   const done: BuiltFeature[] = []
   const tools = new Map<string, { tool: Shape3D; mode: Mode }>()
+  const datums = new Map<string, Frame>()
   let solid: Shape3D | null = null
   const last = builtCount(doc)
+  // Where a sketch goes: a datum plane, a picked face of the solid so far, or (null) its named plane
+  const frameOf = (p: Profile): Frame | null => {
+    if (p.face) return moveFrame(findFlatFace(solid, p.face, 'sketch'), p.offset)
+    if (p.datum !== undefined) {
+      const d = datums.get(p.datum)
+      if (!d) throw new Error('The datum plane is not built before this feature')
+      return moveFrame(d, p.offset)
+    }
+    return null
+  }
 
   const apply = (id: string, tool: Shape3D, mode: Mode) => {
     // the kernel consumes what it combines, so keep a copy of the tool for patterns and mirrors
@@ -179,20 +285,25 @@ export function buildDoc(input: CadDoc): Built {
     try {
       switch (f.type) {
         case 'EXTRUDE': {
-          const sk = profileSketch(f.profile)
+          const frame = frameOf(f.profile)
+          const sk = profileSketch(f.profile, frame)
           const opts = {
             ...(f.draft ? { extrusionProfile: { profile: 'linear' as const, endFactor: Math.max(0.01, 1 - 2 * Math.tan(f.draft * Math.PI / 180) * f.depth / smallest(f.profile.outer)) } } : {}),
             ...(f.twist ? { twistAngle: f.twist } : {}),
           }
           let t = sk.extrude(f.depth, opts)
-          if (f.symmetric) t = t.translate(0, 0, 0).translate(...(f.profile.plane === 'XY' ? [0, 0, -f.depth / 2] : f.profile.plane === 'XZ' ? [0, f.depth / 2, 0] : [-f.depth / 2, 0, 0]) as [number, number, number])
+          const n = (frame ?? planeFrame(f.profile.plane)).n
+          // a cut sketched on a face goes into the solid; `reverse` turns either way round
+          const back = (f.profile.face && f.mode === 'CUT' ? -1 : 1) * (f.reverse ? -1 : 1) < 0
+          if (f.symmetric) t = t.translate(...mul(n, -f.depth / 2))
+          else if (back) t = t.translate(...mul(n, -f.depth))
           apply(f.id, t, f.mode)
           break
         }
         case 'REVOLVE': apply(f.id, profileSketch(f.profile).revolve([...AXIS[f.axis]], { angle: f.angle }), f.mode); break
         case 'SWEEP': apply(f.id, sweepShape(f), f.mode); break
         case 'LOFT': {
-          const sks = f.sections.map(profileSketch)
+          const sks = f.sections.map(s => profileSketch(s, frameOf(s)))
           apply(f.id, sks[0].loftWith(sks[1], { ruled: f.ruled }), f.mode)
           break
         }
@@ -200,11 +311,30 @@ export function buildDoc(input: CadDoc): Built {
         case 'BOX': apply(f.id, makeBaseBox(f.w, f.l, f.h).translate(f.cx, f.cy, f.cz), f.mode); break
         case 'CYLINDER': apply(f.id, makeCylinder(f.r, f.h, [f.cx, f.cy, f.cz], [...AXIS[f.axis]]), f.mode); break
         case 'SPHERE': apply(f.id, makeSphere(f.r).translate(f.cx, f.cy, f.cz), f.mode); break
-        case 'FILLET': { const s = need(); const b = bounds(s); solid = s.fillet(f.radius, edgeFilter(f.edges, b.max[2], b.min[2])); break }
-        case 'CHAMFER': { const s = need(); const b = bounds(s); solid = s.chamfer(f.distance, edgeFilter(f.edges, b.max[2], b.min[2])); break }
+        case 'FILLET': case 'CHAMFER': {
+          const s = need(); const b = bounds(s)
+          const size = f.type === 'FILLET' ? f.radius : f.distance
+          const filter = f.edges === 'PICKED'
+            ? (() => { const list = pickedEdges(s, f.picked ?? []); return (e: EdgeFinder) => e.when(only(list)) })()
+            : edgeFilter(f.edges, b.max[2], b.min[2])
+          solid = f.type === 'FILLET' ? s.fillet(size, filter) : s.chamfer(size, filter)
+          break
+        }
         case 'SHELL': {
           const s = need(); const b = bounds(s)
-          solid = s.shell(f.thickness, face => face.inPlane('XY', f.open === 'TOP' ? b.max[2] : b.min[2]))
+          if (f.open === 'PICKED') { const list = pickedFaces(s, f.faces ?? []); solid = s.shell(f.thickness, face => face.when(only(list))) }
+          else solid = s.shell(f.thickness, face => face.inPlane('XY', f.open === 'TOP' ? b.max[2] : b.min[2]))
+          break
+        }
+        case 'DRAFT': {
+          const s = need()
+          const list = pickedFaces(s, f.faces)
+          solid = s.draft(f.angle, face => face.when(only(list)), kernelPlane(planeFrame(f.plane, f.offset)))
+          break
+        }
+        case 'DATUM': {
+          const base = f.base === 'FACE' ? findFlatFace(solid, f.face ?? (() => { throw new Error('Click the flat face the plane starts from') })(), 'datum plane') : planeFrame(f.base)
+          datums.set(f.id, moveFrame(base, f.offset, f.angle ?? 0, f.about ?? 'X'))
           break
         }
         case 'PATTERN_LINEAR': {
@@ -238,7 +368,7 @@ export function buildDoc(input: CadDoc): Built {
   let volume = 0
   let box: Built['bounds'] = null
   if (s) { try { volume = measureVolume(s); box = bounds(s) } catch { volume = 0; box = null } }
-  return { shape: box ? s : null, features: done, volume, bounds: box }
+  return { shape: box ? s : null, features: done, volume, bounds: box, datums: [...datums].map(([id, frame]) => ({ id, frame })) }
 }
 
 /** A kernel failure comes as a number or a cryptic string: say what to try instead */

@@ -8,7 +8,10 @@ test('every feature type has fields and a valid starting value', () => {
     const f = newFeature(type, doc, 'new')
     expect(f.type).toBe(type)
     expect(FIELDS[type].length).toBeGreaterThan(0)
-    expect(docProblems({ version: 1, features: [...doc.features, f] }).filter(p => p.id === 'new')).toEqual([])
+    const problems = docProblems({ version: 1, features: [...doc.features, f] }).filter(p => p.id === 'new').map(p => p.message)
+    // a draft works on faces clicked in the view: a new one waits for those clicks, and says so
+    if (type === 'DRAFT') expect(problems).toEqual(['Click the faces to draft in the view'])
+    else expect(problems).toEqual([])
   }
 })
 
