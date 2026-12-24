@@ -51,11 +51,11 @@ export function useEditSection(section: string, dirty: boolean, handle: SectionH
 }
 
 /**
- * Inputs in edit mode: clearly marked as editable (indigo tint + border). Yellow / amber stays reserved for
+ * Inputs in edit mode: clearly marked as editable (navy tint + border). Yellow / amber stays reserved for
  * warnings, so the two never mix up.
  */
-export const EDITABLE = 'border-indigo-300 bg-indigo-50/50 focus-visible:ring-indigo-400 dark:bg-indigo-950/20'
+export const EDITABLE = 'border-primary/40 bg-primary/5 focus-visible:ring-primary/40'
 /** A field whose value was changed and is not saved yet */
 export const CHANGED = '!border-sky-500 !bg-sky-100 ring-1 ring-sky-400'
-/** Buttons that open / start editing something (same indigo as the editable fields) */
-export const EDIT_ACTION = 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+/** Buttons that open / start editing something (same navy tint as the editable fields) */
+export const EDIT_ACTION = 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10'

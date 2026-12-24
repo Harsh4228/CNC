@@ -49,7 +49,7 @@ export function ItemDetailsTab({ id, item: itemRecord, editing, form, hasPrimary
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>Item Details</CardTitle>
-        {editing && <span className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</span>}
+        {editing && <span className="text-xs text-primary">Edit the fields below · saved with <b>Save</b> at the top</span>}
       </CardHeader>
       {editing ? (
         <CardContent>

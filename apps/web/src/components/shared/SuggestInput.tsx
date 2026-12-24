@@ -29,7 +29,7 @@ export function SuggestInput({ value, onChange, suggestions, placeholder = 'Pick
       <PopoverTrigger asChild>
         <button type="button" disabled={disabled}
           className={cn('flex h-7 w-full min-w-0 items-center justify-between gap-1 rounded-md border border-input bg-background px-1.5 text-left text-xs disabled:opacity-60', className)}>
-          <span className={cn('min-w-0 truncate', !value && 'text-muted-foreground')}>{value || placeholder}</span>
+          <span className={cn('min-w-0 truncate', !value && 'text-muted-foreground/60')}>{value || placeholder}</span>
           <span className="flex shrink-0 items-center gap-0.5">
             {value && !disabled && <X className="h-3 w-3 opacity-50 hover:opacity-100" onClick={(e) => { e.stopPropagation(); onChange('') }} />}
             <ChevronsUpDown className="h-3.5 w-3.5 opacity-50" />

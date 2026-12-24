@@ -20,10 +20,9 @@ import { GlobalSearch } from './GlobalSearch'
 interface TopbarProps {
   onMenuToggle: () => void
   mobileNavOpen: boolean
-  sidebarOpen?: boolean
 }
 
-export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps) {
+export function Topbar({ onMenuToggle, mobileNavOpen }: TopbarProps) {
   const { user, logout } = useAuth()
   const { unreadCount, notifications, markRead, markAllRead } = useNotificationsStore()
   const [notifOpen, setNotifOpen] = useState(false)
@@ -46,8 +45,7 @@ export function Topbar({ onMenuToggle, mobileNavOpen, sidebarOpen }: TopbarProps
 
   return (
     <header className={cn(
-      'fixed right-0 top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-md px-4 left-0 transition-all shadow-sm',
-      sidebarOpen ? 'md:left-64' : 'md:left-16',
+      'sidebar-follow fixed right-0 top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-md px-4 left-0 transition-all shadow-sm md:left-[var(--sidebar-w)]',
     )}>
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Button

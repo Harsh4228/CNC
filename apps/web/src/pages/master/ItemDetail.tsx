@@ -55,6 +55,9 @@ function ItemDetailPage() {
     queryFn: () => masterApi.getItem(id),
     enabled: !!id,
   })
+  // The tab's name: part code · product name (the heading itself holds labels + values)
+  const tabHead = item as { code?: string | null; name?: string | null } | undefined
+  const tabTitle = [tabHead?.code, tabHead?.name].filter(Boolean).join(' · ') || undefined
 
   // Part weights read from the item's drawings (offered next to the input / finish weight)
   const drawingWeights: DrawingWeight[] = ((item as any)?.drawings ?? [])
@@ -146,7 +149,8 @@ function ItemDetailPage() {
         <DetailHeader
           breadcrumbs={[{ label: 'Master Data' }, { label: 'Items', href: '/master/items' }, { label: (item as any)?.name ?? '' }]}
           // The codes the shop talks in, each with a small label above it; the part name under them
-          title={<span className="flex flex-wrap items-end gap-x-6 gap-y-1">
+          title={<span className="flex flex-wrap items-end gap-x-6 gap-y-1"
+            data-tab-title={tabTitle}>
             {([['Part code', (item as any)?.code], ['Customer part code', (item as any)?.customerPartNo], ['Drawing no.', (item as any)?.drawingNo]] as const)
               .filter(([, v]) => v)
               .map(([label, v]) => (

@@ -72,8 +72,8 @@ export function DetailHeader({ breadcrumbs, title, badges, subtitle, backTo, can
         </nav>
       ) : null}
 
-      {/* Sticky under the app's top bar; same white bar in both modes — edit mode = indigo line + "Edit mode" badge */}
-      <div className={`sticky top-16 z-20 -mx-4 bg-background/95 px-4 md:-mx-6 md:px-6 pb-2 pt-3 backdrop-blur ${editing ? 'border-b-2 border-indigo-500 shadow-sm' : 'border-b'}`}>
+      {/* Sticky under the app's top bar; same white bar in both modes — edit mode = navy line + "Edit mode" badge */}
+      <div className={`sticky top-16 z-20 -mx-4 bg-background/95 px-4 md:-mx-6 md:px-6 pb-2 pt-3 backdrop-blur transition-[border-color,box-shadow,background-color] duration-200 ease-out motion-reduce:transition-none ${editing ? 'border-b-2 border-primary shadow-sm' : 'border-b'}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -88,12 +88,12 @@ export function DetailHeader({ breadcrumbs, title, badges, subtitle, backTo, can
             <Button variant="outline" onClick={() => navigate(backTo)}>
               <ArrowLeft className="mr-2 h-4 w-4" />Back
             </Button>
-            {canEdit && <EditModeActions />}
+            {canEdit && <span key={editing ? 'editing' : 'viewing'} className="app-state-enter inline-flex flex-wrap gap-2"><EditModeActions /></span>}
           </div>
         </div>
         {tabs?.length ? (
-          <TabsList className="mt-2 h-auto flex-wrap">
-            {tabs.map(t => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}
+          <TabsList className="mt-2 h-auto w-full flex-nowrap">
+            {tabs.map(t => <TabsTrigger key={t.value} value={t.value} className="min-w-max max-w-none flex-1">{t.label}</TabsTrigger>)}
           </TabsList>
         ) : null}
       </div>

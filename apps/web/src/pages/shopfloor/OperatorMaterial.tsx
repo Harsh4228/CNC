@@ -62,7 +62,7 @@ function RequestMaterialModal({ open, onClose, jobs }: { open: boolean; onClose:
         <div>
           <label className="text-sm font-semibold text-foreground block mb-1.5">Job Card</label>
           <select
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             value={form.jobCardId}
             onChange={e => setForm(f => ({ ...f, jobCardId: e.target.value }))}
           >
@@ -76,7 +76,7 @@ function RequestMaterialModal({ open, onClose, jobs }: { open: boolean; onClose:
           <label className="text-sm font-semibold text-foreground block mb-1.5">Material ID / Code</label>
           <input
             type="text"
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             placeholder="Enter material ID or code"
             value={form.materialId}
             onChange={e => setForm(f => ({ ...f, materialId: e.target.value }))}
@@ -90,7 +90,7 @@ function RequestMaterialModal({ open, onClose, jobs }: { open: boolean; onClose:
             enterKeyHint="done"
             min="0.001"
             step="any"
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             placeholder="0"
             value={form.quantity}
             onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))}
@@ -100,7 +100,7 @@ function RequestMaterialModal({ open, onClose, jobs }: { open: boolean; onClose:
           <label className="text-sm font-semibold text-foreground block mb-1.5">Notes (optional)</label>
           <textarea
             rows={2}
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             placeholder="Any special instructions…"
             value={form.notes}
             onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}

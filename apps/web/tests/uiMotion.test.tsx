@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../src/components/ui/tabs'
 import { Button } from '../src/components/ui/button'
@@ -29,6 +30,24 @@ describe('UI motion', () => {
     expect(markup).toContain('Current details')
     expect(markup).not.toContain('Past changes')
     expect(markup).toContain('motion-reduce:transition-none')
+    expect(markup).toMatch(/<span[^>]*data-tab-indicator[^>]*aria-hidden="true"[^>]*hidden/)
+    expect(markup).toContain('motion-reduce:!transition-none')
+  })
+
+  test('page and panel entrances stay visible instead of flashing', () => {
+    const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+    const startOpacity = css.match(/@keyframes app-surface-enter\s*\{\s*from\s*\{\s*opacity:\s*([\d.]+)/)
+    expect(startOpacity).not.toBeNull()
+    expect(Number(startOpacity?.[1])).toBeGreaterThanOrEqual(0.95)
+    expect(Number(startOpacity?.[1])).toBeLessThanOrEqual(1)
+  })
+
+  test('tab lists still support a custom child', () => {
+    const markup = renderToStaticMarkup(
+      <Tabs defaultValue="one"><TabsList asChild><nav><TabsTrigger value="one">One</TabsTrigger></nav></TabsList></Tabs>,
+    )
+    expect(markup).toContain('role="tablist"')
+    expect(markup).toContain('aria-selected="true"')
   })
 
   test('action transitions honor disabled state and reduced motion', () => {

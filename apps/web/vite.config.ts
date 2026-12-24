@@ -15,6 +15,41 @@ const versionFile = (): Plugin => ({
   },
 })
 
+/**
+ * While the API is still starting (migrations run first) or restarting after a code change, the proxy cannot reach
+ * it. Instead of Vite's full ECONNREFUSED stack for every request and socket retry, one calm line is printed and the
+ * request is answered 503 / the socket closed — the app retries by itself. Any other proxy error still prints in full.
+ */
+type Listener = (...args: never[]) => void
+type ProxyLike = { on: (event: string, listener: Listener) => unknown }
+type ClientSocket = { on: (event: string, listener: (err: NodeJS.ErrnoException) => void) => unknown }
+type ClientResponse = { headersSent?: boolean; writeHead?: (status: number, headers: Record<string, string>) => void; end?: (body: string) => void; destroy?: () => void }
+let lastNotice = 0 // shared by both proxies (/api and /socket.io): one notice, not one each
+/** A live-updates socket closed by the browser (reload, tab closed, sleep): normal, not worth a stack trace */
+const BROWSER_CLOSED = new Set(['ECONNABORTED', 'ECONNRESET', 'EPIPE'])
+const quietWhileApiStarts = (target: string) => (proxy: ProxyLike) => {
+  const on = proxy.on.bind(proxy)
+  proxy.on = (event, listener) => on(event, event === 'proxyReqWs'
+    // Vite adds a "ws proxy socket error" logger to each socket here; let it see only real errors
+    ? (proxyReq: never, req: never, socket: ClientSocket, ...rest: never[]) => {
+        const socketOn = socket.on
+        socket.on = (ev, fn) => socketOn.call(socket, ev,
+          ev !== 'error' ? fn : (err: NodeJS.ErrnoException) => { if (!BROWSER_CLOSED.has(err?.code ?? '')) fn(err) })
+        try { (listener as (...args: unknown[]) => void)(proxyReq, req, socket, ...rest) } finally { socket.on = socketOn }
+      }
+    : event !== 'error' ? listener : (err: NodeJS.ErrnoException, req: never, res: ClientResponse) => {
+    if (err?.code !== 'ECONNREFUSED') return (listener as (...args: unknown[]) => void)(err, req, res)
+    if (Date.now() - lastNotice > 10_000) {
+      lastNotice = Date.now()
+      console.warn(`[proxy] API at ${target} is not ready yet (starting or restarting) - the app reconnects by itself`)
+    }
+    if (res?.writeHead && res.end) {
+      if (!res.headersSent) res.writeHead(503, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ success: false, error: { message: 'The server is starting, try again in a moment.' } }))
+    } else res?.destroy?.()
+  })
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.VITE_API_URL?.replace('/api/v1', '') || 'http://localhost:4000'
@@ -36,11 +71,19 @@ export default defineConfig(({ mode }) => {
           target: apiTarget,
           changeOrigin: true,
           secure: false,
+          configure: quietWhileApiStarts(apiTarget),
+        },
+        // Uploaded files (photos, drawings) are served by the API; without this the dev server answers with index.html
+        '/uploads': {
+          target: apiTarget,
+          changeOrigin: true,
+          configure: quietWhileApiStarts(apiTarget),
         },
         '/socket.io': {
           target: apiTarget,
           changeOrigin: true,
           ws: true,
+          configure: quietWhileApiStarts(apiTarget),
         },
       },
     },

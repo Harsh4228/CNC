@@ -379,13 +379,13 @@ export default function EmployeeDetail() {
                             }
                         },
                         {
-                            id: 'standardTimeMin', header: "Std. Time (min)", accessorFn: (row) => row?.standardTimeMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                            id: 'standardTimeMin', header: "Std. Time (min)", accessorFn: (row) => row?.standardTimeMin, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 text-right">{row.standardTimeMin ?? '—'}</div>;
                             }
                         },
                         {
-                            id: 'actualTimeMin', header: "Actual Time (min)", accessorFn: (row) => row?.actualTimeMin, meta: { filterType: 'date' }, cell: ({ row: tableRow }) => {
+                            id: 'actualTimeMin', header: "Actual Time (min)", accessorFn: (row) => row?.actualTimeMin, meta: { filterType: 'number' }, cell: ({ row: tableRow }) => {
                                 const row = tableRow.original;
                                 return <div className="py-2 text-right">{row.actualTimeMin ?? '—'}</div>;
                             }

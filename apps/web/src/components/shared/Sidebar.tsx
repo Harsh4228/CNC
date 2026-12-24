@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { usePermissions, useHiddenPath } from '@/hooks/usePermissions'
 import { useBrand } from '@/lib/brand'
 import { BrandLogo } from './BrandLogo'
+import { SIDEBAR_CLOSED, SIDEBAR_COLLAPSE_AT, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth } from './sidebarSize'
 
 interface NavItem {
   label: string
@@ -401,9 +402,18 @@ interface SidebarProps {
   collapsed: boolean
   onToggle: () => void
   mobileOpen?: boolean
+  /** Open width in px (sidebarSize.ts); changed by dragging the edge */
+  width?: number
+  onWidthChange?: (width: number) => void
 }
 
-export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProps) {
+/** Past the widest width the edge still moves, but only a little: it feels held, not stuck */
+const followPointer = (w: number) => (w > SIDEBAR_MAX ? SIDEBAR_MAX + (w - SIDEBAR_MAX) * 0.2 : Math.max(SIDEBAR_CLOSED, w))
+
+export function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen = false, width = SIDEBAR_DEFAULT, onWidthChange }: SidebarProps) {
+  // While dragging: is the edge in the "fold to icons" zone? (the width itself goes straight to the CSS variable)
+  const [dragFolded, setDragFolded] = useState<boolean | null>(null)
+  const collapsed = dragFolded ?? collapsedProp
   const { pathname } = useLocation()
   const [expandedGroup, setExpandedGroup] = useState(() => activeGroupForPath(pathname))
   const { name: displayName, logoUrl } = useBrand('company')
@@ -429,14 +439,60 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
     return () => window.clearTimeout(t)
   }, [expandedGroup, pathname])
 
+  // Drag the right edge like in other apps: the menu (and the page beside it) follows the pointer and stays at the
+  // width you let go at (200–400 px). Past the fold point (140 px) it folds to icons; from icons, drag out to open.
+  // While dragging, only the CSS variable changes (no re-render of the pages); the width is saved on release.
+  const drag = useRef<{ x: number; startW: number; moved: boolean; shell: HTMLElement | null } | null>(null)
+  const setLiveWidth = (shell: HTMLElement | null, px: number) => shell?.style.setProperty('--sidebar-w', `${px}px`)
+  const onEdgeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { x: e.clientX, startW: collapsedProp ? SIDEBAR_CLOSED : width, moved: false, shell: e.currentTarget.closest<HTMLElement>('[data-app-shell]') }
+  }
+  const onEdgeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    if (!d.moved && Math.abs(dx) < 3) return
+    if (!d.moved) { d.moved = true; d.shell?.setAttribute('data-sidebar-resizing', '') }
+    const live = followPointer(d.startW + dx)
+    setLiveWidth(d.shell, live)
+    const folded = live < SIDEBAR_COLLAPSE_AT
+    setDragFolded((f) => (f === folded ? f : folded))
+  }
+  const onEdgeUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    drag.current = null
+    setDragFolded(null)
+    if (!d?.moved) return
+    d.shell?.removeAttribute('data-sidebar-resizing')
+    const end = d.startW + (e.clientX - d.x)
+    if (end < SIDEBAR_COLLAPSE_AT) {
+      setLiveWidth(d.shell, SIDEBAR_CLOSED)
+      if (!collapsedProp) onToggle()
+      return
+    }
+    const next = clampSidebarWidth(end)
+    setLiveWidth(d.shell, next)
+    onWidthChange?.(next)
+    if (collapsedProp) onToggle()
+  }
+  const nudge = (delta: number) => {
+    const next = clampSidebarWidth(width + delta)
+    onWidthChange?.(next)
+  }
+
   return (
     <aside data-app-menu
       id="app-sidebar"
       aria-label="Main navigation"
       className={cn(
-        'fixed left-0 top-0 z-30 flex h-dvh flex-col bg-sidebar border-r border-white/10 transition-all duration-300 md:z-20 md:translate-x-0',
-        mobileOpen ? 'translate-x-0' : '-translate-x-full',
-        collapsed ? 'w-16' : 'w-64',
+        'fixed left-0 top-0 z-30 flex h-dvh flex-col bg-sidebar border-r border-white/10 md:z-20 md:translate-x-0',
+        // Following the pointer: no animation; let go: glide to open / closed
+        // Follows --sidebar-w (AppLayout); no animation while the edge is dragged ([data-sidebar-resizing], index.css)
+        'sidebar-follow overflow-hidden transition-[width,transform] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
+        mobileOpen ? 'translate-x-0 w-64' : '-translate-x-full w-64 md:w-[var(--sidebar-w)]',
       )}
     >
       {/* Brand + hamburger */}
@@ -514,6 +570,24 @@ export function Sidebar({ collapsed, onToggle, mobileOpen = false }: SidebarProp
           )
         })}
       </div>
+
+      {/* Drag handle on the right edge (desktop) */}
+      {!mobileOpen && (
+        <div role="separator" aria-orientation="vertical" aria-controls="app-sidebar" tabIndex={0}
+          aria-label={collapsedProp ? 'Drag right to open the sidebar' : 'Drag to resize the sidebar; drag far left to fold it'}
+          aria-valuenow={collapsedProp ? SIDEBAR_CLOSED : width} aria-valuemin={SIDEBAR_MIN} aria-valuemax={SIDEBAR_MAX}
+          title={collapsedProp ? 'Drag right to open' : 'Drag to resize · drag far left to fold · double-click: normal width'}
+          onDoubleClick={() => { onWidthChange?.(SIDEBAR_DEFAULT); if (collapsedProp) onToggle() }}
+          onPointerDown={onEdgeDown} onPointerMove={onEdgeMove} onPointerUp={onEdgeUp} onPointerCancel={onEdgeUp}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle() }
+            else if (!collapsedProp && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); nudge(e.key === 'ArrowLeft' ? -16 : 16) }
+            else if (collapsedProp && e.key === 'ArrowRight') { e.preventDefault(); onToggle() }
+          }}
+          className="group absolute -right-1.5 top-0 hidden h-full w-3 cursor-col-resize touch-none md:block focus-visible:outline-none">
+          <span aria-hidden="true" className="absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 bg-transparent transition-colors group-hover:bg-white/40 group-focus-visible:bg-white/60 group-active:bg-white/60" />
+        </div>
+      )}
     </aside>
   )
 }

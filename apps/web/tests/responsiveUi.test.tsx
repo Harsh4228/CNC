@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { Factory } from 'lucide-react'
 import { DataTable } from '../src/components/shared/DataTable'
 import { KPICard } from '../src/components/shared/KPICard'
 import { PageHeader } from '../src/components/shared/PageHeader'
+import { DetailHeader, DetailPage } from '../src/components/shared/DetailPage'
 import { LoadingSpinner } from '../src/components/shared/LoadingSpinner'
 import { Table } from '../src/components/ui/table'
+import { Tabs } from '../src/components/ui/tabs'
 
 describe('shared desktop layout and loading', () => {
   test('table loading stays outside the wide table and does not masquerade as an empty result', () => {
@@ -72,6 +74,24 @@ describe('shared desktop layout and loading', () => {
     expect(markup).toContain('max-w-full flex-wrap')
     expect(markup).toContain('Management Dashboard')
     expect(markup).toContain('Export report')
+  })
+
+  test('detail tabs fill their row and remain scrollable', () => {
+    const router = createMemoryRouter([{ path: '/', element: (
+      <DetailPage><Tabs defaultValue="details">
+        <DetailHeader title="Item" backTo="/"
+          tabs={[{ value: 'details', label: 'Details' }, { value: 'history', label: 'Production History' }]} />
+      </Tabs></DetailPage>
+    ) }])
+    const markup = renderToStaticMarkup(<RouterProvider router={router} />)
+    const list = markup.match(/<div[^>]*role="tablist"[^>]*>/)?.[0] ?? ''
+    expect(list).toContain('w-full')
+    expect(list).toContain('flex-nowrap')
+    expect(list).toContain('overflow-x-auto')
+    expect(markup.match(/min-w-max max-w-none flex-1/g)).toHaveLength(2)
+    expect(markup).toContain('transition-[border-color,box-shadow,background-color]')
+    expect(markup).toContain('motion-reduce:transition-none')
+    expect(markup).toContain('app-state-enter')
   })
 
   test('legacy loading callers share the CNC loader and preserve sizing', () => {

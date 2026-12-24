@@ -110,7 +110,7 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
             onClick={() => { const p = pending; discardAll(); setPending(null); p?.proceed() }}>
             Don't save
           </Button>
-          <Button disabled={saving} className="bg-indigo-600 text-white hover:bg-indigo-700"
+          <Button disabled={saving}
             onClick={async () => {
               const p = pending
               if (await saveAll()) { setPending(null); p?.proceed() }
@@ -130,12 +130,12 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
 export function EditModeActions() {
   const { editing, requestEdit, stopEdit, dirtyCount, saveAll, saving } = useEditMode()
   if (!editing) {
-    return <Button onClick={requestEdit} className="bg-indigo-600 text-white hover:bg-indigo-700"><Pencil className="mr-2 h-4 w-4" />Edit</Button>
+    return <Button onClick={requestEdit}><Pencil className="mr-2 h-4 w-4" />Edit</Button>
   }
   return (
     <>
       {dirtyCount || saving ? (
-        <Button onClick={() => saveAll()} disabled={saving} className="bg-indigo-600 text-white hover:bg-indigo-700" title="Save every changed tab">
+        <Button onClick={() => saveAll()} disabled={saving} title="Save every changed tab">
           <Save className="mr-2 h-4 w-4" />{saving ? 'Saving…' : `Save (${dirtyCount})`}
         </Button>
       ) : (
@@ -153,7 +153,7 @@ export function EditingPill() {
   const { editing, dirtyCount } = useEditMode()
   if (!editing) return null
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+    <span className="app-state-enter inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
       <Pencil className="h-3 w-3" />Edit mode{dirtyCount ? ` · ${dirtyCount} unsaved` : ''}
     </span>
   )

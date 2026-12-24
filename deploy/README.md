@@ -147,6 +147,8 @@ docker compose exec cnc-api bun run platform run <code> src/db/seed.ts  # a scri
   `pg_restore --clean -U cnc -d cnc_<code> <file>.dump`.
 - **A failed company migration** at start is logged (`FAILED: <code>`) and only that company's requests fail; the
   others keep working. Fix and restart.
+- **API errors**: expected application 4xx responses are logged as warnings with their status and optional error
+  code, without a stack trace or error message. Server errors retain their error details and stack traces.
 - **Connections**: each company in use opens up to `DB_POOL_MAX` (5) connections; idle companies close theirs.
   `max_connections=300` covers about 50 companies in use at once — raise it (and the VPS RAM) beyond that.
 - **E-mail**: without SMTP settings the sign-up / approval e-mails are only written to the API log, and you send

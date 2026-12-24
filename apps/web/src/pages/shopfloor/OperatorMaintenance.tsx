@@ -75,7 +75,7 @@ function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => voi
         <div>
           <label className="text-sm font-semibold text-foreground block mb-1.5">Machine</label>
           <select
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             value={form.machineId}
             onChange={e => setForm(f => ({ ...f, machineId: e.target.value }))}
           >
@@ -88,7 +88,7 @@ function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => voi
         <div>
           <label className="text-sm font-semibold text-foreground block mb-1.5">Issue Type</label>
           <select
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             value={form.ticketType}
             onChange={e => setForm(f => ({ ...f, ticketType: e.target.value }))}
           >
@@ -122,7 +122,7 @@ function ReportIssueModal({ open, onClose }: { open: boolean; onClose: () => voi
           <label className="text-sm font-semibold text-foreground block mb-1.5">Description</label>
           <textarea
             rows={3}
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             placeholder="Describe the issue clearly — what happened, what you observed, any error codes…"
             value={form.description}
             onChange={e => setForm(f => ({ ...f, description: e.target.value }))}

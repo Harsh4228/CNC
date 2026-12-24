@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { AppTabsHost } from '@/components/shared/AppTabs'
 import { useAuth } from '@/hooks/useAuth'
 import { useSocket } from '@/hooks/useSocket'
 import { Sidebar } from '@/components/shared/Sidebar'
+import { SIDEBAR_CLOSED, readSidebarWidth, saveSidebarWidth } from '@/components/shared/sidebarSize'
 import { Topbar } from '@/components/shared/Topbar'
 import { PlanBanner } from '@/components/shared/PlanBanner'
 import { isHiddenPath } from '@/hooks/usePermissions'
@@ -22,6 +23,8 @@ const readOpen = () => {
 export function AppLayout() {
   const { isAuthenticated, user } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(readOpen)
+  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
+  const changeSidebarWidth = (w: number) => { setSidebarWidth(w); saveSidebarWidth(w) }
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { pathname } = useLocation()
 
@@ -44,11 +47,15 @@ export function AppLayout() {
   if (isHiddenPath(user?.company?.hiddenPaths, pathname)) return <Navigate to="/403" replace />
 
   return (
-    <div className="min-h-dvh min-w-0 bg-background">
+    // --sidebar-w: the sidebar's width on desktop; the sidebar, top bar and page all follow it (sidebarSize.ts)
+    <div data-app-shell className="min-h-dvh min-w-0 bg-[hsl(var(--page))]"
+      style={{ '--sidebar-w': `${sidebarOpen ? sidebarWidth : SIDEBAR_CLOSED}px` } as CSSProperties}>
       <Sidebar
         collapsed={!sidebarOpen && !mobileNavOpen}
         onToggle={mobileNavOpen ? () => setMobileNavOpen(false) : toggleSidebar}
         mobileOpen={mobileNavOpen}
+        width={sidebarWidth}
+        onWidthChange={changeSidebarWidth}
       />
 
       {mobileNavOpen && (
@@ -62,13 +69,12 @@ export function AppLayout() {
       <Topbar
         onMenuToggle={() => setMobileNavOpen((o) => !o)}
         mobileNavOpen={mobileNavOpen}
-        sidebarOpen={sidebarOpen}
       />
 
       <main
         className={cn(
-          'app-main min-w-0 pt-16 transition-[margin-left] duration-300 ease-out motion-reduce:transition-none',
-          sidebarOpen ? 'md:ml-64' : 'md:ml-16',
+          'app-main min-w-0 pt-16 transition-[margin-left] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
+          'sidebar-follow md:ml-[var(--sidebar-w)]',
         )}
       >
         <div className="mx-auto min-w-0 max-w-[1600px] p-4 md:p-6 lg:px-8">

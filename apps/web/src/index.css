@@ -11,7 +11,10 @@
     --foreground:       216  64%  16%;   /* dark navy text */
 
     /* Card — pure white, elevated by border/shadow */
-    --card:               0   0%  99%;
+    --card:               0   0% 100%;
+
+    /* Page canvas behind the cards — a soft blue-grey so white cards stand out */
+    --page:             225  50%  95.5%;
     --card-foreground:  216  64%  16%;
 
     --popover:            0   0% 100%;
@@ -27,7 +30,7 @@
 
     /* Muted backgrounds — very light blue-grey */
     --muted:            215  25%  95%;
-    --muted-foreground: 215  15%  43%;
+    --muted-foreground: 215  22%  30%;   /* secondary text: readable on white and on the page tint */
 
     /* Accent hover surface — neutral */
     --accent:           215  20%  93%;
@@ -76,6 +79,22 @@
     font-family: 'Inter', system-ui, sans-serif;
     letter-spacing: -0.015em;
   }
+  /* A list's table box (DataTable) is a white card on the page; inside a card or a dialog it stays flat */
+  .bg-card .dt-shell, [role='dialog'] .dt-shell {
+    border-width: 0; box-shadow: none; padding: 0; background: transparent; border-radius: 0;
+  }
+  /* Sidebar edge being dragged: the sidebar, top bar and page follow the pointer at once (no easing lag) */
+  [data-sidebar-resizing] .sidebar-follow { transition: none !important; }
+  [data-sidebar-resizing] { cursor: col-resize; user-select: none; }
+  /* A table reloading (sort, page, search): a thin moving line over its header */
+  .dt-progress { background: hsl(var(--primary) / 0.15); }
+  .dt-progress::before {
+    content: ''; position: absolute; inset: 0 auto 0 0; width: 40%;
+    background: hsl(var(--primary)); border-radius: 9999px;
+    animation: dt-progress 1s ease-in-out infinite;
+  }
+  @keyframes dt-progress { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { .dt-progress::before { animation: none; width: 100%; opacity: 0.6; } }
   /* Codes and numbers: same width per digit so columns line up */
   .font-mono { font-variant-numeric: tabular-nums slashed-zero; }
 
@@ -144,9 +163,17 @@ button:focus-visible .brand-logo-animated {
 
 .app-page-enter,
 .app-panel-enter[data-state="active"],
-.app-panel-enter:not([data-state]),
+.app-panel-enter:not([data-state]) {
+  animation: app-surface-enter 180ms ease-out;
+}
+
 .app-state-enter {
   animation: app-content-enter 180ms ease-out;
+}
+
+[data-tabs-indicator-ready] [role="tab"][data-state="active"] {
+  background-color: transparent;
+  box-shadow: none;
 }
 
 /* MachineLoader (plain CSS — no animation library in the first download) */
@@ -164,6 +191,11 @@ button:focus-visible .brand-logo-animated {
 
 @keyframes app-content-enter {
   from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
+@keyframes app-surface-enter {
+  from { opacity: 0.96; }
   to { opacity: 1; }
 }
 

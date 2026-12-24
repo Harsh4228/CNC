@@ -409,7 +409,7 @@ export default function OperatorHome() {
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
-                className="h-11 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary"
+                className="h-11 w-full rounded-xl border border-border bg-card pl-9 pr-9 text-sm text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-primary focus:ring-1 focus:ring-primary"
               />
               {search && (
                 <button type="button" aria-label={t('common.clear')} onClick={() => setSearch('')}

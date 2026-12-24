@@ -105,7 +105,7 @@ function MachineDetailPage() {
     discard: () => { if (machine) reset(machineToForm(machine)) },
   })
 
-  const editHint = <p className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</p>
+  const editHint = <p className="text-xs text-primary">Edit the fields below · saved with <b>Save</b> at the top</p>
 
   // ─────────────────────────────────────────────────────────────────────────
 

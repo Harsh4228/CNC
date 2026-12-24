@@ -341,7 +341,7 @@ function VendorDetailPage() {
             <Card className="md:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between pb-3">
                 <CardTitle className="text-sm">Vendor Details</CardTitle>
-                <span className="text-xs text-indigo-700">Edit the fields below · saved with <b>Save</b> at the top</span>
+                <span className="text-xs text-primary">Edit the fields below · saved with <b>Save</b> at the top</span>
               </CardHeader>
               <CardContent>
                 <form className="grid grid-cols-2 gap-4" onSubmit={e => e.preventDefault()}>
@@ -357,7 +357,8 @@ function VendorDetailPage() {
                   <FormField label="PIN code" error={errors.pincode?.message} hint="Needed on e-invoices and e-way bills"><Input {...register('pincode')} inputMode="numeric" maxLength={6} className={EDITABLE} /></FormField>
                   <FormField label="Credit Terms (days)" error={errors.creditTermsDays?.message} hint="Days they have to pay your invoices"><Input {...register('creditTermsDays')} type="number" min={0} className={EDITABLE} /></FormField>
                   <FormField label="Supplies" error={errors.vendorType?.message} hint="What you buy from them">
-                    <Select value={watchedType} onValueChange={(t) => setValue('vendorType', t as FormData['vendorType'], { shouldDirty: true })}>
+                    {/* Radix sends '' when the form resets under it: ignore it, or Supplies goes blank and the save fails */}
+                    <Select value={watchedType} onValueChange={(t) => { if (t) setValue('vendorType', t as FormData['vendorType'], { shouldDirty: true }) }}>
                       <SelectTrigger className={EDITABLE}><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="MATERIAL">Material Supplier</SelectItem>

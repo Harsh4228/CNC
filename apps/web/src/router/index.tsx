@@ -1,9 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { RootLayout } from '@/layouts/RootLayout'
 import { AuthLayout } from '@/layouts/AuthLayout'
-import { AppLayout } from '@/layouts/AppLayout'
-import { OperatorLayout } from '@/layouts/OperatorLayout'
-import { PortalLayout } from '@/layouts/PortalLayout'
 import { ProtectedRoute } from '@/components/shared/ProtectedRoute'
 import RouteError from '@/pages/errors/RouteError'
 import { lp } from './lazyPage'
@@ -133,7 +130,7 @@ export const router = createBrowserRouter([
       // ── Customer portal ─────────────────────────────────────────────────
       {
         path: '/portal',
-        element: <PortalLayout />,
+        element: lp(() => import('@/layouts/PortalLayout').then(m => ({ default: m.PortalLayout }))),
         errorElement: routeError,
         children: [
           { path: 'login',  element: lp(() => import('@/pages/portal/PortalLogin')) },
@@ -151,7 +148,7 @@ export const router = createBrowserRouter([
       // ── Shopfloor / Operator (dedicated tablet UI) ───────────────────────
       {
         path: '/shopfloor',
-        element: <OperatorLayout />,
+        element: lp(() => import('@/layouts/OperatorLayout').then(m => ({ default: m.OperatorLayout }))),
         errorElement: routeError,
         children: [
           {
@@ -220,7 +217,7 @@ export const router = createBrowserRouter([
 
       // ── Main application ─────────────────────────────────────────────────
       {
-        element: <AppLayout />,
+        element: lp(() => import('@/layouts/AppLayout').then(m => ({ default: m.AppLayout }))),
         errorElement: routeError,
         children: [
           ...appRoutes,

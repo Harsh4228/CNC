@@ -67,7 +67,7 @@ function RequestInspectionModal({ open, onClose, jobs }: { open: boolean; onClos
         <div>
           <label className="text-sm font-semibold text-foreground block mb-1.5">Job Card</label>
           <select
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             value={form.jobCardId}
             onChange={e => setForm(f => ({ ...f, jobCardId: e.target.value }))}
           >
@@ -101,7 +101,7 @@ function RequestInspectionModal({ open, onClose, jobs }: { open: boolean; onClos
           <label className="text-sm font-semibold text-foreground block mb-1.5">Notes (optional)</label>
           <textarea
             rows={2}
-            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+            className="w-full rounded-xl border border-border bg-muted px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-blue-500"
             placeholder="Describe what needs to be checked…"
             value={form.notes}
             onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}

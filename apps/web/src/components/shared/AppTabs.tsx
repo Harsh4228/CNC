@@ -1,16 +1,16 @@
 // Tabs inside the app, like a browser's: each tab keeps its own page alive (unsaved edits, scroll, open sections), so
 // opening another screen never loses the work on this one. A menu item opens its own tab (or switches to the tab
-// already on that screen); Ctrl / ⌘ / middle-click any link → a new tab; "+" opens one; a click on a tab switches; × (or a middle-click on it) closes it. The tabs of this browser tab
+// already on that screen); Ctrl / ⌘ / middle-click any link → a new tab; "+" opens one; a click on a tab switches; × (or a middle-click on it) closes it; "Close all" closes every tab. The tabs of this browser tab
 // are kept for a reload (sessionStorage) — the pages themselves start fresh then.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useRoutes, type Location } from 'react-router-dom'
-import { Plus, X, History } from 'lucide-react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Plus, X, History, Trash2, XSquare } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { appRoutes } from '@/router/appRoutes'
 import { PageWrapper } from './PageWrapper'
 import { navPages } from './Sidebar'
 import { cn } from '@/lib/utils'
-import { TabActiveContext, tabNavigation } from './tabsCore'
+import { TabActiveContext, pageTitle, tabNavigation } from './tabsCore'
 
 const KEY = 'app-tabs'
 const CLOSED_KEY = 'app-tabs-closed'
@@ -45,13 +45,20 @@ function TabPane({ tab, active, live, onTitle }: { tab: Tab; active: boolean; li
   const location = active ? live : ({ ...tab.loc, state: null, key: tab.id } as Location)
   const element = useRoutes(appRoutes, location)
   const ref = useRef<HTMLDivElement>(null)
+  // The address the saved tab name belongs to (restored after a reload); cleared once the page shows its heading
+  const savedFor = useRef<string | null>(tab.title ? `${tab.loc.pathname}${tab.loc.search}` : null)
   // Headings can arrive after a network request or change while the page remains open.
   useEffect(() => {
     const pane = ref.current
     if (!pane) return
     let lastTitle = ''
     const updateTitle = () => {
-      const title = pane.querySelector('h1')?.textContent?.trim() || fallbackTitle(tab.loc.pathname)
+      // While the page is still loading (no heading yet): the name it had before a reload (same address), else the
+      // menu's name of the screen — so an item tab does not flash "Items" before the item has loaded
+      const found = pageTitle(pane)
+      const sameAsSaved = `${tab.loc.pathname}${tab.loc.search}` === savedFor.current
+      if (found) savedFor.current = null
+      const title = found || (sameAsSaved && tab.title) || fallbackTitle(tab.loc.pathname)
       if (title !== lastTitle) {
         lastTitle = title
         onTitle(tab.id, title)
@@ -59,7 +66,8 @@ function TabPane({ tab, active, live, onTitle }: { tab: Tab; active: boolean; li
     }
     updateTitle()
     const observer = new MutationObserver(updateTitle)
-    observer.observe(pane, { childList: true, characterData: true, subtree: true })
+    // data-tab-title can change without its children changing (the record finished loading)
+    observer.observe(pane, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['data-tab-title'] })
     return () => observer.disconnect()
   }, [tab.id, tab.loc.pathname, tab.loc.search]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -84,6 +92,10 @@ export function AppTabsHost() {
     return { tabs: [{ id, loc: pick(location), title: '' }], active: id }
   })
   const activeRef = useRef(state.active)
+  // Tabs come back after a reload without their pages: a restored tab loads its page (and its data) only when it is
+  // first opened, so starting the app does not fetch every open tab at once. Once opened, a tab stays alive.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([state.active]))
+  useEffect(() => { setOpened((o) => (o.has(state.active) ? o : new Set(o).add(state.active))) }, [state.active])
   activeRef.current = state.active
   const openNext = useRef(false)
   // Tabs closed lately (newest first): reopen from the clock button or Ctrl + Shift + T
@@ -195,13 +207,53 @@ export function AppTabsHost() {
     window.requestAnimationFrame(() => window.scrollTo(0, next.scrollY ?? 0))
   }
 
+  // Close every tab: they go to "Closed tabs" (reopen from there), and one tab on the start page is left
+  const closeAll = () => {
+    if (state.tabs.length < 2 && state.tabs[0]?.loc.pathname === HOME) return
+    const gone = [...state.tabs].reverse().filter((t) => t.loc.pathname !== HOME && t.loc.pathname !== '/')
+    setClosed((c) => [...gone, ...c.filter((x) => !gone.some((g) => href(g.loc) === href(x.loc)))].slice(0, 15))
+    const id = newId()
+    activeRef.current = id
+    setState({ tabs: [{ id, loc: { pathname: HOME, search: '', hash: '' }, title: '' }], active: id })
+    go(HOME)
+    window.scrollTo(0, 0)
+  }
+
   const setTitle = (id: string, title: string) =>
     setState((s) => (s.tabs.find((t) => t.id === id)?.title === title ? s : { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)) }))
+
+  // The white "selected" card slides to the tab on screen — the same motion as the in-page tabs (ui/tabs)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const indicatorRef = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const track = trackRef.current, indicator = indicatorRef.current
+    if (!track || !indicator) return
+    const place = () => {
+      const tab = track.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      if (!tab) { indicator.hidden = true; return }
+      indicator.hidden = false
+      indicator.style.width = `${tab.offsetWidth}px`
+      indicator.style.height = `${tab.offsetHeight}px`
+      indicator.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`
+      tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+    place()
+    const frame = requestAnimationFrame(() => { indicator.dataset.animate = 'true' })
+    const resize = new ResizeObserver(place)
+    resize.observe(track)
+    track.querySelectorAll('[role="tab"]').forEach((tab) => resize.observe(tab))
+    return () => { cancelAnimationFrame(frame); resize.disconnect() }
+  }, [state.active, state.tabs])
 
   return (
     <>
       {/* Tab bar */}
-      <div className="no-print sticky top-16 z-[9] -mx-4 -mt-4 mb-3 flex items-end gap-1 overflow-x-auto border-b bg-muted/60 px-3 pt-1.5 backdrop-blur md:-mx-6 md:-mt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Open pages">
+      <div className="no-print sticky top-16 z-[9] -mx-4 -mt-4 mb-3 flex items-center gap-2 border-b bg-card/95 px-3 py-1.5 backdrop-blur md:-mx-6 md:-mt-6">
+        {/* Gray track with the open pages; the selected one is a white card that slides */}
+        <div ref={trackRef} role="tablist" aria-label="Open pages"
+          className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-lg bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <span ref={indicatorRef} aria-hidden="true" hidden
+          className="pointer-events-none absolute left-0 top-0 rounded-md bg-background shadow-[0_1px_2px_hsl(var(--foreground)/0.08),0_1px_6px_hsl(var(--foreground)/0.06)] ring-1 ring-border/70 data-[animate=true]:transition-[transform,width,height] data-[animate=true]:duration-200 data-[animate=true]:ease-out motion-reduce:!transition-none" />
         {state.tabs.map((t) => {
           const on = t.id === state.active
           return (
@@ -210,44 +262,58 @@ export function AppTabsHost() {
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); close(t.id) } }}
               onKeyDown={(e) => { if (e.key === 'Enter') switchTo(t.id) }}
               title={t.title || fallbackTitle(t.loc.pathname)}
-              className={cn('group flex h-8 min-w-[7rem] max-w-[13rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-t-lg border border-b-0 px-3 text-xs font-medium',
-                on ? 'bg-background text-foreground shadow-sm' : 'border-transparent text-muted-foreground hover:bg-background/60')}>
+              className={cn('group relative z-[1] flex h-7 min-w-[6.5rem] max-w-[13rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-md pl-3 pr-1.5 text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                on ? 'text-foreground' : 'text-foreground/80 hover:bg-background/50 hover:text-foreground')}>
               <span className="min-w-0 flex-1 truncate">{t.title || fallbackTitle(t.loc.pathname)}</span>
               {state.tabs.length > 1 && (
                 <button type="button" aria-label="Close tab" onClick={(e) => { e.stopPropagation(); close(t.id) }}
-                  className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded hover:bg-muted', !on && 'opacity-0 group-hover:opacity-100')}>
+                  className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-opacity hover:bg-muted', !on && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}>
                   <X className="h-3 w-3" />
                 </button>
               )}
             </div>
           )
         })}
+        </div>
         <button type="button" aria-label="New tab" title="New tab — every menu item opens in its own tab; Ctrl + click a link opens it in a new tab" onClick={() => open(HOME)}
-          className="mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground">
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
           <Plus className="h-4 w-4" />
         </button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+        {state.tabs.length > 1 && (
+          <button type="button" aria-label="Close all tabs" title="Close all tabs (they stay under Closed tabs to reopen)" onClick={closeAll}
+            className="flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+            <XSquare className="h-4 w-4" /><span className="hidden sm:inline">Close all</span>
+          </button>
+        )}
         {closed.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" aria-label="Recently closed tabs" title="Recently closed tabs (Ctrl + Shift + T reopens the last)"
-                className="mb-0.5 ml-auto flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-background hover:text-foreground">
+                className="flex h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
                 <History className="h-4 w-4" /><span className="hidden sm:inline">Closed tabs</span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuLabel className="text-xs">Recently closed — click to reopen</DropdownMenuLabel>
               {closed.map((t) => (
-                <DropdownMenuItem key={t.id} onClick={() => reopen(t)} className="flex flex-col items-start gap-0">
-                  <span className="truncate text-sm">{t.title || fallbackTitle(t.loc.pathname)}</span>
-                  <span className="truncate font-mono text-2xs text-muted-foreground">{t.loc.pathname}</span>
+                <DropdownMenuItem key={t.id} onClick={() => reopen(t)} className="flex min-w-0 flex-col items-start gap-0">
+                  <span className="block w-full truncate text-sm">{t.title || fallbackTitle(t.loc.pathname)}</span>
+                  <span className="block w-full truncate font-mono text-2xs text-muted-foreground" title={t.loc.pathname}>{t.loc.pathname}</span>
                 </DropdownMenuItem>
               ))}
+              <DropdownMenuSeparator />
+              {/* Empties only this list; the open tabs stay as they are */}
+              <DropdownMenuItem onClick={() => setClosed([])} className="text-sm text-muted-foreground">
+                <Trash2 className="mr-2 h-4 w-4" />Clear list
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        </div>
       </div>
 
-      {state.tabs.map((t) => (
+      {state.tabs.filter((t) => t.id === state.active || opened.has(t.id)).map((t) => (
         <TabPane key={t.id} tab={t} active={t.id === state.active} live={location} onTitle={setTitle} />
       ))}
     </>
