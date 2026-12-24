@@ -423,6 +423,20 @@ function VendorDetailPage() {
                 <div className="flex items-center gap-2">
                   <StatusBadge status={customer?.isActive ? 'ACTIVE' : 'INACTIVE'} />
                 </div>
+                <div className="border-t pt-3">
+                  <p className="text-xs text-muted-foreground">Supplies</p>
+                  <p className="font-medium">{customer?.vendorType ? VENDOR_TYPE_LABELS[customer.vendorType] ?? customer.vendorType : '—'}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Payment Terms</p>
+                  <p className="font-medium">{customer?.paymentTerms || '—'}</p>
+                </div>
+                {customer?.notes && (
+                  <div>
+                    <p className="text-xs text-muted-foreground">Notes</p>
+                    <p className="whitespace-pre-wrap text-muted-foreground">{customer.notes}</p>
+                  </div>
+                )}
               </CardContent>
             </Card>
             )}

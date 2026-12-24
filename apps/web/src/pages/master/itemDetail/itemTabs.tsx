@@ -8,7 +8,6 @@ import type { ReactNode } from 'react'
 import { ItemRoutingPanel } from '../ItemRoutingPanel'
 import { ItemDrawingFiles } from '../ItemDrawingFiles'
 import { ItemDimensionsPanel } from '../ItemDimensionsPanel'
-import { ItemBomPanel } from '../ItemBomPanel'
 import { ItemPieceCost } from '../ItemPieceCost'
 import { ItemManufacturing } from './ItemManufacturing'
 import { ItemNcPrograms, ItemPpapDocuments, ItemProductionHistory } from './ItemRecordTabs'
@@ -38,15 +37,14 @@ export interface ItemTabDef {
 
 export const ITEM_TABS: readonly ItemTabDef[] = [
   { value: 'details', label: 'Details', keepMounted: true, render: c => c.details },
-  { value: 'make', label: 'Manufacturing', render: c => <ItemManufacturing itemId={c.id} itemCode={c.item?.code ?? 'ITEM'} onOpenTab={c.setTab} /> },
   { value: 'drawings', label: 'Drawings', render: c => <ItemDrawingFiles itemId={c.id} /> },
   { value: 'dimensions', label: 'Dimensions', keepMounted: true, render: c => (c.inlineDims ? null : <ItemDimensionsPanel itemId={c.id} onGoToDrawings={() => c.setTab('drawings')} />) },
-  { value: 'bom', label: 'BOM', keepMounted: true, render: c => (c.item ? <ItemBomPanel item={c.item as never} /> : null) },
   { value: 'routing', label: 'Routing', keepMounted: true, render: c => (c.inlineRouting ? null : <ItemRoutingPanel itemId={c.id} itemCode={c.item?.code ?? 'ITEM'} />) },
   // Piece cost shows prices and rates: only for roles that may see costs
   { value: 'cost', label: 'Piece Cost', permission: 'costing.view', render: c => <ItemPieceCost itemId={c.id} onGoToTab={c.setTab} /> },
   { value: 'nc-programs', label: 'NC Programs', render: c => <ItemNcPrograms itemId={c.id} /> },
   { value: 'ppap', label: 'PPAP', render: c => <ItemPpapDocuments itemId={c.id} /> },
+  { value: 'make', label: 'Manufacturing', render: c => <ItemManufacturing itemId={c.id} itemCode={c.item?.code ?? 'ITEM'} onOpenTab={c.setTab} /> },
   { value: 'history', label: 'Production History', render: c => <ItemProductionHistory itemId={c.id} /> },
 ]
 

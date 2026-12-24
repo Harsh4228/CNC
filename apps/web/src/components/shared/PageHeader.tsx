@@ -50,8 +50,8 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
         </nav>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+      <div className="flex flex-col items-stretch gap-y-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
+        <div className="flex min-w-0 items-start gap-2.5 sm:flex-1">
           {hasBack && (
             <button
               onClick={handleBack}
@@ -68,7 +68,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
             )}
           </div>
         </div>
-        {actions && <div className="flex max-w-full flex-wrap items-center gap-2 [&_button]:h-9">{actions}</div>}
+        {actions && <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto [&_button]:h-9">{actions}</div>}
       </div>
     </div>
   )

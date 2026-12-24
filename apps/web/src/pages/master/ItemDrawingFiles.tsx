@@ -151,6 +151,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
             {/* No finish drawing yet: its upload button is in the box below, so there is one button for it */}
             {finish && <Button size="sm" onClick={() => setDialog({ type: 'revision' })}><Upload className="mr-1 h-3.5 w-3.5" />New revision</Button>}
             <Button size="sm" variant="outline" onClick={() => setDialog({ type: 'document' })}><Plus className="mr-1 h-3.5 w-3.5" />Add document</Button>
+            <AddPhotosButton itemId={itemId} />
           </div>
         )}
       </div>
@@ -288,7 +289,6 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">Other documents</h3>
-          {editing && <AddPhotosButton itemId={itemId} />}
         </div>
         {/* Photos of the part, as pictures (they are also listed below) */}
         {photoImages.length > 0 && (

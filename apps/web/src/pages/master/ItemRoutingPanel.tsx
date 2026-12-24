@@ -132,7 +132,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
 
       <Card>
         {/* ── Routing header ────────────────────────────────────────── */}
-        <CardHeader className="pb-0">
+        <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center gap-2 justify-between">
             <div className="flex items-center gap-2 flex-wrap">
               <GitBranch className="h-4 w-4 text-muted-foreground" />
@@ -196,6 +196,25 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
             </p>
           )}
         </CardHeader>
+
+        <div className="grid grid-cols-2 border-y bg-muted/20 sm:grid-cols-4">
+          <div className="border-b p-3 sm:border-b-0 sm:border-r">
+            <p className="text-xs text-muted-foreground">Status</p>
+            <p className="mt-1 text-sm font-medium">{routing.needsReview ? 'Needs review' : routing.approvedAt ? 'Approved' : 'Draft'}</p>
+          </div>
+          <div className="border-b p-3 sm:border-b-0 sm:border-r">
+            <p className="text-xs text-muted-foreground">Drawing</p>
+            <p className="mt-1 truncate text-sm font-medium">{routing.builtFor ? `${routing.builtFor.drawingNo ?? ''} Rev ${routing.builtFor.revision}` : 'Not linked'}</p>
+          </div>
+          <div className="p-3 sm:border-r">
+            <p className="text-xs text-muted-foreground">Operations</p>
+            <p className="mt-1 text-sm font-medium">{ops.length}</p>
+          </div>
+          <div className="p-3">
+            <p className="text-xs text-muted-foreground">Last changed</p>
+            <p className="mt-1 text-sm font-medium">{routing.updatedAt ? formatDate(routing.updatedAt) : '—'}</p>
+          </div>
+        </div>
 
         <CardContent className="p-0 mt-3">
           {editing ? (

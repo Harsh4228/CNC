@@ -36,12 +36,7 @@ export default function Vendors() {
   })
 
   const columns: ColumnDef<Vendor>[] = [
-    {
-      accessorKey: 'code',
-      header: 'Code',
-      cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span>,
-    },
-    { accessorKey: 'name', header: 'Name' },
+    { accessorKey: 'name', header: 'Vendor name' },
     {
       accessorKey: 'vendorType',
       header: 'Supplies',
@@ -62,20 +57,11 @@ export default function Vendors() {
       cell: ({ getValue }) => getValue() as string || '-',
     },
     {
-      accessorKey: 'gstNumber',
-      header: 'GST',
-      cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string || '-'}</span>,
-    },
-    {
       accessorKey: 'email',
       header: 'Email',
       size: 240,
       cell: ({ getValue }) => <EmailLink email={getValue() as string} />,
     },
-    {
-      accessorKey: 'creditTermsDays',
-      header: 'Credit Days',
-      cell: ({ getValue }) => `${getValue() as number ?? 30}d`, meta: { filterType: 'number' }},
     {
       accessorKey: 'isActive',
       header: 'Status',
@@ -127,7 +113,7 @@ export default function Vendors() {
         {...tableQuery.tableProps}
         searchable
 
-        searchPlaceholder="Search by name, code or city…"
+        searchPlaceholder="Search by name, contact or city…"
         emptyMessage="None found. Clear the search or filters, or press New Vendor at the top to add one."
         onRowClick={(row) => navigate(`/master/vendors/${row.id}`)}
        {...del.tableProps} toolbar={del.button}/>

@@ -178,7 +178,7 @@ function MachineDetailPage() {
               }}
             />
           )}
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <Card>
               <CardHeader>
                 <CardTitle>Machine Details</CardTitle>
@@ -221,7 +221,7 @@ function MachineDetailPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Technical &amp; Maintenance</CardTitle>
+                <CardTitle>Technical Specification</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex justify-between">
@@ -264,6 +264,14 @@ function MachineDetailPage() {
                   <span className="text-muted-foreground">Max Turning Dia (mm)</span>
                   <span>{machine?.maxTurningDiaMm || '-'}</span>
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Maintenance</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Purchase Date</span>
                   <span>{formatDate(machine?.purchaseDate)}</span>
