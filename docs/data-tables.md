@@ -86,6 +86,8 @@ borders or header styles to a table; change the shared component (and this docum
   header, a sparse one to its data);
 - spare width goes to the text columns; when space is short they shrink back to their minimums first — a
   sideways scrollbar appears only when even the minimums do not fit;
+- cell content that cannot wrap (buttons, chips, dates) is measured after drawing and its column widens to fit
+  it, so buttons never spill out and push the table sideways;
 - icon / action columns (no header text), the checkbox and pencil columns, and columns a person resized keep
   their width. A resize is remembered per table; "Reset columns" in the Columns menu clears it.
 Do not set `size` just to make a column look wider — the data decides. Set `minSize` only for cells whose content

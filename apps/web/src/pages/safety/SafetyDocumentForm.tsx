@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { safetyApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
+import { DateInput } from '@/components/ui/date-input'
 
 const schema = z.object({
   docType: z.string().min(1, 'Document type required'),
@@ -80,10 +81,10 @@ export default function SafetyDocumentForm() {
         </FormField>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Valid From" required error={form.formState.errors.validFrom?.message}>
-            <Input type="date" {...form.register('validFrom')} />
+            <DateInput {...form.register('validFrom')} />
           </FormField>
           <FormField label="Valid Until (leave blank if permanent)">
-            <Input type="date" {...form.register('validUntil')} />
+            <DateInput {...form.register('validUntil')} />
           </FormField>
         </div>
         <FormField label="Notes">

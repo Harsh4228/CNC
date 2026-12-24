@@ -8,6 +8,8 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { Input } from '@/components/ui/input'
 import { reportsApi } from '@/lib/api'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 type GroupBy = 'item' | 'lot' | 'batch' | 'piece' | 'operator'
 interface Row {
@@ -21,7 +23,7 @@ const COLS: [keyof Row, string][] = [['settingMin', 'Setting'], ['cycleMin', 'Ma
   ['toolChangeMin', 'Tool change'], ['waitingMin', 'Waiting'], ['otherMin', 'Other']]
 /** Minutes as h:mm */
 const hm = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}m` : `${Math.round(m * 10) / 10}m`)
-const today = new Date().toISOString().slice(0, 10)
+const today = todayISO()
 const monthStart = today.slice(0, 8) + '01'
 
 export default function ProductionTimeReport() {
@@ -52,8 +54,8 @@ export default function ProductionTimeReport() {
               className={`rounded px-3 py-1.5 text-sm font-medium ${groupBy === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>{label}</button>
           ))}
         </div>
-        <label className="text-sm">From<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-40" /></label>
-        <label className="text-sm">To<Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-40" /></label>
+        <label className="text-sm">From<DateInput value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-40" /></label>
+        <label className="text-sm">To<DateInput value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-40" /></label>
         <div className="min-w-[16rem] text-sm">Item<div className="mt-1"><ItemCombobox value={itemId} onChange={(id) => setItemId(id)} /></div></div>
         <div className="ml-auto rounded-lg border-2 border-blue-300 bg-blue-50 px-4 py-2 text-right dark:bg-blue-950/30">
           <p className="text-xs font-medium text-blue-800 dark:text-blue-200">Total operator time</p>

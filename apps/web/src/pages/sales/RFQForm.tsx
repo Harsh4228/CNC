@@ -12,6 +12,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 const schema = z.object({
   customerId: z.string().min(1, 'Customer is required'),
@@ -30,7 +32,7 @@ export default function RFQForm() {
   const { register, handleSubmit, control, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      receivedDate: new Date().toISOString().slice(0, 10),
+      receivedDate: todayISO(),
     },
   })
 
@@ -73,10 +75,10 @@ export default function RFQForm() {
           />
         </FormField>
         <FormField label="Received Date" required error={errors.receivedDate?.message}>
-          <Input {...register('receivedDate')} type="date" />
+          <DateInput {...register('receivedDate')} />
         </FormField>
         <FormField label="Required By" error={errors.requiredBy?.message}>
-          <Input {...register('requiredBy')} type="date" />
+          <DateInput {...register('requiredBy')} />
         </FormField>
         <FormField label="Notes" error={errors.notes?.message} className="sm:col-span-2 lg:col-span-3">
           <Textarea {...register('notes')} rows={1} className="min-h-9 resize-y" placeholder="Any special requirements or remarks..." />

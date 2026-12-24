@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
+import { DateInput } from '@/components/ui/date-input'
 
 const schema = z.object({
   rootCause: z.string().min(5, 'Root cause is required'),
@@ -60,7 +61,7 @@ export default function CAPAForm() {
           <Textarea {...register('preventiveAction')} rows={2} placeholder="Actions to prevent recurrence..." />
         </FormField>
         <FormField label="Due Date" error={errors.dueDate?.message}>
-          <Input {...register('dueDate')} type="date" />
+          <DateInput {...register('dueDate')} />
         </FormField>
       </div>
     </FormPage>

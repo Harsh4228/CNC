@@ -19,8 +19,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi, type OpenOrderLine, type ReadyGood } from '@/lib/api'
 import { cn, formatDate } from '@/lib/utils'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 const NO_ORDER = 'NONE'
 const n = (v: unknown) => Number(v) || 0
 
@@ -197,7 +199,7 @@ export default function DispatchNoteForm() {
           <section className="space-y-3">
             <div><h2 className="text-sm font-semibold">3. Transport</h2><p className="text-xs text-muted-foreground">Printed on the dispatch challan. Only date is needed; fill the rest if you have it.</p></div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <FormField label="Dispatch date" required><Input type="date" value={head.dispatchDate} onChange={set('dispatchDate')} /></FormField>
+              <FormField label="Dispatch date" required><DateInput value={head.dispatchDate} onChange={set('dispatchDate')} /></FormField>
               <FormField label="Driver / person taking it"><Input value={head.transportName} maxLength={100} onChange={set('transportName')} /></FormField>
               <FormField label="Mode of transport" hint="e.g. Activa, tempo, courier"><Input value={head.transporter} maxLength={255} onChange={set('transporter')} /></FormField>
               <FormField label="Vehicle no."><Input value={head.vehicleNo} maxLength={50} onChange={set('vehicleNo')} placeholder="GJ-03-AB-1234" /></FormField>

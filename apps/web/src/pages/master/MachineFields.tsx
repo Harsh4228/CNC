@@ -24,6 +24,7 @@ import { useMachineTypes } from '@/hooks/useMachineTypes'
 import type { CostHead, CostBasis, Machine, MachineRatePreview, MachineStatus } from '@/types'
 import { SearchPicker } from '@/components/production/board/pickers'
 import { SuggestInput } from '@/components/shared/SuggestInput'
+import { DateInput } from '@/components/ui/date-input'
 
 /** The dropdown entry that opens "add a machine type" (never stored) */
 const ADD_NEW = '__add_new_type__'
@@ -259,10 +260,10 @@ export function MachineFields({ form, showCosts, part = 'all' }: { form: Form; s
             <FormField label="Depreciation Rate (%/yr)" hint="Used only if useful life is blank">{numInput('depreciationRate')}</FormField>
           </>}
           {details && <>
-            <FormField label="Purchase Date"><Input type="date" {...register('purchaseDate')} className={cls} /></FormField>
-            <FormField label="Installation Date"><Input type="date" {...register('installationDate')} className={cls} /></FormField>
-            <FormField label="Warranty Expiry"><Input type="date" {...register('warrantyExpiry')} className={cls} /></FormField>
-            <FormField label="AMC Expiry"><Input type="date" {...register('amcExpiry')} className={cls} /></FormField>
+            <FormField label="Purchase Date"><DateInput {...register('purchaseDate')} className={cls} /></FormField>
+            <FormField label="Installation Date"><DateInput {...register('installationDate')} className={cls} /></FormField>
+            <FormField label="Warranty Expiry"><DateInput {...register('warrantyExpiry')} className={cls} /></FormField>
+            <FormField label="AMC Expiry"><DateInput {...register('amcExpiry')} className={cls} /></FormField>
           </>}
         </CardContent>
       </Card>}

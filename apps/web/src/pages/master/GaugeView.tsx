@@ -20,10 +20,12 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { masterApi, toolroomApi } from '@/lib/api'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import type { Gauge } from '@/types'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 interface IssueLog { id: string; issuedToName: string | null; issuedAt: string; returnedAt: string | null; purpose: string | null }
 type Act = 'issue' | 'calibration-out' | 'calibrated' | null
-const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10) }
+const today = () => todayISO()
 const apiErr = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message
 
 interface CalLog { id: string; calibrationDate: string; doneBy: string | null; certificateNo: string | null; validUntil: string | null; result: string | null; notes: string | null }
@@ -233,7 +235,7 @@ function SendDialog({ g, onClose, onDone }: { g: Gauge; onClose: () => void; onD
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={save.isPending} onClick={() => save.mutate()}>Send</Button></>}>
       <div className="space-y-3">
         <FormField label="Sent to" hint="Calibration lab / agency"><Input value={sentTo} onChange={(e) => setSentTo(e.target.value)} /></FormField>
-        <FormField label="Date"><Input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
+        <FormField label="Date"><DateInput max={today()} value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
       </div>
     </Modal>
   )
@@ -251,7 +253,7 @@ function CalibratedDialog({ g, onClose, onDone }: { g: Gauge; onClose: () => voi
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={save.isPending} onClick={() => save.mutate()}>Save</Button></>}>
       <div className="space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField label="Calibrated on" required><Input type="date" max={today()} value={f.calibrationDate} onChange={(e) => setF({ ...f, calibrationDate: e.target.value })} /></FormField>
+          <FormField label="Calibrated on" required><DateInput max={today()} value={f.calibrationDate} onChange={(e) => setF({ ...f, calibrationDate: e.target.value })} /></FormField>
           <FormField label="Result" required>
             <div className="flex gap-2">
               {(['PASS', 'FAIL'] as const).map((r) => (
@@ -262,7 +264,7 @@ function CalibratedDialog({ g, onClose, onDone }: { g: Gauge; onClose: () => voi
           </FormField>
           <FormField label="Done by" hint="Lab / person"><Input value={f.doneBy} onChange={(e) => setF({ ...f, doneBy: e.target.value })} /></FormField>
           <FormField label="Certificate no."><Input value={f.certificateNo} onChange={(e) => setF({ ...f, certificateNo: e.target.value })} /></FormField>
-          <FormField label="Valid until" hint={`Blank = + ${g.calibrationFrequencyDays ?? 365} days`}><Input type="date" value={f.validUntil} onChange={(e) => setF({ ...f, validUntil: e.target.value })} /></FormField>
+          <FormField label="Valid until" hint={`Blank = + ${g.calibrationFrequencyDays ?? 365} days`}><DateInput value={f.validUntil} onChange={(e) => setF({ ...f, validUntil: e.target.value })} /></FormField>
         </div>
         <FormField label="Notes"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
       </div>

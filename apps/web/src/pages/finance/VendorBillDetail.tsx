@@ -18,6 +18,7 @@ import { errorText } from '@/lib/errors'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import { PAYMENT_MODES, todayInput } from '@/components/finance/money'
 import { VendorCreditDialog } from '@/components/finance/VendorCreditDialog'
+import { DateInput } from '@/components/ui/date-input'
 
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 
@@ -196,7 +197,7 @@ export default function VendorBillDetail() {
           <FormField label="Amount (₹)" required hint={`At most ${formatCurrency(bill.balanceDue)}`}>
             <Input type="number" step="0.01" min="0.01" value={pay.amount} onChange={e => setPay(p => ({ ...p, amount: e.target.value }))} />
           </FormField>
-          <FormField label="Date" required><Input type="date" value={pay.paymentDate} onChange={e => setPay(p => ({ ...p, paymentDate: e.target.value }))} /></FormField>
+          <FormField label="Date" required><DateInput value={pay.paymentDate} onChange={e => setPay(p => ({ ...p, paymentDate: e.target.value }))} /></FormField>
           <FormField label="Paid by" required>
             <select className={sel} value={pay.paymentMode} onChange={e => setPay(p => ({ ...p, paymentMode: e.target.value as PaymentMode }))}>
               {PAYMENT_MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

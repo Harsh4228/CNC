@@ -26,6 +26,7 @@ import { formatDate, formatCurrency } from '@/lib/utils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { WoStatusBadge, qtyOnWorkOrders } from '@/components/production/board/boardUi'
 import { apiMessage } from '@/lib/errors'
+import { DateInput } from '@/components/ui/date-input'
 
 type AddItemForm = { itemId: string; qty: string; unitPrice: string; drawingRev: string; deliveryDate: string }
 
@@ -335,7 +336,7 @@ export default function SalesOrderDetail() {
                       <Input {...register('drawingRev')} placeholder="Rev A" className="font-mono" />
                     </FormField>
                     <FormField label="Delivery date">
-                      <Input {...register('deliveryDate')} type="date" />
+                      <DateInput {...register('deliveryDate')} />
                     </FormField>
                   </LineGroup>
                 </LineEntryPanel>

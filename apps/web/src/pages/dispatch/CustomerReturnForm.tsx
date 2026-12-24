@@ -14,6 +14,8 @@ import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
 import { cn, formatDate, formatQty } from '@/lib/utils'
 import { serverMessage } from '@/lib/gstNotes'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 interface NoteOption { id: string; dnNo: string; status: string; dispatchDate: string | null; customer?: { name?: string } | null }
 interface Returnable {
@@ -22,7 +24,7 @@ interface Returnable {
   lines: { id: string; itemCode: string; itemName: string; unit: string | null; qty: number; returnedQty: number }[]
 }
 const NONE = 'NONE'
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 
 export default function CustomerReturnForm() {
   const navigate = useNavigate()
@@ -90,7 +92,7 @@ export default function CustomerReturnForm() {
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="Received on" required><Input type="date" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} /></FormField>
+            <FormField label="Received on" required><DateInput value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} /></FormField>
             <FormField label="Complaint" hint="Optional: the customer complaint this return answers">
               <Select value={complaintId || NONE} onValueChange={(v) => setComplaintId(v === NONE ? '' : v)} disabled={!returnable?.complaints.length}>
                 <SelectTrigger aria-label="Complaint"><SelectValue /></SelectTrigger>

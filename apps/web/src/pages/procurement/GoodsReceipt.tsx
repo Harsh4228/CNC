@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { procurementApi } from '@/lib/api'
 import { formatDate, formatDateTime, formatQty } from '@/lib/utils'
+import { DateInput } from '@/components/ui/date-input'
 
 type GrnRow = {
   id: string
@@ -166,8 +167,8 @@ export default function GoodsReceipt() {
 
       <div className="mb-4 space-y-3 rounded-lg border bg-card p-3">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1"><Label htmlFor="grn-from">From</Label><Input id="grn-from" type="date" className="w-40" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} /></div>
-          <div className="space-y-1"><Label htmlFor="grn-to">To</Label><Input id="grn-to" type="date" className="w-40" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="grn-from">From</Label><DateInput id="grn-from" className="w-40" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="grn-to">To</Label><DateInput id="grn-to" className="w-40" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} /></div>
           <Button type="button" variant="outline" aria-expanded={moreOpen} onClick={() => setMoreFilters(!moreOpen)}>
             <SlidersHorizontal className="mr-1.5 h-4 w-4" />{moreOpen ? 'Fewer filters' : 'More filters'}
           </Button>

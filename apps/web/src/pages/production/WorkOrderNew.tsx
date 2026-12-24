@@ -22,6 +22,7 @@ import {
 } from '@/components/production/board/boardUi'
 import { GripVertical, Trash2, Plus, ChevronUp, ChevronDown, AlertCircle } from 'lucide-react'
 import { confirmAction } from '@/lib/confirmAction'
+import { DateInput } from '@/components/ui/date-input'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -404,11 +405,11 @@ export default function WorkOrderNew() {
           </FormField>
 
           <FormField label="Start date">
-            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <DateInput value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </FormField>
 
           <FormField label="Due date" required error={dueDate || showErrors ? errors.due : undefined}>
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </FormField>
 
           <FormField label="Batch no." hint="Leave empty: customer part code - batch count - batch size (e.g. PI1729-12-20), given when the batch is made">

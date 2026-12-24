@@ -9,9 +9,11 @@ import { MachineLoader } from '@/components/shared/MachineLoader'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
 import { LoadError } from '@/components/shopfloor/LoadError'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 export default function DailyProductionReport() {
-  const today = new Date().toISOString().split('T')[0]
+  const today = todayISO()
   const [date, setDate] = useState(today)
   const [machineId, setMachineId] = useState('')
 
@@ -45,7 +47,7 @@ export default function DailyProductionReport() {
           <div className="flex flex-wrap gap-4 items-end">
             <div className="space-y-1">
               <Label>Date</Label>
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
+              <DateInput value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
             </div>
             <div className="space-y-1 min-w-[200px]">
               <Label>Machine (optional)</Label>

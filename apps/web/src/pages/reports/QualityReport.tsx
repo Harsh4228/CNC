@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { qualityApi, masterApi } from '@/lib/api'
 import { AlertTriangle, CheckCircle, Wrench, TrendingDown } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
+import { toLocalDay, todayISO } from '@/lib/dates'
 
 const COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6', '#ec4899']
 
@@ -25,9 +26,9 @@ interface QualityTrendRow {
 
 export default function QualityReport() {
   const [dateFrom, setDateFrom] = useState(() => {
-    const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().split('T')[0]
+    const d = new Date(); d.setDate(d.getDate() - 30); return toLocalDay(d)
   })
-  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0])
+  const [dateTo, setDateTo] = useState(todayISO())
   const [machineFilter, setMachineFilter] = useState('ALL')
 
   const { data: machines } = useQuery({

@@ -14,6 +14,7 @@ import { financeApi, type PaymentMode, type VendorCredit } from '@/lib/api/dispa
 import { errorText } from '@/lib/errors'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { PAYMENT_MODES, r2, todayInput } from './money'
+import { DateInput } from '@/components/ui/date-input'
 
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 
@@ -126,7 +127,7 @@ export function VendorCreditDialog({ vendorId, onClose, canEdit }: { vendorId: s
                     <Input type="number" step="0.01" min="0.01" value={refund.amount} onChange={e => setRefund(r => ({ ...r, amount: e.target.value }))} />
                   </FormField>
                   <FormField label="Date" required>
-                    <Input type="date" value={refund.moveDate} onChange={e => setRefund(r => ({ ...r, moveDate: e.target.value }))} />
+                    <DateInput value={refund.moveDate} onChange={e => setRefund(r => ({ ...r, moveDate: e.target.value }))} />
                   </FormField>
                   <FormField label="Received by" required>
                     <select className={sel} value={refund.paymentMode} onChange={e => setRefund(r => ({ ...r, paymentMode: e.target.value as PaymentMode }))}>

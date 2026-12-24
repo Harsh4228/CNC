@@ -12,6 +12,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 const schema = z.object({
   customerId: z.string().min(1, 'Customer is required'),
@@ -31,7 +33,7 @@ export default function SalesOrderForm() {
   const { register, handleSubmit, control, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      soDate: new Date().toISOString().slice(0, 10),
+      soDate: todayISO(),
     },
   })
 
@@ -77,10 +79,10 @@ export default function SalesOrderForm() {
           <Input {...register('customerPoNo')} placeholder="Customer's purchase order reference" />
         </FormField>
         <FormField label="SO Date" required error={errors.soDate?.message}>
-          <Input {...register('soDate')} type="date" />
+          <DateInput {...register('soDate')} />
         </FormField>
         <FormField label="Delivery Date" error={errors.deliveryDate?.message}>
-          <Input {...register('deliveryDate')} type="date" />
+          <DateInput {...register('deliveryDate')} />
         </FormField>
         </FormSectionPart>
         <FormSectionPart className="sm:grid-cols-1">

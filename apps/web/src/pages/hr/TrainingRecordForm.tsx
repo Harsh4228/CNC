@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { hrApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
+import { DateInput } from '@/components/ui/date-input'
 
 const schema = z.object({
   employeeId: z.string().min(1, 'Employee required'),
@@ -73,10 +74,10 @@ export default function TrainingRecordForm() {
         </FormField>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Training Date" required error={form.formState.errors.conductedAt?.message}>
-            <Input type="date" {...form.register('conductedAt')} />
+            <DateInput {...form.register('conductedAt')} />
           </FormField>
           <FormField label="Valid Until" error={form.formState.errors.validUntil?.message}>
-            <Input type="date" {...form.register('validUntil')} />
+            <DateInput {...form.register('validUntil')} />
           </FormField>
         </div>
       </div>

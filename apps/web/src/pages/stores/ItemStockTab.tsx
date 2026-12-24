@@ -22,6 +22,7 @@ import { apiMessage } from '@/lib/errors'
 import { WoStatusBadge } from '@/components/production/board/boardUi'
 import { FinishedGoodsDialog } from '@/components/production/board/WorkOrderDialogs'
 import { ReturnHeaderFields, emptyReturnHeader, returnHeaderBody, type ReturnHeaderState } from '@/components/production/board/ReturnToCustomerDialog'
+import { DateInput } from '@/components/ui/date-input'
 
 type Lot = {
   id: string; lotNo: string; itemId: string; itemCode: string; itemName: string; unit: string
@@ -438,7 +439,7 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
             <Input aria-label="Batch number" className="font-mono uppercase" value={lotNo} onChange={(e) => setLotNo(e.target.value.toUpperCase())} placeholder={next?.batchNo ?? 'Automatic'} />
           </FormField>
           <FormField label="Due date">
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </FormField>
           <FormField label="Priority">
             <Select value={priority} onValueChange={setPriority}>

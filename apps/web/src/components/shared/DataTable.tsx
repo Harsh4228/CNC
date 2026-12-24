@@ -16,6 +16,7 @@ import {
   type TableCapabilities, type TableFilter, type TableQueryState,
 } from './tableQuery'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Download, Inbox, Search, Settings2, SquarePen, X } from 'lucide-react'
+import { todayISO } from '@/lib/dates'
 
 export interface DataTableProps<TData, TValue = unknown> {
   tableId?: string
@@ -107,9 +108,10 @@ const DEFAULT_COLUMN_SIZE = 180
 function headerMinWidth(header: unknown): number {
   const label = typeof header === 'string' ? header : ''
   const longestWord = label.split(/\s+/).reduce((n, w) => Math.max(n, w.length), 0)
-  // Room for the longest word on one line (13 px semibold), the cell padding and the small ↑↓ pair (~60 px)
-  const fromHeader = label ? Math.min(220, Math.max(longestWord * 8.5, Math.ceil(label.length / 2) * 7.5) + 60) : 56
-  return label ? Math.max(88, Math.round(fromHeader)) : 64
+  // Room for the header's longest word on one line (13 px semibold) plus the cell padding and the small ↑↓ pair
+  // (~50 px); longer headers wrap onto more lines rather than widening the table
+  const fromHeader = label ? Math.min(200, longestWord * 7.6 + 50) : 56
+  return label ? Math.max(72, Math.round(fromHeader)) : 64
 }
 
 /** Rough width of text at 14 px: capitals and digits are wider than small letters (ALL-CAPS names need more room) */
@@ -335,7 +337,11 @@ export function DataTable<TData, TValue = unknown>({
   const visibleColumns = table.getVisibleLeafColumns()
   // Column widths in px: the header's whole words fit; a column someone resized (or the page sized) keeps that size.
   // The table is at least as wide as the screen area and scrolls sideways when the columns need more.
-  const columnWidth = (column: Column<TData, unknown>) => Math.max(columnMinWidth(column), column.getSize())
+  // A column is at least as wide as cell content that cannot wrap (buttons, chips, dates): measured from the drawn
+  // cells (below), so three buttons never spill out of their column and push the table sideways
+  const [measuredWidths, setMeasuredWidths] = React.useState<Record<string, number>>({})
+  const columnWidth = (column: Column<TData, unknown>) =>
+    Math.max(columnMinWidth(column), column.getSize(), measuredWidths[column.id] ?? 0)
   const selectionEnabled = enableRowSelection && !!onSelectionChange
   // With a pencil, the page's own row menu (the `actions` column) moves into the same Action column, right after
   // the pencil: one action column per table, not "Action" at the start and "Actions" at the end
@@ -348,6 +354,24 @@ export function DataTable<TData, TValue = unknown>({
   // the browser spreads the spare over every column and a photo column next to the checkbox becomes a wide gap.
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [boxWidth, setBoxWidth] = React.useState(0)
+  // Measure the header-less columns once their cells are drawn (and again when the rows change)
+  React.useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const found: Record<string, number> = {}
+    box.querySelectorAll<HTMLElement>('td[data-measure]').forEach((td) => {
+      // Only content that cannot wrap and sticks out (buttons, chips, dates) widens a column; text just wraps
+      const inner = td.firstElementChild instanceof HTMLElement ? td.firstElementChild.scrollWidth + 24 : 0
+      const needed = Math.ceil(Math.max(inner, td.scrollWidth))
+      if (needed <= td.clientWidth + 1) return
+      const id = td.dataset.measure as string
+      found[id] = Math.max(found[id] ?? 0, needed)
+    })
+    setMeasuredWidths((current) => {
+      const changed = Object.entries(found).some(([id, w]) => Math.abs((current[id] ?? 0) - w) > 2 && w > (current[id] ?? 0))
+      return changed ? { ...current, ...Object.fromEntries(Object.entries(found).filter(([id, w]) => w > (current[id] ?? 0))) } : current
+    })
+  })
   React.useLayoutEffect(() => {
     const box = boxRef.current
     if (!box) return
@@ -365,14 +389,16 @@ export function DataTable<TData, TValue = unknown>({
   const spread = innerWidth > tableWidth && flexWidth > 0 ? (innerWidth - fixedWidth) / flexWidth : 1
   // Too wide for the box: the text columns first give up their extra width (down to their minimum — the header's
   // longest word; cells wrap) before a sideways scrollbar appears. Only below the minimums does the table scroll.
-  const flexMin = shownColumns.filter((c) => !keepsWidth(c)).reduce((sum, c) => sum + columnMinWidth(c), 0)
+  // A column's floor: its header / data minimum, or what its unwrappable content measured, whichever is wider
+  const floorOf = (c: Column<TData, unknown>) => Math.max(columnMinWidth(c), measuredWidths[c.id] ?? 0)
+  const flexMin = shownColumns.filter((c) => !keepsWidth(c)).reduce((sum, c) => sum + floorOf(c), 0)
   const shrink = innerWidth > 0 && innerWidth < tableWidth && flexWidth > flexMin
     ? Math.max(0, (innerWidth - fixedWidth - flexMin) / (flexWidth - flexMin)) : 1
   const shownWidth = (column: Column<TData, unknown>) => {
     const width = columnWidth(column)
     if (keepsWidth(column)) return width
     if (spread > 1) return Math.floor(width * spread)
-    if (shrink < 1) { const min = columnMinWidth(column); return Math.floor(min + (width - min) * shrink) }
+    if (shrink < 1) { const min = floorOf(column); return Math.floor(min + (width - min) * shrink) }
     return width
   }
   const shownTableWidth = spread > 1 ? innerWidth : shrink < 1 ? Math.max(innerWidth, fixedWidth + flexMin) : tableWidth
@@ -427,7 +453,7 @@ export function DataTable<TData, TValue = unknown>({
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `${tableId ?? 'table'}-${new Date().toISOString().slice(0, 10)}.csv`
+      anchor.download = `${tableId ?? 'table'}-${todayISO()}.csv`
       document.body.append(anchor)
       try { anchor.click() } finally { anchor.remove(); URL.revokeObjectURL(url) }
     } catch (e) {
@@ -579,7 +605,8 @@ export function DataTable<TData, TValue = unknown>({
               } : undefined}>
               {selectionEnabled && <TableCell className="w-12 px-3 align-middle"><input type="checkbox" className="block h-4 w-4 accent-primary" aria-label={`Select row ${row.index + 1}`}
                 checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} /></TableCell>}
-              {row.getVisibleCells().filter((cell) => cell.column !== mergedActions).map((cell) => <TableCell key={cell.id} className="break-words px-3 py-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
+              {row.getVisibleCells().filter((cell) => cell.column !== mergedActions).map((cell) => <TableCell key={cell.id} className="break-words px-3 py-2 [&_img]:max-w-full"
+                data-measure={columnSizing[cell.column.id] === undefined ? cell.column.id : undefined}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
               {onEdit && <TableCell className="px-3 py-1.5 align-middle">
                 {/* Icon buttons side by side; the focus outline only for keyboard use (not left behind after a click / menu) */}
                 <div className="flex items-center gap-1 [&_button:focus:not(:focus-visible)]:ring-0 [&_button:focus:not(:focus-visible)]:ring-offset-0 [&_button]:shrink-0">

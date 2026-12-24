@@ -17,6 +17,7 @@ import { financeApi } from '@/lib/api/dispatch'
 import { errorText } from '@/lib/errors'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { r2, todayInput } from '@/components/finance/money'
+import { DateInput } from '@/components/ui/date-input'
 
 interface Line {
   key: string; grItemId: string | null; poItemId: string | null; materialId: string | null; itemId: string | null
@@ -117,9 +118,9 @@ export default function VendorBillForm() {
         <FormField label="Vendor's bill no." required hint="As printed on their tax invoice">
           <Input value={vendorBillNo} maxLength={100} onChange={(e) => setVendorBillNo(e.target.value)} />
         </FormField>
-        <FormField label="Bill date" required><Input type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} /></FormField>
+        <FormField label="Bill date" required><DateInput value={billDate} onChange={(e) => setBillDate(e.target.value)} /></FormField>
         <FormField label="Due date" hint="Left blank: the bill date plus the vendor's credit days">
-          <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <DateInput value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </FormField>
         <FormField label="Notes"><Input value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} /></FormField>
 

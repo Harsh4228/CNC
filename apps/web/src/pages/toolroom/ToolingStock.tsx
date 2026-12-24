@@ -22,6 +22,8 @@ import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
 import { moveText, onShelf, stockText, stockValue, usedCost, usedNotEntered } from '@/lib/toolingStock'
 import { Link } from 'react-router-dom'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 type Kind = 'tool' | 'insert'
 export interface StockRow {
@@ -64,7 +66,7 @@ interface LedgerRow {
   vendorName: string | null
 }
 /** Today as yyyy-mm-dd in local time (a date box's value) */
-const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10) }
+const today = () => todayISO()
 type Action = 'receive' | 'issue' | 'count' | 'scrap' | 'settings' | 'history'
 
 const TXN_LABEL: Record<string, string> = {
@@ -272,7 +274,7 @@ export function ReceiveDialog({ row, onClose }: { row: StockRow; onClose: () => 
     <Dialog row={row} title="Receive" action="Receive" onClose={onClose} disabled={save.isPending || !(Number(f.qty) >= 1)} onSave={() => save.mutate()}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FormField label="Quantity" required><Input aria-label="Quantity received" type="number" min="1" step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
-        <FormField label="Date" hint="When it came in"><Input aria-label="Date received" type="date" max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>
+        <FormField label="Date" hint="When it came in"><DateInput aria-label="Date received" max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>
       </div>
       <FormField label="Received / bought by" hint="The person who brought it in">
         <EmployeeCombobox value={f.receivedBy} onChange={(v) => setF({ ...f, receivedBy: v })} placeholder="Pick the person" />
@@ -306,7 +308,7 @@ export function IssueDialog({ row, onClose }: { row: StockRow; onClose: () => vo
           <EmployeeCombobox addNew value={f.issuedTo} onChange={(v) => setF({ ...f, issuedTo: v })} placeholder="Pick the operator" />
         </FormField>
       </div>
-      {row.kind === 'insert' && <FormField label="Date" hint="When it was issued"><Input aria-label="Date issued" type="date" max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>}
+      {row.kind === 'insert' && <FormField label="Date" hint="When it was issued"><DateInput aria-label="Date issued" max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>}
       <FormField label="Job card" hint="Ties the tooling to a job"><JobCardCombobox value={f.jobCardId} onChange={(v) => setF({ ...f, jobCardId: v })} /></FormField>
       <FormField label="Notes"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
     </Dialog>

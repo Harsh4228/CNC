@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { cn, formatDate } from '@/lib/utils'
 import { updateDateRange, type TableFilter } from './tableQuery'
 import { ChevronDown, X } from 'lucide-react'
+import { toLocalDay } from '@/lib/dates'
 
 /**
  * The table's small dropdowns (Records, date range): the app's own list (ui/select) instead of the browser's
@@ -39,7 +40,7 @@ export function DateRangeBar({ columns, filters, onChange }: {
   const [colId, setColId] = React.useState<string | null>(null)
   if (!columns.length) return null
   const id = active?.id ?? colId ?? columns[0].id
-  const day = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+  const day = (d: Date) => toLocalDay(d)
   const set = (from: string, to: string) => {
     const rest = filters.filter((f) => !(f.type === 'date' && columns.some((c) => c.id === f.id)))
     onChange(from || to ? [...rest, { id, type: 'date', value: from, to: to || undefined }] : rest)

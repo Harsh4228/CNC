@@ -22,6 +22,7 @@ import { toast } from '@/components/ui/use-toast'
 import { hrApi, type AttendanceEntryInput, type AttendanceStatus } from '@/lib/api'
 import { AttendanceImportDialog } from '@/components/hr/AttendanceImportDialog'
 import { usePermissions } from '@/hooks/usePermissions'
+import { DateInput } from '@/components/ui/date-input'
 
 const STATUS_LABEL: Record<AttendanceStatus, string> = {
   PRESENT: 'Present',
@@ -185,7 +186,7 @@ function DayRegister({ editable }: { editable: boolean }) {
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="attendance-date">Day</Label>
-          <Input id="attendance-date" type="date" className="w-44" value={date} max={todayIso()} onChange={(e) => changeDate(e.target.value)} />
+          <DateInput id="attendance-date" className="w-44" value={date} max={todayIso()} onChange={(e) => changeDate(e.target.value)} />
         </div>
         {editable && (
           <div className="flex flex-wrap gap-2 sm:ml-auto">

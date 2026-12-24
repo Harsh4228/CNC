@@ -19,6 +19,7 @@ import { reportsApi } from '@/lib/api'
 import { saveBlob } from '@/lib/shiftReportFormat'
 import { cn } from '@/lib/utils'
 import type { DimensionSpc } from '@/types/spc'
+import { DateInput } from '@/components/ui/date-input'
 
 const VERDICT: Record<DimensionSpc['verdict'], { text: string; tone: string }> = {
   CAPABLE: { text: 'Capable', tone: 'bg-emerald-100 text-emerald-800' },
@@ -101,8 +102,8 @@ export default function SpcReport() {
           <div className="space-y-1.5">
             <Label htmlFor="spc-from">From / to</Label>
             <div className="flex items-center gap-2">
-              <Input id="spc-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-              <Input aria-label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <DateInput id="spc-from" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <DateInput aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} />
             </div>
           </div>
           <div className="space-y-1.5">

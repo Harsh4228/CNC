@@ -10,11 +10,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
 import { cn, formatQty } from '@/lib/utils'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 type NoteRow = { id: string; dnNo: string; status: string; customer?: { name?: string } | null; salesOrder?: { soNo?: string } | null }
 type NoteDetail = { items?: { id?: string; qty: string | number; item?: { code?: string; name?: string } | null }[] }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 
 /** New invoice (/dispatch/invoices/new): from a dispatched note that has no invoice yet. Prices come from the sales order. */
 export default function InvoiceForm() {
@@ -117,8 +119,8 @@ export default function InvoiceForm() {
       </Section>
       <Section title="2. Dates, tax and discount" hint="Leave a field blank to use your company default.">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FormField label="Invoice date" required><Input type="date" value={form.invoiceDate} onChange={set('invoiceDate')} /></FormField>
-        <FormField label="Due date" hint="Blank = the customer's credit terms"><Input type="date" value={form.dueDate} onChange={set('dueDate')} /></FormField>
+        <FormField label="Invoice date" required><DateInput value={form.invoiceDate} onChange={set('invoiceDate')} /></FormField>
+        <FormField label="Due date" hint="Blank = the customer's credit terms"><DateInput value={form.dueDate} onChange={set('dueDate')} /></FormField>
         <FormField label="GST rate (%)" hint="Blank = your company's default rate"><Input type="number" min="0" max="100" step="0.01" value={form.taxPct} onChange={set('taxPct')} placeholder="Company default" /></FormField>
         <FormField label="Discount (₹)"><Input type="number" min="0" step="0.01" value={form.discountAmount} onChange={set('discountAmount')} placeholder="0" /></FormField>
         <FormField label="Notes" className="md:col-span-2" hint="Printed on the invoice"><Input value={form.notes} onChange={set('notes')} /></FormField>

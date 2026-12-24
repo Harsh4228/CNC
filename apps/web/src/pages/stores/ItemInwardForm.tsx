@@ -17,6 +17,8 @@ import { toast } from '@/components/ui/use-toast'
 import { storesApi } from '@/lib/api'
 import { cn, formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 type Line = { itemId: string; qtyOnChallan: string; qtyReceived: string; qtyRejected: string; rejectionReason: string; storageLocation: string; supplierLotNo: string }
 type Form = {
@@ -31,7 +33,7 @@ type Form = {
 }
 
 const EMPTY_LINE: Line = { itemId: '', qtyOnChallan: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', storageLocation: '', supplierLotNo: '' }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 
 /** Items arriving on a challan: from a vendor (your own stock) or from a customer (job work, the customer's stock). */
 export default function ItemInwardForm() {
@@ -127,7 +129,7 @@ export default function ItemInwardForm() {
               <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
             </FormField>
             <FormField label="Challan date" required error={errors.challanDate?.message}>
-              <Input type="date" max={today()} {...register('challanDate', { required: 'Required' })} />
+              <DateInput max={today()} {...register('challanDate', { required: 'Required' })} />
             </FormField>
           </FormSectionPart>
           <FormSectionPart title="How it came" className="lg:grid-cols-[minmax(0,1fr)_minmax(0,4fr)]">

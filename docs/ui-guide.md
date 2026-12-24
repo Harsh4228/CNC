@@ -31,6 +31,12 @@ Toolbar: search + filters + at most one primary action. Header sticky, row hover
 ## Forms (`FormField`)
 Label above the control, hint below, inline error under the field. Two columns from `lg`, one below. Long forms: action bar at the bottom with Save (primary) and Cancel (outline). Put long help in `InfoHint`, not on screen.
 
+## Dates
+- Date boxes: `DateInput` (`components/ui/date-input.tsx`) — never `<Input type="date">`.
+- Today / default dates: `todayISO()`, `daysFromToday(n)`, `toLocalDay(date)`, `dateInputValue(stored)` from
+  `lib/dates.ts`. Never `new Date().toISOString().slice(0, 10)`: that is the UTC day (yesterday before 05:30 IST).
+- Showing a date to people: `formatDate` / `formatDateTime` (`lib/utils.ts`).
+
 ## Dropdowns
 - In forms: `@/components/ui/select` (shadcn `Select`) inside `FormField`.
 - Menus of actions (row `⋯`, toolbar overflow): `@/components/ui/dropdown-menu`.

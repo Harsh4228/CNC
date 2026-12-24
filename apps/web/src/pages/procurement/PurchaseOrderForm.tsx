@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
+import { DateInput } from '@/components/ui/date-input'
 
 type CreateForm = {
   vendorId: string
@@ -85,7 +86,7 @@ export default function PurchaseOrderForm() {
           />
         </FormField>
         <FormField label="Expected Delivery Date">
-          <Input type="date" {...register('expectedDelivery')} />
+          <DateInput {...register('expectedDelivery')} />
         </FormField>
         </FormSectionPart>
         <FormSectionPart className="sm:grid-cols-1">
