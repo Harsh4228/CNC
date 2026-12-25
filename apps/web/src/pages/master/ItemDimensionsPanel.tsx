@@ -310,7 +310,7 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
           aria-pressed={beside}
           aria-label={beside ? 'Close the drawing window' : picked ? 'Open the drawing beside, at the picked dimension' : 'Open the drawing beside the table'}
           title={beside ? 'Close the drawing window' : picked ? `Open the drawing beside, at balloon ${sorted.find(x => x.id === picked)?.balloonNo ?? ''}` : 'Open the drawing beside the table (click a row first to go to its balloon)'}
-          className={`fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-full shadow-lg ring-1 ring-black/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${beside ? 'bg-foreground text-background hover:bg-foreground/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}>
+          className={`fixed bottom-6 right-6 z-20 grid h-12 w-12 place-items-center rounded-full shadow-lg ring-1 ring-black/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${beside ? 'bg-foreground text-background hover:bg-foreground/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}>
           {beside ? <X className="h-5 w-5" aria-hidden /> : <PanelRightOpen className="h-5 w-5" aria-hidden />}
         </button>
       )}

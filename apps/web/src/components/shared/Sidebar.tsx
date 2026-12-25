@@ -488,7 +488,8 @@ export function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen = false
       id="app-sidebar"
       aria-label="Main navigation"
       className={cn(
-        'fixed left-0 top-0 z-30 flex h-dvh flex-col bg-sidebar border-r border-white/10 md:z-20 md:translate-x-0',
+        // Layers (index.css): over the page and the top bar's level on desktop; on a phone, open, above its dark backdrop
+        'fixed left-0 top-0 z-[45] flex h-dvh flex-col bg-sidebar border-r border-white/10 md:z-40 md:translate-x-0',
         // Following the pointer: no animation; let go: glide to open / closed
         // Follows --sidebar-w (AppLayout); no animation while the edge is dragged ([data-sidebar-resizing], index.css)
         'sidebar-follow overflow-hidden transition-[width,transform] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',

@@ -3,6 +3,7 @@
 // tablet in one press, then saves. "Month summary": days worked, absences and overtime per employee, for salary.
 // The server converts in / out between the plant clock and UTC (modules/hr/attendance.logic.ts).
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { CalendarCheck, Clock, Tablet, Upload, UserX, Users } from 'lucide-react'
@@ -23,6 +24,8 @@ import { hrApi, type AttendanceEntryInput, type AttendanceStatus } from '@/lib/a
 import { AttendanceImportDialog } from '@/components/hr/AttendanceImportDialog'
 import { usePermissions } from '@/hooks/usePermissions'
 import { DateInput } from '@/components/ui/date-input'
+import { AttendanceCalendar } from '@/components/hr/AttendanceCalendar'
+import { TeamMonthGrid, TeamMonthTotals, type DayStatus } from '@/components/hr/TeamMonthGrid'
 
 const STATUS_LABEL: Record<AttendanceStatus, string> = {
   PRESENT: 'Present',
@@ -55,6 +58,7 @@ interface SummaryRow {
   shiftName: string | null
   present: number; halfDay: number; absent: number; leave: number; weekOff: number; holiday: number
   daysWorked: number; overtimeHours: number; unmarked: number
+  marks?: Record<string, DayStatus>
 }
 
 /** What the screen edits for one row. Overtime is typed in hours (0.5 = 30 min). */
@@ -92,23 +96,39 @@ export default function Attendance() {
   const { canEdit } = usePermissions()
   const editable = canEdit('hr')
   const [importing, setImporting] = useState(false)
+  // The open view and the person on the calendar live in the address (?view=…&employee=…): refresh, back and the
+  // app's tab bar keep them. Calendar opens first, on the signed-in person (else the first employee).
+  const [params, setParams] = useSearchParams()
+  const view = ['calendar', 'day', 'month'].includes(params.get('view') ?? '') ? params.get('view') as string : 'calendar'
+  const setParam = (patch: Record<string, string>) => setParams((p) => { const n = new URLSearchParams(p); for (const [k, v] of Object.entries(patch)) { if (v) n.set(k, v); else n.delete(k) } return n }, { replace: true })
+  const setTab = (v: string) => setParam({ view: v })
+  const { data: me } = useQuery({ queryKey: ['my-attendance'], retry: false, staleTime: 60_000, queryFn: () => hrApi.getMyAttendance() })
+  const { data: firstEmployee } = useQuery({
+    queryKey: ['hr-employees-first'], enabled: !params.get('employee') && me === undefined, staleTime: 5 * 60_000,
+    queryFn: () => hrApi.getEmployees({ page: 1, pageSize: 1 }).then((r: { items?: { id: string }[] }) => r.items?.[0]?.id ?? ''),
+  })
+  const calendarFor = params.get('employee') || me?.employee.id || firstEmployee || ''
+  const setCalendarFor = (id: string) => setParam({ employee: id })
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Attendance"
-        description="Who came to work each day, their in / out times and overtime — filled from the operators' tablet activity"
-        breadcrumbs={[{ label: 'HR' }, { label: 'Attendance' }]}
-        actions={editable && <Button variant="outline" onClick={() => setImporting(true)}><Upload className="mr-2 h-4 w-4" />Import from machine</Button>}
-      />
-      <AttendanceImportDialog open={importing} onClose={() => setImporting(false)} />
-      <Tabs defaultValue="day">
-        <TabsList>
-          <TabsTrigger value="day">Day register</TabsTrigger>
-          <TabsTrigger value="month">Month summary</TabsTrigger>
-        </TabsList>
+      <Tabs value={view} onValueChange={setTab}>
+        <PageHeader
+          title="Attendance"
+          breadcrumbs={[{ label: 'HR' }, { label: 'Attendance' }]}
+          tabs={
+            <TabsList>
+              <TabsTrigger value="calendar">Calendar</TabsTrigger>
+              <TabsTrigger value="day">Day register</TabsTrigger>
+              <TabsTrigger value="month">Month summary</TabsTrigger>
+            </TabsList>
+          }
+          actions={editable && <Button variant="outline" onClick={() => setImporting(true)}><Upload className="mr-2 h-4 w-4" />Import from machine</Button>}
+        />
         <TabsContent value="day" className="mt-4"><DayRegister editable={editable} /></TabsContent>
-        <TabsContent value="month" className="mt-4"><MonthSummary /></TabsContent>
+        <TabsContent value="calendar" className="mt-4"><AttendanceCalendar employeeId={calendarFor} onEmployeeChange={setCalendarFor} /></TabsContent>
+        <TabsContent value="month" className="mt-4"><MonthSummary onPick={(id) => setParam({ employee: id, view: 'calendar' })} /></TabsContent>
       </Tabs>
+      <AttendanceImportDialog open={importing} onClose={() => setImporting(false)} />
     </div>
   )
 }
@@ -214,7 +234,7 @@ function DayRegister({ editable }: { editable: boolean }) {
         <CardContent className="overflow-x-auto p-0">
           <table className="w-full min-w-[820px] text-sm">
             <thead>
-              <tr className="border-b text-left text-xs text-muted-foreground">
+              <tr className="border-b bg-muted text-left text-xs text-foreground/70">
                 <th className="p-3 font-medium">Employee</th>
                 <th className="p-3 font-medium">Shift</th>
                 <th className="p-3 font-medium">On tablet</th>
@@ -312,15 +332,15 @@ function DayRegister({ editable }: { editable: boolean }) {
   )
 }
 
-function MonthSummary() {
+function MonthSummary({ onPick }: { onPick: (employeeId: string) => void }) {
   const now = new Date()
   const [month, setMonth] = useState(String(now.getMonth() + 1))
   const [year, setYear] = useState(String(now.getFullYear()))
   const years = Array.from({ length: 4 }, (_, i) => now.getFullYear() - 2 + i)
 
-  const { data, isLoading, error, refetch } = useQuery<{ rows: SummaryRow[] }>({
+  const { data, isLoading, error, refetch } = useQuery<{ rows: SummaryRow[]; daysInMonth: number; today: string }>({
     queryKey: ['attendance-month', month, year],
-    queryFn: () => hrApi.getAttendanceSummary(Number(month), Number(year)) as Promise<{ rows: SummaryRow[] }>,
+    queryFn: () => hrApi.getAttendanceSummary(Number(month), Number(year)) as Promise<{ rows: SummaryRow[]; daysInMonth: number; today: string }>,
   })
 
   const columns: ColumnDef<SummaryRow>[] = [
@@ -371,6 +391,13 @@ function MonthSummary() {
           </Select>
         </div>
       </div>
+      {data && (
+        <>
+          <TeamMonthTotals rows={data.rows} />
+          <TeamMonthGrid rows={data.rows} daysInMonth={data.daysInMonth} year={Number(year)} month={Number(month)} today={data.today} onPick={onPick} />
+          <h3 className="pt-2 text-sm font-semibold">Totals per person (sort, filter, export)</h3>
+        </>
+      )}
       <DataTable
         tableId="hr-attendance-month"
         columns={columns}

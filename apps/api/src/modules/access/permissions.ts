@@ -190,7 +190,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       { key: 'hr.edit', label: 'Mark attendance, certifications, training records, calculate incentives', defaults: [M, HR] },
       { key: 'hr.employees', label: 'Add / edit employees, their logins & passwords', defaults: [HR] },
       { key: 'hr.approve', label: 'Approve & pay incentives', defaults: [M] },
-      { key: 'hr.pii', label: 'See personal data (Aadhaar, bank details, incentive amounts)', defaults: [HR] },
+      { key: 'hr.pii', label: 'See personal data (Aadhaar, bank details, incentive amounts, check-in locations)', defaults: [HR] },
+      { key: 'hr.self_attendance', label: 'Check in / check out yourself (top bar), with the device location', defaults: [M, OP, Q, SK, F, HR, S] },
     ],
   },
   {

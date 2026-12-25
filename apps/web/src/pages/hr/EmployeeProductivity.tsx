@@ -109,7 +109,7 @@ export default function EmployeeProductivity() {
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <KPICard title="Avg Efficiency" value={`${Number(summary?.avgEfficiency ?? 0).toFixed(1)}%`} icon={TrendingUp} color="blue" />
+        <KPICard title="Avg Efficiency" value={summary?.operatorCount ? `${Number(summary?.avgEfficiency ?? 0).toFixed(1)}%` : '—'} icon={TrendingUp} color="blue" />
         <KPICard title="Operators" value={summary?.operatorCount ?? 0} icon={Users} color="green" />
         <KPICard title="Total Hours" value={`${Number(summary?.totalHours ?? 0).toFixed(0)}h`} icon={Clock} color="yellow" />
         <KPICard title="Top Performer" value={summary?.topPerformer ?? '—'} icon={Award} color="green" />
@@ -156,7 +156,7 @@ export default function EmployeeProductivity() {
       <Card>
         <CardHeader><CardTitle>Productivity Records</CardTitle></CardHeader>
         <CardContent>
-          <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => hrApi.getProductivity({ fromDate, toDate, ...params }))}
+          <DataTable emptyMessage="No production logged in this period. Operators' job time on the tablet shows up here." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => hrApi.getProductivity({ fromDate, toDate, ...params }))}
             columns={columns}
             data={records}
             isLoading={isLoading}

@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Calculator, Lock, Printer } from 'lucide-react'
+import { Calculator, Lock, Printer, Wallet } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -35,6 +35,7 @@ export interface SalaryRun { id: string; month: number; year: number; status: 'D
 
 export default function Salary() {
   const { can } = usePermissions()
+  const [tab, setTab] = useState('month')
   if (!can('hr.pii')) {
     return (
       <div className="space-y-6">
@@ -45,20 +46,22 @@ export default function Salary() {
   }
   return (
     <div className="space-y-6">
-      <PageHeader title="Salary" description="Monthly salary from attendance, overtime and incentives — with PF, ESI, advances and payslips" breadcrumbs={[{ label: 'HR' }, { label: 'Salary' }]} />
-      <Tabs defaultValue="month">
-        <TabsList>
-          <TabsTrigger value="month">Month</TabsTrigger>
-          <TabsTrigger value="pay">Pay settings</TabsTrigger>
-        </TabsList>
-        <TabsContent value="month" className="mt-4"><MonthRun /></TabsContent>
+      <Tabs value={tab} onValueChange={setTab}>
+      <PageHeader title="Salary" description="Monthly salary from attendance, overtime and incentives — with PF, ESI, advances and payslips" breadcrumbs={[{ label: 'HR' }, { label: 'Salary' }]}
+        tabs={<TabsList>
+        <TabsTrigger value="month">Month</TabsTrigger>
+        <TabsTrigger value="pay">Pay settings</TabsTrigger>
+        </TabsList>}
+      />
+
+        <TabsContent value="month" className="mt-4"><MonthRun onPaySettings={() => setTab('pay')} /></TabsContent>
         <TabsContent value="pay" className="mt-4"><PaySettings /></TabsContent>
       </Tabs>
     </div>
   )
 }
 
-function MonthRun() {
+function MonthRun({ onPaySettings }: { onPaySettings: () => void }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { can, canEdit } = usePermissions()
@@ -112,8 +115,8 @@ function MonthRun() {
         </div>
         <div className="flex flex-wrap gap-2 sm:ml-auto">
           {editable && <Button variant={run.data ? 'outline' : 'default'} onClick={() => calc.mutate()} disabled={calc.isPending}><Calculator className="mr-2 h-4 w-4" />{calc.isPending ? 'Working out…' : run.data ? 'Recalculate' : 'Calculate'}</Button>}
-          {run.data && <Button variant="outline" onClick={() => navigate(`/hr/salary/${run.data?.id}/print`)}><Printer className="mr-2 h-4 w-4" />Register & payslips</Button>}
-          {draft && can('hr.approve') && <Button onClick={() => setConfirmFinal(true)}><Lock className="mr-2 h-4 w-4" />Make final</Button>}
+          {run.data && run.data.lines.length > 0 && <Button variant="outline" onClick={() => navigate(`/hr/salary/${run.data?.id}/print`)}><Printer className="mr-2 h-4 w-4" />Register & payslips</Button>}
+          {draft && can('hr.approve') && <Button disabled={!run.data?.lines.length} title={run.data?.lines.length ? undefined : 'Nobody in this month yet'} onClick={() => setConfirmFinal(true)}><Lock className="mr-2 h-4 w-4" />Make final</Button>}
         </div>
       </div>
       {(runs.isLoading || run.isLoading) && <MachineLoader label="Loading salary…" size="sm" />}
@@ -127,11 +130,21 @@ function MonthRun() {
             <span>Net pay <b>{formatCurrency(n(run.data.totalNet))}</b></span>
             <span className="text-muted-foreground">Worked out {formatDateTime(run.data.calculatedAt)}{run.data.finalizedAt ? ` · final ${formatDateTime(run.data.finalizedAt)}` : ''}</span>
           </div>
+          {!run.data.lines.length ? (
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-6 py-12 text-center">
+              <Wallet className="h-8 w-8 text-muted-foreground" />
+              <div>
+                <p className="font-medium">Nobody in this month's salary yet</p>
+                <p className="mt-1 text-sm text-muted-foreground">Set each person's wage in Pay settings, then press Recalculate.</p>
+              </div>
+              <Button variant="outline" onClick={onPaySettings}>Open Pay settings</Button>
+            </div>
+          ) : (
           <Card>
             <CardContent className="overflow-x-auto p-0">
               <table className="w-full min-w-[900px] text-sm">
                 <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
+                  <tr className="border-b bg-muted text-left text-xs font-semibold text-foreground/70">
                     <th className="p-2">Employee</th><th className="p-2 text-right">Paid days</th><th className="p-2 text-right">Earnings</th>
                     <th className="p-2">Other +</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">PF / ESI</th>
                     <th className="p-2">Advance</th><th className="p-2">Other −</th><th className="p-2 text-right">Net pay</th><th className="p-2" />
@@ -165,10 +178,11 @@ function MonthRun() {
               </table>
             </CardContent>
           </Card>
-          {!run.data.lines.length && <p className="text-sm text-muted-foreground">Nobody in this run: set wages on the Pay settings tab, then recalculate.</p>}
+          )}
+
           <p className="text-xs text-muted-foreground">
-            Monthly staff are paid for days worked + leave + week offs + holidays; daily-wage staff for days worked. Overtime at the set rate, else twice
-            the ordinary hourly rate. PF 12 % of earned basic (up to ₹15 000); ESI 0.75 % of gross for wages up to ₹21 000. Recalculating keeps the typed amounts.
+            Monthly staff are paid for days worked + leave + week offs + holidays; daily-wage staff for days worked. Overtime at each person's own rate (Pay settings),
+            else the plain hourly rate. PF 12 % of earned basic (up to ₹15 000); ESI 0.75 % of gross for wages up to ₹21 000. Recalculating keeps the typed amounts.
           </p>
         </>
       )}
@@ -189,54 +203,133 @@ function MonthRun() {
 interface PayRow { employeeId: string; code: string; name: string; department: string | null; wageType: 'MONTHLY' | 'DAILY' | null; wageAmount: string | null; otRatePerHour: string | null; pfApplicable: boolean | null; esiApplicable: boolean | null }
 interface PayDraft { wageType: 'MONTHLY' | 'DAILY'; wageAmount: string; otRatePerHour: string; pfApplicable: boolean; esiApplicable: boolean }
 
+/**
+ * Pay settings: each person's pay — per month or per day, the wage, overtime rate, PF / ESI. People without pay are
+ * listed first and left out of the salary run until set. Change any rows, then Save on the row or Save all.
+ * The hourly hint uses the salary run's rule: monthly wage ÷ days in this month ÷ 8 h (daily wage ÷ 8 h).
+ */
 function PaySettings() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const { canEdit } = usePermissions()
   const editable = canEdit('hr/employees')
   const [drafts, setDrafts] = useState<Record<string, PayDraft>>({})
+  const [search, setSearch] = useState('')
   const { data, isLoading, error, refetch } = useQuery<PayRow[]>({ queryKey: ['pay-settings'], queryFn: () => hrApi.getPaySettings() })
   const draftOf = (r: PayRow): PayDraft => drafts[r.employeeId] ?? {
     wageType: r.wageType ?? 'MONTHLY', wageAmount: r.wageAmount ? String(n(r.wageAmount)) : '', otRatePerHour: r.otRatePerHour ? String(n(r.otRatePerHour)) : '',
     pfApplicable: r.pfApplicable ?? false, esiApplicable: r.esiApplicable ?? false,
   }
   const set = (r: PayRow, patch: Partial<PayDraft>) => setDrafts(d => ({ ...d, [r.employeeId]: { ...draftOf(r), ...patch } }))
+  const undo = (id: string) => setDrafts(d => { const c = { ...d }; delete c[id]; return c })
   const save = useMutation({
-    mutationFn: (r: PayRow) => hrApi.savePay(r.employeeId, { ...drafts[r.employeeId], otRatePerHour: drafts[r.employeeId].otRatePerHour || null }),
-    onSuccess: (_x, r) => { setDrafts(d => { const c = { ...d }; delete c[r.employeeId]; return c }); qc.invalidateQueries({ queryKey: ['pay-settings'] }); toast({ title: `${r.name}: pay saved` }) },
-    onError: (e) => toast({ title: 'Not saved', description: serverMessage(e), variant: 'destructive' }),
+    mutationFn: async (rows: PayRow[]) => {
+      for (const r of rows) {
+        const d = drafts[r.employeeId]
+        if (!(n(d.wageAmount) > 0)) throw new Error(`${r.name}: enter the wage`)
+        await hrApi.savePay(r.employeeId, { ...d, wageAmount: n(d.wageAmount), otRatePerHour: d.otRatePerHour ? n(d.otRatePerHour) : null })
+        undo(r.employeeId)
+      }
+      return rows
+    },
+    onSuccess: (rows) => {
+      qc.invalidateQueries({ queryKey: ['pay-settings'] })
+      toast({ title: rows.length === 1 ? `${rows[0].name}: pay saved` : `Pay saved for ${rows.length} people`, description: 'Used from the next salary calculation.' })
+    },
+    onError: (e) => { qc.invalidateQueries({ queryKey: ['pay-settings'] }); toast({ title: 'Not saved', description: serverMessage(e), variant: 'destructive' }) },
   })
   if (isLoading) return <MachineLoader label="Loading pay settings…" size="sm" />
   if (error) return <p role="alert" className="text-sm text-destructive">Could not load pay settings. <Button variant="link" className="h-auto p-0" onClick={() => { void refetch() }}>Try again</Button></p>
   if (!data?.length) return <p className="py-8 text-center text-sm text-muted-foreground">No employees yet. Add them in HR → Employees.</p>
+
+  const now = new Date()
+  const daysThisMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const missing = data.filter(r => !r.wageType).length
+  const q = search.trim().toLowerCase()
+  // No pay first, then by name
+  const rows = data.filter(r => !q || `${r.name} ${r.code} ${r.department ?? ''}`.toLowerCase().includes(q))
+    .sort((a, b) => Number(!!a.wageType) - Number(!!b.wageType) || a.name.localeCompare(b.name))
+  const dirtyRows = data.filter(r => drafts[r.employeeId])
   return (
-    <Card>
-      <CardContent className="overflow-x-auto p-0">
-        <table className="w-full min-w-[860px] text-sm">
-          <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="p-2">Employee</th><th className="p-2">Paid</th><th className="p-2">Wage (₹)</th><th className="p-2">OT ₹/hour</th><th className="p-2">PF</th><th className="p-2">ESI</th><th className="p-2" /></tr></thead>
-          <tbody className="divide-y">
-            {data.map(r => {
-              const d = draftOf(r)
-              const dirty = !!drafts[r.employeeId]
-              return (
-                <tr key={r.employeeId} className={dirty ? 'bg-amber-50/60 dark:bg-amber-950/20' : undefined}>
-                  <td className="p-2"><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">{r.code}{r.department ? ` · ${r.department}` : ''}{!r.wageType ? ' · no pay set' : ''}</p></td>
-                  <td className="p-2">
-                    <Select value={d.wageType} disabled={!editable} onValueChange={(v) => set(r, { wageType: v as PayDraft['wageType'] })}>
-                      <SelectTrigger className="h-9 w-32" aria-label={`Paid by, ${r.name}`}><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="MONTHLY">Per month</SelectItem><SelectItem value="DAILY">Per day</SelectItem></SelectContent>
-                    </Select>
-                  </td>
-                  <td className="p-2"><Input type="number" min={0} step="1" className="h-9 w-28" disabled={!editable} value={d.wageAmount} onChange={(e) => set(r, { wageAmount: e.target.value })} aria-label={`Wage of ${r.name}`} /></td>
-                  <td className="p-2"><Input type="number" min={0} step="0.5" className="h-9 w-24" disabled={!editable} value={d.otRatePerHour} placeholder="2× rate" onChange={(e) => set(r, { otRatePerHour: e.target.value })} aria-label={`Overtime rate of ${r.name}`} /></td>
-                  <td className="p-2"><Checkbox checked={d.pfApplicable} disabled={!editable} onCheckedChange={(v) => set(r, { pfApplicable: v === true })} aria-label={`PF for ${r.name}`} /></td>
-                  <td className="p-2"><Checkbox checked={d.esiApplicable} disabled={!editable} onCheckedChange={(v) => set(r, { esiApplicable: v === true })} aria-label={`ESI for ${r.name}`} /></td>
-                  <td className="p-2">{dirty && <Button size="sm" onClick={() => save.mutate(r)} disabled={save.isPending || !(n(d.wageAmount) > 0)}>Save</Button>}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </CardContent>
-    </Card>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Input className="h-9 w-64" placeholder="Search name, ID or department…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search employees" />
+        <p className="text-sm text-muted-foreground">
+          {data.length} {data.length === 1 ? 'person' : 'people'}
+          {missing > 0 && <> · <span className="font-medium text-amber-700">{missing} without pay</span> (left out of the salary run)</>}
+        </p>
+        {editable && dirtyRows.length > 0 && (
+          <div className="ml-auto flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDrafts({})}>Undo all</Button>
+            <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(dirtyRows)}>{save.isPending ? 'Saving…' : `Save all changes (${dirtyRows.length})`}</Button>
+          </div>
+        )}
+      </div>
+      <Card>
+        <CardContent className="overflow-x-auto p-0">
+          <table className="w-full min-w-[900px] text-sm">
+            <thead><tr className="border-b bg-muted text-left text-xs font-semibold text-foreground/70">
+              <th className="px-3 py-2.5">Employee</th><th className="px-3 py-2.5">Paid</th><th className="px-3 py-2.5">Wage</th>
+              <th className="px-3 py-2.5" title="Your rate for each overtime hour; change it any time">Overtime pay ₹ / hour</th>
+              <th className="px-3 py-2.5 text-center">PF</th><th className="px-3 py-2.5 text-center">ESI</th><th className="px-3 py-2.5" />
+            </tr></thead>
+            <tbody className="divide-y">
+              {rows.map(r => {
+                const d = draftOf(r)
+                const dirty = !!drafts[r.employeeId]
+                const wage = n(d.wageAmount)
+                const hourly = wage > 0 ? (d.wageType === 'MONTHLY' ? wage / daysThisMonth / 8 : wage / 8) : 0
+                const bad = dirty && !(wage > 0)
+                return (
+                  <tr key={r.employeeId} className={dirty ? 'bg-amber-50/60 dark:bg-amber-950/20' : undefined}>
+                    <td className="px-3 py-2">
+                      <button type="button" className="text-left font-medium text-primary hover:underline" onClick={() => navigate(`/hr/employees/${r.employeeId}`)}>{r.name}</button>
+                      <p className="text-xs text-muted-foreground">{r.code}{r.department ? ` · ${r.department}` : ''}</p>
+                      {!r.wageType && <span className="mt-0.5 inline-block rounded border border-amber-300 bg-amber-50 px-1.5 text-[11px] font-medium text-amber-800">No pay set</span>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Select value={d.wageType} disabled={!editable} onValueChange={(v) => set(r, { wageType: v as PayDraft['wageType'] })}>
+                        <SelectTrigger className="h-9 w-32" aria-label={`Paid by, ${r.name}`}><SelectValue /></SelectTrigger>
+                        <SelectContent><SelectItem value="MONTHLY">Per month</SelectItem><SelectItem value="DAILY">Per day</SelectItem></SelectContent>
+                      </Select>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-muted-foreground">₹</span>
+                        <Input type="number" min={0} step="1" className={`h-9 w-28 ${bad ? 'border-destructive' : ''}`} disabled={!editable} value={d.wageAmount} placeholder="0"
+                          onChange={(e) => set(r, { wageAmount: e.target.value })} aria-label={`Wage of ${r.name}`} aria-invalid={bad || undefined} />
+                        <span className="text-xs text-muted-foreground">{d.wageType === 'MONTHLY' ? '/ month' : '/ day'}</span>
+                      </div>
+                      <p className={`mt-0.5 min-h-4 text-[11px] ${bad ? 'text-destructive' : 'text-muted-foreground'}`}>
+                        {bad ? 'Enter the wage' : hourly ? `≈ ${formatCurrency(hourly)} / hour` : ''}
+                      </p>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Input type="number" min={0} step="0.5" className="h-9 w-32" disabled={!editable} value={d.otRatePerHour}
+                        placeholder="Your rate" onChange={(e) => set(r, { otRatePerHour: e.target.value })} aria-label={`Overtime rate of ${r.name}`} />
+                      <p className="mt-0.5 min-h-4 text-[11px] text-muted-foreground">
+                        {d.otRatePerHour ? `Paid ${formatCurrency(n(d.otRatePerHour))} per OT hour` : hourly ? `Not set: paid the hourly ${formatCurrency(hourly)}` : ''}
+                      </p>
+                    </td>
+                    <td className="px-3 py-2 text-center"><Checkbox checked={d.pfApplicable} disabled={!editable} onCheckedChange={(v) => set(r, { pfApplicable: v === true })} aria-label={`PF for ${r.name}`} /></td>
+                    <td className="px-3 py-2 text-center"><Checkbox checked={d.esiApplicable} disabled={!editable} onCheckedChange={(v) => set(r, { esiApplicable: v === true })} aria-label={`ESI for ${r.name}`} /></td>
+                    <td className="px-3 py-2 text-right">
+                      {editable && (
+                        <div className="flex justify-end gap-1">
+                          {dirty && <Button variant="ghost" size="sm" onClick={() => undo(r.employeeId)}>Undo</Button>}
+                          <Button size="sm" variant={dirty ? 'default' : 'outline'} disabled={!dirty || bad || save.isPending} onClick={() => save.mutate([r])}>Save</Button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+              {!rows.length && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">Nobody matches “{search}”.</td></tr>}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+      <p className="text-xs text-muted-foreground">Hourly ≈ monthly wage ÷ days in the month ÷ 8 h (daily wage ÷ 8 h). Overtime: type your own ₹ per hour for each person and change it any time; left empty it is paid at the plain hourly rate (not doubled; a company can set its own multiplier in Company rules → Salary). Changes apply when the month is calculated (press Recalculate for a month already calculated). Pay can also be set from each employee's profile → Salary.</p>
+    </div>
   )
 }

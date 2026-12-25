@@ -4,7 +4,8 @@
 // - MONTHLY pay: wage × paid days ÷ days in the month. Paid days = days worked (present + ½ × half days) + leave
 //   + week offs + holidays. Absent and unmarked days are not paid.
 // - DAILY pay: wage × days worked. Leave, week offs and holidays are not paid.
-// - Overtime: the person's OT rate, else twice the ordinary hourly rate (Factories Act s.59); ordinary hourly =
+// - Overtime: the person's own OT rate (HR decides it per person), else the ordinary hourly rate × the company's
+//   overtime multiplier (built-in 1: not doubled; a company may set 2 in Company rules → Salary); ordinary hourly =
 //   daily rate ÷ 8, daily rate = monthly wage ÷ days in month for monthly staff.
 // - PF (employee share): 12 % of the basic earned, on at most ₹15 000 (EPF wage ceiling).
 // - ESI (employee share): 0.75 % of gross when the monthly wage is ₹21 000 or less; rounded UP to the rupee (ESIC rule).
@@ -14,7 +15,7 @@
 import type { SalaryRules } from '@/services/companySettings'
 
 export const DEFAULT_SALARY_RULES: SalaryRules = {
-  pfRatePct: 12, pfWageCeiling: 15000, esiRatePct: 0.75, esiWageLimit: 21000, esiRoundUp: true, otMultiplier: 2,
+  pfRatePct: 12, pfWageCeiling: 15000, esiRatePct: 0.75, esiWageLimit: 21000, esiRoundUp: true, otMultiplier: 1,
   hoursPerDay: 8, dailyWageDaysPerMonth: 26, monthlyPaysLeave: true, monthlyPaysWeekOff: true, monthlyPaysHoliday: true,
   dailyPaysLeave: false, dailyPaysWeekOff: false, dailyPaysHoliday: false,
 }

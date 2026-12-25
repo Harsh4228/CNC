@@ -60,7 +60,7 @@ export function AppLayout() {
 
       {mobileNavOpen && (
         <div
-          className="fixed inset-0 z-20 bg-black/40 md:hidden"
+          className="fixed inset-0 z-[44] bg-black/40 md:hidden"
           aria-hidden="true"
           onClick={() => setMobileNavOpen(false)}
         />

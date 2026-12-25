@@ -1,14 +1,17 @@
 import { useTableQuery } from '@/hooks/useTableQuery'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { Plus, AlertTriangle } from 'lucide-react'
+import { Plus, AlertTriangle, Trash2 } from 'lucide-react'
+import { TableSelect } from '@/components/shared/DataTableFilters'
+import { confirmAction } from '@/lib/confirmAction'
+import { toast } from '@/components/ui/use-toast'
+import { errorText } from '@/lib/errors'
+import { usePermissions } from '@/hooks/usePermissions'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { hrApi } from '@/lib/api'
@@ -44,9 +47,18 @@ export default function TrainingRecords() {
 
 
   const navigate = useNavigate()
-  const search = tableQuery.tableProps.serverQuery.search
-  const setSearch = (search: string) => tableQuery.tableProps.onQueryChange({ ...tableQuery.tableProps.serverQuery, search, page: 1 })
+  const qc = useQueryClient()
+  const { canEdit } = usePermissions()
+  const editable = canEdit('hr')
   const [expiryFilter, setExpiryFilter] = useState('ALL')
+  const remove = useMutation({
+    mutationFn: (r: TrainingRecord) => hrApi.deleteTrainingRecord(r.id),
+    onSuccess: (_x, r) => { qc.invalidateQueries({ queryKey: ['training-records'] }); qc.invalidateQueries({ queryKey: ['training-expiring'] }); toast({ title: `Deleted: ${r.topic}` }) },
+    onError: (e) => toast({ title: 'Not deleted', description: errorText(e), variant: 'destructive' }),
+  })
+  const askDelete = async (r: TrainingRecord) => {
+    if (await confirmAction(`Delete the training "${r.topic}"${r.employee?.name ? ` of ${r.employee.name}` : ''}? This cannot be undone.`)) remove.mutate(r)
+  }
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['training-records', expiryFilter, ...tableQuery.queryKey],
@@ -84,11 +96,18 @@ export default function TrainingRecords() {
         const { label, variant } = getExpiryStatus(row.original)
         return (
           <div className="space-y-1">
-            <div className="text-sm">{row.original.validUntil ? formatDate(row.original.validUntil) : '—'}</div>
-            <Badge variant={variant as any} className="text-xs">{label}</Badge>
+            {row.original.validUntil && <div className="text-sm">{formatDate(row.original.validUntil)}</div>}
+            <Badge variant={variant as 'secondary'} className="text-xs">{label}</Badge>
           </div>
         )
       }, meta: { filterType: 'date' }},
+    ...(editable ? [{
+      id: 'actions', header: '',
+      cell: ({ row }: { row: { original: TrainingRecord } }) => (
+        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" aria-label={`Delete ${row.original.topic}`} disabled={remove.isPending}
+          onClick={(e) => { e.stopPropagation(); void askDelete(row.original) }}><Trash2 className="h-4 w-4" /></Button>
+      ),
+    } satisfies ColumnDef<TrainingRecord>] : []),
   ]
 
   return (
@@ -96,7 +115,8 @@ export default function TrainingRecords() {
       <PageHeader
         title="Training Records"
         description="Employee training history and certification tracking"
-        actions={
+        breadcrumbs={[{ label: 'HR' }, { label: 'Training' }]}
+        actions={editable &&
           <Button onClick={() => navigate('/hr/training/new')}>
             <Plus className="mr-2 h-4 w-4" /> Add Training Record
           </Button>
@@ -123,31 +143,17 @@ export default function TrainingRecords() {
         </Card>
       )}
 
-      <div className="flex gap-3">
-        <Input
-          placeholder="Search by employee or topic..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-xs"
-        />
-        <Select value={expiryFilter} onValueChange={setExpiryFilter}>
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="Filter" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All Records</SelectItem>
-            <SelectItem value="EXPIRING">Expiring Soon</SelectItem>
-            <SelectItem value="EXPIRED">Expired</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<TrainingRecord>(params => hrApi.getTrainingRecords({ expiryFilter, ...params }))}
         columns={columns}
         data={records}
         isLoading={isLoading}
         pagination={{ page: data?.page ?? tableQuery.params.page, limit: data?.pageSize ?? 20, total: data?.total ?? 0, totalPages: Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 20)) }}
         {...tableQuery.tableProps}
+        searchPlaceholder="Search employee or topic…"
+        emptyMessage={expiryFilter === 'ALL' ? 'No training records yet. Use Add Training Record to log one.' : 'No records match this filter.'}
+        onEdit={editable ? (r) => navigate(`/hr/training/${r.id}/edit`) : undefined}
+        toolbar={<TableSelect label="Expiry" value={expiryFilter} onChange={setExpiryFilter}
+          options={[{ value: 'ALL', label: 'All records' }, { value: 'EXPIRING', label: 'Expiring soon' }, { value: 'EXPIRED', label: 'Expired' }]} />}
       />
 
     </div>

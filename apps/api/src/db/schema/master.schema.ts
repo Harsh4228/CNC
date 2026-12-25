@@ -152,6 +152,9 @@ export const employees = pgTable('employees', {
   bankAccount: varchar('bank_account', { length: 50 }),
   ifsc: varchar('ifsc', { length: 20 }),
   isActive: boolean('is_active').notNull().default(true),
+  /** Soft delete: hidden from lists and pickers, history kept (attendance, salary, jobs); restore clears it */
+  deletedAt: timestamp('deleted_at'),
+  deletedBy: uuid('deleted_by'),
   tabletPin: varchar('tablet_pin', { length: 60 }),
   /** The person's number on the attendance (biometric) machine, when it differs from the employee code */
   biometricId: varchar('biometric_id', { length: 30 }),

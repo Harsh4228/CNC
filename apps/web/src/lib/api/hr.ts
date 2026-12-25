@@ -1,3 +1,8 @@
+/** GET/POST /hr/attendance/me */
+export interface MyAttendanceToday {
+  employee: { id: string; code: string; name: string }; today: string
+  state: 'none' | 'in' | 'done'; inTime: string | null; outTime: string | null; workedMin: number | null
+}
 // API calls: HR, attendance and salary. Import from '@/lib/api', not from this file.
 import api from './client'
 
@@ -21,6 +26,9 @@ export const hrApi = {
     api.post('/hr/employees/from-login', data).then((r) => r.data),
   updateEmployee: (id: string, data: unknown) =>
     api.put(`/hr/employees/${id}`, data).then((r) => r.data),
+  /** Soft delete (hidden, login blocked, history kept) and restore */
+  deleteEmployee: (id: string) => api.post(`/hr/employees/${id}/delete`, {}).then((r) => r.data),
+  restoreEmployee: (id: string) => api.post(`/hr/employees/${id}/restore`, {}).then((r) => r.data),
   deactivateEmployee: (id: string) =>
     api.post(`/hr/employees/${id}/deactivate`).then((r) => r.data),
   /** Login for an employee added before logins were issued (username = their code) */
@@ -71,6 +79,13 @@ export const hrApi = {
   /** Saves the changed rows of one day; status null removes a mark */
   saveAttendance: (data: { date: string; entries: AttendanceEntryInput[] }) =>
     api.put('/hr/attendance', data).then((r) => r.data),
+  /** One person's marks for a month (the calendar view) */
+  /** The signed-in person's day, and their own check-in / check-out (with the device location when shared) */
+  getMyAttendance: (): Promise<MyAttendanceToday> => api.get('/hr/attendance/me').then((r) => r.data),
+  checkInOut: (data: { kind: 'in' | 'out'; lat: number | null; lng: number | null; accuracy: number | null }): Promise<MyAttendanceToday> =>
+    api.post('/hr/attendance/me', data).then((r) => r.data),
+  getAttendanceEmployeeMonth: (employeeId: string, month: number, year: number) =>
+    api.get('/hr/attendance/employee', { params: { employeeId, month, year } }).then((r) => r.data),
   getAttendanceSummary: (month: number, year: number) =>
     api.get('/hr/attendance/summary', { params: { month, year } }).then((r) => r.data),
   // Salary (pay data: hr.pii)

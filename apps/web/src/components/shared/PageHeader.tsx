@@ -16,9 +16,12 @@ interface PageHeaderProps {
   /** Renders a ← back button to the left of the title. Pass a href or use `onBack` for custom logic. */
   backHref?: string
   onBack?: () => void
+  /** The page's tab list (a <TabsList>): shown on the same line as the title and the buttons when there is room.
+   *  The page wraps PageHeader and its tab contents in <Tabs>. */
+  tabs?: React.ReactNode
 }
 
-export function PageHeader({ title, description, actions, breadcrumbs, className, backHref, onBack }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, breadcrumbs, className, backHref, onBack, tabs }: PageHeaderProps) {
   const navigate = useNavigate()
 
   const handleBack = () => {
@@ -51,7 +54,7 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
       )}
 
       <div className="flex flex-col items-stretch gap-y-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
-        <div className="flex min-w-0 items-start gap-2.5 sm:flex-1">
+        <div className={cn('flex min-w-0 items-start gap-2.5', tabs ? 'sm:flex-1 xl:max-w-[45%] xl:flex-none' : 'sm:flex-1')}>
           {hasBack && (
             <button
               onClick={handleBack}
@@ -68,7 +71,10 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
             )}
           </div>
         </div>
-        {actions && <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:w-auto [&_button]:h-9">{actions}</div>}
+        {/* Wide screens: title, tabs and buttons on one line. Narrower: the tabs get their own full row under the title
+            (never cut off; they scroll sideways only on a phone), the buttons stay beside the title. */}
+        {tabs && <div className="order-3 w-full max-w-full overflow-x-auto xl:order-none xl:w-auto xl:min-w-max xl:flex-1 [&>[role=tablist]]:max-w-none">{tabs}</div>}
+        {actions && <div className="flex w-full max-w-full flex-wrap items-center gap-2 sm:order-2 sm:ml-auto sm:w-auto xl:order-none [&_button]:h-9">{actions}</div>}
       </div>
     </div>
   )

@@ -104,13 +104,28 @@ function columnLabel<T>(column: Column<T, unknown>): string {
 
 const DEFAULT_COLUMN_SIZE = 180
 
+/** Width of a header word as the browser draws it (13 px Inter semibold); a letter-count guess where there is no canvas */
+let measureCtx: CanvasRenderingContext2D | null | undefined
+const headerWordCache = new Map<string, number>()
+function headerTextWidth(word: string): number {
+  const hit = headerWordCache.get(word)
+  if (hit !== undefined) return hit
+  if (measureCtx === undefined) {
+    try { measureCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null } catch { measureCtx = null }
+    if (measureCtx) measureCtx.font = "600 13px Inter, system-ui, sans-serif"
+  }
+  const w = measureCtx ? Math.ceil(measureCtx.measureText(word).width * 1.04) : word.length * 8.5
+  headerWordCache.set(word, w)
+  return w
+}
+
 /** Narrowest a column may get before the table scrolls sideways: its header stays on whole words. */
 function headerMinWidth(header: unknown): number {
   const label = typeof header === 'string' ? header : ''
-  const longestWord = label.split(/\s+/).reduce((n, w) => Math.max(n, w.length), 0)
-  // Room for the header's longest word on one line (13 px semibold) plus the cell padding and the small ↑↓ pair
-  // (~50 px); longer headers wrap onto more lines rather than widening the table
-  const fromHeader = label ? Math.min(200, longestWord * 7.6 + 50) : 56
+  const longestWord = label.split(/\s+/).reduce((n, w) => Math.max(n, headerTextWidth(w)), 0)
+  // Room for the header's longest word on one line (measured in the header font) plus the cell padding and the ↑↓
+  // pair (~58 px: 24 padding, 4 gap, ~22 arrows, 8 spare); longer headers wrap onto more lines, never mid-word
+  const fromHeader = label ? Math.min(200, longestWord + 58) : 56
   return label ? Math.max(72, Math.round(fromHeader)) : 64
 }
 
@@ -549,8 +564,8 @@ export function DataTable<TData, TValue = unknown>({
                   style={{ width: shownWidth(column) }}
                   className="relative h-11 min-w-0 px-3 py-1.5 align-middle text-[13px] font-semibold normal-case leading-tight tracking-[0.01em] text-foreground/70"
                   aria-sort={sorted && column.getSortIndex() === 0 ? sorted === 'asc' ? 'ascending' : 'descending' : undefined}>
-                  {!header.isPlaceholder && <div className="flex min-h-7 min-w-0 items-center pr-3">
-                    {column.getCanSort() ? <button type="button" className="group inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-left font-semibold hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  {!header.isPlaceholder && <div className="flex min-h-7 min-w-0 items-center pr-1">
+                    {column.getCanSort() ? <button type="button" className="group inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm text-left font-semibold hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                       title={`Sort ${label}. Shift-click to sort multiple columns.`}
                       onClick={(e) => column.toggleSorting(undefined, e.shiftKey)}>
                       <span className="min-w-0 break-words">{flexRender(column.columnDef.header, header.getContext())}</span>

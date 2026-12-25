@@ -113,23 +113,24 @@ export default function ToolCrib() {
 
   return (
     <div>
+      <Tabs defaultValue="issued">
       <PageHeader
         title="Tools issued"
         description="Tools out with people, and tools low on life"
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tools issued' }]}
+        tabs={<TabsList>
+        <TabsTrigger value="issued">Out with people ({openIssues?.total ?? 0})</TabsTrigger>
+        <TabsTrigger value="alerts">
+        Low life
+        {lowLifeTools.length > 0 && (
+        <Badge variant="destructive" className="ml-2 h-5 w-5 rounded-full p-0 text-xs flex items-center justify-center">
+        {lowLifeTools.length}
+        </Badge>
+        )}
+        </TabsTrigger>
+        </TabsList>}
       />
-      <Tabs defaultValue="issued">
-        <TabsList>
-          <TabsTrigger value="issued">Out with people ({openIssues?.total ?? 0})</TabsTrigger>
-          <TabsTrigger value="alerts">
-            Low life
-            {lowLifeTools.length > 0 && (
-              <Badge variant="destructive" className="ml-2 h-5 w-5 rounded-full p-0 text-xs flex items-center justify-center">
-                {lowLifeTools.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-        </TabsList>
+
         <TabsContent value="alerts" className="mt-4">
           <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-toolroom-tool-crib-2" columns={alertColumns} data={lowLifeTools} isLoading={isLoading} emptyMessage="No tools with low life remaining" />
         </TabsContent>

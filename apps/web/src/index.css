@@ -87,6 +87,10 @@
   .bg-card .dt-shell, [role='dialog'] .dt-shell {
     border-width: 0; box-shadow: none; padding: 0; background: transparent; border-radius: 0;
   }
+  /* Layers, top to bottom — use these, never a bigger number to "win":
+     toasts / banners 60-100 · dialogs, menus, popovers 50 (Radix) · movable windows 45 · phone sidebar 45 over its
+     backdrop 44 · top bar and desktop sidebar 40 · open-pages tab bar 30 · sticky page headers and save bars 20 ·
+     table headers and sticky columns 10. Anything in the page stays below 30, so it never covers the bars. */
   /* Sidebar edge being dragged: the sidebar, top bar and page follow the pointer at once (no easing lag) */
   [data-sidebar-resizing] .sidebar-follow { transition: none !important; }
   [data-sidebar-resizing] { cursor: col-resize; user-select: none; }

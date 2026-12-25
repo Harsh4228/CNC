@@ -67,7 +67,7 @@ export function FloatingWindow({ id, title, onClose, children, actions }: {
 
   return (
     <div role="dialog" aria-label={typeof title === 'string' ? title : 'Window'}
-      className="fixed z-40 flex flex-col overflow-hidden rounded-lg border bg-background shadow-2xl"
+      className="fixed z-[45] flex flex-col overflow-hidden rounded-lg border bg-background shadow-2xl"
       style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
       <div className="flex cursor-move select-none items-center gap-2 border-b bg-muted/60 px-2 py-1"
         onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>

@@ -953,6 +953,13 @@
       "when": 1798139998557,
       "tag": "0135_vendor_bills",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798220052924,
+      "tag": "0136_hr_soft_delete_and_check_in",
+      "breakpoints": true
     }
   ]
 }

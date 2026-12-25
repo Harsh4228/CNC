@@ -40,16 +40,17 @@ interface Challan {
 export default function JobWork() {
   return (
     <div className="space-y-6">
+      <Tabs defaultValue="challans">
       <PageHeader
         title="Job Work"
         description="Delivery challans of pieces sent to vendors for outside processes, what came back, and the ITC-04 return"
         breadcrumbs={[{ label: 'Production' }, { label: 'Job Work' }]}
+        tabs={<TabsList>
+        <TabsTrigger value="challans">Challans</TabsTrigger>
+        <TabsTrigger value="itc04">ITC-04</TabsTrigger>
+        </TabsList>}
       />
-      <Tabs defaultValue="challans">
-        <TabsList>
-          <TabsTrigger value="challans">Challans</TabsTrigger>
-          <TabsTrigger value="itc04">ITC-04</TabsTrigger>
-        </TabsList>
+
         <TabsContent value="challans" className="mt-4"><ChallanList /></TabsContent>
         <TabsContent value="itc04" className="mt-4"><Itc04 /></TabsContent>
       </Tabs>

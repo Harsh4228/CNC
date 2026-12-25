@@ -1,5 +1,7 @@
-import { useNavigate } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { errorText } from '@/lib/errors'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -24,41 +26,57 @@ type FormData = z.infer<typeof schema>
 
 const TRAINING_TYPES = ['Safety', 'Machine Operation', 'Quality Standards', 'ISO Awareness', 'First Aid', 'SPC/Measurement', 'Soft Skills', 'Other']
 
-/** Add training record (/hr/training/new). */
+/** Add (/hr/training/new) or change (/hr/training/:id/edit) a training record. */
 export default function TrainingRecordForm() {
+  const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
-  const form = useForm<FormData>({ resolver: zodResolver(schema) })
+  const form = useForm<FormData>({
+    resolver: zodResolver(schema),
+    defaultValues: { employeeId: '', trainingType: '', topic: '', conductedBy: '', conductedAt: '', validUntil: '' },
+  })
+  const { data: existing } = useQuery({ queryKey: ['training-record', id], enabled: !!id, queryFn: () => hrApi.getTrainingRecord(id as string) })
+  useEffect(() => {
+    if (!existing) return
+    form.reset({
+      employeeId: existing.employeeId ?? '', trainingType: existing.trainingType ?? '', topic: existing.topic ?? '', conductedBy: existing.conductedBy ?? '',
+      conductedAt: String(existing.conductedAt ?? '').slice(0, 10), validUntil: existing.validUntil ? String(existing.validUntil).slice(0, 10) : '',
+    })
+  }, [existing, form])
 
   const createMutation = useMutation({
-    mutationFn: (data: FormData) => hrApi.createTrainingRecord(data),
+    mutationFn: (data: FormData) => {
+      const body = { ...data, validUntil: data.validUntil || undefined }
+      return id ? hrApi.updateTrainingRecord(id, body) : hrApi.createTrainingRecord(body)
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['training-records'] })
-      toast({ title: 'Training record added' })
+      queryClient.invalidateQueries({ queryKey: ['training-expiring'] })
+      toast({ title: id ? 'Training record saved' : 'Training record added' })
       navigate('/hr/training')
     },
-    onError: () => toast({ title: 'Failed to save', variant: 'destructive' }),
+    onError: (e) => toast({ title: 'Not saved', description: errorText(e), variant: 'destructive' }),
   })
 
   return (
     <FormPage
-      title="Add Training Record"
+      title={id ? 'Edit Training Record' : 'Add Training Record'}
       description="Log a completed training or certification"
-      breadcrumbs={[{ label: 'HR' }, { label: 'Training Records', href: '/hr/training' }, { label: 'New' }]}
+      breadcrumbs={[{ label: 'HR' }, { label: 'Training Records', href: '/hr/training' }, { label: id ? 'Edit' : 'New' }]}
       backTo="/hr/training"
       onSubmit={form.handleSubmit((d) => createMutation.mutate(d))}
       saving={createMutation.isPending}
-      submitLabel="Save Record"
+      submitLabel={id ? 'Save changes' : 'Save Record'}
     >
       <div className="space-y-4">
         <FormField label="Employee" required error={form.formState.errors.employeeId?.message}>
           <EmployeeCombobox addNew value={form.watch('employeeId') ?? ''} onChange={(v) => form.setValue('employeeId', v, { shouldValidate: true })} />
         </FormField>
         <FormField label="Training Type" required error={form.formState.errors.trainingType?.message}>
-          <Select onValueChange={(v) => form.setValue('trainingType', v)}>
-            <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+          <Select value={form.watch('trainingType') || undefined} onValueChange={(v) => form.setValue('trainingType', v, { shouldValidate: true })}>
+            <SelectTrigger aria-label="Training type"><SelectValue placeholder="Select type" /></SelectTrigger>
             <SelectContent>
               {TRAINING_TYPES.map((t) => (
                 <SelectItem key={t} value={t}>{t}</SelectItem>

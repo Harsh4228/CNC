@@ -128,14 +128,14 @@ export function MovableWindow({ open, onClose, title, headerExtra, children, sto
   return createPortal(
     <>
       {/* A click outside only closes the window */}
-      <div className="fixed inset-0 z-40" onPointerDown={onClose} aria-hidden />
+      <div className="fixed inset-0 z-[44]" onPointerDown={onClose} aria-hidden />
       <div
         ref={win}
         role="dialog"
         aria-modal="false"
         tabIndex={-1}
         style={{ left: shown.x, top: shown.y, width: shown.w, height: shown.h }}
-        className={cn('fixed z-50 flex flex-col overflow-hidden border bg-popover text-popover-foreground shadow-2xl outline-none',
+        className={cn('fixed z-[45] flex flex-col overflow-hidden border bg-popover text-popover-foreground shadow-2xl outline-none',
           maximised ? 'rounded-none' : 'rounded-lg')}
       >
         <div
