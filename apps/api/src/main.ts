@@ -6,6 +6,7 @@ import { startTimerJanitor } from '@/modules/production/timerJanitor'
 import { startSignalSweep } from '@/modules/machineState/sweep'
 import { startWhatsAppJobs } from '@/services/whatsappAlerts'
 import { startChatQuoteOutbox } from '@/modules/chatQuotes/chatQuotes.service'
+import { startChatQuoteCleanup } from '@/modules/chatQuotes/maintenance'
 import { migratePlatform, migrateAllTenants } from '@/platform/migrate'
 import { recoverInterruptedProvisioning } from '@/platform/tenants.service'
 import { recountAllStorage } from '@/platform/storage'
@@ -48,6 +49,7 @@ const stopSignalSweep = startSignalSweep()
 const stopWhatsAppJobs = startWhatsAppJobs()
 // Chat quotations: status changes and quotations not yet delivered to the CellMate server are retried every 30 s
 const stopChatQuoteOutbox = startChatQuoteOutbox()
+const stopChatQuoteCleanup = startChatQuoteCleanup()
 
 // Graceful shutdown
 let shuttingDown = false
@@ -66,6 +68,7 @@ const gracefulShutdown = async (signal: string) => {
   stopSignalSweep()
   stopWhatsAppJobs()
   stopChatQuoteOutbox()
+  stopChatQuoteCleanup()
 
   try {
     // Disconnects the sockets and closes the HTTP server it is attached to (waits for open requests)

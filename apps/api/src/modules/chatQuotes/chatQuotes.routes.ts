@@ -16,8 +16,22 @@ import {
   MAX_FILE_BYTES, MAX_FILES, allowedFile, createFromPeer, getForPeer, getRequest, listForPeer, listRequests, makeQuote, outcomeFromPeer,
   pdfTicketForPeer, previewQuote, quotePdfFile, requestFile, sendQuote, ticketsForPeer, type FileKind,
 } from './chatQuotes.service'
+import readingRoutes from './reading.routes'
+import planningRoutes from './planning.routes'
+import messagesRoutes, { messagesPeerRoutes } from './messages.routes'
+import billingRoutes from './billing.routes'
+import convertRoutes from './convert.routes'
+import healthRoutes from './health.routes'
 
 export const staffRoutes = Router()
+
+// Steps 3–8, each in its own file (docs/chat-quotes.md)
+staffRoutes.use(readingRoutes)
+staffRoutes.use(planningRoutes)
+staffRoutes.use(messagesRoutes)
+staffRoutes.use(billingRoutes)
+staffRoutes.use(convertRoutes)
+staffRoutes.use(healthRoutes)
 
 // ── Sales → Chat quotes ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -105,6 +119,7 @@ staffRoutes.delete('/link', requirePermission('chatquotes.connect'), validate({ 
 })
 
 export const peerRoutes = Router()
+peerRoutes.use(messagesPeerRoutes)
 
 // Pairing is the only call without a signature: a wrong secret is cheap to try, so it is slowed down hard
 const pairLimit = rateLimit({

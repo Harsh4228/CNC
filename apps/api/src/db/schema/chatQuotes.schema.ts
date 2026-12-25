@@ -1,9 +1,10 @@
 // Chat quotations (docs/chat-quotes.md): the company's CellMate chat server is paired with this MES by a QR code;
 // CellMate users with the "Quotations" right send quote requests (part, quantities, 2D drawing, 3D model); the
 // MES prices them as quote parts (quick_quotes — kept apart from the item master) and sends the quotation PDF back.
-import { pgTable, uuid, varchar, timestamp, text, integer, jsonb, index, uniqueIndex, date } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, timestamp, text, integer, jsonb, index, uniqueIndex, date, numeric } from 'drizzle-orm/pg-core'
 import { vendors } from './master.schema'
 import { quickQuotes } from './quickQuote.schema'
+import type { ChatQuoteGeometry, ChatQuotePlan, ChatQuoteReading } from '@/modules/chatQuotes/types'
 
 /**
  * The pairing with one CellMate company. One link at a time is not REVOKED.
@@ -71,6 +72,26 @@ export const chatQuoteRequests = pgTable('chat_quote_requests', {
   quoteRevision: integer('quote_revision').notNull().default(-1),
   pdfPath: varchar('pdf_path', { length: 500 }),
   quotedAt: timestamp('quoted_at'),
+  // Step 3 — the drawing read by the AI (or reused / typed), corrected and approved by the engineer (types.ts)
+  /** NONE | RUNNING | DONE | FAILED | APPROVED */
+  readingStatus: varchar('reading_status', { length: 12 }).notNull().default('NONE'),
+  reading: jsonb('reading').$type<ChatQuoteReading>(),
+  readingError: text('reading_error'),
+  drawingApprovedAt: timestamp('drawing_approved_at'),
+  drawingApprovedBy: uuid('drawing_approved_by'),
+  /** From the 3D model: size, stock size, input weight (types.ts) */
+  geometry: jsonb('geometry').$type<ChatQuoteGeometry>(),
+  // Step 4 — the routing with tools, inserts and material cost (types.ts), approved by the engineer
+  /** NONE | RUNNING | DONE | FAILED | APPROVED */
+  planStatus: varchar('plan_status', { length: 12 }).notNull().default('NONE'),
+  plan: jsonb('plan').$type<ChatQuotePlan>(),
+  planError: text('plan_error'),
+  routingApprovedAt: timestamp('routing_approved_at'),
+  routingApprovedBy: uuid('routing_approved_by'),
+  /** The status to go back to when the requester answers the shop's question (NEED_INFO) */
+  statusBeforeQuestion: varchar('status_before_question', { length: 20 }),
+  /** Step 8 — the files of a lost / withdrawn request were removed (after 180 days); the request itself stays */
+  filesRemovedAt: timestamp('files_removed_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (t) => ({
@@ -156,4 +177,24 @@ export const chatQuoteMessages = pgTable('chat_quote_messages', {
 }, (t) => ({
   requestIdx: index('chat_quote_messages_request_idx').on(t.requestId, t.createdAt),
   externalIdx: uniqueIndex('chat_quote_messages_external_idx').on(t.requestId, t.externalId),
+}))
+
+/**
+ * Step 7 — what a quote request is billed besides its AI (ai_usage rows with ref 'chat_quote:<id>'): the quotation
+ * fee, once per request when its first PDF is sent (revisions are free). The amount is the platform's fee at that
+ * moment, kept here so a later price change never changes an old bill.
+ */
+export const chatQuoteCharges = pgTable('chat_quote_charges', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  requestId: uuid('request_id').notNull().references(() => chatQuoteRequests.id, { onDelete: 'cascade' }),
+  /** QUOTE_FEE */
+  kind: varchar('kind', { length: 20 }).notNull(),
+  /** The quotation revision that caused it */
+  revision: integer('revision').notNull(),
+  amountInr: numeric('amount_inr', { precision: 12, scale: 2 }).notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  onceIdx: uniqueIndex('chat_quote_charges_once_idx').on(t.requestId, t.kind),
+  createdIdx: index('chat_quote_charges_created_idx').on(t.createdAt),
 }))
