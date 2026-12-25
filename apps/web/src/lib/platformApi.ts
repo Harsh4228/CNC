@@ -125,12 +125,24 @@ export interface AiPriceRow {
 export interface AiCompanyUsage {
   id: string; slug: string; name: string; adjustPct: number; monthlyCapInr: number | null; hasAi: boolean
   calls: number; inputTokens: number; outputTokens: number; costInr: number; billedInr: number; marginInr: number; unpriced: number; error?: boolean
+  /** Chat quotations (companies with the chat_quotes module only); aiInr is a part of billedInr, not extra */
+  chat?: AiCompanyChat | null
+  /** The chat quote figures could not be read */
+  chatError?: boolean
+  /** AI billed + quotation fees */
+  totalToBillInr?: number
 }
+export interface AiCompanyChat { quotesCharged: number; feesInr: number; aiCalls: number; aiInr: number }
 export interface AiUsageMonth {
   month: string; usdInr: number
-  totals: { calls: number; inputTokens: number; outputTokens: number; costInr: number; billedInr: number; marginInr: number }
+  totals: {
+    calls: number; inputTokens: number; outputTokens: number; costInr: number; billedInr: number; marginInr: number
+    quotesCharged?: number; feesInr?: number; chatAiCalls?: number; chatAiInr?: number; totalToBillInr?: number
+  }
   companies: AiCompanyUsage[]
 }
+/** The quotation fee per chat quote request (charged when its first quotation PDF is sent) */
+export interface ChatQuoteFee { feeInr: number; isDefault: boolean; updatedAt: string | null; defaultFeeInr: number; maxFeeInr: number; setupFeeInr: number }
 
 export const platformApi = {
   // AI billing
@@ -140,6 +152,8 @@ export const platformApi = {
   saveUsdInr: (rate: number) => d<{ usdInr: number }>(http.put('/ai/usd-inr', { rate })),
   aiUsage: (month?: string) => d<AiUsageMonth>(http.get('/ai/usage', { params: month ? { month } : {} })),
   saveCompanyAi: (id: string, b: { adjustPct: number; monthlyCapInr: number | null }) => d<null>(http.put(`/ai/companies/${id}`, b)),
+  chatQuoteFee: () => d<ChatQuoteFee>(http.get('/ai/chat-quote-fee')),
+  saveChatQuoteFee: (feeInr: number) => d<{ feeInr: number }>(http.put('/ai/chat-quote-fee', { feeInr })),
 
   // Public
   signup: (input: SignupInput) => d<{ id: string; slug: string; status: TenantStatus }>(http.post('/public/signup', input)),
