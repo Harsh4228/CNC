@@ -1,19 +1,25 @@
 // Admin → CellMate: connect the company's CellMate chat app by QR code, like WhatsApp Web (docs/chat-quotes.md).
 // Show QR → the CellMate admin scans it (Admin → Connect CNC MES) → both screens show 6 digits → type them here →
 // connected. New QR code ends the old connection; Disconnect ends it now.
+// Connection health (step 8): what waits to go to CellMate, what fails and why, files that never arrived, readings /
+// routings that hang — with Retry now.
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Link2Off, QrCode, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Activity, AlertTriangle, CheckCircle2, Copy, Link2Off, QrCode, RefreshCw, ShieldCheck } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { SectionCard } from '@/components/shared/SectionCard'
+import { StatTile } from '@/components/shared/StatTile'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from '@/components/ui/use-toast'
-import { chatQuotesApi, type ChatLink } from '@/lib/api'
+import { chatQuotesApi, chatQuotesConvertApi, type ChatLink, type ChatQuoteHealth } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { confirmAction } from '@/lib/confirmAction'
-import { formatDateTime } from '@/lib/utils'
+import { formatDateTime, formatDuration } from '@/lib/utils'
 
 const secondsLeft = (until?: string | null) => (until ? Math.max(0, Math.round((new Date(until).getTime() - Date.now()) / 1000)) : 0)
 
@@ -168,6 +174,117 @@ export default function CellMateLink() {
           </CardContent>
         </Card>
       )}
+
+      {link && <ConnectionHealthCard />}
     </div>
+  )
+}
+
+const LEVEL: Record<ChatQuoteHealth['level'], { label: string; variant: 'success' | 'warning' | 'error' }> = {
+  OK: { label: 'Healthy', variant: 'success' },
+  WARN: { label: 'Needs a look', variant: 'warning' },
+  ERROR: { label: 'Not working', variant: 'error' },
+}
+
+/** Step 8: the outbox to CellMate, files that never arrived, readings / routings that hang — and Retry now */
+function ConnectionHealthCard() {
+  const qc = useQueryClient()
+  const { data: h, isLoading, error, refetch } = useQuery<ChatQuoteHealth>({
+    queryKey: ['chat-link-health'],
+    queryFn: chatQuotesConvertApi.health,
+    // The outbox sweeps every 30 s: a minute is fresh enough for this card
+    refetchInterval: 60_000,
+  })
+  const retry = useMutation({
+    mutationFn: chatQuotesConvertApi.retryOutbox,
+    onSuccess: (r) => {
+      qc.setQueryData(['chat-link-health'], r.health)
+      const left = r.health.outbox.pending
+      toast(r.delivered
+        ? { title: `${r.delivered} update(s) delivered to CellMate`, description: left ? `${left} still waiting.` : 'Nothing is waiting now.' }
+        : left
+          ? { title: 'Nothing could be delivered', description: r.health.outbox.lastError ?? 'CellMate did not take the updates — see the last error.', variant: 'destructive' }
+          : { title: 'Nothing was waiting', description: 'Every update has reached CellMate.' })
+    },
+    onError: (e) => toast({ title: 'Cannot retry', description: apiMessage(e), variant: 'destructive' }),
+  })
+
+  return (
+    <SectionCard title="Connection health" icon={Activity}
+      description="What waits to go to CellMate, what fails and why, files that never arrived, readings that hang"
+      actions={h && h.outbox.pending > 0 && (
+        <Button variant="outline" size="sm" onClick={() => retry.mutate()} disabled={retry.isPending}>
+          <RefreshCw className={`mr-2 h-4 w-4 ${retry.isPending ? 'animate-spin' : ''}`} />{retry.isPending ? 'Trying…' : 'Retry now'}
+        </Button>
+      )}>
+      {isLoading && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Loading">
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}
+        </div>
+      )}
+      {error && !isLoading && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          {apiMessage(error) ?? 'Could not load the connection health.'}
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button>
+        </p>
+      )}
+      {h && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge variant={LEVEL[h.level].variant}>{LEVEL[h.level].label}</Badge>
+            <span className="text-muted-foreground">
+              {h.connected ? `Connected to ${h.link.peerCompanyName ?? 'CellMate'} since ${formatDateTime(h.link.connectedAt)}` : 'Not connected'}
+              {h.connected && ` · last call from CellMate ${h.link.lastUsedAt ? formatDateTime(h.link.lastUsedAt) : 'not yet'}`}
+            </span>
+          </div>
+          {h.problems.length > 0 ? (
+            <ul className="space-y-1">
+              {h.problems.map((p) => (
+                <li key={p} className="flex items-start gap-2 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" /><span className="min-w-0 [overflow-wrap:anywhere]">{p}</span></li>
+              ))}
+            </ul>
+          ) : (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />Everything sent has reached CellMate and nothing hangs.</p>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <StatTile label="Waiting to go to CellMate" value={h.outbox.pending} unit="updates" tone={h.outbox.pending ? 'warning' : 'neutral'}
+              hint={h.oldestPendingMinutes !== null ? `Oldest waits ${formatDuration(h.oldestPendingMinutes)}` : undefined} />
+            <StatTile label="Failing" value={h.outbox.failing} unit="updates" tone={h.outbox.failing ? 'danger' : 'neutral'}
+              hint={h.outbox.failing && h.outbox.nextTryAt ? `Next try ${formatDateTime(h.outbox.nextTryAt)}` : undefined} />
+            <StatTile label="Last delivered" value={h.outbox.lastDeliveredAt ? formatDateTime(h.outbox.lastDeliveredAt) : 'Never'} />
+            <StatTile label="Requests waiting for files" value={h.waitingFiles.total} tone={h.waitingFiles.total ? 'warning' : 'neutral'} />
+          </div>
+          {h.outbox.lastError && h.outbox.failing > 0 && (
+            <p className="rounded-md bg-muted p-3 text-sm"><span className="font-medium">Last error: </span><span className="[overflow-wrap:anywhere]">{h.outbox.lastError}</span></p>
+          )}
+          {(h.waitingFiles.rows.length > 0 || h.stuck.length > 0) && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {h.waitingFiles.rows.length > 0 && (
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm font-semibold">Files not arrived yet</p>
+                  {h.waitingFiles.rows.map((w) => (
+                    <p key={w.id} className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
+                      <Link to={`/sales/chat-quotes/${w.id}`} className="font-mono font-medium text-primary hover:underline">{w.requestNo}</Link>
+                      <span className="text-muted-foreground">{w.files} file(s) since {formatDateTime(w.since)}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+              {h.stuck.length > 0 && (
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm font-semibold">Running for more than 15 minutes</p>
+                  {h.stuck.map((s) => (
+                    <p key={`${s.id}-${s.step}`} className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
+                      <Link to={`/sales/chat-quotes/${s.id}`} className="font-mono font-medium text-primary hover:underline">{s.requestNo}</Link>
+                      <span className="text-muted-foreground">{s.step === 'READING' ? 'Reading the drawing' : 'Planning the routing'} since {formatDateTime(s.since)}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </SectionCard>
   )
 }
