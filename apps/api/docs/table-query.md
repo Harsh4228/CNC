@@ -36,8 +36,12 @@ text/enum/UUID columns; it does not search numeric, boolean, or date columns.
 Successful paginated responses add `data.tableCapabilities`:
 
 ```json
-{"columns": ["id", "name"], "search": true}
+{"columns": ["id", "name", "status"], "search": true,
+ "fields": {"id": {"type": "text"}, "name": {"type": "text"}, "status": {"type": "text", "options": ["OPEN", "CLOSED"]}}}
 ```
+
+`fields` gives each advertised column's kind (`text`, `number`, `date`, `boolean`) and, for an enum column, its
+values; the web table's Filters button builds its panel from it.
 
 Only these IDs can be sorted/filtered. Nested accessor IDs such as `customer.name`
 are literal capability IDs, mapped to reviewed SQL expressions, not dynamic SQL paths.

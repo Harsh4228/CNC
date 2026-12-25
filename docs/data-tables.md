@@ -34,11 +34,26 @@ first/previous/next/last page controls, CSV export, sticky headers, and column
 visibility, order, and resizing controls.
 Sortable headers show a small ↑↓ pair right after the column name; the active direction turns navy (`text-primary`)
 and the other fades.
-Date columns can also be narrowed using a date range or a quick range: one box ("Any date", "This month",
-"01 Dec – 15 Dec") opens the quick ranges plus a From and a To calendar (`DateRangeField` in `DataTableFilters.tsx`).
-A day past the other bound cannot be picked, and changing one bound past the other clears the conflicting bound. Date ranges include
-both selected days and use UTC for timestamp comparisons, matching the API.
-There are no per-column search fields or filter rows.
+## Filters button
+
+Next to the search, every table has one **Filters** button (`FiltersButton` in `DataTableFilters.tsx`). It opens a
+panel with a filter for each column the list can filter on; each change applies at once, the button shows how many
+filters are on, the filters that are on show as chips under the toolbar (× takes one off), and **Clear filters** /
+**Clear all** empty them. There are no per-column filter rows and no filter boxes above the table.
+
+- **Date** columns: the date range (one box, "Any date", "This month", "01 Dec – 15 Dec", opening the quick ranges
+  plus a From and a To calendar, `DateRangeField`), with "Which date" when the list has several. A day past the
+  other bound cannot be picked; ranges include both days and use UTC for timestamps, matching the API.
+- **Fixed lists** (status, type, priority…): a dropdown of the values. Server lists get them from the API (enum
+  columns, `tableCapabilities.fields[id].options`); local lists from `meta.filterType: 'select'` and the values in
+  the data, or `meta.filterOptions` to give them. Yes / No columns: Yes, No.
+- **Numbers**: a From – To range. **Text** (server lists, plain text columns the API advertises): "contains".
+- Which fields are offered: a server list only what the API advertises (`tableCapabilities.columns` and `fields`,
+  with the API's kind); a column without an accessor, ids, the `actions` column, `enableColumnFilter: false`
+  or `meta.filterable: false` are left out. A local list offers its date, number and select columns.
+- **The page's own filters** (pickers the columns cannot give, e.g. vendor or customer on Goods Receipt) go inside
+  the same panel: pass them as `filters={<>…</>}` with `filtersCount` (how many are on) and `onClearFilters`.
+  Do not build a separate filter bar or status buttons above the table.
 
 Local tables search, sort, paginate, and export the entire supplied array.
 Do not pass only one server page as if it were a complete local dataset.
@@ -56,8 +71,9 @@ sorting are not persisted. Storage failures are reported through notifications.
 For computed accessors, set `id` explicitly. Column metadata can set:
 
 - `label`: accessible label and CSV heading when `header` is not a string.
-- `filterType`: `text`, `select`, `number`, or `date`, to specify value comparison
-  semantics for local sorting. This does not add a filter input.
+- `filterType`: `text`, `select`, `number`, or `date`: value comparison for local sorting, and which
+  filter the Filters button offers for the column (see above).
+- `filterOptions`: the values of a `select` filter; `filterable: false` keeps a column out of the Filters panel.
 - `csvValue(row, value)`: plain export value for a formatted/computed cell.
 
 Action-only columns without accessors are excluded from CSV. Formula-like text
@@ -161,10 +177,11 @@ filters in both the list request and the export callback.
 `tableQuery` is a JSON query parameter containing `search`, ordered `sorting`
 entries (`id`, `desc`), and optional validated `filters`. `page`, `pageSize`, and
 the legacy `search` alias are sent separately. The shared UI exposes global
-search, header sorting, and date ranges.
+search, header sorting, and the Filters button.
 
-Server sorting and date filters are enabled only for IDs advertised by
-`tableCapabilities.columns`; `tableCapabilities.search` controls search support.
+Server sorting and filters are enabled only for IDs advertised by
+`tableCapabilities.columns`; `tableCapabilities.fields` gives each one's kind (`text`, `number`, `date`,
+`boolean`) and an enum column's values, for the Filters panel; `tableCapabilities.search` controls search support.
 The backend must apply the query before pagination and use the same predicates
 for rows and counts. Server search is limited to 200 characters. Never sort or
 filter a server page locally.

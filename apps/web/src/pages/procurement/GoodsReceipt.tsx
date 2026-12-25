@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { usePermissions } from '@/hooks/usePermissions'
 import { SupplierReturnDialog, type SupplierReturnSource } from '@/components/stores/SupplierReturnDialog'
 import { ColumnDef } from '@tanstack/react-table'
-import { Eye, PackageCheck, CheckCircle, XCircle, Plus, Printer, Undo2, X, SlidersHorizontal } from 'lucide-react'
+import { Eye, PackageCheck, Plus, Printer, Undo2 } from 'lucide-react'
 import { StatTile } from '@/components/procurement/StatTiles'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -15,6 +15,7 @@ import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { DataTable } from '@/components/shared/DataTable'
+import { TableSelect } from '@/components/shared/DataTableFilters'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -37,18 +38,9 @@ type GrnRow = {
   totalQty: string | null
 }
 
-interface Filters { from: string; to: string; vendorId: string; customerId: string; source: '' | 'PO' | 'DIRECT'; part: string }
-const NO_FILTERS: Filters = { from: '', to: '', vendorId: '', customerId: '', source: '', part: '' }
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-/** Quick date ranges for the filter bar */
-const RANGES: { label: string; range: () => [Date, Date] }[] = [
-  { label: 'Today', range: () => [new Date(), new Date()] },
-  { label: 'Last 7 days', range: () => { const t = new Date(); return [new Date(t.getFullYear(), t.getMonth(), t.getDate() - 6), t] } },
-  { label: 'This month', range: () => { const t = new Date(); return [new Date(t.getFullYear(), t.getMonth(), 1), t] } },
-  { label: 'Last month', range: () => { const t = new Date(); return [new Date(t.getFullYear(), t.getMonth() - 1, 1), new Date(t.getFullYear(), t.getMonth(), 0)] } },
-  // Indian financial year: 1 April
-  { label: 'This year', range: () => { const t = new Date(); const y = t.getMonth() >= 3 ? t.getFullYear() : t.getFullYear() - 1; return [new Date(y, 3, 1), t] } },
-]
+/** The page's own filters (inside the table's Filters button, beside its date range and GRN no.) */
+interface Filters { vendorId: string; customerId: string; source: '' | 'PO' | 'DIRECT'; part: string }
+const NO_FILTERS: Filters = { vendorId: '', customerId: '', source: '', part: '' }
 
 export default function GoodsReceipt() {
   const canStoresEdit = usePermissions().can('stores.edit')
@@ -61,7 +53,8 @@ export default function GoodsReceipt() {
   const navigate = useNavigate()
   const [selectedGrn, setSelectedGrn] = useState<string | null>(null)
 
-  // Filters: date range, vendor, customer, with / without PO, part code / name / drawing / lot
+  // Filters (in the table's Filters button): vendor, customer, with / without PO, part code / name / drawing / lot.
+  // The received-date range is the table's own date filter.
   const [f, setF] = useState<Filters>(NO_FILTERS)
   const [partText, setPartText] = useState('')
   useEffect(() => { const t = setTimeout(() => setF((x) => (x.part === partText.trim() ? x : { ...x, part: partText.trim() })), 350); return () => clearTimeout(t) }, [partText])
@@ -69,10 +62,8 @@ export default function GoodsReceipt() {
   useEffect(() => { resetPage() }, [f, resetPage])
   const set = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }))
   const filterParams = Object.fromEntries(Object.entries(f).filter(([, v]) => v))
-  const filtered = Object.keys(filterParams).length > 0
-  // The less-used filters stay folded away until asked for (or while one of them is set)
-  const [moreFilters, setMoreFilters] = useState(false)
-  const moreOpen = moreFilters || !!(f.vendorId || f.customerId || f.source || f.part)
+  const filtersCount = Object.keys(filterParams).length
+  const clearFilters = () => { setF(NO_FILTERS); setPartText('') }
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
     queryKey: ['grns', ...tableQuery.queryKey, filterParams],
@@ -164,37 +155,6 @@ export default function GoodsReceipt() {
       />
       <>
 
-      <div className="mb-4 space-y-3 rounded-lg border bg-card p-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1"><Label htmlFor="grn-from">From</Label><Input id="grn-from" type="date" className="w-40" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} /></div>
-          <div className="space-y-1"><Label htmlFor="grn-to">To</Label><Input id="grn-to" type="date" className="w-40" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} /></div>
-          <Button type="button" variant="outline" aria-expanded={moreOpen} onClick={() => setMoreFilters(!moreOpen)}>
-            <SlidersHorizontal className="mr-1.5 h-4 w-4" />{moreOpen ? 'Fewer filters' : 'More filters'}
-          </Button>
-          {filtered && <Button variant="ghost" onClick={() => { setF(NO_FILTERS); setPartText('') }}><X className="mr-1 h-4 w-4" />Clear filters</Button>}
-        </div>
-        {moreOpen && <div className="flex flex-wrap items-end gap-3 border-t pt-3">
-          <div className="space-y-1"><Label htmlFor="grn-part">Part code / name / drawing / lot</Label>
-            <Input id="grn-part" className="w-full min-w-[12rem] sm:w-64" value={partText} onChange={(e) => setPartText(e.target.value)} placeholder="e.g. 7012-A, flange, LPI4521" /></div>
-          <div className="w-60 space-y-1"><Label>Vendor</Label><VendorCombobox value={f.vendorId} onChange={(id) => set({ vendorId: id })} placeholder="Any vendor" /></div>
-          <div className="w-60 space-y-1"><Label>Customer (of the part)</Label><CustomerCombobox value={f.customerId} onChange={(id) => set({ customerId: id })} placeholder="Any customer" /></div>
-          <div className="space-y-1"><Label htmlFor="grn-source">Received</Label>
-            <select id="grn-source" className="h-10 rounded-md border bg-background px-3 text-sm" value={f.source} onChange={(e) => set({ source: e.target.value as Filters['source'] })}>
-              <option value="">With or without PO</option><option value="PO">Against PO</option><option value="DIRECT">Without PO</option>
-            </select></div>
-        </div>}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted-foreground">Quick:</span>
-          {RANGES.map((r) => {
-            const [a, b] = r.range()
-            const on = f.from === ymd(a) && f.to === ymd(b)
-            return <button key={r.label} type="button" onClick={() => set(on ? { from: '', to: '' } : { from: ymd(a), to: ymd(b) })}
-              className={`rounded-full border px-2.5 py-0.5 ${on ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-muted'}`}>{r.label}</button>
-          })}
-          {filtered && data && <span className="ml-auto text-muted-foreground">{data.total} receipt{data.total === 1 ? '' : 's'} found</span>}
-        </div>
-      </div>
-
       <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<GrnRow>(params => procurementApi.getGRNs({ ...params, ...filterParams }))}
         columns={columns}
         data={data?.items ?? []}
@@ -202,6 +162,18 @@ export default function GoodsReceipt() {
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
         searchPlaceholder="Search GRNs..."
+        filtersCount={filtersCount}
+        onClearFilters={clearFilters}
+        filters={<>
+          <div className="space-y-1"><Label htmlFor="grn-part">Part code / name / drawing / lot</Label>
+            <Input id="grn-part" value={partText} onChange={(e) => setPartText(e.target.value)} placeholder="e.g. 7012-A, flange, LPI4521" /></div>
+          <div className="space-y-1"><Label htmlFor="grn-source">Received</Label>
+            <TableSelect id="grn-source" label="Received" className="w-full" value={f.source || 'ANY'}
+              options={[{ value: 'ANY', label: 'With or without PO' }, { value: 'PO', label: 'Against PO' }, { value: 'DIRECT', label: 'Without PO' }]}
+              onChange={(v) => set({ source: v === 'ANY' ? '' : v as Filters['source'] })} /></div>
+          <div className="space-y-1"><Label>Vendor</Label><VendorCombobox value={f.vendorId} onChange={(id) => set({ vendorId: id })} placeholder="Any vendor" /></div>
+          <div className="space-y-1"><Label>Customer (of the part)</Label><CustomerCombobox value={f.customerId} onChange={(id) => set({ customerId: id })} placeholder="Any customer" /></div>
+        </>}
        {...del.tableProps} toolbar={del.button}/>
       {del.dialog}
 

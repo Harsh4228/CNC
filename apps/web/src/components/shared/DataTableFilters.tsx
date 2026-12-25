@@ -1,26 +1,29 @@
-// The table's filter controls, used by DataTable: the date-range bar and the small themed dropdowns (TableSelect)
+// The table's filter controls, used by DataTable: the Filters button and its panel, the date range, the chips of
+// the filters that are on, and the small themed dropdowns (TableSelect)
 import React from 'react'
 import { format, isValid, parseISO } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn, formatDate } from '@/lib/utils'
 import { updateDateRange, type TableFilter } from './tableQuery'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, SlidersHorizontal, X } from 'lucide-react'
 
 /**
  * The table's small dropdowns (Records, date range): the app's own list (ui/select) instead of the browser's
  * native one, so the open list matches the theme. `prefix` is a quiet label inside the box ("Records 20").
  */
-export function TableSelect({ label, prefix, value, placeholder, options, onChange, disabled }: {
-  label: string; prefix?: string; value: string; placeholder?: string
+export function TableSelect({ id, label, prefix, value, placeholder, options, onChange, disabled, className }: {
+  id?: string; label: string; prefix?: string; value: string; placeholder?: string; className?: string
   options: { value: string; label: string }[]; onChange: (value: string) => void; disabled?: boolean
 }) {
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger aria-label={label}
-        className="h-9 w-auto min-w-0 gap-2 bg-card pl-3 pr-2.5 text-sm text-foreground hover:bg-muted/40 focus:ring-2 focus:ring-ring/40 focus:ring-offset-0 [&>svg]:opacity-70">
+      <SelectTrigger id={id} aria-label={label}
+        className={cn('h-9 w-auto min-w-0 gap-2 bg-card pl-3 pr-2.5 text-sm text-foreground hover:bg-muted/40 focus:ring-2 focus:ring-ring/40 focus:ring-offset-0 [&>svg]:opacity-70', className)}>
         {prefix && <span className="text-muted-foreground">{prefix}</span>}
         <SelectValue placeholder={placeholder} className="font-medium" />
       </SelectTrigger>
@@ -138,5 +141,163 @@ function DateRangeField({ label, from, to, onChange, quick }: {
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** One field the Filters button can filter on, worked out by DataTable from the columns (and the API's capabilities) */
+export interface FilterField {
+  id: string
+  label: string
+  kind: 'text' | 'select' | 'number' | 'date'
+  options?: { value: string; label: string }[]
+}
+
+/** IN_PROGRESS → In progress (for enum values offered in a filter) */
+export function humanizeValue(value: string): string {
+  if (value === 'true') return 'Yes'
+  if (value === 'false') return 'No'
+  const text = value.replace(/_/g, ' ').toLowerCase()
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** A text box that reports its value a moment after typing stops (so a server list is not asked on every key) */
+function DebouncedInput({ value, onCommit, delay = 350, ...props }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
+  value: string; onCommit: (value: string) => void; delay?: number
+}) {
+  const [draft, setDraft] = React.useState(value)
+  const commit = React.useRef(onCommit)
+  commit.current = onCommit
+  React.useEffect(() => { setDraft(value) }, [value])
+  React.useEffect(() => {
+    if (draft === value) return
+    const timer = setTimeout(() => commit.current(draft), delay)
+    return () => clearTimeout(timer)
+  }, [draft, value, delay])
+  return <Input {...props} value={draft} onChange={(e) => setDraft(e.target.value)} />
+}
+
+const ANY = '__any'
+
+function FieldFilter({ field, filter, onChange }: {
+  field: FilterField; filter: TableFilter | undefined; onChange: (next: TableFilter | null) => void
+}) {
+  const inputId = `filter-${field.id.replace(/[^\w-]/g, '-')}`
+  if (field.kind === 'select') {
+    return (
+      <div className="space-y-1">
+        <Label htmlFor={inputId}>{field.label}</Label>
+        <TableSelect id={inputId} label={field.label} className="w-full" value={filter?.value ?? ANY}
+          options={[{ value: ANY, label: 'Any' }, ...(field.options ?? [])]}
+          onChange={(v) => onChange(v === ANY ? null : { id: field.id, type: 'select', value: v })} />
+      </div>
+    )
+  }
+  if (field.kind === 'number') {
+    const min = filter?.value ?? '', max = filter?.to ?? ''
+    const set = (lo: string, hi: string) => {
+      const a = lo.trim(), b = hi.trim()
+      if (!a && !b) return onChange(null)
+      if (a && b && Number(a) > Number(b)) return
+      onChange({ id: field.id, type: 'number', value: a, to: b || undefined })
+    }
+    return (
+      <div className="space-y-1">
+        <Label htmlFor={inputId}>{field.label}</Label>
+        <div className="flex items-center gap-2">
+          <DebouncedInput id={inputId} type="number" inputMode="decimal" placeholder="From" aria-label={`${field.label} from`} value={min} onCommit={(v) => set(v, max)} />
+          <span className="text-muted-foreground" aria-hidden>–</span>
+          <DebouncedInput type="number" inputMode="decimal" placeholder="To" aria-label={`${field.label} to`} value={max} onCommit={(v) => set(min, v)} />
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={inputId}>{field.label}</Label>
+      <DebouncedInput id={inputId} placeholder="Contains…" value={filter?.value ?? ''}
+        onCommit={(v) => onChange(v.trim() ? { id: field.id, type: 'text', value: v.trim() } : null)} />
+    </div>
+  )
+}
+
+/**
+ * The table's one Filters button: opens a panel with a filter for each filterable column (date range, status and
+ * other fixed lists, text, number ranges) plus any filters the page adds (`extra`, e.g. a vendor picker).
+ * Every change applies at once; the button shows how many filters are on.
+ */
+export function FiltersButton({ fields, filters, onChange, extra, extraCount = 0, onClearExtra }: {
+  fields: FilterField[]; filters: TableFilter[]; onChange: (filters: TableFilter[]) => void
+  extra?: React.ReactNode; extraCount?: number; onClearExtra?: () => void
+}) {
+  const [open, setOpen] = React.useState(false)
+  if (!fields.length && !extra) return null
+  const ids = new Set(fields.map((f) => f.id))
+  const count = filters.filter((f) => ids.has(f.id)).length + extraCount
+  const dates = fields.filter((f) => f.kind === 'date')
+  const others = fields.filter((f) => f.kind !== 'date')
+  const setOne = (id: string, next: TableFilter | null) => onChange([...filters.filter((f) => f.id !== id), ...(next ? [next] : [])])
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" className={cn('h-9', count > 0 && 'border-primary/50 bg-primary/5')} aria-label={count ? `Filters (${count} on)` : 'Filters'}>
+          <SlidersHorizontal className="mr-1.5 h-4 w-4" />Filters
+          {count > 0 && <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">{count}</span>}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(40rem,calc(100vw-2rem))] p-0">
+        <div className="border-b px-4 py-3">
+          <p className="text-sm font-semibold">Filter records</p>
+          <p className="text-xs text-muted-foreground">Each change applies at once.</p>
+        </div>
+        <div className="space-y-4 p-4">
+          {dates.length > 0 && <div className="space-y-1">
+            <p className="text-sm font-medium leading-none">Date</p>
+            <DateRangeBar columns={dates} filters={filters} onChange={onChange} />
+          </div>}
+          {(others.length > 0 || extra) && <div className="grid gap-3 sm:grid-cols-2">
+            {extra}
+            {others.map((field) => <FieldFilter key={field.id} field={field} filter={filters.find((f) => f.id === field.id)} onChange={(next) => setOne(field.id, next)} />)}
+          </div>}
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t px-4 py-2">
+          <span className="text-xs text-muted-foreground">{count ? `${count} filter${count === 1 ? '' : 's'} on` : 'No filters on'}</span>
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" size="sm" disabled={!count} onClick={() => { onChange(filters.filter((f) => !ids.has(f.id))); onClearExtra?.() }}>Clear filters</Button>
+            <Button type="button" size="sm" onClick={() => setOpen(false)}>Done</Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** The filters that are on, as small chips under the toolbar; × takes one off */
+export function ActiveFilterChips({ fields, filters, onChange }: {
+  fields: FilterField[]; filters: TableFilter[]; onChange: (filters: TableFilter[]) => void
+}) {
+  const shown = filters.flatMap((filter) => {
+    const field = fields.find((f) => f.id === filter.id)
+    return field ? [{ filter, field }] : []
+  })
+  if (!shown.length) return null
+  const text = ({ filter, field }: { filter: TableFilter; field: FilterField }) => {
+    if (filter.type === 'select') return field.options?.find((o) => o.value === filter.value)?.label ?? humanizeValue(filter.value)
+    if (filter.type === 'date') return `${filter.value ? formatDate(filter.value) : 'Any'} – ${filter.to ? formatDate(filter.to) : 'Any'}`
+    if (filter.type === 'number') return filter.value && filter.to ? `${filter.value} – ${filter.to}` : filter.value ? `≥ ${filter.value}` : `≤ ${filter.to}`
+    return `“${filter.value}”`
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 print:hidden" role="group" aria-label="Filters on">
+      {shown.map((item) => (
+        <span key={item.filter.id} className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 py-0.5 pl-2.5 pr-1 text-xs">
+          <span className="text-muted-foreground">{item.field.label}:</span>
+          <span className="font-medium text-foreground">{text(item)}</span>
+          <button type="button" aria-label={`Remove the ${item.field.label} filter`} onClick={() => onChange(filters.filter((f) => f !== item.filter))}
+            className="grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      ))}
+    </div>
   )
 }

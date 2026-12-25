@@ -14,9 +14,16 @@ export interface TableQueryState {
   sorting: { id: string; desc: boolean }[]
   filters: TableFilter[]
 }
+/** The kind of a server column, and the fixed values of an enum column (status, type…) */
+export interface TableFieldCapability {
+  type: 'text' | 'number' | 'date' | 'boolean'
+  options?: string[]
+}
 export interface TableCapabilities {
   columns: string[]
   search: boolean
+  /** Per column: what the Filters button may offer (sent by the API with the list) */
+  fields?: Record<string, TableFieldCapability>
 }
 export interface TableRequestParams {
   page: number
@@ -29,7 +36,10 @@ declare module '@tanstack/react-table' {
   interface ColumnMeta<TData extends RowData, TValue> {
     label?: string
     filterType?: TableFilterType
+    /** Values offered for a `select` filter (default: the API's enum values, or the values in a local list) */
     filterOptions?: { label: string; value: string }[]
+    /** false: the column is not offered in the Filters button */
+    filterable?: boolean
     csvValue?: (row: TData, value: TValue) => unknown
     /** `actions` column merged beside the edit pencil: px its buttons need (default: one ⋯ / icon button) */
     actionsWidth?: number
