@@ -84,8 +84,63 @@ Statuses: `RECEIVED` → `IN_PROGRESS` → `QUOTED` → `WON` / `LOST`; `NEED_IN
 - Audit: `CHAT_QUOTE_STARTED`, `CHAT_QUOTE_SENT`, `CHAT_QUOTE_OUTCOME` (MES); `quote.requested`, `quote.outcome`
   (CellMate).
 
+<!-- STEPS-3-5 -->
+
+## Ask in chat (step 3)
+
+On a request, **Ask in chat** (`chatquotes.edit`) sends the engineer's question to the requester's Quotations screen
+in CellMate. It is kept in `chat_quote_messages` (SHOP) and a `MESSAGE` event goes to the outbox in the same
+transaction. The request goes to `NEED_INFO` and remembers where it was (`status_before_question`; only from RECEIVED /
+IN_PROGRESS / QUOTED; a second question keeps the first one's). The requester answers in CellMate: its server sets who
+answered and calls the signed `POST /api/v1/chat-link/requests/:id/messages`. The answer is kept once per CellMate
+message id and the request goes back to where it was (IN_PROGRESS when unknown). While a question waits on a quoted
+request the requester may still mark it won or lost (the question then ends). Won, lost and withdrawn requests take no
+new messages. The thread (`chatquotes.view`) refreshes every 30 s while a question waits; the CellMate view carries
+`messages` (the newest 100, oldest first, never costs). Audit: `CHAT_QUOTE_QUESTION`, `CHAT_QUOTE_ANSWER` (MES);
+`quote.reply` without the text (CellMate).
+
+## Convert to item (step 6)
+
+On a request the requester marked **Won**, **Convert to item** (`chatquotes.edit` + `items.edit`, the same right as
+Sales → Quote items) makes the customer, the item and a draft routing from the quote part exactly like Quote items
+(`convertQuickQuote`, which refuses a second convert). Then, each on its own and never undoing the item:
+
+- the requester's 2D drawing and 3D model are **copied** (the request keeps its files) as the item's drawing — revision
+  as read from the drawing, else A; drawing number as read, else part no, quote part numbers, request number. If that
+  drawing number already exists nothing is attached and a note says so;
+- the dimensions the engineer approved go on that revision (only when the reading is APPROVED);
+- plan tools found in the tool master by code go on the routing steps (matched by name, else by position). Tools
+  without a master code are **never created**: they are listed for the toolroom to add.
+
+The request stays read-only and shows the item. Audit `CHAT_QUOTE_CONVERTED`.
+
+## Billing (step 7)
+
+Pay as you use, no limits. Each quote request carries its own bill: its AI calls (`ai_usage` rows with ref
+`chat_quote:<id>`, metered like all AI: provider cost × the model adjust % × the company adjust %) plus the quotation
+fee. The fee is charged once, when the request's first quotation (Rev 0) is sent, inside the send's transaction;
+revisions are free. The amount is the platform setting `chat_quote_fee_inr` (default ₹99, Super admin → AI billing) at
+that moment, kept in `chat_quote_charges` so a later change never alters an old bill; fee 0 charges nothing. The request
+page shows a **Cost** card (AI by step, fee, total; `GET /chat-quotes/requests/:id/cost`); `GET
+/chat-quotes/billing?month=` gives the company's month. Super admin → AI billing shows per company per month the
+quotations charged, fees and chat-quote AI — already part of "Billed", never counted twice — and **Total to bill** =
+AI billed + fees. Bills go out by hand monthly; the one-time ₹4,999 setup is billed by hand and not recorded. Audit:
+`CHAT_QUOTE_FEE_CHANGED`.
+
+## Health and cleanup (step 8)
+
+Admin → CellMate → **Connection health** (`chatquotes.connect`; `GET /chat-quotes/link/health`) shows what waits to go
+to CellMate, what fails (last error, next try), the last delivery, requests whose files never arrived, and readings or
+routings running over 15 minutes, with **Retry now** (`POST /chat-quotes/link/retry`). Every day (first run 5 minutes
+after start) the files of lost or withdrawn requests unchanged for 180 days are deleted — only inside
+`chat-quotes/<request id>/`, re-checked under a row lock. The request stays, `files_removed_at` is set and the storage
+counter goes down. Audit `CHAT_QUOTE_FILES_REMOVED`.
+
 ## Tables
 
 `chat_links` (one not REVOKED at a time), `chat_quote_requests` (CQ-26-00001, unique per link + CellMate id),
-`chat_quote_files`, `chat_quote_uploads` (upload tickets), `chat_quote_events` (outbox to CellMate, retried), `chat_quote_messages`. Nothing is written to
-items, drawings or routings until a quote is converted.
+`chat_quote_files`, `chat_quote_uploads` (upload tickets), `chat_quote_events` (outbox to CellMate, retried), `chat_quote_messages`,
+`chat_quote_charges` (quotation fee, once per request). `chat_quote_requests` also holds the steps' work as jsonb
+(`reading`, `geometry`, `plan`; shapes in `modules/chatQuotes/types.ts`) with their status and approvals;
+`ai_usage.ref` ties AI calls to a request. Nothing is written to items, drawings or routings until a quote is
+converted.
