@@ -169,6 +169,10 @@ exports[`routes of every module stay the same 1`] = `
     "POST /:id/reset-life  handlers=3",
     "POST /:id/suggest  handlers=3",
   ],
+  "chatQuotes/billing.routes.ts": [
+    "GET /requests/:id/cost  handlers=3",
+    "GET /billing  handlers=3",
+  ],
   "chatQuotes/chatFiles.routes.ts": [
     "PUT /:token  handlers=2",
     "GET /:token  handlers=2",
@@ -196,6 +200,33 @@ exports[`routes of every module stay the same 1`] = `
     "POST /link  handlers=3",
     "POST /link/confirm  handlers=3",
     "DELETE /link  handlers=3",
+  ],
+  "chatQuotes/convert.routes.ts": [
+    "GET /requests/:id/convert  handlers=3",
+    "POST /requests/:id/convert  handlers=4",
+  ],
+  "chatQuotes/health.routes.ts": [
+    "GET /link/health  handlers=3",
+    "POST /link/retry  handlers=3",
+  ],
+  "chatQuotes/messages.routes.ts": [
+    "GET /requests/:id/messages  handlers=3",
+    "POST /requests/:id/messages  handlers=3",
+  ],
+  "chatQuotes/planning.routes.ts": [
+    "GET /requests/:id/routing  handlers=3",
+    "PUT /requests/:id/routing  handlers=3",
+    "POST /requests/:id/routing/plan  handlers=4",
+    "POST /requests/:id/routing/approve  handlers=3",
+    "POST /requests/:id/routing/reopen  handlers=3",
+  ],
+  "chatQuotes/reading.routes.ts": [
+    "GET /requests/:id/reading  handlers=3",
+    "POST /requests/:id/reading/read  handlers=3",
+    "GET /reading-jobs/:jobId  handlers=3",
+    "PUT /requests/:id/reading  handlers=3",
+    "POST /requests/:id/drawing/approve  handlers=3",
+    "POST /requests/:id/drawing/reopen  handlers=3",
   ],
   "dashboard/dashboard.routes.ts": [
     "GET /management  handlers=3",

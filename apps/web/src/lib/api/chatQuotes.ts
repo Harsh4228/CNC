@@ -33,6 +33,48 @@ export interface ChatQuoteDetail extends Omit<ChatQuoteRow, 'files' | 'waitingFi
   revisions: ChatQuoteRevision[]
   from: { companyName: string | null; connected: boolean } | null
   quote: { id: string; quoteNo: string; status: string; qty: number; price: number; total: number; grandTotal: number; steps: number; warnings: string[] } | null
+  // Steps 3–8 (shapes: apps/api/src/modules/chatQuotes/types.ts)
+  readingStatus: ChatQuoteStepStatus; reading: ChatQuoteReading | null; readingError: string | null
+  drawingApprovedAt: string | null; drawingApprovedBy: string | null
+  geometry: ChatQuoteGeometry | null
+  planStatus: ChatQuoteStepStatus; plan: ChatQuotePlan | null; planError: string | null
+  routingApprovedAt: string | null; routingApprovedBy: string | null
+  statusBeforeQuestion: string | null; filesRemovedAt: string | null
+}
+
+/** Progress of the drawing reading / the routing (same as the API's types.ts) */
+export type ChatQuoteStepStatus = 'NONE' | 'RUNNING' | 'DONE' | 'FAILED' | 'APPROVED'
+export interface ChatQuoteDimension {
+  ref: string; balloonNo: string | null; dimensionName: string; featureDescription: string | null; dimensionType: string
+  nominalValue: string | null; toleranceText: string | null; limitType: string | null; upperLimit: string | null; lowerLimit: string | null
+  unit: string; quantity: number; isCritical: boolean; gdtSymbol: string | null; datumReference: string | null
+  [k: string]: unknown
+}
+export interface ChatQuoteReading {
+  source: 'AI' | 'REUSED' | 'MANUAL'; reusedFrom: string | null
+  partType: string | null; partDescription: string | null; drawingNo: string | null; drawingRevision: string | null
+  material: string | null; stockSuggestion: string | null; generalTolerance: string | null
+  notes: string[]; dimensions: ChatQuoteDimension[]; warnings: string[]; readAt: string
+}
+export interface ChatQuoteGeometry {
+  model: { format: 'STEP' | 'STL'; partName: string | null; sizeMm: { x: number; y: number; z: number }; volumeCm3: number | null; diameters: { mm: number; faces: number }[]; notes: string[] } | null
+  stock: { shape: 'ROUND'; diaMm: number; lengthMm: number } | { shape: 'BLOCK'; lengthMm: number; widthMm: number; heightMm: number } | null
+  densityGcc: number | null; inputWeightKg: number | null; partWeightKg: number | null; notes: string[]
+}
+export type ChatQuotePriceSource = 'MASTER' | 'MARKET' | 'TYPED'
+export interface ChatQuotePlanTool {
+  name: string; toolType: string; specification: string | null; toolCode: string | null; insertCode: string | null; insertGrade: string | null
+  quantity: number; toolPrice: number | null; lifePieces: number | null; insertPrice: number | null; insertEdges: number | null; piecesPerEdge: number | null
+  costPerPiece: number; priceSource: ChatQuotePriceSource
+}
+export interface ChatQuotePlanStep {
+  sequence: number; name: string; operationType: string; machineType: string; machineId: string | null; machineCode: string | null; isExternal: boolean
+  setupMin: number; cycleMin: number; loadMin: number; unloadMin: number; tools: ChatQuotePlanTool[]; toolCostPerPiece: number; otherCost: number; note: string | null
+}
+export interface ChatQuotePlan {
+  summary: string; rawMaterial: string; assumptions: string[]; steps: ChatQuotePlanStep[]
+  material: { name: string | null; ratePerKg: number | null; rateSource: ChatQuotePriceSource | null; inputWeightKg: number | null; costPerPiece: number | null }
+  generatedAt: string
 }
 export interface ChatQuoteListParams { search?: string; status?: string; page?: number; pageSize?: number }
 

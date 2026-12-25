@@ -16,6 +16,11 @@ import { saveBlob } from '@/lib/shiftReportFormat'
 import { usePermissions } from '@/hooks/usePermissions'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import { qtyText } from './chatQuoteFormat'
+import { ReadingCard } from './cards/ReadingCard'
+import { RoutingCard } from './cards/RoutingCard'
+import { MessagesCard } from './cards/MessagesCard'
+import { CostCard } from './cards/CostCard'
+import { ConvertCard } from './cards/ConvertCard'
 
 const money = (v: number) => `₹${(Number(v) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const size = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`)
@@ -86,6 +91,11 @@ export default function ChatQuoteDetail() {
 
   const open = OPEN.includes(r.status)
   const nextRev = r.quoteRevision + 1
+  /** After a card's action: this request and the list */
+  const reload = () => {
+    void qc.invalidateQueries({ queryKey: ['chat-quote', id] })
+    void qc.invalidateQueries({ queryKey: ['chat-quotes'] })
+  }
   const askSend = async () => {
     const who = r.requestedByName ?? r.requestedBy
     const text = r.quoteRevision >= 0
@@ -177,6 +187,10 @@ export default function ChatQuoteDetail() {
         </Card>
       </div>
 
+      {/* Steps 3–8, one card each (cards/) */}
+      <ReadingCard request={r} canEdit={canEdit} onChanged={reload} />
+      <RoutingCard request={r} canEdit={canEdit} onChanged={reload} />
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -224,6 +238,12 @@ export default function ChatQuoteDetail() {
           </CardContent>
         </Card>
       </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <MessagesCard request={r} canEdit={canEdit} onChanged={reload} />
+        <CostCard request={r} canEdit={canEdit} onChanged={reload} />
+      </div>
+      <ConvertCard request={r} canEdit={canEdit} onChanged={reload} />
     </div>
   )
 }

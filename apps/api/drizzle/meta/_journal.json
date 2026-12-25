@@ -967,6 +967,13 @@
       "when": 1798170939170,
       "tag": "0137_chat_quote_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1798177374497,
+      "tag": "0138_chat_quotes_steps_3_8",
+      "breakpoints": true
     }
   ]
 }

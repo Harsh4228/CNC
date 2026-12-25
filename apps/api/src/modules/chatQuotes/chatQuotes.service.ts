@@ -19,6 +19,9 @@ import { companyDetails } from '@/modules/sales/controllers/quotation.controller
 import { getQuickQuote, quickQuoteDefaults } from '@/modules/sales/quickQuotes'
 import { activePeer, mesApiBase, peerCall, type PeerLink } from './chatLink.service'
 import { buildQuotePdf, quoteBreaks, quotePdfName, type PdfQuote } from './quotePdf'
+import { onFileArrived } from './reading'
+import { messagesFor, type PeerMessage } from './messages'
+import { recordQuoteFee } from './billing'
 
 export const TICKET_MINUTES = 5
 export const MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -97,7 +100,8 @@ const sameCompanyLinks = async (peer: PeerLink) => {
   return rows.map((r) => r.id)
 }
 
-const findForPeer = async (peer: PeerLink, externalId: string): Promise<RequestRow> => {
+/** A request of this company's CellMate link(s), by CellMate's id (404 otherwise) */
+export const findForPeer = async (peer: PeerLink, externalId: string): Promise<RequestRow> => {
   const links = await sameCompanyLinks(peer)
   const [r] = await db.select().from(chatQuoteRequests)
     .where(and(inArray(chatQuoteRequests.linkId, links), eq(chatQuoteRequests.externalId, externalId)))
@@ -127,12 +131,17 @@ export interface RevisionView {
 }
 
 /** What CellMate may show of a request: never a cost, a margin or a file path */
-const peerView = (r: RequestRow, revisions: RevisionView[], files: { kind: string; fileName: string; sizeBytes: number }[] = [], waiting: { id: string; kind: string; fileName: string }[] = []) => ({
+const peerView = (
+  r: RequestRow, revisions: RevisionView[], files: { kind: string; fileName: string; sizeBytes: number }[] = [],
+  waiting: { id: string; kind: string; fileName: string }[] = [], messages: PeerMessage[] = [],
+) => ({
   id: r.externalId, requestNo: r.requestNo, status: r.status,
   requestedBy: r.requestedBy, requestedByName: r.requestedByName,
   customerName: r.customerName, partName: r.partName, partNo: r.partNo, material: r.material, quantities: r.quantities,
   neededBy: r.neededBy, notes: r.notes, createdAt: r.createdAt, updatedAt: r.updatedAt, quotedAt: r.quotedAt,
   revision: r.quoteRevision, latest: revisions[revisions.length - 1] ?? null, revisions, files, waitingFiles: waiting,
+  // The shop's questions and the requester's answers (Ask in chat)
+  messages,
 })
 
 export interface NewRequestInput {
@@ -183,8 +192,8 @@ export const listForPeer = async (peer: PeerLink, requestedBy: string | undefine
   const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(chatQuoteRequests).where(where)
   const rows = await db.select().from(chatQuoteRequests).where(where)
     .orderBy(desc(chatQuoteRequests.updatedAt)).limit(pageSize).offset((page - 1) * pageSize)
-  const revs = await revisionsOf(rows.map((r) => r.id))
-  return { rows: rows.map((r) => peerView(r, revs.get(r.id) ?? [])), total, page, pageSize }
+  const [revs, msgs] = await Promise.all([revisionsOf(rows.map((r) => r.id)), messagesFor(rows.map((r) => r.id))])
+  return { rows: rows.map((r) => peerView(r, revs.get(r.id) ?? [], [], [], msgs.get(r.id) ?? [])), total, page, pageSize }
 }
 
 const filesOf = async (requestId: string) => {
@@ -199,8 +208,11 @@ const filesOf = async (requestId: string) => {
 
 export const getForPeer = async (peer: PeerLink, externalId: string) => {
   const r = await findForPeer(peer, externalId)
-  const [{ files, waiting }, revs] = await Promise.all([filesOf(r.id), revisionsOf([r.id])])
-  return peerView(r, revs.get(r.id) ?? [], files.map(({ kind, fileName, sizeBytes }) => ({ kind, fileName, sizeBytes })), waiting.map(({ id, kind, fileName }) => ({ id, kind, fileName })))
+  const [{ files, waiting }, revs, msgs] = await Promise.all([filesOf(r.id), revisionsOf([r.id]), messagesFor([r.id])])
+  return peerView(
+    r, revs.get(r.id) ?? [], files.map(({ kind, fileName, sizeBytes }) => ({ kind, fileName, sizeBytes })),
+    waiting.map(({ id, kind, fileName }) => ({ id, kind, fileName })), msgs.get(r.id) ?? [],
+  )
 }
 
 /** New upload tickets (the old ones ran out, or an upload failed) */
@@ -223,18 +235,35 @@ export const pdfTicketForPeer = async (peer: PeerLink, externalId: string, revis
   return { url: filesUrl(token), fileName: quotePdfName(r.requestNo, rev), expiresAt }
 }
 
+/**
+ * Why the requester may not set this outcome now (null = allowed). Won / lost need a quotation sent — also while the
+ * shop's question waits on a quoted request (NEED_INFO after a send): the requester may decide without answering.
+ */
+export const outcomeRefusal = (cur: { status: string; quoteRevision: number }, status: 'WON' | 'LOST' | 'CANCELLED'): string | null => {
+  if (status === 'CANCELLED') return (OPEN as readonly string[]).includes(cur.status) ? null : `This request is ${cur.status.toLowerCase()} — it cannot be withdrawn`
+  const sent = ['QUOTED', 'WON', 'LOST'].includes(cur.status) || (cur.status === 'NEED_INFO' && cur.quoteRevision >= 0)
+  return sent ? null : 'Won or lost can be marked once the quotation is sent'
+}
+
 /** The CellMate user marks the quotation won / lost, or withdraws the request */
 export const outcomeFromPeer = async (peer: PeerLink, externalId: string, status: 'WON' | 'LOST' | 'CANCELLED', by: string) => {
   const r = await findForPeer(peer, externalId)
   return db.transaction(async (tx) => {
     const [cur] = await tx.select().from(chatQuoteRequests).where(eq(chatQuoteRequests.id, r.id)).for('update')
-    if (status === 'CANCELLED' && !(OPEN as readonly string[]).includes(cur.status)) throw new AppError(`This request is ${cur.status.toLowerCase()} — it cannot be withdrawn`, 409)
-    if (status !== 'CANCELLED' && !['QUOTED', 'WON', 'LOST'].includes(cur.status)) throw new AppError('Won or lost can be marked once the quotation is sent', 409)
-    const [done] = await tx.update(chatQuoteRequests).set({ status, updatedAt: new Date() }).where(eq(chatQuoteRequests.id, r.id)).returning()
+    const refused = outcomeRefusal(cur, status)
+    if (refused) throw new AppError(refused, 409)
+    // A question still waiting is over: the request is decided
+    const [done] = await tx.update(chatQuoteRequests).set({ status, statusBeforeQuestion: null, updatedAt: new Date() }).where(eq(chatQuoteRequests.id, r.id)).returning()
     if (cur.quickQuoteId && status !== 'CANCELLED') await tx.update(quickQuotes).set({ status, updatedAt: new Date() }).where(eq(quickQuotes.id, cur.quickQuoteId))
     await writeAudit(tx, { userId: null, action: 'CHAT_QUOTE_OUTCOME', entityType: 'chat_quote_request', entityId: r.id, oldValues: { status: cur.status }, newValues: { status, by } })
-    const revs = await revisionsOf([r.id])
-    return peerView(done, revs.get(r.id) ?? [])
+    return done
+  }).then(async (done) => {
+    // Read after the commit: the full view (with files and messages) so the app does not lose them on screen
+    const [{ files, waiting }, revs, msgs] = await Promise.all([filesOf(done.id), revisionsOf([done.id]), messagesFor([done.id])])
+    return peerView(
+      done, revs.get(done.id) ?? [], files.map(({ kind, fileName, sizeBytes }) => ({ kind, fileName, sizeBytes })),
+      waiting.map(({ id, kind, fileName }) => ({ id, kind, fileName })), msgs.get(done.id) ?? [],
+    )
   })
 }
 
@@ -299,6 +328,7 @@ export const receiveUpload = async (uploadId: string, body: Readable, contentLen
     return f
   })
   await trackStorageDelta(size)
+  onFileArrived(u.requestId, u.kind as FileKind)
   return { kind: file.kind, fileName: file.fileName, sizeBytes: size, sha256 }
 }
 
@@ -361,7 +391,7 @@ export const requestFile = async (id: string, fileId: string) => {
 }
 
 /** Status change told to CellMate (outbox) */
-const statusEvent = (requestId: string, status: string, userId: string | null) =>
+export const statusEvent = (requestId: string, status: string, userId: string | null) =>
   ({ requestId, kind: 'STATUS', payload: { status }, createdBy: userId })
 
 /** Make the quote part for a request (a Quick Quote row, filled from the request). Pressed twice: the same one. */
@@ -436,6 +466,8 @@ export const sendQuote = async (id: string, userId: string | null, ip?: string |
         },
       })
       await writeAudit(tx, { userId, action: 'CHAT_QUOTE_SENT', entityType: 'chat_quote_request', entityId: id, newValues: { revision, quoteNo: data.quoteNo, grandTotal: top.grandTotal }, ipAddress: ip })
+      // Pay as you use: the quotation fee, once per request (billing.ts)
+      await recordQuoteFee(tx, id, revision, userId)
     } catch (err) {
       await fs.promises.rm(file, { force: true })
       throw err

@@ -117,7 +117,8 @@ export const priceOfModel = (prices: AiPrice[], model: string): AiPrice | null =
 
 // ── Who is asking (set by startAiJob) ───────────────────────────────────────
 
-interface AiContext { userId: string | null; kind: string }
+/** `ref`: the one thing the call is billed to, e.g. 'chat_quote:<request id>' (chatQuotes/billing.ts) */
+export interface AiContext { userId: string | null; kind: string; ref?: string | null }
 export const aiContext = new AsyncLocalStorage<AiContext>()
 
 // ── Recording ───────────────────────────────────────────────────────────────
@@ -142,6 +143,7 @@ export async function recordAiUsage(input: { task: string; provider: string; mod
       inputTokens: Math.round(u.inputTokens), outputTokens: Math.round(u.outputTokens),
       cacheReadTokens: Math.round(u.cacheReadTokens ?? 0), cacheWriteTokens: Math.round(u.cacheWriteTokens ?? 0),
       costUsd: cost.toFixed(6), billedUsd: billed.toFixed(6), usdInr: usdInr.toFixed(4), billedInr: (billed * usdInr).toFixed(4), priced: !!price,
+      ref: ctx?.ref?.slice(0, 80) ?? null,
     })
     if (!price) console.warn(`[ai-usage] model "${input.model}" is not in the AI price list — tokens recorded, nothing billed`)
   } catch (err) {

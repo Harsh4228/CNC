@@ -26,7 +26,10 @@ export const aiUsage = pgTable('ai_usage', {
   billedInr: numeric('billed_inr', { precision: 14, scale: 4 }).notNull().default('0'),
   /** false: the model had no price in the list (tokens recorded, nothing billed) */
   priced: boolean('priced').notNull().default(true),
+  /** What the call was for, when it belongs to one thing that is billed on its own: 'chat_quote:<request id>' */
+  ref: varchar('ref', { length: 80 }),
 }, (t) => ({
   createdIdx: index('ai_usage_created_idx').on(t.createdAt),
   userIdx: index('ai_usage_user_idx').on(t.userId, t.createdAt),
+  refIdx: index('ai_usage_ref_idx').on(t.ref),
 }))
