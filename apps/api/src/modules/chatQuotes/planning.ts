@@ -30,10 +30,12 @@ import { activePeer } from './chatLink.service'
 import { getRequest, makeQuote, sendQuote } from './chatQuotes.service'
 import { quoteRef } from './billing'
 import {
-  cheapestMachine, editedSource, materialCostPerPiece, pieceMinutes, planGaps, pricePlanTool, quoteInputFromPlan,
+  cheapestMachine, editedSource, isHandStep, materialCostPerPiece, pieceMinutes, planGaps, pricePlanTool, quoteInputFromPlan,
   quoteStepsFromPlan, r2, r4, recost, sendBlockers, stepToolCost, type MasterInsert, type MasterTool,
 } from './costing'
 import { marketMaterial } from './marketPrices'
+import { densityOf } from './materials'
+import { estimateInputWeight, marketHourRate, marketOutside, materialCandidates, FALLBACK_MATERIAL } from './estimates'
 import type { ChatQuoteGeometry, ChatQuotePlan, PlanStep, PriceSource, StepStatus } from './types'
 
 const OPEN = ['RECEIVED', 'IN_PROGRESS', 'NEED_INFO', 'QUOTED']
@@ -53,6 +55,21 @@ const requestRow = async (id: string) => {
 /** The status as the screen should see it: a RUNNING that has gone quiet for 15 minutes is FAILED */
 export const effectivePlanStatus = (r: Pick<RequestRow, 'planStatus' | 'updatedAt'>, now = Date.now()): StepStatus =>
   r.planStatus === 'RUNNING' && now - new Date(r.updatedAt).getTime() > PLAN_STALE_MS ? 'FAILED' : r.planStatus as StepStatus
+
+/**
+ * The shop's machine type rates for pricing a chat quotation. A type with no machine and no rate — or a type the shop
+ * does not list — takes a typical market rate (estimates.ts), so no step goes unpriced and the quotation goes out by
+ * itself; the routing names it as an estimate.
+ */
+const quoteRates = async (plan: ChatQuotePlan | null): Promise<MachineTypeRate[]> => {
+  const rates = (await getMachineTypeRates()).map(t => (t.rate && t.rate > 0 ? t : { ...t, rate: marketHourRate(t.machineType) }))
+  for (const s of plan?.steps ?? []) {
+    if (!rates.some(t => t.machineType === s.machineType)) {
+      rates.push({ machineType: s.machineType, name: s.machineType, rate: marketHourRate(s.machineType), source: 'NONE', averageRate: null, fixedRate: null, setupRate: null, machineCount: 0, unratedCount: 0, machines: [] } as unknown as MachineTypeRate)
+    }
+  }
+  return rates
+}
 
 const markFailed = (id: string, message: string) =>
   db.update(chatQuoteRequests).set({ planStatus: 'FAILED', planError: message.slice(0, 1000), updatedAt: new Date() })
@@ -95,7 +112,34 @@ interface Masters {
 /** The AI's plan priced: machines, tools, inserts, material (costing.ts) */
 const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): Promise<ChatQuotePlan> => {
   const geometry = r.geometry
-  const stockDia = geometry?.stock?.shape === 'ROUND' ? geometry.stock.diaMm : null
+  const estimated: string[] = []
+
+  // Material: the drawing's name, else the requester's — the first the shop or the market list prices; nobody's → mild
+  // steel, named (estimates.ts). A missing price never stops the quotation; the engineer corrects it in a revision.
+  const names = materialCandidates(r.reading?.material, r.material)
+  // Input weight: from the 3D model; without one, estimated from the drawing's largest sizes
+  const density = geometry?.densityGcc ?? densityOf(names[0])?.densityGcc ?? FALLBACK_MATERIAL.densityGcc
+  const weightEstimate = geometry?.inputWeightKg ? null : estimateInputWeight(r.reading?.dimensions ?? [], r.reading?.partType ?? null, density)
+  const inputWeightKg = geometry?.inputWeightKg ?? weightEstimate?.weightKg ?? null
+  const stock = geometry?.stock ?? weightEstimate?.stock ?? null
+  const stockDia = stock?.shape === 'ROUND' ? stock.diaMm : null
+
+  let materialName: string | null = names[0] ?? null
+  let rate: { ratePerKg: number; source: PriceSource; label: string } | null = null
+  for (const n of names) {
+    rate = await materialRate(n, stockDia)
+    if (rate) { materialName = n; break }
+  }
+  let materialNote = rate
+    ? `Material ${materialName}: ₹${rate.ratePerKg}/kg — ${rate.source === 'MASTER' ? `the shop's material ${rate.label}` : 'typical market price (2026, before GST) — check with your supplier'}.`
+    : ''
+  if (!rate) {
+    rate = { ratePerKg: FALLBACK_MATERIAL.ratePerKg, source: 'MARKET', label: FALLBACK_MATERIAL.name }
+    materialNote = `${materialName ? `Material "${materialName}" is not in the shop's materials or the market price list` : 'The material is not known'} — priced as ${FALLBACK_MATERIAL.name.toLowerCase()} at ₹${FALLBACK_MATERIAL.ratePerKg}/kg (estimate): correct it if it is another material.`
+    estimated.push('material price')
+  }
+  if (weightEstimate) estimated.push('input weight')
+
   const ops = [...result.operations].sort((a, b) => a.sequence - b.sequence)
   const steps = ops.map((op, i): PlanStep => {
     const type = m.rates.find(t => t.machineType === op.machineType)
@@ -103,12 +147,19 @@ const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): 
     const options = (type?.machines ?? []).map(x => ({ id: x.id, code: x.code, rate: x.rate, maxTurningDiaMm: m.turningDia.get(x.id) ?? null }))
     const choice = op.isExternal ? null : cheapestMachine(options, stockDia)
     const vendor = op.isExternal && op.vendorCode ? m.vendors.find(v => v.code.toUpperCase() === op.vendorCode!.trim().toUpperCase()) : undefined
+    // Outside work: a typical vendor price per piece until the engineer types the vendor's own
+    const outside = op.isExternal ? marketOutside(op.operationName, inputWeightKg) : null
+    if (outside) estimated.push(`${op.operationName.trim()} (outside)`)
+    // A type with no machine and no rate: a typical market hour rate (quoteRates), named here
+    const marketRate = !op.isExternal && !choice && !(type?.rate && type.rate > 0) && !isHandStep(op) ? marketHourRate(op.machineType) : null
+    if (marketRate) estimated.push(`${typeName} hour rate`)
     const note = op.isExternal
-      ? `Outside work${vendor ? ` — ${vendor.code} ${vendor.name}` : ''}`
+      ? `Outside work${vendor ? ` — ${vendor.code} ${vendor.name}` : ''} — typical ${outside!.label} price ₹${outside!.perPiece} per piece (estimate, before GST): type the vendor's price`
       : choice
         ? (options.length > 1 ? `Cheapest of ${options.length} ${typeName} machines` : null)
-        : options.length && stockDia ? `No ${typeName} machine takes Ø${stockDia} stock — priced at the ${typeName} rate`
-          : type?.rate ? `No ${typeName} machine — priced at the ${typeName} rate` : null
+        : marketRate ? `No ${typeName} machine or rate in the shop — priced at a typical ₹${marketRate}/hour (estimate)`
+          : options.length && stockDia ? `No ${typeName} machine takes Ø${stockDia} stock — priced at the ${typeName} rate`
+            : type?.rate ? `No ${typeName} machine — priced at the ${typeName} rate` : null
     const stepTools = op.isExternal ? [] : op.tools.map(t => pricePlanTool(
       { name: t.name, toolType: t.toolType, specification: t.specification, insertGrade: t.insertGrade, quantity: t.quantity, expectedLifePieces: t.expectedLifePieces },
       t.existingToolCode ? m.tools.get(t.existingToolCode.trim().toUpperCase()) ?? null : null,
@@ -118,26 +169,24 @@ const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): 
       sequence: (i + 1) * 10, name: op.operationName.trim().slice(0, 255), operationType: op.operationType, machineType: op.machineType,
       machineId: choice?.id ?? null, machineCode: choice?.code ?? null, isExternal: op.isExternal,
       setupMin: op.isExternal ? 0 : r2(Math.max(0, op.setupTimeMin)), cycleMin: op.isExternal ? 0 : r4(Math.max(0, op.cycleTimeMin)),
-      loadMin: 0, unloadMin: 0, tools: stepTools, toolCostPerPiece: stepToolCost(stepTools), otherCost: 0, note,
+      loadMin: 0, unloadMin: 0, tools: stepTools, toolCostPerPiece: stepToolCost(stepTools), otherCost: outside?.perPiece ?? 0, note,
     }
   })
 
-  const materialName = r.reading?.material?.trim() || r.material?.trim() || null
-  const rate = await materialRate(materialName, stockDia)
-  const inputWeightKg = geometry?.inputWeightKg ?? null
   const assumptions = [
     ...result.assumptions,
-    rate
-      ? `Material ${materialName}: ₹${rate.ratePerKg}/kg — ${rate.source === 'MASTER' ? `the shop's material ${rate.label}` : 'typical market price (2026, before GST) — check with your supplier'}.`
-      : materialName ? `Material ${materialName} is not in the shop's materials or the market price list — type its ₹/kg.` : 'The material is not known — type it and its ₹/kg.',
-    inputWeightKg
-      ? `Material is charged on the full input weight of ${inputWeightKg} kg per piece${stockText(geometry) ? ` (${stockText(geometry)})` : ''}; scrap is not subtracted.`
-      : 'The input (stock) weight is not known from a 3D model — type the weight of one stock piece.',
+    materialNote,
+    weightEstimate
+      ? `${weightEstimate.note} Material is charged on the full input weight; scrap is not subtracted.`
+      : inputWeightKg
+        ? `Material is charged on the full input weight of ${inputWeightKg} kg per piece${stockText(geometry) ? ` (${stockText(geometry)})` : ''}; scrap is not subtracted.`
+        : 'The input (stock) weight is not known from a 3D model or the drawing — type the weight of one stock piece.',
     ...(steps.some(s => s.tools.some(t => t.priceSource === 'MARKET')) ? ["Tools marked \"market\" have no price in the shop's tool / insert master: priced from typical Indian dealer prices."] : []),
+    ...(estimated.length ? [`Estimated so the quotation could go out by itself: ${estimated.join(', ')} — check them and send a revision if they differ.`] : []),
   ]
   return {
     summary: result.summary, rawMaterial: result.rawMaterial, assumptions, steps,
-    material: { name: materialName, ratePerKg: rate?.ratePerKg ?? null, rateSource: rate?.source ?? null, inputWeightKg, costPerPiece: materialCostPerPiece(inputWeightKg, rate?.ratePerKg ?? null) },
+    material: { name: materialName, ratePerKg: rate.ratePerKg, rateSource: rate.source, inputWeightKg, costPerPiece: materialCostPerPiece(inputWeightKg, rate.ratePerKg) },
     generatedAt: new Date().toISOString(),
   }
 }
@@ -332,7 +381,7 @@ const quoteHeadFor = async (r: RequestRow) => {
 export const routingView = async (requestId: string, seeCosts: boolean) => {
   const r = await requestRow(requestId)
   const status = effectivePlanStatus(r)
-  const rates = await getMachineTypeRates()
+  const rates = await quoteRates(r.plan ?? null)
   const requestOpen = OPEN.includes(r.status)
   const plan = r.plan ?? null
 
@@ -480,7 +529,7 @@ export const approveRouting = async (requestId: string, userId: string | null, i
   const plan = recost(r.plan)
 
   const { quickQuoteId } = await makeQuote(requestId, userId)
-  const [q, rates] = await Promise.all([getQuickQuote(quickQuoteId), getMachineTypeRates()])
+  const [q, rates] = await Promise.all([getQuickQuote(quickQuoteId), quoteRates(plan)])
   const saved = await saveQuickQuote(quickQuoteId, quoteInputFromPlan(q, plan, rates, r.reading?.drawingNo ?? null), userId)
 
   const approved = await db.transaction(async (tx) => {

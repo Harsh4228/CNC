@@ -94,9 +94,19 @@ Only people the company admin gave the **Quotations** right send requests, so th
 drawing is read (or an earlier reading of the same file reused) → approved by itself when it has dimensions or a 3D
 model → the routing is drafted → approved by itself → the quotation PDF goes to the chat when nothing is missing
 (price there, nothing unpriced, CellMate connected, no question waiting). Each automatic approval is audited with
-`automatic: true` (no user). It stops and waits on the request page — with the reason on the card and in the log —
-when it cannot go on: no dimensions read and no model, AI off or its budget used up, a step with no machine and no
-rate, outside work without a price. The engineer can always correct and send a revision. A reading the engineer
+`automatic: true` (no user). A missing size or price never stops it: `modules/chatQuotes/estimates.ts` fills it with a
+realistic estimate, named in the routing's assumptions and notes (internal screens only, never on the PDF):
+
+| Missing | Estimate |
+|---|---|
+| Input weight (no 3D model we can measure — e.g. Parasolid `.x_t`) | From the drawing's largest Ø × longest length (inch drawings converted) as the bar / block it needs; a casting or forging is half of that envelope |
+| Material on the drawing ("see material table") | The requester's material; one nobody prices → mild steel at the market rate |
+| Machine type with no machine and no hour rate | Typical Indian job-shop rate (VMC ₹900/h, turning ₹600/h, HMC ₹1,500/h …) |
+| Outside work price | Typical vendor price (engraving ₹15/pc, heat treatment ₹70/kg min ₹40 …) |
+
+It stops and waits on the request page — with the reason on the card and in the log — only when it truly cannot go
+on: no dimensions read and no model, AI off or its budget used up, CellMate not connected, a question waiting in chat.
+The engineer can always correct an estimate and send a revision. A reading the engineer
 starts by hand (Read again) and a Re-plan the engineer starts are not approved by themselves: the engineer checks
 them. When the engineer approves a drawing by hand, the routing after it is approved and sent by itself.
 
