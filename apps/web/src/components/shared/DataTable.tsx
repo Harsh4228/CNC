@@ -109,6 +109,9 @@ function columnLabel<T>(column: Column<T, unknown>): string {
 }
 
 const DEFAULT_COLUMN_SIZE = 180
+/** Measured cell content never widens a column past this, and only this many passes run per data change */
+const MAX_MEASURED_WIDTH = 480
+const MAX_MEASURE_PASSES = 3
 
 /** Width of a header word as the browser draws it (13 px Inter semibold); a letter-count guess where there is no canvas */
 let measureCtx: CanvasRenderingContext2D | null | undefined
@@ -378,21 +381,30 @@ export function DataTable<TData, TValue = unknown>({
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [boxWidth, setBoxWidth] = React.useState(0)
   // Measure the header-less columns once their cells are drawn (and again when the rows change)
+  // Measuring passes since the rows last changed: widening can never run away (a few passes settle any table)
+  const measurePasses = React.useRef({ data: null as unknown, passes: 0 })
   React.useLayoutEffect(() => {
     const box = boxRef.current
     if (!box) return
+    if (measurePasses.current.data !== data) measurePasses.current = { data, passes: 0 }
+    if (measurePasses.current.passes >= MAX_MEASURE_PASSES) return
     const found: Record<string, number> = {}
     box.querySelectorAll<HTMLElement>('td[data-measure]').forEach((td) => {
-      // Only content that cannot wrap and sticks out (buttons, chips, dates) widens a column; text just wraps
-      const inner = td.firstElementChild instanceof HTMLElement ? td.firstElementChild.scrollWidth + 24 : 0
-      const needed = Math.ceil(Math.max(inner, td.scrollWidth))
+      // Only content that cannot wrap and really sticks out (buttons, chips, dates) widens a column; text just wraps.
+      // A full-width block (e.g. a right-aligned amount) is as wide as its cell by definition: that is not overflow
+      // — counting it would widen the column on every pass, for ever.
+      const child = td.firstElementChild instanceof HTMLElement ? td.firstElementChild : null
+      const inner = child && child.scrollWidth > child.clientWidth + 1 ? child.scrollWidth + 24 : 0
+      const needed = Math.min(MAX_MEASURED_WIDTH, Math.ceil(Math.max(inner, td.scrollWidth)))
       if (needed <= td.clientWidth + 1) return
       const id = td.dataset.measure as string
       found[id] = Math.max(found[id] ?? 0, needed)
     })
     setMeasuredWidths((current) => {
       const changed = Object.entries(found).some(([id, w]) => Math.abs((current[id] ?? 0) - w) > 2 && w > (current[id] ?? 0))
-      return changed ? { ...current, ...Object.fromEntries(Object.entries(found).filter(([id, w]) => w > (current[id] ?? 0))) } : current
+      if (!changed) return current
+      measurePasses.current.passes += 1
+      return { ...current, ...Object.fromEntries(Object.entries(found).filter(([id, w]) => w > (current[id] ?? 0))) }
     })
   })
   React.useLayoutEffect(() => {

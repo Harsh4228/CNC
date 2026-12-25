@@ -33,10 +33,8 @@ export class ErrorBoundary extends Component<Props, State> {
 
     this.setState({ errorInfo })
 
-    // In production you'd send this to Sentry / error monitoring
-    if (import.meta.env.PROD) {
-      console.error('[ErrorBoundary]', error, errorInfo)
-    }
+    // Always in the console for whoever investigates (the screen itself only shows plain words)
+    console.error('[ErrorBoundary]', error, errorInfo)
   }
 
   componentDidUpdate(prev: Props) {
@@ -62,20 +60,24 @@ export class ErrorBoundary extends Component<Props, State> {
             <CardHeader>
               <div className="flex items-center gap-3">
                 <AlertTriangle className="h-6 w-6 text-destructive" />
-                <CardTitle className="text-destructive">Something went wrong</CardTitle>
+                <CardTitle className="text-destructive">This screen could not open</CardTitle>
               </div>
             </CardHeader>
             <CardContent>
               <p className="text-muted-foreground text-sm">
-                An unexpected error occurred in this section. The rest of the application
-                continues to work normally.
+                Press Try again. If it keeps happening, tell your admin which screen it was. Nothing you saved is lost,
+                and the rest of the app keeps working.
               </p>
+              {/* Developers only (dev build), closed by default: users never see code or stack traces */}
               {!import.meta.env.PROD && this.state.error && (
-                <pre className="mt-4 overflow-auto rounded bg-muted p-3 text-xs text-destructive">
-                  {this.state.error.message}
-                  {'\n\n'}
-                  {this.state.errorInfo?.componentStack}
-                </pre>
+                <details className="mt-4 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer select-none">Technical details (developers)</summary>
+                  <pre className="mt-2 max-h-48 overflow-auto rounded bg-muted p-3 text-destructive">
+                    {this.state.error.message}
+                    {'\n\n'}
+                    {this.state.errorInfo?.componentStack}
+                  </pre>
+                </details>
               )}
             </CardContent>
             <CardFooter className="flex gap-2">

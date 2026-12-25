@@ -34,17 +34,19 @@ export default function RouteError() {
           </div>
         </div>
         <div>
-          <h2 className="text-2xl font-semibold">Something went wrong</h2>
+          <h2 className="text-2xl font-semibold">{chunk ? 'A new version is ready' : 'This screen could not open'}</h2>
           <p className="mt-3 text-muted-foreground">
             {chunk
               ? 'A new version of the app is available. Reload the page to continue.'
               : 'This screen could not be shown. Reloading usually helps; your saved work is not affected.'}
           </p>
         </div>
+        {/* Developers only (dev build), closed by default: users never see code or stack traces */}
         {!import.meta.env.PROD && (
-          <pre className="max-h-60 overflow-auto rounded bg-muted p-3 text-left text-xs text-destructive whitespace-pre-wrap">
-            {detail}
-          </pre>
+          <details className="text-left text-xs text-muted-foreground">
+            <summary className="cursor-pointer select-none">Technical details (developers)</summary>
+            <pre className="mt-2 max-h-60 overflow-auto rounded bg-muted p-3 text-destructive whitespace-pre-wrap">{detail}</pre>
+          </details>
         )}
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
           <Button onClick={() => window.location.reload()}>
