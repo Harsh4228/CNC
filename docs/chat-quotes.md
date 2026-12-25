@@ -14,7 +14,11 @@ Module: `chat_quotes` (paid extra, off by default; Super admin → Company → M
 |---|---|---|
 | 1 | QR pairing: Admin → CellMate (MES) ↔ Admin → CNC MES (CellMate) | built |
 | 2 | Quote requests in, engineer prices them by hand, quotation PDF out to the chat | built |
-| 3–8 | Drawing reading, routing with tool / insert prices (market price when the shop has none), auto-send, convert to item, billing per quote + AI, retry queue, app releases | planned |
+| 3 | AI drawing reading (same file read once), 3D model stock and weight, engineer check, Approve drawing; Ask in chat | built |
+| 4–5 | AI routing with tool / insert / material prices (market price when the shop has none), Approve routing sends the quotation | built |
+| 6 | Convert a won quote to customer, item, drawing, routing (unknown tools listed for the toolroom) | built |
+| 7 | Bill per quote: AI + ₹99 quotation fee once; company and super admin month views | built |
+| 8 | Connection health with Retry now; files of lost quotes removed after 180 days | built |
 
 ## Connecting (step 1)
 
@@ -84,7 +88,36 @@ Statuses: `RECEIVED` → `IN_PROGRESS` → `QUOTED` → `WON` / `LOST`; `NEED_IN
 - Audit: `CHAT_QUOTE_STARTED`, `CHAT_QUOTE_SENT`, `CHAT_QUOTE_OUTCOME` (MES); `quote.requested`, `quote.outcome`
   (CellMate).
 
-<!-- STEPS-3-5 -->
+## Reading the drawing (step 3)
+
+When a 2D drawing arrives, the MES first checks whether the same file (same sha256) was read for an earlier request;
+if so that reading is copied at no AI cost ("Copied from CQ-…"). Otherwise, when AI is set up and the file is a PDF or
+image, the AI reads it by itself (the same reader as item drawings), billed to the request. **Read drawing** / **Read
+again** (`chatquotes.edit`) start it by hand; a reading quiet for 15 minutes counts as stopped and can be restarted.
+The Reading card shows every dimension with its limits (worked out in code, not by the AI). Stock and input weight
+come from the 3D model (STEP / STL: round bar Ø + 2 mm rounded up to a standard bar, length + 5 mm; else a block,
+sides + 3 mm), else from the drawing's sizes or its stock note; density from the requested material (`materials.ts`);
+every assumption is listed. The engineer corrects fields, rows, stock or density — or types the whole drawing by hand
+when there is no AI — then **Approve drawing** (audited; a RECEIVED request becomes IN_PROGRESS, which CellMate shows
+as "Being priced"), which starts the routing draft. **Re-open** is allowed until the routing is approved and drops a
+draft still running. Won, lost and withdrawn requests cannot be changed. Audit: `CHAT_QUOTE_READING_EDITED`,
+`CHAT_QUOTE_DRAWING_APPROVED`, `CHAT_QUOTE_DRAWING_REOPENED`.
+
+## Routing and price, automatic send (steps 4–5)
+
+When the drawing is approved the AI drafts the routing in the background (same planner as Engineering; Routing card:
+*Drafting…*; quiet for 15 minutes = failed → **Re-plan**, optionally with instructions). Each step goes on the
+cheapest machine of its type that can take the stock (a type without machines is priced at its type rate). Tools cost
+price ÷ life and inserts price ÷ edges ÷ pieces per edge (the rule of `sales/toolLineCost`), from the shop's tool and
+insert masters, else from the built-in Indian 2026 market list (`marketPrices.ts`, badge **Market price**) — nothing
+blocks. Material = full input weight × ₹/kg (the shop's raw material of that grade, else market); scrap is never
+subtracted. The engineer can change machines, times, tools, weight and prices (**Typed**); prices are shown and
+returned only with `costing.view` (also inside the request: `requestForViewer`). **Approve routing** writes the
+material and steps onto the quote part (tool cost in each step's other cost with a note; margin, charges, GST and notes
+stay) and **sends the quotation by itself** when the price is there, nothing is unpriced, CellMate is connected and no
+question is waiting (NEED_INFO); otherwise the card lists why not. **Re-open routing** undoes the approval; approving
+again after a send sends the next revision. Existing Quick Quotes price exactly as before (tested). Audit:
+`CHAT_QUOTE_ROUTING_EDITED`, `CHAT_QUOTE_ROUTING_APPROVED`, `CHAT_QUOTE_ROUTING_REOPENED`.
 
 ## Ask in chat (step 3)
 

@@ -391,7 +391,7 @@ export const requestFile = async (id: string, fileId: string) => {
 }
 
 /** Status change told to CellMate (outbox) */
-const statusEvent = (requestId: string, status: string, userId: string | null) =>
+export const statusEvent = (requestId: string, status: string, userId: string | null) =>
   ({ requestId, kind: 'STATUS', payload: { status }, createdBy: userId })
 
 /** Make the quote part for a request (a Quick Quote row, filled from the request). Pressed twice: the same one. */

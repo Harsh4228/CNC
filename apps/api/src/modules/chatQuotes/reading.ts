@@ -15,7 +15,7 @@
 // The request's material stays as the requester typed it; the drawing's material is only shown next to it.
 import { and, desc, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { chatQuoteFiles, chatQuoteRequests } from '@/db/schema'
+import { chatQuoteEvents, chatQuoteFiles, chatQuoteRequests } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { writeAudit } from '@/services/auditLog'
 import { isAiConfigured, isAiReadableDrawing, type AiExtractResult } from '@/services/ai.service'
@@ -30,7 +30,7 @@ import { BAR_SIZES } from '@/modules/cam/dfm'
 import { quoteRef } from './billing'
 import { startPlanning } from './planning'
 import { densityOf } from './materials'
-import type { FileKind } from './chatQuotes.service'
+import { kickOutbox, statusEvent, type FileKind } from './chatQuotes.service'
 import type { ChatQuoteGeometry, ChatQuoteReading, ReadingDimension, StepStatus } from './types'
 
 /** The kind of the AI job (aiJobs) and of its usage records */
@@ -634,8 +634,11 @@ export const approveDrawing = async (requestId: string, userId: string, ip?: str
     if (r.readingStatus === 'APPROVED') return { row: r, approved: false }
     if (r.readingStatus !== 'DONE' || !r.reading) throw new AppError('Read the drawing, or enter its dimensions by hand (Edit), before approving it.', 409)
     if (!r.reading.dimensions.length && !r.geometry?.model) throw new AppError('Add the dimensions first (Edit → Add dimension), then approve the drawing.', 409)
-    const [row] = await tx.update(chatQuoteRequests).set({ readingStatus: 'APPROVED', drawingApprovedAt: new Date(), drawingApprovedBy: userId, updatedAt: new Date() })
+    // A new request is now being worked on (as Make quote does): the requester sees "Being priced"
+    const status = r.status === 'RECEIVED' ? 'IN_PROGRESS' : r.status
+    const [row] = await tx.update(chatQuoteRequests).set({ readingStatus: 'APPROVED', drawingApprovedAt: new Date(), drawingApprovedBy: userId, status, updatedAt: new Date() })
       .where(eq(chatQuoteRequests.id, requestId)).returning()
+    if (status !== r.status) await tx.insert(chatQuoteEvents).values(statusEvent(requestId, status, userId))
     await writeAudit(tx, {
       userId, action: 'CHAT_QUOTE_DRAWING_APPROVED', entityType: 'chat_quote_request', entityId: requestId, ipAddress: ip,
       newValues: { source: r.reading.source, dimensions: r.reading.dimensions.length, stock: r.geometry?.stock ?? null, inputWeightKg: r.geometry?.inputWeightKg ?? null },
@@ -644,6 +647,7 @@ export const approveDrawing = async (requestId: string, userId: string, ip?: str
   })
   // The routing is drafted in the background (planning.ts); its own failures are its own to show
   if (out.approved) {
+    kickOutbox()
     void Promise.resolve().then(() => startPlanning(requestId, userId))
       .catch((err: unknown) => console.error(`[chat-quotes] starting the routing of ${requestId} failed:`, err))
   }
@@ -658,7 +662,10 @@ export const reopenDrawing = async (requestId: string, userId: string, ip?: stri
     assertOpen(r)
     if (r.readingStatus !== 'APPROVED') throw new AppError('The drawing is not approved.', 409)
     if (r.planStatus === 'APPROVED') throw new AppError('The routing is approved. Re-open the routing first, then the drawing.', 409)
-    const [row] = await tx.update(chatQuoteRequests).set({ readingStatus: 'DONE', drawingApprovedAt: null, drawingApprovedBy: null, updatedAt: new Date() })
+    // A routing still being drafted from the old drawing is dropped (its result is stored only while RUNNING);
+    // approving the drawing again drafts a new one
+    const planStatus = r.planStatus === 'RUNNING' ? 'NONE' : r.planStatus
+    const [row] = await tx.update(chatQuoteRequests).set({ readingStatus: 'DONE', drawingApprovedAt: null, drawingApprovedBy: null, planStatus, updatedAt: new Date() })
       .where(eq(chatQuoteRequests.id, requestId)).returning()
     await writeAudit(tx, {
       userId, action: 'CHAT_QUOTE_DRAWING_REOPENED', entityType: 'chat_quote_request', entityId: requestId, ipAddress: ip,
