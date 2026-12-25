@@ -3,6 +3,7 @@
 // item's raw material. Anything that cannot be worked out (no weights, no material, no scrap type) is skipped and said so in
 // the result, never guessed: the batch must complete either way.
 import { and, eq, sql } from 'drizzle-orm'
+import { customerFaultSql } from '@/modules/production/customerFault'
 import { db } from '@/config/database'
 import { workOrders, items, materials, scrapLedger, scrapTypes, productionPieces, productionLots, itemBom } from '@/db/schema'
 import { recordScrap, scrapOnHand, type Tx } from './scrapLedger'
@@ -50,7 +51,7 @@ export const bookScrapForCompletedWorkOrder = async (tx: Tx, woId: string, userI
       // Not our scrap: rejected pieces sent back to the customer, and on a job-work item (the customer's material) the
       // pieces rejected for a material defect — they belong to the customer and go back to them
       rejected: sql<number>`count(*) filter (where ${productionPieces.status} in ('REJECTED', 'SCRAPPED') and ${productionPieces.returnId} is null
-        and not (${wo.itemType === 'JOB_WORK'} and upper(coalesce(${productionPieces.rejectReason}, '')) like 'MATERIAL%'))::int`,
+        and not (${wo.itemType === 'JOB_WORK'} and ${customerFaultSql(sql`${productionPieces.rejectReason}`)}))::int`,
     })
     .from(productionPieces).innerJoin(productionLots, eq(productionPieces.lotId, productionLots.id)).where(eq(productionLots.woId, woId))
   const { machiningKg, rejectionKg } = scrapForWorkOrder(per, Number(pc?.good ?? 0), Number(pc?.rejected ?? 0))

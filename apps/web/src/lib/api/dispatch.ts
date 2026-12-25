@@ -68,6 +68,19 @@ export const dispatchApi = {
     api.get('/dispatch/credit-notes', { params }).then((r) => r.data),
   getCreditNote: (id: string) =>
     api.get(`/dispatch/credit-notes/${id}`).then((r) => r.data),
+  /** A credit note made from our return challan of a batch: the customer's invoices with that item, pieces left */
+  getCreditNoteFromReturn: (returnId: string): Promise<{
+    returnId: string; returnNo: string; customerId: string; itemId: string; returned: number; left: number; reason: string
+    invoices: { id: string; invNo: string }[]
+  }> => api.get('/dispatch/credit-notes/from-return', { params: { returnId } }).then((r) => r.data),
+  /** Case 3: a batch's spoilt customer material (pieces we spoilt, already paid, left) and the invoices with the item */
+  getCreditNoteFromLoss: (woId: string): Promise<{
+    woId: string; woNo: string; customerId: string; customerName: string | null; itemId: string; itemCode: string
+    spoiled: number; paid: number; left: number; invoices: { id: string; invNo: string }[]
+  }> => api.get('/dispatch/credit-notes/from-loss', { params: { woId } }).then((r) => r.data),
+  /** Batches with spoilt customer material not fully paid back yet */
+  getLossBatches: (customerId?: string): Promise<{ woId: string; woNo: string; itemCode: string; itemName: string; customerName: string | null; spoiled: number; paid: number; left: number }[]> =>
+    api.get('/dispatch/credit-notes/loss-batches', { params: customerId ? { customerId } : {} }).then((r) => r.data),
   getCreditableLines: (invoiceId: string) =>
     api.get('/dispatch/credit-notes/invoice-lines', { params: { invoiceId } }).then((r) => r.data),
   createCreditNote: (data: unknown) =>
@@ -131,6 +144,8 @@ export interface PayablesPage {
 }
 export interface BillableGrn { id: string; grnNo: string; receivedDate: string; challanNo: string | null; poId: string | null; poNo: string | null; linesToBill: number }
 export interface BillableGrnLine {
+  /** Rejected on the receipt and not on any debit note yet: the bill form says to make one */
+  rejectedNotDebited?: number
   id: string; poItemId: string | null; materialId: string | null; itemId: string | null; unit: string | null; hsnCode: string | null
   description: string; qtyReceived: number; qtyRejected: number; billedQty: number; billableQty: number; unitPrice: number | null; taxPct: number
 }

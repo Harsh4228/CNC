@@ -21,6 +21,7 @@ import { toPaise } from '@/modules/finance/billMoney'
 import { money, num, pageOf, round, whereOf } from '../dispatch.helpers'
 import type { CreateCreditNote, CreditNoteListQuery } from '../dispatch.validation'
 import { creditRoomOfReturn } from './customerReturn.controller'
+import { assertReturnCredit, assertLossCredit, lossDraftForBatch, lossBatches, creditDraftForReturn } from '@/modules/finance/returnNotes'
 import { qrImageOf } from './einvoice.controller'
 import { rulesOf } from '@/services/companySettings'
 
@@ -142,6 +143,20 @@ export const creditNoteController = {
   },
 
   /** POST /credit-notes — a DRAFT against one invoice */
+  /** GET /credit-notes/from-return?returnId= — invoices and pieces left, for a note made from a batch return */
+  /** GET /credit-notes/from-loss?woId= — case 3: the customer's material we spoilt in a batch, to pay back */
+  fromLoss: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await lossDraftForBatch(String(req.query.woId))) } catch (err) { next(err) }
+  },
+  /** GET /credit-notes/loss-batches?customerId= — batches with spoilt customer material not fully paid back */
+  lossBatches: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await lossBatches(req.query.customerId ? String(req.query.customerId) : undefined)) } catch (err) { next(err) }
+  },
+
+  fromReturn: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await creditDraftForReturn(String(req.query.returnId))) } catch (err) { next(err) }
+  },
+
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = req.body as CreateCreditNote
@@ -181,10 +196,19 @@ export const creditNoteController = {
             if (qty > left + 1e-9) throw new AppError(`${code}: only ${left} returned pieces are left to credit (the rest are replaced or credited already)`, 400)
           }
         }
+        // Made from our return challan of a batch: same customer, that item only, never more than went back
+        // Case 3: paying the customer back for their material we spoilt in a batch
+        if (data.lossForWoId) {
+          await assertLossCredit(tx, { woId: data.lossForWoId, customerId: inv.customerId, lines: lines.map(l => ({ itemId: l.src.itemId, qty: l.qty })) })
+        }
+        if (data.materialReturnId) {
+          await assertReturnCredit(tx, { returnId: data.materialReturnId, customerId: inv.customerId, lines: lines.map(l => ({ itemId: l.src.itemId, qty: l.qty })) })
+        }
         const totals = noteTotals(lines, num(inv.igstAmount) > 0)
         const noteNo = await generateNumber('CREDIT_NOTE', tx)
         const [note] = await tx.insert(creditNotes).values({
           noteNo, invoiceId: inv.id, customerId: inv.customerId, customerReturnId: data.customerReturnId ?? null,
+          materialReturnId: data.materialReturnId ?? null, lossForWoId: data.lossForWoId ?? null,
           noteDate: data.noteDate ?? new Date(), reason: data.reason, placeOfSupply: inv.placeOfSupply,
           subtotal: money(totals.subtotal), taxAmount: money(totals.taxAmount), cgstAmount: money(totals.cgst),
           sgstAmount: money(totals.sgst), igstAmount: money(totals.igst), totalAmount: money(totals.totalAmount),

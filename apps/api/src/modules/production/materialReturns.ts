@@ -28,12 +28,15 @@ import { scrapForWorkOrder, scrapPerPiece } from '@/modules/scrap/scrap.rules'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { announce, cancelIfEmpty, closeTaskActivity, finishedGoodsRoom, lockWorkOrder, recomputeWorkOrder, refreshMachine, workOrderMode } from './taskEngine'
 import { valuePerPiece } from './jobWork'
+import { customerFaultSql } from './customerFault'
+import { scrappedFromReject } from '@/modules/stores/rejectScrap'
 import { billReturnTx } from '@/modules/dispatch/jobWorkBilling'
+import { notesOfReturns } from '@/modules/finance/returnNotes'
 
 const NO_WO = '00000000-0000-0000-0000-000000000000'
 const RETURNABLE_WO = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CLOSED']
-/** A reject reason that means the customer's material was bad (operator panel reason MATERIAL) */
-export const MATERIAL_DEFECT_SQL = sql`upper(coalesce(${productionPieces.rejectReason}, '')) like 'MATERIAL%'`
+/** A reject reason that means the customer's material was bad (category MATERIAL in Master → Reject reasons) */
+export const MATERIAL_DEFECT_SQL = customerFaultSql(sql`${productionPieces.rejectReason}`)
 /** Piece work going on: the piece cannot leave until it is recorded / received */
 const BUSY_OPS = ['IN_PROCESS', 'AT_VENDOR', 'REWORK']
 
@@ -366,7 +369,8 @@ export async function returnFromLot(lotId: string, input: ReturnHeader & { qty: 
 export const inwardRejectsPending = async (tx: Db, receiptLineId: string) => {
   const [l] = await tx.select({ rejected: itemReceiptLines.qtyRejected }).from(itemReceiptLines).where(eq(itemReceiptLines.id, receiptLineId)).limit(1)
   const [r] = await tx.select({ qty: sql<string>`coalesce(sum(${materialReturns.qty}), 0)` }).from(materialReturns).where(eq(materialReturns.receiptLineId, receiptLineId))
-  return Math.max(0, Math.round((Number(l?.rejected ?? 0) - Number(r?.qty ?? 0)) * 1000) / 1000)
+  const scrapped = await scrappedFromReject(tx, { receiptLineId })
+  return Math.max(0, Math.round((Number(l?.rejected ?? 0) - Number(r?.qty ?? 0) - scrapped) * 1000) / 1000)
 }
 
 /** Pieces rejected when the customer's material arrived, back to the customer (they never entered stock). */
@@ -437,7 +441,29 @@ export const listReturns = async (q: { returnType?: string; woId?: string; itemL
   const lines = rows.length
     ? await db.select().from(materialReturnLines).where(inArray(materialReturnLines.returnId, rows.map(r => r.id)))
     : []
-  return rows.map(r => ({ ...r, qty: Number(r.qty), lines: lines.filter(l => l.returnId === r.id).map(l => ({ stage: l.stage, qty: Number(l.qty) })) }))
+  // The money and goods that answer each return: notes made from it, and replacement pieces the customer sent
+  const ids = rows.map(r => r.id)
+  const notes = await notesOfReturns(ids)
+  const replacements = ids.length
+    ? await db.select({ returnId: itemReceipts.replacementForReturnId, receiptNo: itemReceipts.receiptNo, qty: sql<string>`coalesce(sum(${itemReceiptLines.qtyAccepted}), 0)` })
+      .from(itemReceipts).leftJoin(itemReceiptLines, eq(itemReceiptLines.receiptId, itemReceipts.id))
+      .where(inArray(itemReceipts.replacementForReturnId, ids)).groupBy(itemReceipts.id)
+    : []
+  // Case 2: a credit note only makes sense when we already billed that item to that customer (pieces of their
+  // material sent back are usually never invoiced — then there is nothing to credit)
+  const billedPairs = new Set<string>()
+  const pairs = [...new Set(rows.filter(r => r.returnType === 'CUSTOMER' && r.itemId && r.customerId).map(r => `${r.customerId}|${r.itemId}`))]
+  if (pairs.length) {
+    const billed = await db.execute(sql`select distinct i.customer_id as c, ii.item_id as it from invoices i join invoice_items ii on ii.invoice_id = i.id
+      where i.status not in ('DRAFT', 'CANCELLED') and (i.customer_id::text || '|' || ii.item_id::text) in ${sql`(${sql.join(pairs.map(p => sql`${p}`), sql`, `)})`}`) as unknown as { c: string; it: string }[]
+    for (const b of billed) billedPairs.add(`${b.c}|${b.it}`)
+  }
+  return rows.map(r => ({
+    ...r, qty: Number(r.qty), lines: lines.filter(l => l.returnId === r.id).map(l => ({ stage: l.stage, qty: Number(l.qty) })),
+    invoiced: billedPairs.has(`${r.customerId}|${r.itemId}`),
+    linkedNotes: (notes.get(r.id) ?? []).filter(n => n.status !== 'CANCELLED'),
+    replacements: replacements.filter(x => x.returnId === r.id).map(x => ({ receiptNo: x.receiptNo, qty: Number(x.qty) })),
+  }))
 }
 
 /** One return challan for printing: lines, customer address, and the customer's own challans the material came on */
@@ -494,7 +520,8 @@ const purchaseRate = async (tx: Db, by: { lotId?: string; grItemId?: string }) =
 export const grnRejectsPending = async (tx: Db, grItemId: string) => {
   const [l] = await tx.select({ rejected: grItems.qtyRejected }).from(grItems).where(eq(grItems.id, grItemId)).limit(1)
   const [r] = await tx.select({ qty: sql<string>`coalesce(sum(${materialReturns.qty}), 0)` }).from(materialReturns).where(eq(materialReturns.grItemId, grItemId))
-  return Math.max(0, Math.round((Number(l?.rejected ?? 0) - Number(r?.qty ?? 0)) * 1000) / 1000)
+  const scrapped = await scrappedFromReject(tx, { grItemId })
+  return Math.max(0, Math.round((Number(l?.rejected ?? 0) - Number(r?.qty ?? 0) - scrapped) * 1000) / 1000)
 }
 
 const rawBalance = async (tx: Db, materialId: string) => {

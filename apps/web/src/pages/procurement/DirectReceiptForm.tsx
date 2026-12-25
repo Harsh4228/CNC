@@ -204,7 +204,7 @@ export default function DirectReceiptForm() {
   return (
     <FormPage
       title="Receive Goods"
-      description="Pick the vendor, then the PO. Stock is available once you save."
+      description="Pick the vendor, then the PO. Received on a PO = our purchase. A job-work item without a PO = the customer's own material (for their material you can also use Stores → Item inward)."
       breadcrumbs={[{ label: 'Purchase' }, { label: 'Goods Receipt', href: '/procurement/grn' }, { label: 'Receive' }]}
       backTo="/procurement/grn"
       onSubmit={handleSubmit(submit)}

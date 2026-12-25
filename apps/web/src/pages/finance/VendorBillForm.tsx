@@ -44,15 +44,20 @@ export default function VendorBillForm() {
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<Line[]>([blankLine()])
   const [error, setError] = useState<string | null>(null)
+  // Rejected on the picked receipt but on no debit note yet: the vendor bill still counts them until a note takes them off
+  const [undebited, setUndebited] = useState<{ grnNo: string; lines: { description: string; qty: number }[] } | null>(null)
 
   const { data: grns } = useQuery({ queryKey: ['bill-grns', vendorId], enabled: !!vendorId, queryFn: () => financeApi.getBillableGrns(vendorId) })
 
   const pickGrn = async (id: string) => {
     setGrId(id === NO_GRN ? '' : id)
+    setUndebited(null)
     if (id === NO_GRN) { setPoId(null); setLines(ls => ls.map(l => ({ ...l, grItemId: null, poItemId: null, billable: null }))); return }
     try {
       const r = await financeApi.getBillGrnLines(id)
       setPoId(r.grn.poId)
+      const rejected = r.lines.filter(l => (l.rejectedNotDebited ?? 0) > 0).map(l => ({ description: l.description, qty: l.rejectedNotDebited ?? 0 }))
+      setUndebited(rejected.length ? { grnNo: r.grn.grnNo, lines: rejected } : null)
       const open = r.lines.filter(l => l.billableQty > 0)
       if (!open.length) { toast({ title: 'Everything on this receipt is already billed', description: 'Pick another receipt, or type the lines.' }); return }
       setLines(open.map(l => ({
@@ -170,6 +175,12 @@ export default function VendorBillForm() {
             </div>
           </div>
         </div>
+        {undebited && (
+          <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2">
+            <p className="font-medium">{undebited.grnNo} has rejected goods that are not on a debit note yet</p>
+            <p className="text-xs">{undebited.lines.map(l => `${l.qty} × ${l.description}`).join(' · ')}. Bill what the vendor billed; then make a debit note for the rejected goods (Purchase → Debit Notes, or from its return challan) so they come off this bill.</p>
+          </div>
+        )}
         {error && <p role="alert" className="text-sm text-destructive md:col-span-2">{error}</p>}
       </div>
     </FormPage>

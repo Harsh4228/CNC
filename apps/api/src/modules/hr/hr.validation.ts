@@ -189,14 +189,6 @@ export const salaryLineBody = z.object({
 })
 export const salaryLineParams = uuidParams('id', 'lineId')
 export const payEmployeeParams = uuidParams('employeeId')
-/** Self check-in / check-out: the device location when the browser shared it (null when refused) */
-export const selfAttendanceSchema = z.object({
-  kind: z.enum(['in', 'out']),
-  lat: z.number().min(-90).max(90).nullable().optional(),
-  lng: z.number().min(-180).max(180).nullable().optional(),
-  accuracy: z.number().min(0).max(100000).nullable().optional(),
-}).refine(v => (v.lat == null) === (v.lng == null), { message: 'Send both latitude and longitude, or neither' })
-export type SelfAttendanceInput = z.infer<typeof selfAttendanceSchema>
 export type SavePay = z.infer<typeof savePaySchema>
 export type SalaryRunBody = z.infer<typeof salaryRunBody>
 export type SalaryLineBody = z.infer<typeof salaryLineBody>

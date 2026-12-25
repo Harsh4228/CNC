@@ -1,7 +1,7 @@
 // Item inward (vendor or customer challan), item stock and issue to a batch.
 import { z } from 'zod'
 import { itemReceiptSourceEnum, itemTxnTypeEnum } from '@/db/schema/itemStock.schema'
-import { uuid, optText, optDate, listQueryWith } from '@/utils/validation'
+import { uuid, optUuid, optText, optDate, listQueryWith } from '@/utils/validation'
 import { reqText } from '@/utils/validation'
 
 const isBlank = (v: unknown) => v === '' || v === undefined || v === null
@@ -47,6 +47,8 @@ export const receiveItemsSchema = z.object({
   challanNo: z.string().trim().min(1, 'Challan number is required').max(100),
   challanDate: optDate.refine(d => !!d, 'Challan date is required'),
   vehicleNo: optText(50),
+  /** Customer's pieces sent to make up for ones we returned (our return challan): links the two, the lot stays its own */
+  replacementForReturnId: optUuid.optional(),
   notes: optText(5000),
   items: z.array(receiptLine).min(1, 'At least one line is required').max(500)
     .refine(items => items.every(i => i.qtyReceived > 0), 'Every line needs a received quantity')

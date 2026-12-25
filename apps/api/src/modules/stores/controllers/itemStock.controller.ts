@@ -7,6 +7,7 @@ import {
   items, vendors, workOrders, itemReceipts, itemReceiptLines, itemLots, itemIssues, itemStockLedger, users, employees,
   productionLots, productionPieces,
 } from '@/db/schema'
+import { materialReturns } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
@@ -205,12 +206,22 @@ export const itemStockController = {
         .limit(1)
       if (dup) throw new AppError(`Challan ${data.challanNo} is already booked as ${dup.receiptNo}`, 409)
 
+      // Replacement for pieces we sent back: our return challan to this same customer
+      if (data.replacementForReturnId) {
+        if (!isCustomer) throw new AppError('Only pieces from a customer can replace pieces returned to them', 400)
+        const [ret] = await db.select({ returnNo: materialReturns.returnNo, returnType: materialReturns.returnType, customerId: materialReturns.customerId })
+          .from(materialReturns).where(eq(materialReturns.id, data.replacementForReturnId)).limit(1)
+        if (!ret) throw new AppError('Return challan not found', 404)
+        if (ret.returnType !== 'CUSTOMER' || ret.customerId !== data.customerId) throw new AppError(`${ret.returnNo} did not go to this customer`, 400)
+      }
+
       const receiptNo = await generateNumber('ITEM_RECEIPT')
       const result = await db.transaction(async (tx) => {
         const [receipt] = await tx.insert(itemReceipts).values({
           receiptNo, source: data.source,
           vendorId: isCustomer ? null : data.vendorId, customerId: isCustomer ? data.customerId : null,
           challanNo: data.challanNo, challanDate: data.challanDate!, vehicleNo: data.vehicleNo, notes: data.notes, createdBy,
+          replacementForReturnId: data.replacementForReturnId ?? null,
         }).returning({ id: itemReceipts.id, receiptNo: itemReceipts.receiptNo })
 
         // Lot numbers like a goods receipt: L<party prefix (else code)><their challan>-001-<qty>

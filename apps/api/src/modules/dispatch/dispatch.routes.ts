@@ -6,7 +6,7 @@ import {
   dispatchNoteListQuery, createDispatchNoteSchema, updateDispatchNoteSchema,
   invoiceListQuery, createInvoiceSchema, updateInvoiceSchema, cancelInvoiceSchema,
   recordPaymentSchema, recordPaymentWithInvoiceSchema,
-  creditNoteListQuery, creditNoteInvoiceQuery, createCreditNoteSchema, cancelNoteSchema,
+  creditNoteListQuery, creditNoteInvoiceQuery, creditNoteFromReturnQuery, creditNoteFromLossQuery, lossBatchesQuery, createCreditNoteSchema, cancelNoteSchema,
   customerReturnListQuery, returnDispatchQuery, createCustomerReturnSchema, decideCustomerReturnSchema, saveIrnSchema,
   jobWorkReadyQuery, createJobWorkOrderSchema, billReturnSchema,
   readyGoodsQuery, quickDispatchSchema,
@@ -90,6 +90,9 @@ router.post('/invoices/:id/record-payment', FINANCE_WRITE, validate({ params: id
 // CREDIT NOTES (to customers, against an invoice) — money documents: finance permissions like invoices
 router.get('/credit-notes', FINANCE, validate({ query: creditNoteListQuery }), creditNote.list)
 router.get('/credit-notes/invoice-lines', FINANCE, validate({ query: creditNoteInvoiceQuery }), creditNote.invoiceLines)
+router.get('/credit-notes/from-return', FINANCE, validate({ query: creditNoteFromReturnQuery }), creditNote.fromReturn)
+router.get('/credit-notes/from-loss', FINANCE, validate({ query: creditNoteFromLossQuery }), creditNote.fromLoss)
+router.get('/credit-notes/loss-batches', FINANCE, validate({ query: lossBatchesQuery }), creditNote.lossBatches)
 router.post('/credit-notes', FINANCE_WRITE, validate({ body: createCreditNoteSchema }), creditNote.create)
 router.get('/credit-notes/:id', FINANCE, validate({ params: idParams }), creditNote.get)
 router.post('/credit-notes/:id/issue', FINANCE_WRITE, validate({ params: idParams, body: emptyObject }), creditNote.issue)

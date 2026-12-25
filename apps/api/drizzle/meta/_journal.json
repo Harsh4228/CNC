@@ -988,6 +988,27 @@
       "when": 1798220482574,
       "tag": "0140_hr_soft_delete_and_check_in",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1798220785613,
+      "tag": "0141_link_notes_to_returns",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1798223413943,
+      "tag": "0142_rejects_scrap_and_material_loss",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1798227178672,
+      "tag": "0143_remove_self_check_in",
+      "breakpoints": true
     }
   ]
 }

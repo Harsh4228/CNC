@@ -125,8 +125,12 @@ export const creditNoteInvoiceQuery = z.object({ invoiceId: uuid })
 export const createCreditNoteSchema = z.object({
   invoiceId: uuid,
   customerReturnId: optUuid.optional(),
+  /** Made from our return challan of a batch (their material sent back): within what went back */
+  materialReturnId: optUuid.optional(),
+  /** MATERIAL_LOSS (case 3): the batch whose pieces of the customer's material we spoilt */
+  lossForWoId: optUuid.optional(),
   noteDate: optDate,
-  reason: z.enum(['GOODS_RETURNED', 'QUALITY_REJECTION', 'RATE_DIFFERENCE', 'DISCOUNT', 'SHORT_SUPPLY', 'OTHER']),
+  reason: z.enum(['GOODS_RETURNED', 'QUALITY_REJECTION', 'RATE_DIFFERENCE', 'DISCOUNT', 'SHORT_SUPPLY', 'OTHER', 'MATERIAL_LOSS']),
   notes: optText(2000),
   lines: z.array(z.object({
     invoiceItemId: uuid,
@@ -135,7 +139,10 @@ export const createCreditNoteSchema = z.object({
     unitPrice: z.coerce.number().positive('Credit per piece must be more than 0').max(1e9),
   })).min(1, 'Pick at least one invoice line').max(200)
     .refine(l => new Set(l.map(x => x.invoiceItemId)).size === l.length, 'An invoice line appears twice'),
-})
+}).refine(d => (d.reason === 'MATERIAL_LOSS') === !!d.lossForWoId, { message: 'Paying back spoilt customer material needs the batch it happened in (and only that reason names a batch)' })
+export const creditNoteFromLossQuery = z.object({ woId: uuid }).strict()
+export const lossBatchesQuery = z.object({ customerId: uuid.optional() }).strict()
+export const creditNoteFromReturnQuery = z.object({ returnId: uuid }).strict()
 export const cancelNoteSchema = z.object({ reason: optText(1000) })
 
 export type CreditNoteListQuery = z.infer<typeof creditNoteListQuery>

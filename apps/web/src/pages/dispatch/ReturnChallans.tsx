@@ -1,6 +1,8 @@
 // Dispatch → Return Challans: every challan of material that went out as it is — the customer's material back
 // ("Jobwork In Issue": from a batch part-way, a store lot unworked, or rejected at the gate) and our own goods
 // sent as they are ("Delivery Challan", with their tax invoice). Print, e-way bill and billing from one list.
+// Money and goods that answer a challan: a debit note (to the supplier) or a credit note (to the customer, e.g. for
+// pieces we spoilt) is made from here and stays linked; replacement pieces the customer sent show here too.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -22,7 +24,9 @@ export default function ReturnChallans() {
   const [search, setSearch] = useState('')
   const [source, setSource] = useState<SourceKey>('ALL')
   const [billing, setBilling] = useState<MaterialReturnRow | null>(null)
-  const canBill = usePermissions().can('finance.edit')
+  const { can } = usePermissions()
+  const canBill = can('finance.edit')
+  const canDebit = can('procurement.edit')
   useEffect(() => { const t = setTimeout(() => setSearch(text.trim()), 300); return () => clearTimeout(t) }, [text])
   const { data, isLoading, error } = useQuery({ queryKey: ['material-returns', 'register', search], queryFn: () => productionApi.getMaterialReturns({ search: search || undefined }) })
   const all = data ?? []
@@ -65,6 +69,7 @@ export default function ReturnChallans() {
                 <th className="px-3 py-2 text-left font-medium">From</th>
                 <th className="px-3 py-2 text-right font-medium">Qty</th>
                 <th className="px-3 py-2 text-left font-medium">Billing</th>
+                <th className="px-3 py-2 text-left font-medium">Credit / debit · replacements</th>
                 <th className="px-3 py-2 text-right font-medium" />
               </tr>
             </thead>
@@ -93,10 +98,24 @@ export default function ReturnChallans() {
                     <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.qty}</td>
                     <td className="px-3 py-2 text-xs">
                       {r.invoiceNo ? <Link to="/dispatch/invoices" className="font-semibold text-emerald-700 hover:underline">Invoice {r.invoiceNo}</Link>
-                        : r.returnType === 'SUPPLIER' ? <span className="text-muted-foreground">Purchase return — debit note in Purchase → Debit Notes</span>
+                        : r.returnType === 'SUPPLIER' ? <span className="text-muted-foreground">Purchase return — money back by debit note</span>
                         : r.source !== 'WORK_ORDER' ? <span className="text-muted-foreground">Nothing to bill — no work was done</span>
                         : canBill ? <button type="button" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline" onClick={() => setBilling(r)}><Receipt className="h-3.5 w-3.5" />Bill work done</button>
                         : <span className="font-semibold text-amber-700">Work done not billed</span>}
+                    </td>
+                    <td className="px-3 py-2 text-xs">
+                      {/* What already answers this challan, then the button for the note still to make */}
+                      {(r.linkedNotes ?? []).map((n) => (
+                        <p key={n.noteNo}><Link to={n.kind === 'DEBIT' ? '/procurement/debit-notes' : '/dispatch/credit-notes'} className="font-mono text-primary hover:underline">{n.noteNo}</Link> · {n.kind === 'DEBIT' ? 'debit' : 'credit'} {n.qty}{n.status === 'DRAFT' ? ' (draft)' : ''}</p>
+                      ))}
+                      {(r.replacements ?? []).map((x) => <p key={x.receiptNo}>Replacement <span className="font-mono">{x.receiptNo}</span> · {x.qty} received</p>)}
+                      {r.returnType === 'SUPPLIER' && canDebit && (
+                        <Link to={`/procurement/debit-notes/new?returnId=${r.id}`} className="font-semibold text-primary hover:underline">Make debit note</Link>
+                      )}
+                      {/* Case 2: their own material goes back — only when we already billed that item is there anything to credit */}
+                      {r.returnType !== 'SUPPLIER' && r.source === 'WORK_ORDER' && canBill && r.invoiced && (
+                        <Link to={`/dispatch/credit-notes/new?materialReturnId=${r.id}`} className="font-semibold text-primary hover:underline" title="We already invoiced this item to the customer: credit the pieces that went back">Make credit note</Link>
+                      )}
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex flex-col items-end gap-1 text-xs">

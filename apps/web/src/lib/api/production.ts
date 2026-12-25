@@ -11,6 +11,11 @@ export interface MaterialReturnRow {
   id: string; returnNo: string; returnDate: string; qty: number; reason: string; vehicleNo: string | null; transporter: string | null; notes: string | null
   valuePerPiece: string; woId: string | null; itemLotId: string | null; customerId: string; customerName: string; itemId: string; itemCode: string; itemName: string
   unit: string | null; hsnCode: string | null; woNo: string | null; lotNo: string | null; lines: { stage: string; qty: number }[]
+  /** Debit / credit notes made from this challan (not cancelled), and replacement pieces the customer sent for it */
+  linkedNotes?: { noteNo: string; kind: 'DEBIT' | 'CREDIT'; status: string; qty: number }[]
+  replacements?: { receiptNo: string; qty: number }[]
+  /** Customer returns: that item was already invoiced to that customer (only then is a credit note possible) */
+  invoiced?: boolean
   receiptLineId: string | null; invoiceId: string | null; invoiceNo: string | null; itemType: string | null
   /** Where it came from: a batch part-way, a store lot unworked, rejected at the gate */
   source?: 'WORK_ORDER' | 'LOT' | 'INWARD_REJECT' | 'MATERIAL_LOT' | 'GRN_REJECT'; returnType?: 'CUSTOMER' | 'SUPPLIER'; receiptNo?: string | null
@@ -91,7 +96,7 @@ export const productionApi = {
   /** Return to customer: what can go back from the batch, stage by stage */
   getReturnStages: (woId: string): Promise<ReturnStages> => api.get(`/production/work-orders/${woId}/return-stages`).then((r) => r.data),
   returnToCustomer: (woId: string, data: unknown) => api.post(`/production/work-orders/${woId}/return-to-customer`, data).then((r) => r.data),
-  getMaterialReturns: (params: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; search?: string } = {}): Promise<MaterialReturnRow[]> =>
+  getMaterialReturns: (params: { woId?: string; itemLotId?: string; itemId?: string; customerId?: string; receiptLineId?: string; returnType?: 'CUSTOMER' | 'SUPPLIER'; search?: string } = {}): Promise<MaterialReturnRow[]> =>
     api.get('/production/material-returns', { params }).then((r) => r.data),
   getMaterialReturn: (id: string) => api.get(`/production/material-returns/${id}`).then((r) => r.data),
   /** null clears the machine / operator; omitted leaves it */

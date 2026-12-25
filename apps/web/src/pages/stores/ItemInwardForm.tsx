@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller, useFieldArray } from 'react-hook-form'
 import { Plus, Trash2 } from 'lucide-react'
 import { FormPage } from '@/components/shared/FormPage'
@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
-import { storesApi } from '@/lib/api'
+import { productionApi, storesApi } from '@/lib/api'
 import { cn, formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 import { todayISO } from '@/lib/dates'
@@ -29,11 +29,14 @@ type Form = {
   challanDate: string
   vehicleNo: string
   notes: string
+  /** Pieces sent to make up for ones we returned to this customer (our return challan) */
+  replacementForReturnId: string
   items: Line[]
 }
 
 const EMPTY_LINE: Line = { itemId: '', qtyOnChallan: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', storageLocation: '', supplierLotNo: '' }
 const today = () => todayISO()
+const NOT_REPLACEMENT = 'NONE'
 
 /** Items arriving on a challan: from a vendor (your own stock) or from a customer (job work, the customer's stock). */
 export default function ItemInwardForm() {
@@ -43,13 +46,19 @@ export default function ItemInwardForm() {
   const [picked, setPicked] = useState<Record<number, { unit: string; itemType: string; customerId?: string | null }>>({})
 
   const { register, handleSubmit, control, watch, setValue, formState: { errors } } = useForm<Form>({
-    defaultValues: { source: 'CUSTOMER', vendorId: '', customerId: '', challanNo: '', challanDate: today(), vehicleNo: '', notes: '', items: [{ ...EMPTY_LINE }] },
+    defaultValues: { source: 'CUSTOMER', vendorId: '', customerId: '', challanNo: '', challanDate: today(), vehicleNo: '', notes: '', replacementForReturnId: '', items: [{ ...EMPTY_LINE }] },
   })
   const { fields, append, remove } = useFieldArray({ control, name: 'items' })
   const source = watch('source')
   const customerId = watch('customerId')
   const lines = watch('items')
   const fromCustomer = source === 'CUSTOMER'
+  // Our return challans to this customer: the pieces they send may replace ones we sent back
+  const { data: returnsToCustomer } = useQuery({
+    queryKey: ['material-returns', 'to-customer', customerId],
+    enabled: fromCustomer && !!customerId,
+    queryFn: () => productionApi.getMaterialReturns({ customerId, returnType: 'CUSTOMER' }),
+  })
 
   const save = useMutation({
     mutationFn: (f: Form) => storesApi.receiveItems({
@@ -60,6 +69,7 @@ export default function ItemInwardForm() {
       challanDate: f.challanDate,
       vehicleNo: f.vehicleNo || null,
       notes: f.notes || null,
+      replacementForReturnId: fromCustomer && f.replacementForReturnId ? f.replacementForReturnId : null,
       items: f.items.map((l) => ({
         itemId: l.itemId,
         qtyReceived: l.qtyReceived,
@@ -139,6 +149,19 @@ export default function ItemInwardForm() {
             <FormField label="Notes">
               <Textarea {...register('notes')} rows={1} className="min-h-9 resize-y" placeholder="Anything the store should know about this delivery…" />
             </FormField>
+            {fromCustomer && !!returnsToCustomer?.length && (
+              <FormField label="Replacement for" className="lg:col-span-2" hint="Optional: these pieces make up for ones we sent back. They still get their own lot (own challan and heat).">
+                <Controller control={control} name="replacementForReturnId" render={({ field }) => (
+                  <Select value={field.value || NOT_REPLACEMENT} onValueChange={(v) => field.onChange(v === NOT_REPLACEMENT ? '' : v)}>
+                    <SelectTrigger aria-label="Replacement for"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NOT_REPLACEMENT}>Not a replacement</SelectItem>
+                      {returnsToCustomer.map((r) => <SelectItem key={r.id} value={r.id}>{r.returnNo} · {r.itemCode} · {r.qty} pcs · {r.reason}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )} />
+              </FormField>
+            )}
           </FormSectionPart>
         </FormSection>
 

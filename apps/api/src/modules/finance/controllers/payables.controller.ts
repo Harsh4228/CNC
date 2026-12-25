@@ -4,6 +4,7 @@
 // Money rules: ../billMoney.ts; the bill's money: ../vendorBillLedger.ts; line limits: ../vendorBillMaths.ts.
 import { Request, Response, NextFunction } from 'express'
 import { and, count, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm'
+import { absorbedOnGrLines } from '@/modules/stores/rejectScrap'
 import { db } from '@/config/database'
 import {
   vendorBills, vendorBillItems, vendorPayments, vendorCreditMoves, vendors, goodsReceipts, grItems, poItems, purchaseOrders,
@@ -23,6 +24,7 @@ import { balancePaise, paiseText, toPaise } from '../billMoney'
 import { billLineProblem, billTotals } from '../vendorBillMaths'
 import { billMoney, lockBill, recordBillPayment } from '../vendorBillLedger'
 import type { ApListQuery, CreateVendorBillInput, VendorPaymentInput } from '../finance.validation'
+import { debitedOnGrLines } from '@/modules/finance/returnNotes'
 
 const DAY_MS = 86_400_000
 const balanceSql = sql`(${vendorBills.totalAmount} - ${vendorBills.paidAmount} - ${vendorBills.debitedAmount} - ${vendorBills.adjustedAmount})`
@@ -68,12 +70,17 @@ const grLines = async (tx: Db, grId: string) => {
     .leftJoin(items, eq(grItems.itemId, items.id))
     .where(eq(grItems.grId, grId))
   const billed = await billedQtyOf(tx, lines.map(l => l.id))
+  // Rejected at the gate but not on any debit note yet: the bill form warns ("make a debit note")
+  const debited = await debitedOnGrLines(tx, lines.map(l => l.id))
+  const absorbed = await absorbedOnGrLines(tx, lines.map(l => l.id))
   return lines.map(l => {
     const billedQty = billed.get(l.id) ?? 0
+    // Kept as our scrap with the loss borne by us: nothing to debit for those
+    const rejectedNotDebited = Math.max(0, Math.round((Number(l.qtyRejected ?? 0) - (debited.get(l.id)?.qty ?? 0) - (absorbed.get(l.id) ?? 0)) * 1000) / 1000)
     return {
       id: l.id, poItemId: l.poItemId, materialId: l.materialId, itemId: l.itemId, unit: l.unit, hsnCode: l.itemHsn ?? null,
       description: [l.materialCode ?? l.itemCode, l.materialName ?? l.itemName ?? l.poDescription].filter(Boolean).join(' ') || 'Material',
-      qtyReceived: Number(l.qtyReceived), qtyRejected: Number(l.qtyRejected ?? 0), billedQty,
+      qtyReceived: Number(l.qtyReceived), qtyRejected: Number(l.qtyRejected ?? 0), rejectedNotDebited, billedQty,
       billableQty: Math.max(0, Math.round((Number(l.qtyReceived) - billedQty) * 1000) / 1000),
       unitPrice: l.unitPrice == null ? null : Number(l.unitPrice),
       taxPct: l.taxPct == null ? 18 : Number(l.taxPct),

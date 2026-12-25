@@ -1,6 +1,9 @@
 // Stores → Stock → Rejected: pieces / material rejected at goods receipt that are still lying with us. They never count
-// as stock (nothing can be issued or dispatched from them); each line goes back from here — to the customer (their
-// own material) or the supplier (bought) — on a return challan, partly or all at once.
+// as stock (nothing can be issued or dispatched from them). Each line is settled from here:
+// - bought from a supplier (case 1): send it back (return challan → debit note) OR keep it as our scrap (the vendor
+//   pays us back with a debit note, or we bear the loss);
+// - the customer's own material, their defect (case 2): back to the customer on a return challan;
+// - a batch's pieces we spoilt in our process (case 3): our scrap — "Pay customer back" opens the credit note.
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { SupplierReturnDialog, type SupplierReturnSource } from '@/components/stores/SupplierReturnDialog'
+import { KeepAsScrapDialog, type KeepAsScrapSource } from '@/components/stores/KeepAsScrapDialog'
+import { Recycle, Wallet } from 'lucide-react'
 import { usePermissions } from '@/hooks/usePermissions'
 import { productionApi, storesApi } from '@/lib/api'
 import { formatDate, formatQty } from '@/lib/utils'
@@ -22,6 +27,8 @@ type Row = {
   kind: 'ITEM' | 'MATERIAL' | 'BATCH'; lineId: string; code: string; name: string; unit: string | null
   partyName: string | null; toSupplier: boolean; receiptNo: string; challanNo: string | null; receivedAt: string
   reason: string | null; rejected: number; returned: number; pending: number; rejMaterial?: number; rejOther?: number
+  /** Kept as our scrap (case 1), and the help to fill the weight / scrap type */
+  scrapped?: number; kgPerUnit?: number | null; scrapTypeId?: string | null
 }
 const keyOf = (r: Row) => r.kind + r.lineId
 
@@ -35,7 +42,10 @@ const sendBack = async (r: Row, header: ReturnType<typeof returnHeaderBody>) => 
 }
 
 export function RejectedStockTab() {
-  const canReturn = usePermissions().can('stores.edit')
+  const { can } = usePermissions()
+  const canReturn = can('stores.edit')
+  const canPayBack = can('finance.edit')
+  const [keeping, setKeeping] = useState<KeepAsScrapSource | null>(null)
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [params] = useSearchParams()
@@ -83,7 +93,7 @@ export function RejectedStockTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Rejected when it arrived and still lying with us. Not stock — it cannot be issued or dispatched; it goes back on a return challan.</p>
+      <p className="text-sm text-muted-foreground">Rejected and still lying with us — not stock. The customer's material goes back on a return challan; goods we bought go back to the supplier or are kept as our scrap.</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border-2 border-red-300 bg-red-50 p-4 dark:bg-red-950/30"><p className="text-sm font-medium text-red-800 dark:text-red-200">Rejected pieces with us</p><p className="text-3xl font-bold tabular-nums text-red-700 dark:text-red-300">{pendingPcs}</p></div>
         <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 dark:bg-amber-950/30"><p className="text-sm font-medium text-amber-800 dark:text-amber-200">Lines to go back to customers</p><p className="text-3xl font-bold tabular-nums text-amber-700 dark:text-amber-300">{toCustomers}</p></div>
@@ -135,12 +145,29 @@ export function RejectedStockTab() {
                   <td className="px-3 py-2">{r.kind === 'BATCH' ? <span className="text-xs text-muted-foreground">Batch </span> : null}<span className="font-mono">{r.receiptNo}</span><p className="text-xs text-muted-foreground">{r.challanNo ? `Challan ${r.challanNo} · ` : ''}{formatDate(r.receivedAt)}</p></td>
                   <td className="px-3 py-2 text-xs">{r.reason ?? '—'}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{formatQty(r.rejected, r.unit ?? undefined)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-emerald-700">{formatQty(r.returned, r.unit ?? undefined)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-emerald-700">{formatQty(r.returned, r.unit ?? undefined)}
+                    {!!r.scrapped && <p className="text-xs text-muted-foreground">+ {formatQty(r.scrapped, r.unit ?? undefined)} kept as scrap</p>}</td>
                   <td className="px-3 py-2 text-right"><span className={`rounded-md px-2 py-1 text-base font-bold tabular-nums ${r.pending > 0 ? 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-200' : 'text-muted-foreground'}`}>{formatQty(r.pending, r.unit ?? undefined)}</span></td>
                   <td className="px-3 py-2 text-right">
                     {canReturn && r.pending > 0 && r.kind === 'BATCH' && (
                       <Button size="sm" variant="outline" onClick={() => { setPicked(new Set([keyOf(r)])); setBulkOpen(true) }}>
                         <Undo2 className="mr-1 h-3.5 w-3.5" />Return to customer
+                      </Button>
+                    )}
+                    {/* Case 3: pieces of their material we spoilt — we pay them back with a credit note */}
+                    {canPayBack && r.kind === 'BATCH' && !!r.rejOther && (
+                      <Button size="sm" variant="ghost" className="mt-1" title={`${r.rejOther} of their pieces were spoilt in our process: credit them the material value`}
+                        onClick={() => navigate(`/dispatch/credit-notes/new?lossWoId=${r.lineId}`)}>
+                        <Wallet className="mr-1 h-3.5 w-3.5" />Pay customer back
+                      </Button>
+                    )}
+                    {/* Case 1: goods we bought — keep them as our scrap instead of sending them back */}
+                    {canReturn && r.pending > 0 && r.toSupplier && r.kind !== 'BATCH' && (
+                      <Button size="sm" variant="ghost" className="mt-1" onClick={() => setKeeping({
+                        kind: r.kind as 'MATERIAL' | 'ITEM', lineId: r.lineId, label: `${r.code} rejected on ${r.receiptNo}`, partyName: r.partyName,
+                        max: r.pending, unit: r.unit, kgPerUnit: r.kgPerUnit ?? null, scrapTypeId: r.scrapTypeId ?? null,
+                      })}>
+                        <Recycle className="mr-1 h-3.5 w-3.5" />Keep as our scrap
                       </Button>
                     )}
                     {canReturn && r.pending > 0 && r.kind !== 'BATCH' && (
@@ -159,6 +186,7 @@ export function RejectedStockTab() {
         </div>
       )}
       <SupplierReturnDialog source={sending} onClose={() => setSending(null)} />
+      <KeepAsScrapDialog source={keeping} onClose={() => setKeeping(null)} />
       <Modal open={bulkOpen} onOpenChange={setBulkOpen} title={`Return ${chosen.reduce((s, r) => s + r.pending, 0)} rejected to ${chosen[0]?.toSupplier ? 'the supplier' : 'the customer'}`}
         description={chosen[0] ? `${chosen[0].partyName ?? ''} · one challan per line, all on this trip` : ''}
         footer={<>

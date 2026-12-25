@@ -8,10 +8,14 @@ import { vendors, items, materials } from './master.schema'
 import { invoices, invoiceItems } from './dispatch.schema'
 import { goodsReceipts, grItems } from './procurement.schema'
 import { vendorBills } from './billing.schema'
+import { materialReturns } from './materialReturn.schema'
+import { workOrders } from './production.schema'
 
 export const gstNoteStatusEnum = pgEnum('gst_note_status', ['DRAFT', 'ISSUED', 'CANCELLED'])
 export const creditNoteReasonEnum = pgEnum('credit_note_reason', [
   'GOODS_RETURNED', 'QUALITY_REJECTION', 'RATE_DIFFERENCE', 'DISCOUNT', 'SHORT_SUPPLY', 'OTHER',
+  /** We spoiled the customer's own material in our process (job work): we pay them back for it */
+  'MATERIAL_LOSS',
 ])
 export const debitNoteReasonEnum = pgEnum('debit_note_reason', [
   'GOODS_RETURNED', 'QUALITY_REJECTION', 'RATE_DIFFERENCE', 'SHORT_SUPPLY', 'OTHER',
@@ -26,6 +30,10 @@ export const creditNotes = pgTable('credit_notes', {
   customerId: uuid('customer_id').notNull().references(() => vendors.id),
   /** The customer return the goods came back on (Dispatch → Customer returns), when there is one */
   customerReturnId: uuid('customer_return_id'),
+  /** Made from our return challan of a batch's rejected pieces (job work: their material spoilt by us, sent back) */
+  materialReturnId: uuid('material_return_id').references(() => materialReturns.id),
+  /** MATERIAL_LOSS: the batch whose pieces of the customer's material we spoiled (never more pieces than that) */
+  lossForWoId: uuid('loss_for_wo_id').references(() => workOrders.id),
   noteDate: timestamp('note_date').notNull(),
   reason: creditNoteReasonEnum('reason').notNull(),
   subtotal: money('subtotal'),
@@ -50,6 +58,8 @@ export const creditNotes = pgTable('credit_notes', {
   invoiceIdx: index('credit_notes_invoice_idx').on(t.invoiceId),
   customerIdx: index('credit_notes_customer_idx').on(t.customerId),
   returnIdx: index('credit_notes_return_idx').on(t.customerReturnId),
+  materialReturnIdx: index('credit_notes_material_return_idx').on(t.materialReturnId),
+  lossWoIdx: index('credit_notes_loss_wo_idx').on(t.lossForWoId),
 }))
 
 export const creditNoteItems = pgTable('credit_note_items', {
@@ -81,6 +91,8 @@ export const debitNotes = pgTable('debit_notes', {
   vendorBillNo: varchar('vendor_bill_no', { length: 100 }),
   /** The vendor bill (Finance → Payables) it lowers once issued, when it is entered there */
   vendorBillId: uuid('vendor_bill_id').references(() => vendorBills.id),
+  /** Made from our return challan to the vendor (rejected at the gate, or a purchase return from stock) */
+  materialReturnId: uuid('material_return_id').references(() => materialReturns.id),
   noteDate: timestamp('note_date').notNull(),
   reason: debitNoteReasonEnum('reason').notNull(),
   subtotal: money('subtotal'),
@@ -99,6 +111,7 @@ export const debitNotes = pgTable('debit_notes', {
   vendorIdx: index('debit_notes_vendor_idx').on(t.vendorId),
   grIdx: index('debit_notes_gr_idx').on(t.grId),
   billIdx: index('debit_notes_vendor_bill_idx').on(t.vendorBillId),
+  materialReturnIdx: index('debit_notes_material_return_idx').on(t.materialReturnId),
 }))
 
 export const debitNoteItems = pgTable('debit_note_items', {

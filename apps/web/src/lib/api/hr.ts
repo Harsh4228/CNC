@@ -1,8 +1,3 @@
-/** GET/POST /hr/attendance/me */
-export interface MyAttendanceToday {
-  employee: { id: string; code: string; name: string }; today: string
-  state: 'none' | 'in' | 'done'; inTime: string | null; outTime: string | null; workedMin: number | null
-}
 // API calls: HR, attendance and salary. Import from '@/lib/api', not from this file.
 import api from './client'
 
@@ -80,10 +75,6 @@ export const hrApi = {
   saveAttendance: (data: { date: string; entries: AttendanceEntryInput[] }) =>
     api.put('/hr/attendance', data).then((r) => r.data),
   /** One person's marks for a month (the calendar view) */
-  /** The signed-in person's day, and their own check-in / check-out (with the device location when shared) */
-  getMyAttendance: (): Promise<MyAttendanceToday> => api.get('/hr/attendance/me').then((r) => r.data),
-  checkInOut: (data: { kind: 'in' | 'out'; lat: number | null; lng: number | null; accuracy: number | null }): Promise<MyAttendanceToday> =>
-    api.post('/hr/attendance/me', data).then((r) => r.data),
   getAttendanceEmployeeMonth: (employeeId: string, month: number, year: number) =>
     api.get('/hr/attendance/employee', { params: { employeeId, month, year } }).then((r) => r.data),
   getAttendanceSummary: (month: number, year: number) =>

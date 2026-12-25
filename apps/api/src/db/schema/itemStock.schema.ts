@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, uniqueIndex, index } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, index, uniqueIndex } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 import { items, vendors } from './master.schema'
 import { workOrders } from './production.schema'
@@ -23,12 +23,16 @@ export const itemReceipts = pgTable('item_receipts', {
   challanDate: timestamp('challan_date').notNull(),
   vehicleNo: varchar('vehicle_no', { length: 50 }),
   notes: text('notes'),
+  /** The customer sent these pieces to make up for ones we returned to them (our return challan, material_returns).
+   *  No foreign key: material_returns already depends on this schema file. The lot stays its own (own challan, heat). */
+  replacementForReturnId: uuid('replacement_for_return_id'),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (t) => ({
   // One sender cannot book the same challan number twice (case-insensitive)
   challanUnique: uniqueIndex('item_receipts_challan_uq')
     .on(t.source, sql`coalesce(${t.vendorId}, ${t.customerId})`, sql`lower(${t.challanNo})`),
+  replacementIdx: index('item_receipts_replacement_idx').on(t.replacementForReturnId),
 }))
 
 export const itemReceiptLines = pgTable('item_receipt_lines', {

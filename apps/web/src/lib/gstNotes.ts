@@ -7,13 +7,15 @@ export const CREDIT_REASONS = {
   RATE_DIFFERENCE: 'Rate difference (charged too much)',
   DISCOUNT: 'Discount after the sale',
   SHORT_SUPPLY: 'Short supply',
+  /** Case 3: job work — we spoilt the customer's own material in our process and pay them back for it */
+  MATERIAL_LOSS: 'Customer material we spoilt (pay them back)',
   OTHER: 'Other',
 } as const
 export type CreditReason = keyof typeof CREDIT_REASONS
 
 export const DEBIT_REASONS = {
   GOODS_RETURNED: 'Goods sent back to the vendor',
-  QUALITY_REJECTION: 'Rejected at incoming inspection',
+  QUALITY_REJECTION: 'Rejected at inspection (sent back or kept as our scrap)',
   RATE_DIFFERENCE: 'Vendor charged above the PO rate',
   SHORT_SUPPLY: 'Short supply',
   OTHER: 'Other',

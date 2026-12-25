@@ -2,8 +2,10 @@
 // rejected lines are filled in at the PO price — and add or change lines. Saved as a draft; issued from the list.
 // Picked against a vendor bill entered in Finance → Payables, the issued note lowers what we owe on that bill.
 // The server refuses debiting the same goods twice, more than the line is worth, or more than the bill.
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+// Opened from a return challan (?returnId=…): filled with the pieces sent back that are not debited yet, at the PO
+// price, with the receipt and the vendor's bill; the note stays linked to that challan.
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { FormPage } from '@/components/shared/FormPage'
@@ -40,6 +42,9 @@ const blankLine = (): Line => ({ key: `new-${++keySeq}`, grItemId: null, materia
 export default function DebitNoteForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const [params] = useSearchParams()
+  const returnId = params.get('returnId')
+  const [returnNo, setReturnNo] = useState<string | null>(null)
   const [vendorId, setVendorId] = useState('')
   const [grId, setGrId] = useState('')
   const [reason, setReason] = useState<DebitReason>('QUALITY_REJECTION')
@@ -79,6 +84,35 @@ export default function DebitNoteForm() {
       })))
     } catch (e) { toast({ title: 'Could not load the receipt', description: serverMessage(e), variant: 'destructive' }) }
   }
+  // Made from a return challan: fill everything from it once
+  useEffect(() => {
+    if (!returnId) return
+    procurementApi.getDebitNoteFromReturn(returnId).then((d) => {
+      setReturnNo(d.returnNo)
+      if (d.left <= 0) { setError(`${d.returnNo} is fully debited already`); return }
+      setVendorId(d.vendorId); setGrId(d.grId ?? ''); setVendorBillId(d.vendorBillId ?? ''); setReason(d.reason)
+      setNotes(`Goods sent back on ${d.returnNo}`)
+      setLines([{
+        key: 'from-return', grItemId: d.line.grItemId, materialId: d.line.materialId, itemId: d.line.itemId, description: d.line.description,
+        hsnCode: d.line.hsnCode ?? '', unit: d.line.unit ?? '', qty: String(d.line.qty), rate: String(d.line.unitPrice), taxPct: String(d.line.taxPct),
+      }])
+    }).catch((e) => setError(serverMessage(e)))
+  }, [returnId])
+  // Case 1: rejected goods we keep as our scrap, and the vendor pays us back (?rejectKind=&rejectLine=&qty=) — no goods go back
+  const rejectKind = params.get('rejectKind') as 'MATERIAL' | 'ITEM' | null
+  const rejectLine = params.get('rejectLine')
+  const rejectQty = Number(params.get('qty') ?? 0)
+  useEffect(() => {
+    if (!rejectKind || !rejectLine || !(rejectQty > 0)) return
+    procurementApi.getDebitNoteFromReject(rejectKind, rejectLine, rejectQty).then((d) => {
+      setVendorId(d.vendorId); setGrId(d.grId); setVendorBillId(d.vendorBillId ?? ''); setReason(d.reason)
+      setNotes(`${rejectQty} rejected at receipt on ${d.grnNo}, kept as our scrap — not sent back`)
+      setLines([{
+        key: 'from-reject', grItemId: d.line.grItemId, materialId: d.line.materialId, itemId: d.line.itemId, description: d.line.description,
+        hsnCode: d.line.hsnCode ?? '', unit: d.line.unit ?? '', qty: String(d.line.qty), rate: String(d.line.unitPrice), taxPct: String(d.line.taxPct),
+      }])
+    }).catch((e) => setError(serverMessage(e)))
+  }, [rejectKind, rejectLine, rejectQty])
   // The number this note will get (given on save)
   const nextNo = useQuery({ queryKey: ['next-number', 'DEBIT_NOTE'], queryFn: () => procurementApi.getNextNumber('DEBIT_NOTE'), refetchInterval: 30_000 })
   const setLine = (key: string, patch: Partial<Line>) => setLines(ls => ls.map(l => (l.key === key ? { ...l, ...patch } : l)))
@@ -90,7 +124,7 @@ export default function DebitNoteForm() {
     mutationFn: () => {
       if (!vendorId) throw new Error('Pick the vendor')
       return procurementApi.createDebitNote({
-        vendorId, grId: grId || null, reason, noteDate, vendorBillId: vendorBillId || null,
+        vendorId, grId: grId || null, reason, noteDate, vendorBillId: vendorBillId || null, materialReturnId: returnId,
         vendorBillNo: vendorBillId ? null : vendorBillNo || null, notes: notes || null,
         lines: lines.map(l => ({
           grItemId: l.grItemId, materialId: l.materialId, itemId: l.itemId, description: l.description,
@@ -109,7 +143,7 @@ export default function DebitNoteForm() {
   return (
     <FormPage
       title="New Debit Note"
-      description="Pick the vendor and, if it came from a receipt, the receipt. Saved as a draft; issue it from the list."
+      description={returnNo ? `Made from return challan ${returnNo}: the pieces sent back, at the PO price. Saved as a draft; issue it from the list.` : 'Pick the vendor and, if it came from a receipt, the receipt. Saved as a draft; issue it from the list.'}
       breadcrumbs={[{ label: 'Purchase' }, { label: 'Debit Notes', href: '/procurement/debit-notes' }, { label: 'New' }]}
       backTo="/procurement/debit-notes"
       onSubmit={(e) => { e.preventDefault(); setError(null); create.mutate() }}
@@ -122,10 +156,10 @@ export default function DebitNoteForm() {
         <FormSection label="Debit note details" strip={<NextNumber label="Debit note" value={nextNo.data?.next} loading={nextNo.isLoading} failed={nextNo.isError} />}>
           <FormSectionPart className="lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)]">
             <FormField label="Vendor" required>
-              <VendorCombobox value={vendorId} onChange={(id) => { setVendorId(id); setGrId(''); setVendorBillId('') }} addNew />
+              <VendorCombobox value={vendorId} onChange={(id) => { if (id === vendorId) return; setVendorId(id); setGrId(''); setVendorBillId('') }} addNew />
             </FormField>
             <FormField label="Goods receipt" hint={vendorId ? 'Optional: fills in the rejected lines at the PO price' : 'Pick the vendor first'}>
-              <Select value={grId || NO_GRN} onValueChange={(v) => { void pickGrn(v) }} disabled={!vendorId}>
+              <Select value={grId || NO_GRN} onValueChange={(v) => { if (v && v !== (grId || NO_GRN)) void pickGrn(v) }} disabled={!vendorId}>
                 <SelectTrigger aria-label="Goods receipt"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NO_GRN}>No receipt</SelectItem>

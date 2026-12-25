@@ -71,6 +71,38 @@ balance = total − paid − notes − adjusted
 - **Vendor credit**: a debit note on a paid bill leaves the vendor owing us. "Use or receive" on the payables page:
   take it off their next bill, or record them paying it back. Undo works like customer credit.
 
+## Notes made from return challans (goods and money linked)
+
+Code: `modules/finance/returnNotes.ts`. Shown on Dispatch → Return Challans ("Credit / debit · replacements").
+
+| Return challan | Note | Made from | Limit |
+|---|---|---|---|
+| To the vendor (rejected on a GRN, or a purchase return from a lot) | Debit note | "Make debit note" on the challan: the pieces left, at the PO price, with its goods receipt line and the vendor's open bill for that receipt | never more pieces than the challan sent back; the GRN-line and bill limits above still apply |
+| To the customer from a batch (their material, e.g. pieces we rejected in machining) | Credit note | "Make credit note" on the challan: that customer's sent invoices with the item; the item's line ticked with the pieces left | that item only, same customer, never more pieces than went back |
+
+- Drafts count against the limit; cancelled notes free it. A note made from a challan keeps `material_return_id`.
+- Replacement pieces the customer sends: Stores → Item inward, "Replacement for" = our return challan
+  (`item_receipts.replacement_for_return_id`). They still get their own lot (own challan, own heat).
+- New vendor bill for a receipt with rejected goods not on any debit note yet: the form warns to make one, because
+  the bill counts everything received until a debit note takes the rejected goods off.
+
+## Rejected goods: the three cases
+
+| Case | Whose goods, whose fault | Goods | Money | Where |
+|---|---|---|---|---|
+| 1 | Bought by us, vendor's defect | Back to vendor (return challan) **or** kept as our scrap | Debit note to the vendor, or we bear the loss | Stores → Stock → Rejected: Return to supplier / Keep as our scrap |
+| 2 | Customer's material, their defect | Back to the customer (return challan) | Usually none; credit note only if the item was invoiced | Rejected tab / batch → Return to customer |
+| 3 | Customer's material, spoilt by us | Our scrap (batch rejection scrap) | Credit note, reason "Customer material we spoilt", tied to the batch | Rejected tab → Pay customer back, or Credit note → that reason |
+
+- Customer's fault or ours is decided by the reject reason's **category** in Master → Reject reasons (MATERIAL… = customer's).
+- Kept as scrap: `reject_scraps` (rejected − returned − kept as scrap = still with us). Loss borne by us is left out of
+  the vendor bill's "rejected but not debited" warning.
+- Spoilt material: never more pieces than were spoilt in that batch (drafts count). A credit note cannot exceed the
+  invoice line: any rest is settled by payment. No invoice for that item yet: make the note once it is invoiced, or
+  settle by payment (the batch stays listed until paid back).
+- Receive Goods (GRN): on a PO = our purchase; a job-work item without a PO = the customer's material. Stores → Item
+  inward has an explicit customer / vendor choice.
+
 ## Tally export (Finance → Tally export)
 
 | Tick | Voucher | Lines |

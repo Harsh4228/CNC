@@ -97,17 +97,16 @@ export default function Attendance() {
   const editable = canEdit('hr')
   const [importing, setImporting] = useState(false)
   // The open view and the person on the calendar live in the address (?view=…&employee=…): refresh, back and the
-  // app's tab bar keep them. Calendar opens first, on the signed-in person (else the first employee).
+  // app's tab bar keep them. Calendar opens first, on the first employee.
   const [params, setParams] = useSearchParams()
   const view = ['calendar', 'day', 'month'].includes(params.get('view') ?? '') ? params.get('view') as string : 'calendar'
   const setParam = (patch: Record<string, string>) => setParams((p) => { const n = new URLSearchParams(p); for (const [k, v] of Object.entries(patch)) { if (v) n.set(k, v); else n.delete(k) } return n }, { replace: true })
   const setTab = (v: string) => setParam({ view: v })
-  const { data: me } = useQuery({ queryKey: ['my-attendance'], retry: false, staleTime: 60_000, queryFn: () => hrApi.getMyAttendance() })
   const { data: firstEmployee } = useQuery({
-    queryKey: ['hr-employees-first'], enabled: !params.get('employee') && me === undefined, staleTime: 5 * 60_000,
+    queryKey: ['hr-employees-first'], enabled: !params.get('employee'), staleTime: 5 * 60_000,
     queryFn: () => hrApi.getEmployees({ page: 1, pageSize: 1 }).then((r: { items?: { id: string }[] }) => r.items?.[0]?.id ?? ''),
   })
-  const calendarFor = params.get('employee') || me?.employee.id || firstEmployee || ''
+  const calendarFor = params.get('employee') || firstEmployee || ''
   const setCalendarFor = (id: string) => setParam({ employee: id })
   return (
     <div className="space-y-6">

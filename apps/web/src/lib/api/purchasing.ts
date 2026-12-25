@@ -78,6 +78,17 @@ export const procurementApi = {
   /** The vendor's bills (Finance → Payables) a debit note can lower, with room left for notes */
   getDebitableBills: (vendorId: string): Promise<{ id: string; billNo: string; vendorBillNo: string; billDate: string; status: string; totalAmount: string; balanceDue: number; debitRoom: number }[]> =>
     api.get('/procurement/debit-notes/vendor-bills', { params: { vendorId } }).then((r) => r.data),
+  /** A debit note filled from our return challan to the vendor (pieces left to debit, PO price, the receipt and bill) */
+  /** Case 1: debit note for rejected goods we keep as scrap (no goods go back): filled from the GRN line */
+  getDebitNoteFromReject: (kind: 'MATERIAL' | 'ITEM', lineId: string, qty: number): Promise<{
+    vendorId: string; grId: string; grnNo: string; vendorBillId: string | null; vendorBillNo: string | null; reason: 'QUALITY_REJECTION'
+    line: { grItemId: string; materialId: string | null; itemId: string | null; description: string; hsnCode: string | null; unit: string | null; qty: number; unitPrice: number; taxPct: number }
+  }> => api.get('/procurement/debit-notes/from-reject', { params: { kind, lineId, qty } }).then((r) => r.data),
+  getDebitNoteFromReturn: (returnId: string): Promise<{
+    returnId: string; returnNo: string; vendorId: string; returned: number; left: number; grId: string | null
+    vendorBillId: string | null; vendorBillNo: string | null; reason: 'GOODS_RETURNED' | 'QUALITY_REJECTION'
+    line: { grItemId: string | null; materialId: string | null; itemId: string | null; description: string; hsnCode: string | null; unit: string | null; qty: number; unitPrice: number; taxPct: number }
+  }> => api.get('/procurement/debit-notes/from-return', { params: { returnId } }).then((r) => r.data),
   getDebitableGrnLines: (grId: string) =>
     api.get('/procurement/debit-notes/grn-lines', { params: { grId } }).then((r) => r.data),
   createDebitNote: (data: unknown) =>
@@ -135,6 +146,9 @@ export const storesApi = {
   returnInwardRejects: (receiptLineId: string, data: unknown) => api.post(`/stores/item-receipt-lines/${receiptLineId}/return-rejected`, data).then((r) => r.data),
   /** The customer's stock, never issued, back to the customer (return challan) */
   /** Rejected at goods receipt and still with us (all: also those fully returned) */
+  /** Case 1: bought goods rejected at receipt kept as our scrap (debitVendor: the vendor still pays us back) */
+  keepRejectAsScrap: (data: { kind: 'MATERIAL' | 'ITEM'; lineId: string; qty: number; qtyKg: number; scrapTypeId: string; debitVendor: boolean; notes?: string }) =>
+    api.post('/stores/rejected-stock/keep-as-scrap', data).then((r) => r.data as { id: string; label: string; qty: number; qtyKg: number; debitVendor: boolean }),
   getRejectedStock: (all = false) => api.get('/stores/rejected-stock', { params: all ? { all: '1' } : {} }).then((r) => r.data),
   /** Purchase return: raw material back to the supplier, from a lot or a GRN line's rejected quantity */
   returnMaterialLotToSupplier: (lotId: string, data: unknown) => api.post(`/stores/material-lots/${lotId}/return-to-supplier`, data).then((r) => r.data),

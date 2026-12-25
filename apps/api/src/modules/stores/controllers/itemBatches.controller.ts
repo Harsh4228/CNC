@@ -4,6 +4,7 @@
 // challans to vendors, finished goods, the dispatch notes and invoices it went out on, and the return challans.
 import { Request, Response, NextFunction } from 'express'
 import { sql } from 'drizzle-orm'
+import { customerFaultSql } from '@/modules/production/customerFault'
 import { db } from '@/config/database'
 import { success } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
@@ -48,8 +49,8 @@ export const itemBatchesController = {
                   'total', count(*),
                   'ok', count(*) filter (where pp.status = 'OK'),
                   'open', count(*) filter (where pp.status in ('IN_PROCESS', 'REWORK')),
-                  'rejectedMaterial', count(*) filter (where pp.status in ('REJECTED', 'SCRAPPED') and upper(coalesce(pp.reject_reason, '')) like 'MATERIAL%'),
-                  'rejectedOther', count(*) filter (where pp.status in ('REJECTED', 'SCRAPPED') and upper(coalesce(pp.reject_reason, '')) not like 'MATERIAL%'),
+                  'rejectedMaterial', count(*) filter (where pp.status in ('REJECTED', 'SCRAPPED') and ${customerFaultSql('pp.reject_reason')}),
+                  'rejectedOther', count(*) filter (where pp.status in ('REJECTED', 'SCRAPPED') and not ${customerFaultSql('pp.reject_reason')}),
                   'returned', count(*) filter (where pp.status = 'RETURNED' or (pp.status in ('REJECTED', 'SCRAPPED') and pp.return_id is not null)),
                   'atVendor', (select count(distinct po.piece_id) from piece_operations po join production_pieces p2 on p2.id = po.piece_id join production_lots l2 on l2.id = p2.lot_id where l2.wo_id = w.id and po.status = 'AT_VENDOR'))
                 from production_pieces pp join production_lots pl on pl.id = pp.lot_id where pl.wo_id = w.id) as pieces,

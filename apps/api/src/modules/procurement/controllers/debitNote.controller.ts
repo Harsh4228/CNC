@@ -28,6 +28,7 @@ import { toPaise } from '@/modules/finance/billMoney'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { money, num, pageOf, whereOf } from '@/modules/dispatch/dispatch.helpers'
 import type { CreateDebitNote, DebitNoteListQuery } from '../procurement.validation'
+import { assertReturnDebit, debitDraftForReturn, debitDraftForReject, debitedOnGrLines } from '@/modules/finance/returnNotes'
 
 const header = {
   id: debitNotes.id, noteNo: debitNotes.noteNo, vendorId: debitNotes.vendorId, grId: debitNotes.grId,
@@ -43,19 +44,6 @@ export const isInterState = (ourGstin: string | null, vendorGstin: string | null
   const a = gstStateCode(ourGstin)
   const b = gstStateCode(vendorGstin)
   return !!a && !!b && a !== b
-}
-
-/** What other debit notes that are not cancelled already take from these goods receipt lines */
-const debitedOnGrLines = async (tx: Db, grItemIds: string[]) => {
-  if (!grItemIds.length) return new Map<string, { qty: number; amount: number }>()
-  const rows = await tx.select({
-    grItemId: debitNoteItems.grItemId,
-    goodsQty: sql<string>`coalesce(sum(${debitNoteItems.qty}) filter (where ${debitNotes.reason} in ('GOODS_RETURNED', 'QUALITY_REJECTION', 'SHORT_SUPPLY')), 0)`,
-    amount: sql<string>`coalesce(sum(${debitNoteItems.amount}), 0)`,
-  }).from(debitNoteItems).innerJoin(debitNotes, eq(debitNoteItems.debitNoteId, debitNotes.id))
-    .where(and(inArray(debitNoteItems.grItemId, grItemIds), ne(debitNotes.status, 'CANCELLED')))
-    .groupBy(debitNoteItems.grItemId)
-  return new Map(rows.map(r => [r.grItemId as string, { qty: Number(r.goodsQty), amount: Number(r.amount) }]))
 }
 
 export const debitNoteController = {
@@ -90,6 +78,16 @@ export const debitNoteController = {
       const t = Number(total)
       success(res, { items: rows, total: t, page, pageSize, limit: pageSize, totalPages: Math.ceil(t / pageSize) })
     } catch (err) { next(err) }
+  },
+
+  /** GET /debit-notes/from-return?returnId= — the form filled from our return challan to the vendor */
+  fromReturn: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await debitDraftForReturn(String(req.query.returnId))) } catch (err) { next(err) }
+  },
+
+  /** GET /debit-notes/from-reject?kind=&lineId=&qty= — case 1: rejected goods we keep as scrap, the vendor pays us back */
+  fromReject: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await debitDraftForReject(req.query.kind as 'MATERIAL' | 'ITEM', String(req.query.lineId), Number(req.query.qty))) } catch (err) { next(err) }
   },
 
   /** GET /debit-notes/grn-lines?grId= — the receipt's lines; rejected quantity at the PO price is the suggestion */
@@ -179,6 +177,10 @@ export const debitNoteController = {
             if (problem) throw new AppError(problem, 400)
           }
         }
+        // Made from a return challan: that vendor's return, a goods reason, never more than went back
+        if (data.materialReturnId) {
+          await assertReturnDebit(tx, { returnId: data.materialReturnId, vendorId: vendor.id, reason: data.reason, qty: data.lines.reduce((sum, l) => sum + l.qty, 0) })
+        }
         const lines = data.lines.map(l => ({ ...l, taxPct: l.taxPct }))
         const totals = noteTotals(lines, isInterState((await companyDetails()).gstNumber, vendor.gstNumber))
         // Against a vendor bill: the vendor's, not cancelled, and all its notes within its total
@@ -196,6 +198,7 @@ export const debitNoteController = {
         const noteNo = await generateNumber('DEBIT_NOTE', tx)
         const [note] = await tx.insert(debitNotes).values({
           noteNo, vendorId: vendor.id, grId: data.grId ?? null, vendorBillNo, vendorBillId: data.vendorBillId ?? null,
+          materialReturnId: data.materialReturnId ?? null,
           noteDate: data.noteDate ?? new Date(), reason: data.reason,
           subtotal: money(totals.subtotal), taxAmount: money(totals.taxAmount), cgstAmount: money(totals.cgst),
           sgstAmount: money(totals.sgst), igstAmount: money(totals.igst), totalAmount: money(totals.totalAmount),

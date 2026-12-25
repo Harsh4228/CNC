@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Clock, MapPin } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EmployeeCombobox } from '@/components/shared/EmployeeCombobox'
 import { MachineLoader } from '@/components/shared/MachineLoader'
@@ -13,9 +13,8 @@ import { hrApi, type AttendanceStatus } from '@/lib/api'
 import { errorText } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
-interface Where { lat: number; lng: number; accuracyM: number | null }
-interface DayMark { date: string; status: AttendanceStatus; inTime: string | null; outTime: string | null; overtimeMin: number; notes: string | null; source?: string; inWhere?: Where | null; outWhere?: Where | null }
-interface MonthData { month: number; year: number; today: string; employee: { id: string; code: string; name: string }; days: DayMark[]; seesWhere?: boolean }
+interface DayMark { date: string; status: AttendanceStatus; inTime: string | null; outTime: string | null; overtimeMin: number; notes: string | null; source?: string }
+interface MonthData { month: number; year: number; today: string; employee: { id: string; code: string; name: string }; days: DayMark[] }
 
 /** How each mark looks: the day's fill, its label and the short code of the legend */
 const MARKS: Record<AttendanceStatus, { label: string; code: string; cell: string; text: string; dot: string }> = {
@@ -158,9 +157,6 @@ export function AttendanceCalendar({ employeeId: chosen, onEmployeeChange, fixed
                   <Detail label="Out" mono>{selected?.outTime ?? (selected?.inTime && picked === data?.today ? 'Still in' : '—')}</Detail>
                   <Detail label="Worked" mono>{selected && minutesBetween(selected.inTime, selected.outTime) !== null ? hoursLabel(minutesBetween(selected.inTime, selected.outTime) as number) : '—'}</Detail>
                   <Detail label="Overtime" mono>{selected?.overtimeMin ? hoursLabel(selected.overtimeMin) : '—'}</Detail>
-                  {selected?.source === 'SELF' && <Detail label="Marked by">Self check-in</Detail>}
-                  {data?.seesWhere && selected?.source === 'SELF' && <Detail label="Checked in from"><WhereLink where={selected.inWhere} /></Detail>}
-                  {data?.seesWhere && selected?.source === 'SELF' && selected.outTime && <Detail label="Checked out from"><WhereLink where={selected.outWhere} /></Detail>}
                   {selected?.notes && <div className="col-span-full"><Detail label="Note">{selected.notes}</Detail></div>}
                   {!selected && <p className="col-span-full text-muted-foreground">No mark for this day. Set it in the Day register.</p>}
                 </div>
@@ -179,18 +175,5 @@ function Detail({ label, mono = false, children }: { label: string; mono?: boole
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className={mono ? 'font-mono' : ''}>{children}</span>
     </div>
-  )
-}
-
-/** A check-in point as a map link (opens in a new tab), with the GPS accuracy; "Not shared" when none */
-function WhereLink({ where }: { where?: Where | null }) {
-  if (!where) return <span className="text-muted-foreground">Not shared</span>
-  return (
-    <a className="inline-flex items-center gap-1 text-primary hover:underline" target="_blank" rel="noopener noreferrer"
-      href={`https://www.google.com/maps?q=${where.lat},${where.lng}`}>
-      <MapPin className="h-3.5 w-3.5" />
-      <span className="font-mono text-xs">{where.lat.toFixed(5)}, {where.lng.toFixed(5)}</span>
-      {where.accuracyM !== null && <span className="text-xs text-muted-foreground">±{where.accuracyM} m</span>}
-    </a>
   )
 }

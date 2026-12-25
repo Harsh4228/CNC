@@ -166,6 +166,9 @@ export const debitNoteListQuery = listQueryWith({
   vendorId: uuid.optional(),
 })
 export const debitNoteGrnQuery = z.object({ grId: uuid })
+/** Case 1: debit note for rejected goods kept as our scrap */
+export const noteFromRejectQuery = z.object({ kind: z.enum(['MATERIAL', 'ITEM']), lineId: uuid, qty: z.coerce.number().positive().max(1e9) }).strict()
+export const noteFromReturnQuery = z.object({ returnId: uuid }).strict()
 export const debitNoteVendorBillsQuery = z.object({ vendorId: uuid }).strict()
 export const createDebitNoteSchema = z.object({
   vendorId: uuid,
@@ -173,6 +176,8 @@ export const createDebitNoteSchema = z.object({
   vendorBillNo: optText(100),
   /** The vendor bill (Finance → Payables) this note lowers once issued */
   vendorBillId: optUuid.optional(),
+  /** Made from our return challan to this vendor: the note can never debit more pieces than went back */
+  materialReturnId: optUuid.optional(),
   noteDate: optDate,
   reason: z.enum(['GOODS_RETURNED', 'QUALITY_REJECTION', 'RATE_DIFFERENCE', 'SHORT_SUPPLY', 'OTHER']),
   notes: optText(2000),

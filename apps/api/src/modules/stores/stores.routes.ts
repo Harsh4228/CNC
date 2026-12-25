@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { returnFromLotBody } from '@/modules/production/tasks.validation'
 import { itemBatchesController } from './controllers/itemBatches.controller'
 import { rejectedStockController } from './rejectedStock'
+import { keepRejectAsScrapSchema, rejectScrapController } from './rejectScrap'
 import { materialReturnController } from '@/modules/production/controllers/materialReturn.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
@@ -92,6 +93,8 @@ router.post('/item-issues/return', storeKeepers, validate({ body: returnItemSche
 // The customer's stock, never issued, back to the customer (return challan)
 // Rejected at goods receipt and still with us (not stock): returned to the customer / supplier from Stock → Rejected
 router.get('/rejected-stock', staff, validate({ query: z.object({ all: z.enum(['0', '1']).optional() }) }), rejectedStockController.list)
+// Case 1: bought goods rejected at receipt kept as our scrap (vendor debited, or the loss is ours)
+router.post('/rejected-stock/keep-as-scrap', storeKeepers, validate({ body: keepRejectAsScrapSchema }), rejectScrapController.keep)
 // Purchase return: our bought raw material back to the supplier (accepted stock, or what the GRN rejected)
 router.post('/material-lots/:id/return-to-supplier', storeKeepers, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.materialLotToSupplier)
 router.post('/gr-items/:id/return-rejected', storeKeepers, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.grnRejectsToSupplier)

@@ -69,3 +69,26 @@ export const scrapSales = pgTable('scrap_sales', {
 export type ScrapType = typeof scrapTypes.$inferSelect
 export type ScrapSale = typeof scrapSales.$inferSelect
 export type ScrapLedgerRow = typeof scrapLedger.$inferSelect
+
+/**
+ * Goods we bought that were rejected at goods receipt and that we KEEP as our scrap instead of sending them back
+ * (Stores → Stock → Rejected → Keep as our scrap). One of grItemId (raw material on a GRN) / receiptLineId (a bought
+ * item line). debitVendor: the vendor still pays for them (a debit note follows) or we bear the loss.
+ * Rejected − sent back − kept as scrap = still lying with us.
+ */
+export const rejectScraps = pgTable('reject_scraps', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  grItemId: uuid('gr_item_id'),
+  receiptLineId: uuid('receipt_line_id'),
+  qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
+  qtyKg: numeric('qty_kg', { precision: 12, scale: 3 }).notNull(),
+  scrapTypeId: uuid('scrap_type_id').notNull().references(() => scrapTypes.id),
+  scrapLedgerId: uuid('scrap_ledger_id').notNull().references(() => scrapLedger.id),
+  debitVendor: boolean('debit_vendor').notNull(),
+  notes: text('notes'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  grItemIdx: index('reject_scraps_gr_item_idx').on(t.grItemId),
+  receiptLineIdx: index('reject_scraps_receipt_line_idx').on(t.receiptLineId),
+}))
