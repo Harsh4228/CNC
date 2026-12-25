@@ -51,7 +51,7 @@ const num = (v: unknown) => Number(v || 0) || 0
 const round2 = (n: number) => Math.round(n * 100) / 100
 /** A row nobody touched: skipped on save instead of refused */
 const isBlank = (l?: Line) => !l || (!l.itemId && !l.materialId && !l.description.trim() && !l.qty && !l.unitPrice)
-/** Unit of the line's quantity: items are counted in pieces, materials in their own unit, services have none */
+/** The picked material's unit (and weight of one piece): the quantity is in it; items are pcs, services have none */
 type Picked = { unit: string; weightPerPieceKg?: string | null }
 
 export default function PurchaseOrderForm() {

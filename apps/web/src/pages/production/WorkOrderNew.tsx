@@ -98,7 +98,7 @@ export default function WorkOrderNew() {
   const [lotNo, setLotNo] = useState('')
   const [touchedQty, setTouchedQty] = useState(false)
   // Take the pieces from a stock lot of the item (Stores → Stock → Items → Make batch, here on the Batches page)
-  const [fromLotId, setFromLotId] = useState(params.get('fromLot') ?? '')
+  const [fromLotId, setFromLotId] = useState('')
   // Two ways in: "New WO" (?mode absent) is the work order as before; "New batch" (?mode=stock) makes the batch from a
   // stock lot of the item — the same as Stores → Stock → Items → Make batch
   const fromStock = params.get('mode') === 'stock'

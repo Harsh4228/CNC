@@ -143,10 +143,10 @@ export default function RFQForm() {
                             <ItemCombobox addNew value={f.value} placeholder="Search part..."
                               onChange={(id, row) => {
                                 f.onChange(id)
-                                const r = row as { drawingNo?: string | null; customerId?: string | null; customer?: { name?: string } | null; customerName?: string | null; status?: string | null } | undefined
+                                const r = row as { drawingNo?: string | null; customerId?: string | null; customer?: { name?: string } | null; status?: string | null } | undefined
                                 setValue(`items.${i}.drawingNo`, r?.drawingNo ?? '')
                                 setValue(`items.${i}.itemCustomerId`, r?.customerId ?? '')
-                                setValue(`items.${i}.itemCustomerName`, r?.customer?.name ?? r?.customerName ?? '')
+                                setValue(`items.${i}.itemCustomerName`, r?.customer?.name ?? '')
                                 setValue(`items.${i}.itemStatus`, r?.status ?? '')
                               }} />
                           )}
