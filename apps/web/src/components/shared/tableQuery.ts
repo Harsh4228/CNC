@@ -31,6 +31,8 @@ declare module '@tanstack/react-table' {
     filterType?: TableFilterType
     filterOptions?: { label: string; value: string }[]
     csvValue?: (row: TData, value: TValue) => unknown
+    /** `actions` column merged beside the edit pencil: px its buttons need (default: one ⋯ / icon button) */
+    actionsWidth?: number
   }
 }
 

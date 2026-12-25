@@ -181,14 +181,17 @@ export const salesOrderController = {
 
       const soNo = await generateNumber('SALES_ORDER')
       const { items: lineItems, ...soData } = data
-      const [so] = await db.insert(salesOrders).values({
-        ...soData,
-        soNo,
-        createdBy,
-        soDate: soData.soDate ?? new Date(),
-      }).returning({ id: salesOrders.id, soNo: salesOrders.soNo, status: salesOrders.status })
-
-      if (lineItems?.length) await db.insert(soItems).values(lineItems.map(i => ({ ...i, soId: so.id })))
+      // Header and lines in one transaction: a failed line leaves no order without its lines
+      const so = await db.transaction(async (tx) => {
+        const [created] = await tx.insert(salesOrders).values({
+          ...soData,
+          soNo,
+          createdBy,
+          soDate: soData.soDate ?? new Date(),
+        }).returning({ id: salesOrders.id, soNo: salesOrders.soNo, status: salesOrders.status })
+        if (lineItems?.length) await tx.insert(soItems).values(lineItems.map(i => ({ ...i, soId: created.id })))
+        return created
+      })
       success(res, so, 'Sales order created', 201)
     } catch (err) { next(err) }
   },

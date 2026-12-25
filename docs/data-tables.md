@@ -107,6 +107,9 @@ A list whose rows can be edited passes `onEdit`; the table then shows an **Actio
   column disappears. The server still checks permission; the button is not security.
 - **One button per action**: when a list has the pencil, its `⋯` row menu (`DropdownMenu` in an `id: 'actions'`
   column) must **not** also contain "Edit". The menu keeps the other actions (View, Deactivate, Reset PIN...).
+- The `actions` column moves into the Action column right after the pencil. With only a `⋯` it needs nothing more;
+  when it holds a wider button (e.g. Drawings' "Approve" beside the `⋯`), give it `meta: { actionsWidth: <px of
+  those buttons> }`, so the Action column is made wide enough and the button does not spill over the next column.
 - The pencil does not trigger `onRowClick` (buttons are excluded from row clicks).
 - Lists wired today: Users, Vendors, Operations, Cost heads, Gauges, Routings, Employees, Drawings, Job work,
   Fixtures. Other lists open the record on row click and have no edit action in the list.

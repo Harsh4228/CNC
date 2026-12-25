@@ -301,7 +301,9 @@ export function DataTable<TData, TValue = unknown>({
   // the pencil: one action column per table, not "Action" at the start and "Actions" at the end
   const mergedActions = onEdit ? visibleColumns.find((c) => c.id === 'actions') : undefined
   const shownColumns = mergedActions ? visibleColumns.filter((c) => c !== mergedActions) : visibleColumns
-  const EDIT_COL = mergedActions ? 104 : 68
+  // Pencil alone: 68 px. With the page's row buttons merged in: cell padding + pencil + gap (60 px) plus their width —
+  // `meta.actionsWidth` of the `actions` column when its buttons are wider (e.g. "Approve" beside the ⋯), else one icon (44 px)
+  const EDIT_COL = mergedActions ? 60 + (mergedActions.columnDef.meta?.actionsWidth ?? 44) : 68
   const tableWidth = shownColumns.reduce((sum, c) => sum + columnWidth(c), 0) + (selectionEnabled ? 48 : 0) + (onEdit ? EDIT_COL : 0)
   // Spare width (table narrower than its box) goes to the text columns only. Icon / action columns (no header text
   // or not resizable), the checkbox and pencil columns, and columns someone resized keep their width; otherwise

@@ -142,10 +142,16 @@ export const assertNotLocked = (task: Task, rows: TaskPiece[], pieceIds: string[
 
 export type WoMode = 'tasks' | 'legacy'
 
-/** 'legacy' = released before tasks existed (job cards, no tasks): the old job-card screens and flows apply. */
+/**
+ * 'legacy' = released before tasks existed (job cards, no tasks): the old job-card screens and flows apply.
+ * A PLANNED batch is never legacy: New WO / New batch create its job cards (the chosen operations) at once, and its
+ * tasks come at release — it must show the batch board with Release, not the old job-card page.
+ */
 export const workOrderMode = async (woId: string, tx: Db = db): Promise<WoMode> => {
   const [t] = await tx.select({ id: lotTasks.id }).from(lotTasks).where(eq(lotTasks.woId, woId)).limit(1)
   if (t) return 'tasks'
+  const [wo] = await tx.select({ status: workOrders.status }).from(workOrders).where(eq(workOrders.id, woId)).limit(1)
+  if (wo?.status === 'PLANNED') return 'tasks'
   const [jc] = await tx.select({ id: jobCards.id }).from(jobCards).where(eq(jobCards.woId, woId)).limit(1)
   return jc ? 'legacy' : 'tasks'
 }
