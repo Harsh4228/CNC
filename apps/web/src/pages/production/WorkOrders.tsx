@@ -5,7 +5,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, AlertTriangle, Search, ChevronLeft, ChevronRight, CalendarDays, Factory, Clock, Clipboard } from 'lucide-react'
+import { Plus, PackageOpen, AlertTriangle, Search, ChevronLeft, ChevronRight, CalendarDays, Factory, Clock, Clipboard } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
@@ -77,7 +77,13 @@ export default function WorkOrders() {
         title="Batches"
         description="Items with batches — open an item to see its batches, running first"
         breadcrumbs={[{ label: 'Production' }, { label: 'Batches' }]}
-        actions={canEdit ? <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button> : undefined}
+        actions={canEdit ? (
+          // New WO: the work order as before. New batch: made from a stock lot (as Stores → Stock → Items → Make batch)
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => navigate('/production/work-orders/new?mode=stock')}><PackageOpen className="mr-2 h-4 w-4" />New batch</Button>
+            <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button>
+          </div>
+        ) : undefined}
       />
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
@@ -110,7 +116,7 @@ export default function WorkOrders() {
         </div>
       ) : rows.length === 0 ? (
         <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {status === 'ALL' && !query.search ? 'No batches yet. Click "New WO" to plan one.' : 'No batch matches.'}
+          {status === 'ALL' && !query.search ? 'No batches yet. Press "New WO" to plan one, or "New batch" to make one from stock.' : 'No batch matches.'}
         </p>
       ) : (
         <div className="divide-y rounded-lg border bg-card">

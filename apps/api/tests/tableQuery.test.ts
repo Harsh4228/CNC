@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { asc, count, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pg-proxy'
-import { pgTable, uuid, text, numeric, timestamp, boolean } from 'drizzle-orm/pg-core'
+import { pgTable, pgEnum, uuid, text, numeric, timestamp, boolean } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import {
   compileTableQuery, tableColumns, tableQueryFor, tableQueryParam, type TableQuery,
@@ -131,12 +131,26 @@ describe('whole-dataset parameterized SQL', () => {
   })
 })
 
+describe('filter field capabilities', () => {
+  test('each column reports its kind; enum columns list their values for the Filters button', () => {
+    const status = pgEnum('table_query_test_status', ['OPEN', 'CLOSED'])
+    const t2 = pgTable('table_query_test2', { id: uuid('id'), status: status('status') })
+    const fields = compileTableQuery(base, { ...columns, ...tableColumns(t2, ['status']) }, rows.id).capabilities.fields
+    expect(fields).toMatchObject({
+      name: { type: 'text' }, amount: { type: 'number' }, createdAt: { type: 'date' }, active: { type: 'boolean' },
+      status: { type: 'text', options: ['OPEN', 'CLOSED'] },
+    })
+    expect(fields?.name.options).toBeUndefined()
+  })
+})
+
 describe('endpoint negotiation and unsupported guards', () => {
   test('capabilities accompany both standard and summary-bearing pagination envelopes', () => {
     const r = response(base)
     tableQueryFor({ query: { tableQuery: base } } as any, r.res, columns, rows.id)
     paginated(r.res, [], 0, 1, 20)
-    expect(r.payload().data.tableCapabilities).toEqual({ columns: Object.keys(columns), search: true })
+    expect(r.payload().data.tableCapabilities).toMatchObject({ columns: Object.keys(columns), search: true })
+    expect(Object.keys(r.payload().data.tableCapabilities.fields)).toEqual(Object.keys(columns))
     success(r.res, { items: [], total: 0, page: 1, pageSize: 20, summary: { open: 0 } })
     expect(r.payload().data.summary).toEqual({ open: 0 })
     expect(r.payload().data.tableCapabilities.columns).toEqual(Object.keys(columns))

@@ -19,7 +19,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
@@ -40,7 +39,6 @@ const STATUS_LABELS: Record<string, string> = {
   REJECTED: 'Rejected',
 }
 
-const ALL_STATUSES = 'all'
 
 type SAListItem = {
   id: string; approvalNo: string; itemCode?: string; itemName?: string
@@ -78,15 +76,14 @@ export default function SettingApprovalReport() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const [statusFilter, setStatusFilter] = useState('')
   const [viewItem, setViewItem] = useState<SADetail | null>(null)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [rejectTarget, setRejectTarget] = useState<string | null>(null)
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
-    queryKey: ['setting-approvals', statusFilter, ...tableQuery.queryKey],
-    queryFn: () => qualityApi.getSettingApprovals({ ...(statusFilter && { status: statusFilter }), ...tableQuery.params }),
+    queryKey: ['setting-approvals', ...tableQuery.queryKey],
+    queryFn: () => qualityApi.getSettingApprovals({ ...tableQuery.params }),
   })
 
   const openDetailMutation = useMutation({
@@ -177,23 +174,7 @@ export default function SettingApprovalReport() {
         </>}
       />
 
-      {/* Filters */}
-      <div className="flex gap-3">
-        <Select value={statusFilter || ALL_STATUSES} onValueChange={v => { setStatusFilter(v === ALL_STATUSES ? '' : v); tableQuery.resetPage() }}>
-          <SelectTrigger className="w-44">
-            <SelectValue placeholder="All Statuses" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_STATUSES}>All Statuses</SelectItem>
-            <SelectItem value="PENDING">Pending</SelectItem>
-            <SelectItem value="INSPECTOR_APPROVED">Inspector Approved</SelectItem>
-            <SelectItem value="QUALITY_APPROVED">Quality Approved</SelectItem>
-            <SelectItem value="REJECTED">Rejected</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <DataTable emptyMessage="No setting approvals yet. Ask the setter to submit one from the machine." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SAListItem>(params => qualityApi.getSettingApprovals({ ...(statusFilter && { status: statusFilter }), ...params }))}
+      <DataTable emptyMessage="No setting approvals yet. Ask the setter to submit one from the machine." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SAListItem>(params => qualityApi.getSettingApprovals({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

@@ -40,8 +40,10 @@ Label above the control, hint below, inline error under the field. Two columns f
 ## Dropdowns
 - In forms: `@/components/ui/select` (shadcn `Select`) inside `FormField`.
 - Menus of actions (row `⋯`, toolbar overflow): `@/components/ui/dropdown-menu`.
-- Table-level dropdowns (page size, which date): `TableSelect` in `DataTableFilters.tsx` (wraps `ui/select`); the
-  date range itself is one box with quick ranges and From / To calendars (`DateRangeField`, same file).
+- Table-level dropdowns (page size, which date, a select filter): `TableSelect` in `DataTableFilters.tsx` (wraps
+  `ui/select`); the date range itself is one box with quick ranges and From / To calendars (`DateRangeField`).
+- Table filters all live in the table's one **Filters** button (`docs/data-tables.md`, "Filters button"), never in a
+  bar or status buttons above the table.
 - No native `<select>` in new code: its open list is drawn by the browser and cannot follow the theme.
 
 ## App tabs (top tab bar) and sidebar

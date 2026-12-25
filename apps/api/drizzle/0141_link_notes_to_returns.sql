@@ -1,9 +1,0 @@
--- Additive and idempotent (IF NOT EXISTS): safe on databases that already ran an earlier local draft of these columns.
-ALTER TABLE "item_receipts" ADD COLUMN IF NOT EXISTS "replacement_for_return_id" uuid;--> statement-breakpoint
-ALTER TABLE "credit_notes" ADD COLUMN IF NOT EXISTS "material_return_id" uuid;--> statement-breakpoint
-ALTER TABLE "debit_notes" ADD COLUMN IF NOT EXISTS "material_return_id" uuid;--> statement-breakpoint
-DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'credit_notes_material_return_id_material_returns_id_fk') THEN ALTER TABLE "credit_notes" ADD CONSTRAINT "credit_notes_material_return_id_material_returns_id_fk" FOREIGN KEY ("material_return_id") REFERENCES "public"."material_returns"("id") ON DELETE no action ON UPDATE no action; END IF; END $$;--> statement-breakpoint
-DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'debit_notes_material_return_id_material_returns_id_fk') THEN ALTER TABLE "debit_notes" ADD CONSTRAINT "debit_notes_material_return_id_material_returns_id_fk" FOREIGN KEY ("material_return_id") REFERENCES "public"."material_returns"("id") ON DELETE no action ON UPDATE no action; END IF; END $$;--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "item_receipts_replacement_idx" ON "item_receipts" USING btree ("replacement_for_return_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "credit_notes_material_return_idx" ON "credit_notes" USING btree ("material_return_id");--> statement-breakpoint
-CREATE INDEX IF NOT EXISTS "debit_notes_material_return_idx" ON "debit_notes" USING btree ("material_return_id");

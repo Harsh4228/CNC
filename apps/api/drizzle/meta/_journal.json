@@ -985,29 +985,15 @@
     {
       "idx": 140,
       "version": "7",
-      "when": 1798220482574,
+      "when": 1798220594412,
       "tag": "0140_hr_soft_delete_and_check_in",
       "breakpoints": true
     },
     {
       "idx": 141,
       "version": "7",
-      "when": 1798220785613,
-      "tag": "0141_link_notes_to_returns",
-      "breakpoints": true
-    },
-    {
-      "idx": 142,
-      "version": "7",
-      "when": 1798223413943,
-      "tag": "0142_rejects_scrap_and_material_loss",
-      "breakpoints": true
-    },
-    {
-      "idx": 143,
-      "version": "7",
-      "when": 1798227178672,
-      "tag": "0143_remove_self_check_in",
+      "when": 1798227408748,
+      "tag": "0141_returns_scrap_loss_and_no_check_in",
       "breakpoints": true
     }
   ]

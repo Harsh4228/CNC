@@ -24,7 +24,9 @@ export const tableQueryParam = z.string().max(32_000).transform((value, ctx) => 
 }).pipe(tableQuerySchema).optional()
 
 export type TableQuery = z.infer<typeof tableQuerySchema>
-export type TableCapabilities = { columns: string[]; search: boolean }
+/** What the Filters button can offer per column: its kind, and the fixed values of an enum column (status…) */
+export type TableFieldCapability = { type: 'text' | 'number' | 'date' | 'boolean'; options?: string[] }
+export type TableCapabilities = { columns: string[]; search: boolean; fields?: Record<string, TableFieldCapability> }
 type Kind = 'text' | 'number' | 'date' | 'boolean'
 export type TableColumn = PgColumn | { expression: SQL; kind: Kind }
 export type TableColumns = Record<string, TableColumn>
@@ -39,6 +41,16 @@ const kind = (column: TableColumn): Kind => {
   if (/Date|Timestamp/i.test(column.columnType) || column.dataType === 'date') return 'date'
   return column.dataType === 'boolean' ? 'boolean' : 'text'
 }
+const enumOptions = (column: TableColumn): string[] | undefined => {
+  if ('expression' in column) return undefined
+  const values: unknown = Reflect.get(column, 'enumValues')
+  return Array.isArray(values) && values.length && values.every((v) => typeof v === 'string') ? values : undefined
+}
+const fieldCapabilities = (columns: TableColumns): Record<string, TableFieldCapability> =>
+  Object.fromEntries(Object.entries(columns).map(([id, column]) => {
+    const options = enumOptions(column)
+    return [id, { type: kind(column), ...(options ? { options } : {}) }]
+  }))
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&')
 const numeric = (value: string) => {
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) || !Number.isFinite(Number(value))) {
@@ -105,7 +117,7 @@ export function compileTableQuery(query: TableQuery | undefined, columns: TableC
     whereWith: (existing: SQL | undefined) => and(existing, ...conditions),
     orderBy: (...fallback: (SQL | PgColumn)[]) =>
       query ? [...(sorting.length ? sorting : fallback), asc(tieBreaker)] : fallback,
-    capabilities: { columns: Object.keys(columns), search: searchable.length > 0 } satisfies TableCapabilities,
+    capabilities: { columns: Object.keys(columns), search: searchable.length > 0, fields: fieldCapabilities(columns) } satisfies TableCapabilities,
   }
 }
 

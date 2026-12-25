@@ -1,4 +1,4 @@
--- Additive and idempotent (IF NOT EXISTS): safe on databases that already ran an earlier local draft of these columns.
+-- Additive and idempotent (IF NOT EXISTS): safe on a database that already ran the branch draft of these columns.
 ALTER TYPE "public"."attendance_source" ADD VALUE IF NOT EXISTS 'SELF';--> statement-breakpoint
 ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp;--> statement-breakpoint
 ALTER TABLE "employees" ADD COLUMN IF NOT EXISTS "deleted_by" uuid;--> statement-breakpoint

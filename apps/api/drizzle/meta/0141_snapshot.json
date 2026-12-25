@@ -1,6 +1,6 @@
 {
-  "id": "dc1078a4-bbd7-4c4c-bf49-ef619f046876",
-  "prevId": "7e18d2cf-07a3-4fec-86cf-0e3c7329e9d5",
+  "id": "bc767b12-6ea7-4f87-bdff-0ca421286a6e",
+  "prevId": "9b94b6b0-b2d1-49b6-8a4d-e19eda0a3c3f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -9566,6 +9566,145 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.reject_scraps": {
+      "name": "reject_scraps",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "gr_item_id": {
+          "name": "gr_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receipt_line_id": {
+          "name": "receipt_line_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qty": {
+          "name": "qty",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_kg": {
+          "name": "qty_kg",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scrap_type_id": {
+          "name": "scrap_type_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scrap_ledger_id": {
+          "name": "scrap_ledger_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "debit_vendor": {
+          "name": "debit_vendor",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "reject_scraps_gr_item_idx": {
+          "name": "reject_scraps_gr_item_idx",
+          "columns": [
+            {
+              "expression": "gr_item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reject_scraps_receipt_line_idx": {
+          "name": "reject_scraps_receipt_line_idx",
+          "columns": [
+            {
+              "expression": "receipt_line_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "reject_scraps_scrap_type_id_scrap_types_id_fk": {
+          "name": "reject_scraps_scrap_type_id_scrap_types_id_fk",
+          "tableFrom": "reject_scraps",
+          "tableTo": "scrap_types",
+          "columnsFrom": [
+            "scrap_type_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "reject_scraps_scrap_ledger_id_scrap_ledger_id_fk": {
+          "name": "reject_scraps_scrap_ledger_id_scrap_ledger_id_fk",
+          "tableFrom": "reject_scraps",
+          "tableTo": "scrap_ledger",
+          "columnsFrom": [
+            "scrap_ledger_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.scrap_ledger": {
       "name": "scrap_ledger",
       "schema": "",
@@ -16028,42 +16167,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "in_lat": {
-          "name": "in_lat",
-          "type": "numeric(9, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "in_lng": {
-          "name": "in_lng",
-          "type": "numeric(9, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "in_accuracy_m": {
-          "name": "in_accuracy_m",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "out_lat": {
-          "name": "out_lat",
-          "type": "numeric(9, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "out_lng": {
-          "name": "out_lng",
-          "type": "numeric(9, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "out_accuracy_m": {
-          "name": "out_accuracy_m",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -21067,6 +21170,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "loss_for_wo_id": {
+          "name": "loss_for_wo_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note_date": {
           "name": "note_date",
           "type": "timestamp",
@@ -21252,6 +21361,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "credit_notes_loss_wo_idx": {
+          "name": "credit_notes_loss_wo_idx",
+          "columns": [
+            {
+              "expression": "loss_for_wo_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -21287,6 +21411,19 @@
           "tableTo": "material_returns",
           "columnsFrom": [
             "material_return_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "credit_notes_loss_for_wo_id_work_orders_id_fk": {
+          "name": "credit_notes_loss_for_wo_id_work_orders_id_fk",
+          "tableFrom": "credit_notes",
+          "tableTo": "work_orders",
+          "columnsFrom": [
+            "loss_for_wo_id"
           ],
           "columnsTo": [
             "id"
@@ -26613,7 +26750,8 @@
         "RATE_DIFFERENCE",
         "DISCOUNT",
         "SHORT_SUPPLY",
-        "OTHER"
+        "OTHER",
+        "MATERIAL_LOSS"
       ]
     },
     "public.debit_note_reason": {

@@ -119,14 +119,17 @@ export const rfqController = {
       await assertActiveCustomer(data.customerId)
       const { rfqItems: lines, ...header } = data
       const rfqNo = await generateNumber('RFQ')
-      const [rfq] = await db.insert(rfqs).values({
-        ...header,
-        rfqNo,
-        createdBy,
-        receivedDate: header.receivedDate ?? new Date(),
-      }).returning({ id: rfqs.id, rfqNo: rfqs.rfqNo, status: rfqs.status })
-
-      if (lines?.length) await db.insert(rfqItems).values(lines.map(i => ({ ...i, rfqId: rfq.id })))
+      // Header and lines in one transaction: a failed line leaves no RFQ without its lines
+      const rfq = await db.transaction(async (tx) => {
+        const [created] = await tx.insert(rfqs).values({
+          ...header,
+          rfqNo,
+          createdBy,
+          receivedDate: header.receivedDate ?? new Date(),
+        }).returning({ id: rfqs.id, rfqNo: rfqs.rfqNo, status: rfqs.status })
+        if (lines?.length) await tx.insert(rfqItems).values(lines.map(i => ({ ...i, rfqId: created.id })))
+        return created
+      })
       success(res, rfq, 'RFQ created', 201)
     } catch (err) { next(err) }
   },

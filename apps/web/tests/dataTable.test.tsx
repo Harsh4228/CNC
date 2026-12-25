@@ -15,7 +15,8 @@ describe('global data table', () => {
     expect(markup.match(/type="text"/g) ?? []).toHaveLength(0)
     expect(markup).toContain('Search all columns')
     expect(markup).not.toContain('Filter part')
-    expect(markup).not.toContain('>Filters<')
+    // Fields live in the Filters panel (closed here), not in filter rows; the number column (qty) gives the button
+    expect(markup).toContain('aria-label="Filters"')
     expect(markup).toContain('table-fixed')
     expect(markup).not.toContain('width:540px')
   })
@@ -40,7 +41,27 @@ describe('global data table', () => {
       <DataTable columns={[{ id: 'madeAt', accessorKey: 'when', header: 'Made' }]}
         data={[{ when: '2026-12-01T10:00:00Z' }]} />,
     )
-    expect(markup).toContain('aria-label="Date filter"')
+    // The date column gives the Filters button (its date range is inside the panel)
+    expect(markup).toContain('aria-label="Filters"')
+  })
+
+  test('a local list with only free text has no Filters button (the search covers it)', () => {
+    const markup = renderToStaticMarkup(<DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={[{ name: 'Shaft' }]} />)
+    expect(markup).not.toContain('aria-label="Filters')
+  })
+
+  test('a server list offers only the fields the API advertises, and page filters count on the button', () => {
+    const markup = renderToStaticMarkup(
+      <DataTable columns={[{ accessorKey: 'status', header: 'Status' }, { accessorKey: 'name', header: 'Part' }]} data={[{ status: 'OPEN', name: 'Shaft' }]}
+        serverQuery={{ ...initialTableQuery(), filters: [{ id: 'status', type: 'select', value: 'OPEN' }] }} onQueryChange={() => {}}
+        capabilities={{ columns: ['status'], search: true, fields: { status: { type: 'text', options: ['OPEN', 'CLOSED'] } } }}
+        filters={<span>vendor picker</span>} filtersCount={1}
+        pagination={{ page: 1, limit: 20, total: 1, totalPages: 1 }} />,
+    )
+    expect(markup).toContain('aria-label="Filters (2 on)"')
+    expect(markup).toContain('Status:') // the chip of the filter that is on
+    expect(markup).toContain('Open')
+    expect(markup).not.toContain('Part:')
   })
 
   test('does not pretend a server page can be sorted without server capabilities', () => {

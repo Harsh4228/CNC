@@ -214,16 +214,6 @@ function KpiTile({ label, value, tone, icon: Icon }: {
   )
 }
 
-// ── Status filters for table view ─────────────────────────────────────────────
-const STATUS_FILTERS = [
-  { value: 'all', label: 'All' },
-  { value: 'PENDING',     label: 'Pending' },
-  { value: 'ASSIGNED',    label: 'Assigned' },
-  { value: 'IN_PROGRESS', label: 'Running' },
-  { value: 'PAUSED',      label: 'Paused' },
-  { value: 'ON_HOLD',     label: 'On hold' },
-  { value: 'COMPLETED',   label: 'Completed' },
-]
 
 const dash = <span className="text-muted-foreground">—</span>
 
@@ -238,7 +228,6 @@ export default function JobCards() {
   const { can } = usePermissions()
   const canPlan = can('production.edit')
   const [planning, setPlanning] = useState<{ woId: string; jobCardId: string } | null>(null)
-  const [statusFilter, setStatusFilter] = useState('all')
 
   // ── Board queries: load all active + recent completed ──
   const { data: activeData, isLoading: loadingActive, isFetching: fetchingActive, refetch } = useQuery({
@@ -252,9 +241,8 @@ export default function JobCards() {
 
   // ── Table query (paginated) ──
   const { data: tableData, isLoading: loadingTable , error: tableError0, refetch: retryTable0 } = useQuery({
-    queryKey: ['job-cards', statusFilter, ...tableQuery.queryKey],
+    queryKey: ['job-cards', ...tableQuery.queryKey],
     queryFn: () => productionApi.getJobCards({
-      status: statusFilter === 'all' ? undefined : statusFilter,
       ...tableQuery.params,
     }),
     enabled: view === 'table',
@@ -425,25 +413,7 @@ export default function JobCards() {
       ) : (
         /* ── Table view ── */
         <div key="table" className="app-panel-enter space-y-3">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
-            {STATUS_FILTERS.map((f) => (
-              <button
-                key={f.value}
-                type="button"
-                onClick={() => { setStatusFilter(f.value); tableQuery.resetPage() }}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                  statusFilter === f.value
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
-                )}
-                aria-pressed={statusFilter === f.value}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={tableData?.tableCapabilities} onExport={() => tableQuery.exportAll<JobCardRow>(params => productionApi.getJobCards({ status: statusFilter === 'all' ? undefined : statusFilter, ...params }))}
+          <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={tableData?.tableCapabilities} onExport={() => tableQuery.exportAll<JobCardRow>(params => productionApi.getJobCards({ ...params }))}
             columns={columns}
             data={(tableData?.items as JobCardRow[] | undefined) ?? []}
             isLoading={loadingTable}
@@ -454,7 +424,7 @@ export default function JobCards() {
             searchable
 
             searchPlaceholder="Search by JC#, item, machine…"
-            emptyMessage={statusFilter === 'all' ? 'No job cards yet' : 'No job cards with this status'}
+            emptyMessage="No job cards found. Clear the search or filters."
             onRowClick={(row) => navigate(`/production/job-cards/${row.id}`)}
           />
         </div>

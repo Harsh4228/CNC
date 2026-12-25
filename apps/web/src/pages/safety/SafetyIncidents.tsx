@@ -1,6 +1,5 @@
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -10,8 +9,6 @@ import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { KPICard } from '@/components/shared/KPICard'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { safetyApi } from '@/lib/api'
 import { useToast } from '@/components/ui/use-toast'
 import { formatDate } from '@/lib/utils'
@@ -30,7 +27,6 @@ interface SafetyIncident {
   employeeId?: string
 }
 
-const INCIDENT_TYPES = ['INJURY', 'NEAR_MISS', 'PROPERTY_DAMAGE', 'FIRE', 'CHEMICAL']
 
 export default function SafetyIncidents() {
   const del = usePermanentDelete('safety-incidents', { document: true })
@@ -38,16 +34,12 @@ export default function SafetyIncidents() {
 
 
   const navigate = useNavigate()
-  const search = tableQuery.tableProps.serverQuery.search
-  const setSearch = (search: string) => tableQuery.tableProps.onQueryChange({ ...tableQuery.tableProps.serverQuery, search, page: 1 })
-  const [typeFilter, setTypeFilter] = useState('ALL')
-  const [statusFilter, setStatusFilter] = useState('ALL')
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
-    queryKey: ['safety-incidents', typeFilter, statusFilter, ...tableQuery.queryKey],
-    queryFn: () => safetyApi.getIncidents({ ...(typeFilter !== 'ALL' && { type: typeFilter }), ...(statusFilter !== 'ALL' && { status: statusFilter }), ...tableQuery.params }),
+    queryKey: ['safety-incidents', ...tableQuery.queryKey],
+    queryFn: () => safetyApi.getIncidents({ ...tableQuery.params }),
   })
 
   const closeMutation = useMutation({
@@ -133,34 +125,7 @@ export default function SafetyIncidents() {
         <KPICard title="Critical" value={critical} icon={Shield} color="red" />
       </div>
 
-      <div className="flex gap-3 flex-wrap">
-        <Input
-          placeholder="Search incidents..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-xs"
-        />
-        <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-40"><SelectValue placeholder="Type" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All Types</SelectItem>
-            {INCIDENT_TYPES.map((t) => (
-              <SelectItem key={t} value={t}>{t.replace('_', ' ')}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-40"><SelectValue placeholder="Status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All Status</SelectItem>
-            <SelectItem value="OPEN">Open</SelectItem>
-            <SelectItem value="INVESTIGATING">Investigating</SelectItem>
-            <SelectItem value="CLOSED">Closed</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <DataTable emptyMessage="No safety incidents recorded. Report one when it happens." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SafetyIncident>(params => safetyApi.getIncidents({ ...(typeFilter !== 'ALL' && { type: typeFilter }), ...(statusFilter !== 'ALL' && { status: statusFilter }), ...params }))}
+      <DataTable emptyMessage="No safety incidents recorded. Report one when it happens." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<SafetyIncident>(params => safetyApi.getIncidents({ ...params }))}
         columns={columns}
         data={incidents}
         isLoading={isLoading}
