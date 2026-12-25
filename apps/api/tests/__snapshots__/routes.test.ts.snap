@@ -169,6 +169,17 @@ exports[`routes of every module stay the same 1`] = `
     "POST /:id/reset-life  handlers=3",
     "POST /:id/suggest  handlers=3",
   ],
+  "chatQuotes/chatLink.routes.ts": [
+    "POST /pair  handlers=3",
+    "GET /status  handlers=3",
+    "POST /revoke  handlers=3",
+  ],
+  "chatQuotes/chatQuotes.routes.ts": [
+    "GET /link  handlers=3",
+    "POST /link  handlers=3",
+    "POST /link/confirm  handlers=3",
+    "DELETE /link  handlers=3",
+  ],
   "dashboard/dashboard.routes.ts": [
     "GET /management  handlers=3",
     "GET /owner  handlers=3",

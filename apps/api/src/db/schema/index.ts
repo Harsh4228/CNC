@@ -81,3 +81,5 @@ export * from './camModelEdits.schema'
 export * from './camSetupPositions.schema'
 export * from './itemWorkspace.schema'
 export * from './cadModel.schema'
+// Chat quotations: the CellMate link, quote requests from chat, their files, outbox and messages (docs/chat-quotes.md)
+export * from './chatQuotes.schema'

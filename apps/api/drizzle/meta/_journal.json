@@ -953,6 +953,13 @@
       "when": 1798139998557,
       "tag": "0135_vendor_bills",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798158381604,
+      "tag": "0136_chat_quotes",
+      "breakpoints": true
     }
   ]
 }

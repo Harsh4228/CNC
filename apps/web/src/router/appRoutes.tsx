@@ -399,6 +399,10 @@ export const appRoutes: RouteObject[] = [
       element: <ProtectedRoute module="admin/settings">{lp(() => import('@/pages/admin/AiUsage'))}</ProtectedRoute>,
     },
     {
+      path: 'admin/cellmate',
+      element: <ProtectedRoute module="admin/cellmate">{lp(() => import('@/pages/admin/CellMateLink'))}</ProtectedRoute>,
+    },
+    {
       path: 'admin/operator-panel',
       element: <ProtectedRoute module="admin/settings">{lp(() => import('@/pages/admin/OperatorPanelSettings'))}</ProtectedRoute>,
     },

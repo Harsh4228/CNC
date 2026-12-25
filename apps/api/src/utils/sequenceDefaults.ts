@@ -20,6 +20,7 @@ export const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: numb
   JOB_WORK_CHALLAN: { prefix: 'JW', padLength: 5 },
   MATERIAL_RETURN: { prefix: 'RC', padLength: 5 },
   QUICK_QUOTE: { prefix: 'QQ', padLength: 5 },
+  CHAT_QUOTE: { prefix: 'CQ', padLength: 5 },
   PURCHASE_RFQ: { prefix: 'PRQ', padLength: 4 },
   NCR: { prefix: 'NCR', padLength: 5 },
   CAPA: { prefix: 'CAPA', padLength: 4 },

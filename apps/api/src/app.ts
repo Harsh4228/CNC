@@ -72,7 +72,13 @@ app.use((_req, res, next) => {
 
 app.use(morgan(env.NODE_ENV === 'development' ? 'dev' : 'combined'))
 
-app.use(express.json({ limit: '5mb' }))
+app.use(express.json({
+  limit: '5mb',
+  // Calls from the CellMate server are signed over the exact body bytes (modules/chatQuotes/linkCrypto.ts): keep them
+  verify: (req, _res, buf) => {
+    if ((req as express.Request).originalUrl?.startsWith('/api/v1/chat-link/')) (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf)
+  },
+}))
 app.use(express.urlencoded({ extended: true, limit: '5mb' }))
 
 // Rate limiting — login brute-force protection.

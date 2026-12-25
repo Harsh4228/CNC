@@ -8,7 +8,7 @@ import {
   Receipt, DollarSign, HandCoins, BarChart3, UserCog, Shield, ChevronDown,
   Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu, Sparkles,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
-  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History, Scissors,
+  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History, Scissors, QrCode,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { storesApi } from '@/lib/api'
@@ -251,6 +251,7 @@ const navGroups: NavGroup[] = [
           { label: 'Settings',           href: '/admin/settings',    icon: Cog,      module: 'admin/settings' },
           { label: 'Operator panel',     href: '/admin/operator-panel', icon: Monitor, module: 'admin/settings' },
           { label: 'AI usage',           href: '/admin/ai-usage',    icon: Sparkles, module: 'admin/settings' },
+          { label: 'CellMate',           href: '/admin/cellmate',    icon: QrCode,   module: 'admin/cellmate' },
         ],
       },
     ],
