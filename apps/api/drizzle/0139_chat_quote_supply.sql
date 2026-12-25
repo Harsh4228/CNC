@@ -1,0 +1,1 @@
+ALTER TABLE "chat_quote_requests" ADD COLUMN "supply" varchar(20) DEFAULT 'WITH_MATERIAL' NOT NULL;

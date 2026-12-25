@@ -9,12 +9,10 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import { errorText } from '@/lib/errors'
+import { CAM_MODEL_ACCEPT, CAM_MODEL_FILE as MODEL_FILE, CAM_MODEL_WORDS, modelUploadToast } from '@/lib/modelFiles'
 
 /** The server's words when there is no model (cam.plan.ts, planning.ts) */
 export const isNoModel = (message: string | undefined) => /no 3D model/i.test(message ?? '')
-
-/** The files CAM can read (the server's rule, cam.service.ts) */
-const MODEL_FILE = /\.(stp|step|x_t)$/i
 
 /** True once the item's drawings are loaded and none of them has a 3D model: ask before the work fails */
 export function useMissingModel(itemId: string) {
@@ -46,10 +44,11 @@ export function NeedsModelBox({ itemId, revId, onUploaded, onWithout }: {
   const target: string | null = revId ?? primary?.currentRevisionData?.id ?? null
   const upload = useMutation({
     mutationFn: (file: File) => engineeringApi.uploadRevisionModel(target!, file),
-    onSuccess: () => {
+    onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ['item-drawings'] })
-      toast({ title: '3D model attached' })
-      onUploaded()
+      const said = modelUploadToast(result)
+      toast(said)
+      if (!said.variant) onUploaded()
     },
     onError: (e) => toast({ title: '3D model not uploaded', description: errorText(e), variant: 'destructive' }),
   })
@@ -61,15 +60,15 @@ export function NeedsModelBox({ itemId, revId, onUploaded, onWithout }: {
       {target || isLoading
         ? (
           <ol className="list-decimal space-y-0.5 pl-5">
-            <li>Press <b>Upload 3D model</b> and choose the file (.step, .stp or .x_t).</li>
-            <li>No file? Ask your customer or designer for the &quot;STEP file&quot; of this part.</li>
+            <li>Press <b>Upload 3D model</b> and choose the file: {CAM_MODEL_WORDS}.</li>
+            <li>Creo, Inventor or CATIA? Save it as STEP first. No file? Ask your customer or designer for the &quot;STEP file&quot; of this part.</li>
           </ol>
         )
         : <p>First add the item&apos;s drawing (Drawings tab). Then you can upload its 3D model here.</p>}
       <div className="flex flex-wrap items-center gap-2">
         {target && (
           <>
-            <input ref={input} type="file" accept=".step,.stp,.x_t" aria-label="3D model" className="hidden"
+            <input ref={input} type="file" accept={CAM_MODEL_ACCEPT} aria-label="3D model" className="hidden"
               onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) upload.mutate(file) }} />
             <Button type="button" size="sm" className="h-8" disabled={upload.isPending} onClick={() => input.current?.click()}>
               <Upload className="mr-1 h-3.5 w-3.5" />{upload.isPending ? 'Uploading…' : 'Upload 3D model'}

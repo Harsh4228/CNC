@@ -79,6 +79,15 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    // Paid per use, switched on by the super admin (platform/modules.ts PAID_EXTRAS); docs/chat-quotes.md
+    module: 'chat_quotes', label: 'Chat quotations (CellMate)',
+    permissions: [
+      { key: 'chatquotes.view', label: 'See quote requests sent from CellMate', defaults: [M] },
+      { key: 'chatquotes.edit', label: 'Work on quote requests and send quotations to CellMate', defaults: [M] },
+      { key: 'chatquotes.connect', label: 'Connect / disconnect CellMate (QR pairing)', defaults: [] },
+    ],
+  },
+  {
     module: 'engineering', label: 'Engineering',
     permissions: [
       { key: 'engineering.view', label: 'View drawings, NC programs & PPAP', defaults: [M] },

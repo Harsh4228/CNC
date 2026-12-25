@@ -124,7 +124,7 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
   // The machining steps come from the item's 3D model (CAM): its code, tools and times are the steps' own
   const cam = rev.itemId ? await camPlanForItem(rev.itemId) : null
   if (!cam && !opts.withoutModel) {
-    throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP or Parasolid .x_t) in CAM, or under Engineering → Drawings, then plan again: the setups, code and times are made from the model.', 422)
+    throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP, Parasolid, or the NX / SolidWorks / Solid Edge part file) in CAM, or under Engineering → Drawings, then plan again: the setups, code and times are made from the model.', 422)
   }
   // The plan being improved: the one under review, else the routing saved for the item
   const previous = opts.previousPlan?.length ? opts.previousPlan : rev.itemId ? await savedRouting(rev.itemId) : null

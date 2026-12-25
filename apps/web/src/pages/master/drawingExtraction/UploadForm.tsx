@@ -1,6 +1,7 @@
 // Drawing row types and the upload + extract form.
 import { useEffect, useState } from 'react'
 import { MODEL_3D_ACCEPT, nextRevision } from '@/components/shared/UploadDrawingDialog'
+import { modelUploadToast } from '@/lib/modelFiles'
 import { useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { masterApi } from '@/lib/api'
@@ -90,7 +91,10 @@ function useUploadAndExtract(itemId: string | null, target: { drawingId?: string
       // The 3D model of this same revision (same number and revision letter)
       const model = form.model?.[0]
       if (model && revisionId) {
-        try { await engineeringApi.uploadRevisionModel(revisionId, model) } catch (e: any) {
+        try {
+          const said = modelUploadToast(await engineeringApi.uploadRevisionModel(revisionId, model))
+          if (said.variant) toast(said)
+        } catch (e: any) {
           toast({ title: '3D model not attached', description: `${errMsg(e) ?? ''} — attach it on the revision row`, variant: 'destructive' })
         }
       }

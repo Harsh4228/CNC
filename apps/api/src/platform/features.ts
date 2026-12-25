@@ -42,6 +42,10 @@ export const FEATURES: FeatureDef[] = [
   f('sales', 'delivery-schedule', 'Delivery schedules', ['/sales/delivery-schedule']),
   f('sales', 'complaints', 'Customer complaints', ['/sales/complaints']),
 
+  // Chat quotations (CellMate)
+  f('chat_quotes', 'requests', 'Quote requests from chat', ['/sales/chat-quotes'], ['/chat-quotes/requests']),
+  f('chat_quotes', 'link', 'CellMate connection (QR pairing)', ['/admin/cellmate'], ['/chat-quotes/link'], true),
+
   // Engineering
   f('engineering', 'drawings', 'Drawings & dimensions', ['/engineering/drawings'], ['/engineering/drawings', '/engineering/items-from-drawing', '/engineering/drawing-queries']),
   f('engineering', 'nc-programs', 'NC programs', ['/engineering/nc-programs']),

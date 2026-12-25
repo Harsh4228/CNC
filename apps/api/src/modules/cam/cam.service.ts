@@ -24,6 +24,7 @@ import { meshFaceWhy } from './mesh'
 import { readStepSolid } from './step'
 import { readParasolidSolid } from './parasolid'
 import { readIgesSolid } from './iges'
+import { MAX_NATIVE_BYTES, isParasolidNative, readNativeSolid } from './nativeCad'
 import type { Solid } from './step'
 import { loadAssemblyChoice, loadEdits } from './camModelEdits.store'
 import type { AssemblyChoice } from './camModelEdits.validation'
@@ -35,10 +36,15 @@ import type { CuttingRow } from './toolLibrary'
 
 type TableQuery = ReturnType<typeof tableQueryFor>
 
-/** The models CAM can read: STEP, and Parasolid saved as text */
-const MODEL_FILE = /\.(stp|step|x_t|igs|iges)$/i
+/**
+ * The models CAM can read: STEP, IGES, Parasolid (.x_t text, .x_b binary) and the part files of the Parasolid-based
+ * CAD programs — NX .prt, SolidWorks .sldprt, Solid Edge .par / .psm — whose solid is read from inside them (nativeCad.ts).
+ * A Creo .prt also ends in .prt: it is refused with plain words when it is opened.
+ */
+const MODEL_FILE = /\.(stp|step|x_t|igs|iges|x_b|xmt_txt|xmt_bin|prt|sldprt|par|psm)$/i
+const MODEL_SQL = '\\.(stp|step|x_t|igs|iges|x_b|xmt_txt|xmt_bin|prt|sldprt|par|psm)$'
 const MAX_MODEL_BYTES = 20 * 1024 * 1024
-const hasModel = sql`(${drawingRevisions.modelFilePath} ~* '\\.(stp|step|x_t)$' or ${drawingRevisions.filePath} ~* '\\.(stp|step|x_t)$')`
+const hasModel = sql`(${drawingRevisions.modelFilePath} ~* ${MODEL_SQL} or ${drawingRevisions.filePath} ~* ${MODEL_SQL})`
 
 export const listColumns = {
   drawingNo: drawings.drawingNo, title: drawings.title, revision: drawingRevisions.revision, createdAt: drawingRevisions.createdAt,
@@ -71,7 +77,7 @@ async function findModel(revId: string) {
   if (!rev) throw new AppError('Model not found', 404)
   const { filePath, modelFilePath, ...model } = rev
   const file = [modelFilePath, filePath].find((p): p is string => !!p && MODEL_FILE.test(p))
-  if (!file) throw new AppError('This drawing has no 3D model CAM can read (.step, .stp, .igs, .iges or .x_t)', 404)
+  if (!file) throw new AppError('This drawing has no 3D model CAM can read (STEP, IGES, Parasolid .x_t / .x_b, NX .prt, SolidWorks .sldprt or Solid Edge .par)', 404)
   return { model, file }
 }
 
@@ -141,13 +147,22 @@ async function drawingTargets(itemId: string, part: PartFeatures) {
 export async function readModel(revId: string, choice?: Partial<AssemblyChoice>) {
   const { model, file } = await findModel(revId)
   if (!fs.existsSync(file)) throw new AppError('The model file is missing — upload it again', 404)
-  if ((await fs.promises.stat(file)).size > MAX_MODEL_BYTES) throw new AppError('This model is over 20 MB. Export only the one part, then upload it again.', 422)
-  const text = await fs.promises.readFile(file, 'utf8')
+  // A native part file also carries previews and light-weight copies: only its solid is read, so it may be larger
+  const native = isParasolidNative(file)
+  const size = (await fs.promises.stat(file)).size
+  if (size > (native ? MAX_NATIVE_BYTES : MAX_MODEL_BYTES)) {
+    throw new AppError(`This model is over ${native ? 150 : 20} MB. Export only the one part, then upload it again.`, 422)
+  }
 
   // What the model or the settings cannot give is said in plain words, not as a server fault
   const explain = <T>(work: () => T): T => {
     try { return work() } catch (err) { throw new AppError((err as Error).message, 422) }
   }
+  if (native) {
+    const buf = await fs.promises.readFile(file)
+    return { model, solid: explain(() => readNativeSolid(buf, file)), explain, format: 'PARASOLID' as const }
+  }
+  const text = await fs.promises.readFile(file, 'utf8')
   const saved = choice ? null : await loadAssemblyChoice(revId)
   const pick = { occurrence: choice?.occurrence ?? saved?.occurrence ?? undefined, fixtures: choice?.fixtures ?? saved?.fixtures ?? [] }
   const read = /\.x_t$/i.test(file) ? readParasolidSolid : /\.(igs|iges)$/i.test(file) ? readIgesSolid : (t: string) => readStepSolid(t, pick)

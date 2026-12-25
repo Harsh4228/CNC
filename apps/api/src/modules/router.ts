@@ -37,6 +37,8 @@ import searchRoutes from './search/search.routes'
 import platformRoutes from '@/platform/platform.routes'
 import { connectorRoutes, machineConnectRoutes } from './machineConnect/machineConnect.routes'
 import machineStateRoutes from './machineState/machineState.routes'
+import { staffRoutes as chatQuotesStaffRoutes, peerRoutes as chatLinkPeerRoutes } from './chatQuotes/chatQuotes.routes'
+import chatFilesRoutes from './chatQuotes/chatFiles.routes'
 import { tenantContext, requireModule } from '@/platform/tenantMiddleware'
 import { announceChanges } from '@/middleware/liveChanges'
 import { loadCompanyClock } from '@/services/companyClock'
@@ -51,6 +53,9 @@ router.get('/health', (_req, res) => {
 // Platform: company sign-up (public) and the super admin panel — not inside any company
 router.use('/platform', platformRoutes)
 
+// Drawings and quotation PDFs straight between the CellMate app and the MES: the signed ticket names the company
+router.use('/chat-files', chatFilesRoutes)
+
 // Everything below belongs to one company: its database, files, live events and modules (platform/context.ts)
 router.use(tenantContext)
 // The company's own time zone (Admin → Settings), for every date / shift / month boundary below
@@ -63,6 +68,9 @@ router.use('/auth', authRoutes)
 
 // The SpindleIQ Connector on a shop PC: no user login — it proves its machine with that machine's key
 router.use('/connector', connectorRoutes)
+
+// The company's CellMate chat server: no user login — every call is signed with the link key (docs/chat-quotes.md)
+router.use('/chat-link', requireModule('chat_quotes'), chatLinkPeerRoutes)
 
 // Staff-only modules: authenticated AND not a CUSTOMER login. Customers only ever reach /portal.
 const staff = [authenticate, requireInternal, tableQueryRouteGuard]
@@ -79,6 +87,8 @@ router.use('/cam/setups', ...staff, camSetupRoutes)
 router.use('/cam/operation-lists', ...staff, camListRoutes)
 router.use('/cam', ...staff, camRoutes)
 router.use('/sales', ...staff, salesRoutes)
+// Chat quotations: the CellMate connection and the quote requests sent from chat
+router.use('/chat-quotes', ...staff, chatQuotesStaffRoutes)
 router.use('/procurement', ...staff, procurementRoutes)
 router.use('/stores', ...staff, storesRoutes)
 router.use('/scrap', ...staff, scrapRoutes)

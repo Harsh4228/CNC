@@ -1,5 +1,4 @@
 import express from 'express'
-import cors from 'cors'
 import helmet from 'helmet'
 import morgan from 'morgan'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
@@ -13,6 +12,7 @@ import { errorHandler } from '@/middleware/errorHandler'
 import { z } from 'zod'
 import { plainZodErrors } from '@/utils/plainErrors'
 import { requireFileAccess } from '@/middleware/auth'
+import { corsRules } from '@/middleware/corsRules'
 import routes from '@/modules/router'
 import { initializeSockets, socketRequestAllowed } from '@/sockets'
 import { INLINE_EXTENSIONS } from '@/middleware/upload'
@@ -58,11 +58,8 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }))
 
-app.use(cors({
-  origin: corsOrigin,
-  credentials: true,
-  exposedHeaders: ['X-Server-Time', 'X-Page-Count'],
-}))
+// Staff rule for the API; any origin only on the CellMate file links (signed ticket in the address, no cookie)
+app.use(corsRules(corsOrigin))
 
 // The server clock on every answer, stamped as the headers go out (after the DB work): tablets count running
 // timers on it, not on their own clock (web lib/serverClock.ts)
@@ -77,7 +74,13 @@ app.use((_req, res, next) => {
 
 app.use(morgan(env.NODE_ENV === 'development' ? 'dev' : 'combined'))
 
-app.use(express.json({ limit: '5mb' }))
+app.use(express.json({
+  limit: '5mb',
+  // Calls from the CellMate server are signed over the exact body bytes (modules/chatQuotes/linkCrypto.ts): keep them
+  verify: (req, _res, buf) => {
+    if ((req as express.Request).originalUrl?.startsWith('/api/v1/chat-link/')) (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf)
+  },
+}))
 app.use(express.urlencoded({ extended: true, limit: '5mb' }))
 
 // Rate limiting — login brute-force protection.

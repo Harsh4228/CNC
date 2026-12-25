@@ -10,9 +10,10 @@ import { success } from '@/utils/response'
 import { writeAudit } from '@/services/auditLog'
 import { syncItemPrimary } from '../drawingLinks'
 import { followPrimaryRevision, discardRevisionRoutings } from '@/modules/master/revisionRoutings'
+import { measureModel } from '@/services/model3d'
 
 /** 3D model files a revision can carry */
-const MODEL_EXTENSIONS = ['.step', '.stp', '.igs', '.iges', '.stl', '.x_t', '.x_b', '.sldprt', '.sldasm', '.ipt', '.iam', '.catpart', '.catproduct', '.prt', '.zip']
+const MODEL_EXTENSIONS = ['.step', '.stp', '.igs', '.iges', '.stl', '.obj', '.x_t', '.x_b', '.xmt_txt', '.xmt_bin', '.sldprt', '.sldasm', '.par', '.psm', '.ipt', '.iam', '.catpart', '.catproduct', '.prt', '.zip']
 import { assertDimensionsVerified } from '../drawingQuality'
 import {
   drawingColumns, revisionColumns,
@@ -335,7 +336,10 @@ export const drawingController = {
       const [rev] = await db.update(drawingRevisions).set({ modelFilePath: req.file.path })
         .where(eq(drawingRevisions.id, req.params.revId)).returning({ id: drawingRevisions.id, modelFilePath: drawingRevisions.modelFilePath })
       if (!rev) throw new AppError('Drawing revision not found', 404)
-      success(res, rev, '3D model attached')
+      // Say now whether CAM and routing can read it (the file is kept either way)
+      const { geometry, why } = await measureModel(req.file.path, req.file.originalname || fileName)
+      const size = geometry && `${geometry.sizeMm.x} × ${geometry.sizeMm.y} × ${geometry.sizeMm.z} mm`
+      success(res, { ...rev, readable: !!geometry, note: why }, geometry ? `3D model attached and read (${size})` : `3D model attached, but it cannot be read: ${why}`)
     } catch (err) { next(err) }
   },
 

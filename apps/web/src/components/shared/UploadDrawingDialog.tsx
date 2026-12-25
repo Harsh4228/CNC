@@ -26,7 +26,7 @@ export const DRAWING_TYPES: { value: DrawingType; label: string }[] = [
 ]
 
 /** File types for a 3D model upload (the API stores them as downloads) */
-export const MODEL_3D_ACCEPT = '.step,.stp,.igs,.iges,.stl,.x_t,.x_b,.sldprt,.sldasm,.ipt,.iam,.catpart,.catproduct,.prt,.zip'
+export const MODEL_3D_ACCEPT = '.step,.stp,.igs,.iges,.stl,.obj,.x_t,.x_b,.prt,.sldprt,.sldasm,.par,.psm,.ipt,.iam,.catpart,.catproduct,.zip'
 export const DRAWING_ACCEPT = '.pdf,.dxf,.dwg,.png,.jpg,.jpeg'
 
 /** Suggests the next revision label: A → B, Z → AA, 3 → 4, Rev-02 → Rev-03. Blank when unsure. */

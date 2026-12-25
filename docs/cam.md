@@ -4,7 +4,9 @@ A separate module (`cam`, menu **CAM**). Switch it on per company: super admin �
 Permissions: `cam.view` (open models, make code), `cam.use` (upload, change the route).
 
 ## What it does
-1. Upload one part as STEP (`.step` / `.stp`, AP214 or AP242) or Parasolid text (`.x_t`), up to 20 MB, optionally linked to an item.
+1. Upload one part — STEP (`.step` / `.stp`, AP214 or AP242), IGES, Parasolid (`.x_t` / `.x_b`) or the CAD program's own
+   part file from NX (`.prt`), SolidWorks (`.sldprt`) or Solid Edge (`.par` / `.psm`), see [3D model files](#3d-model-files) —
+   up to 20 MB (NX / SolidWorks / Solid Edge part files up to the 50 MB upload limit), optionally linked to an item.
    The **3D model** tab shows it at once: click a face for its size, click a second to measure, cut it open, and
    see every diameter and radius of the item's drawing checked against the model.
 2. **Make code** reads the model's exact surfaces (no AI) and writes:
@@ -713,3 +715,25 @@ the chuck (flipped at end B): an external holder is its shank section wide outwa
 a boring bar is its diameter towards the axis. The check reports the holder against uncut stock, the chuck and jaws and the finished part, like a milling
 holder. With no holder chosen the nose alone is checked, as before. Not modelled: the turret and other tools, the insert's own length and the leading edge of
 tools below 90 degrees approach, the width of the shank across the half section (the half section is the worst case for a round part), and the holder is not drawn in the 3D view.
+
+## 3D model files
+
+One reader set serves CAM, routing planning (the setups, code and times come from the model), drawing reading and chat
+quotations (stock, weight). Code: `apps/api/src/modules/cam/` (`step.ts`, `iges.ts`, `parasolid.ts`, `nativeCad.ts`) and
+`apps/api/src/services/model3d.ts` (size, round faces, volume); the web lists are in `apps/web/src/lib/modelFiles.ts`.
+
+| File | Read | How |
+|---|---|---|
+| STEP `.step` `.stp` | yes | exact faces (AP203 / AP214 / AP242), assemblies |
+| IGES `.igs` `.iges` | yes | trimmed surfaces into the same faces |
+| Parasolid text `.x_t` | yes | node by node, Siemens' XT format reference |
+| Parasolid binary `.x_b` | yes | the same nodes in neutral binary (big-endian; types, pointers, indexes 2 bytes; whole numbers 4; short integers 2; doubles 8, `-3.14158e13` = no value) |
+| NX `.prt` | yes | NX keeps the part as a Parasolid transmit file inside (text header, then zlib-compressed binary): found and read as `.x_b` |
+| SolidWorks `.sldprt`, Solid Edge `.par` `.psm` | yes, unproven | Parasolid inside a compressed stream: every stream is opened until one holds a transmit file. Only synthetic files tried |
+| STL `.stl`, OBJ `.obj` | size and volume | meshes: no round faces, so round or block is a guess |
+| Creo `.prt`, Inventor `.ipt`, CATIA `.catpart` | no | closed kernels: kept as files; the upload says which program it is and what to export (STEP) |
+
+Limits: blend (rolling-ball fillet) surfaces of Parasolid files are not read as faces — CAM lists them as free-form faces
+to check, the overall size still includes their edges. A file whose schema adds a node type defines it inside the file
+(name, fields, whether the last is a list): it is read from that definition. The 3D model upload on a drawing revision
+answers at once whether the file was read, with its size, or why not.

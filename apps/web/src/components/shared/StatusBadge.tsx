@@ -68,6 +68,11 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   REPORTED: { label: 'Reported', className: 'bg-orange-100 text-orange-800 border-orange-200' },
   LOW: { label: 'Low', className: 'bg-orange-100 text-orange-800 border-orange-200' },
   ACCEPTED: { label: 'Accepted', className: 'bg-orange-100 text-orange-800 border-orange-200' },
+  // Quote requests from chat (and quote outcomes)
+  RECEIVED: { label: 'Received', className: 'bg-orange-100 text-orange-800 border-orange-200' },
+  NEED_INFO: { label: 'Needs info', className: 'bg-orange-100 text-orange-800 border-orange-200' },
+  WON: { label: 'Won', className: 'bg-green-100 text-green-800 border-green-200' },
+  LOST: { label: 'Lost', className: 'bg-red-100 text-red-800 border-red-200' },
 
   // Vendor types
   MATERIAL: { label: 'Material', className: 'bg-blue-100 text-blue-800 border-blue-200' },

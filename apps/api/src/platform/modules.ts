@@ -19,6 +19,7 @@ const DESCRIPTIONS: Record<string, string> = {
   master: 'Customers, vendors, machines, items, routings, materials, tools, gauges, shifts',
   costing: 'Machine rates, cost heads and every price / cost on screen',
   sales: 'RFQs, quotations, sales orders, customer complaints',
+  chat_quotes: 'Quote requests from the CellMate chat app (2D drawing, 3D model) priced here, quotation PDF sent back to the chat. Paid per quote + AI used',
   engineering: 'Drawings, dimensions, process planning, NC programs',
   ballooning: 'Upload a drawing, balloon every dimension, edit the numbers and download it',
   cam: 'Machining code from a STEP 3D model: turning and drilling, with tool path preview',
@@ -60,7 +61,7 @@ export const MODULE_KEYS = new Set(MODULES.map(m => m.key))
 export const CORE_MODULES = MODULES.filter(m => m.core).map(m => m.key)
 /** What a newly approved company gets unless the super admin changes it */
 /** Switched on per company by the super admin, never by default: paid per use, or needs connectors on the machines */
-const PAID_EXTRAS = new Set(['ai', 'whatsapp', 'machine_connect'])
+const PAID_EXTRAS = new Set(['ai', 'whatsapp', 'machine_connect', 'chat_quotes'])
 export const DEFAULT_MODULES = MODULES.filter(m => !PAID_EXTRAS.has(m.key)).map(m => m.key)
 
 /** permission key → its module */

@@ -90,7 +90,8 @@ export function userFacingAiError(err: unknown): { message: string; statusCode: 
   return { message: internal(message) ? 'The AI could not read this. Try a clearer PDF or image, or enter the details by hand.' : message, statusCode }
 }
 
-export function startAiJob(kind: string, userId: string, run: () => Promise<unknown>) {
+/** `opts.ref`: bills the job's AI calls to one thing as well (ai_usage.ref), e.g. 'chat_quote:<request id>' */
+export function startAiJob(kind: string, userId: string, run: () => Promise<unknown>, opts: { ref?: string | null } = {}) {
   sweep()
   const tenant = currentTenant().slug
   const running = [...jobs.values()].filter(j => j.tenant === tenant && j.userId === userId && j.status === 'running').length
@@ -103,7 +104,7 @@ export function startAiJob(kind: string, userId: string, run: () => Promise<unkn
   jobs.set(job.id, job)
 
   // Who asked and for what travels with the task (the usage record says it), and a used-up monthly budget stops it first
-  const ctx = { userId, kind }
+  const ctx = { userId, kind, ref: opts.ref ?? null }
   aiContext.run(ctx, async () => { await assertAiBudget(); return run() })
     .then(result => {
       job.status = 'done'

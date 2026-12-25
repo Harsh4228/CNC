@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Box, CheckCircle, ChevronDown, ChevronRight, Download, Eye, FileText, Star } from 'lucide-react'
 import { MODEL_3D_ACCEPT } from '@/components/shared/UploadDrawingDialog'
+import { modelUploadToast } from '@/lib/modelFiles'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
@@ -70,7 +71,7 @@ export function DrawingCard({ drawing, itemId, kind, unused }: {
   })
   const attachModel = useMutation({
     mutationFn: ({ revId, file }: { revId: string; file: File }) => engineeringApi.uploadRevisionModel(revId, file),
-    onSuccess: () => { refresh(); toast({ title: '3D model attached to the revision' }) },
+    onSuccess: (result) => { refresh(); toast(modelUploadToast(result)) },
     onError,
   })
   const revert = useMutation({

@@ -56,8 +56,11 @@ axiosRetry(api, {
 /** When the request left — with the answer's X-Server-Time it gives the server clock (lib/serverClock.ts) */
 type TimedConfig = InternalAxiosRequestConfig & { _sentAt?: number }
 
-/** Endpoints that work without an access token */
-const PUBLIC_PATH = /\/(auth\/(login|login\/mfa|refresh|logout|forgot-password|reset-password)|portal\/auth|health)\/?$/
+/**
+ * Endpoints that work without an access token. Anchored at the start: a company route that only ENDS like one
+ * (e.g. /chat-quotes/link/health) still gets the token.
+ */
+export const PUBLIC_PATH = /^\/?(auth\/(login|login\/mfa|refresh|logout|forgot-password|reset-password)|portal\/auth|health)\/?$/
 
 const FIELD_LABELS: Record<string, string> = { gstNumber: 'GST number', gst_number: 'GST number', hsnCode: 'HSN code', ifsc: 'IFSC', aadharNo: 'Aadhaar' }
 /** "items.0.qtyReceived" → "Line 1 · Qty received" */
@@ -211,9 +214,9 @@ export const NO_RETRY = { 'axios-retry': { retries: 0 } }
 export const AI_UPLOAD = { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120_000 }
 
 export type AiJobStart = { jobId: string; kind: string; status: string }
-/** What a STEP / STL model measures (apps/api services/model3d) */
+/** What a 3D model measures (apps/api services/model3d): STEP, IGES, Parasolid / NX / SolidWorks / Solid Edge, STL, OBJ */
 export interface ModelGeometry {
-  format: 'STEP' | 'STL'
+  format: 'STEP' | 'STL' | 'IGES' | 'PARASOLID' | 'OBJ'
   partName: string | null
   sizeMm: { x: number; y: number; z: number }
   volumeCm3: number | null
