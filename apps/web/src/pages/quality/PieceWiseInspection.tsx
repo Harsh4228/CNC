@@ -8,7 +8,6 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { Modal } from '@/components/shared/Modal'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
@@ -21,7 +20,6 @@ const STATUS_COLORS: Record<string, string> = {
   CONDITIONAL: 'bg-orange-100 text-orange-800',
 }
 
-const INSPECTION_TYPES = ['FIRST_PIECE', 'PATROL', 'FINAL', 'INCOMING']
 
 type InspectionItem = {
   id: string; inspectionNo: string; jcNo?: string; inspectionType: string
@@ -35,13 +33,11 @@ export default function PieceWiseInspection() {
 
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [typeFilter, setTypeFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
   const [viewItem, setViewItem] = useState<any>(null)
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
-    queryKey: ['inspections', typeFilter, statusFilter, ...tableQuery.queryKey],
-    queryFn: () => qualityApi.getInspections({ ...(typeFilter !== 'all' && { type: typeFilter }), ...(statusFilter !== 'all' && { status: statusFilter }), ...tableQuery.params }),
+    queryKey: ['inspections', ...tableQuery.queryKey],
+    queryFn: () => qualityApi.getInspections({ ...tableQuery.params }),
   })
 
   const openMutation = useMutation({
@@ -106,33 +102,7 @@ export default function PieceWiseInspection() {
         }
       />
 
-      <div className="flex gap-3 flex-wrap">
-        <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); tableQuery.resetPage() }}>
-          <SelectTrigger className="w-36">
-            <SelectValue placeholder="All Types" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Types</SelectItem>
-            {INSPECTION_TYPES.map((t) => (
-              <SelectItem key={t} value={t}>{t.replace('_', ' ')}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); tableQuery.resetPage() }}>
-          <SelectTrigger className="w-36">
-            <SelectValue placeholder="All Statuses" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Statuses</SelectItem>
-            <SelectItem value="PENDING">Pending</SelectItem>
-            <SelectItem value="APPROVED">Approved</SelectItem>
-            <SelectItem value="REJECTED">Rejected</SelectItem>
-            <SelectItem value="CONDITIONAL">Conditional</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <DataTable emptyMessage="No piece-wise inspections yet. Click the add button above to start one." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<InspectionItem>(params => qualityApi.getInspections({ ...(typeFilter !== 'all' && { type: typeFilter }), ...(statusFilter !== 'all' && { status: statusFilter }), ...params }))}
+      <DataTable emptyMessage="No piece-wise inspections yet. Click the add button above to start one." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<InspectionItem>(params => qualityApi.getInspections({ ...params }))}
         columns={columns}
         data={data?.items ?? []}
         isLoading={isLoading}

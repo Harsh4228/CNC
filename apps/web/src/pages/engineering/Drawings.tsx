@@ -112,8 +112,10 @@ export default function Drawings() {
     {
       id: 'actions',
       header: '',
+      // Width of the row buttons next to the pencil: Approve (when the revision is not approved yet) + ⋯
+      meta: { actionsWidth: 140 },
       cell: ({ row: { original: r } }) => (
-        <div className="flex gap-1 justify-end">
+        <div className="flex items-center gap-1">
           {r.currentRevisionData && !r.currentRevisionData.approvedAt && (
             <Button variant="outline" size="sm" onClick={() => approveMutation.mutate(r.currentRevisionData!.id)} disabled={approveMutation.isPending}>
               <CheckCircle className="h-3.5 w-3.5 mr-1 text-green-600" />Approve

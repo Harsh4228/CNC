@@ -1,6 +1,5 @@
 import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { useTableQuery } from '@/hooks/useTableQuery'
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
@@ -12,7 +11,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { procurementApi } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
-import { statusLabel } from '@/components/procurement/docStatus'
 
 type PoRow = {
   id: string
@@ -31,11 +29,10 @@ export default function PurchaseOrders() {
 
 
   const navigate = useNavigate()
-  const [statusFilter, setStatusFilter] = useState('')
 
   const { data, isLoading , error: tableError0, refetch: retryTable0 } = useQuery({
-    queryKey: ['purchase-orders', statusFilter, ...tableQuery.queryKey],
-    queryFn: () => procurementApi.getPurchaseOrders({ ...(statusFilter && { status: statusFilter }), ...tableQuery.params }),
+    queryKey: ['purchase-orders', ...tableQuery.queryKey],
+    queryFn: () => procurementApi.getPurchaseOrders({ ...tableQuery.params }),
     select: (d: any) => d,
   })
 
@@ -95,23 +92,10 @@ export default function PurchaseOrders() {
         actions={<Button onClick={() => navigate('/procurement/purchase-orders/new')}><Plus className="mr-2 h-4 w-4" />New purchase order</Button>}
       />
 
-      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by status">
-        {['', 'DRAFT', 'SENT', 'PARTIAL', 'RECEIVED', 'CLOSED', 'CANCELLED'].map(s => (
-          <Button
-            key={s}
-            variant={statusFilter === s ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => { setStatusFilter(s); tableQuery.resetPage() }}
-          >
-            {statusLabel(s)}
-          </Button>
-        ))}
-      </div>
-
-      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<PoRow>(params => procurementApi.getPurchaseOrders({ ...(statusFilter && { status: statusFilter }), ...params }))}
+      <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<PoRow>(params => procurementApi.getPurchaseOrders({ ...params }))}
         columns={columns}
         onRowClick={(r) => navigate(`/procurement/purchase-orders/${r.id}`)}
-        emptyMessage={statusFilter ? `No ${statusLabel(statusFilter).toLowerCase()} purchase orders.` : 'No purchase orders yet. Press New purchase order at the top.'}
+        emptyMessage="No purchase orders found. Clear the filters, or press New purchase order at the top."
         data={data?.items ?? []}
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}

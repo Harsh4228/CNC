@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSepar
 import { toast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { MachineLoader } from './MachineLoader'
-import { DateRangeBar, TableSelect } from './DataTableFilters'
+import { ActiveFilterChips, FiltersButton, humanizeValue, TableSelect, type FilterField } from './DataTableFilters'
 import {
   compareTableValues, createTableCsv, inferFilterType, initialTableQuery, matchesTableFilter,
   type TableCapabilities, type TableFilter, type TableQueryState,
@@ -31,6 +31,12 @@ export interface DataTableProps<TData, TValue = unknown> {
   searchPlaceholder?: string
   emptyMessage?: string
   toolbar?: React.ReactNode
+  /** The page's own filters (pickers the columns cannot give, e.g. vendor), shown inside the Filters panel */
+  filters?: React.ReactNode
+  /** How many of the page's own filters are on (counted on the Filters button) */
+  filtersCount?: number
+  /** Clears the page's own filters (the panel's Clear filters / the toolbar's Clear all) */
+  onClearFilters?: () => void
   onRowClick?: (row: TData) => void
   /** A pencil button at the start of each row (the list's one Edit action) */
   onEdit?: (row: TData) => void
@@ -120,7 +126,7 @@ function columnMinWidth<T>(column: Column<T, unknown>): number {
 export function DataTable<TData, TValue = unknown>({
   tableId, columns, data: incomingData, isLoading, error, onRetry, pagination: incomingPagination, onPageChange,
   searchable = true, onSearch, searchPlaceholder = 'Search all columns…', emptyMessage = 'No records found.',
-  toolbar, onRowClick, onEdit, canEditRow, serverQuery, onQueryChange, capabilities: incomingCapabilities, onExport,
+  toolbar, filters: pageFilters, filtersCount = 0, onClearFilters, onRowClick, onEdit, canEditRow, serverQuery, onQueryChange, capabilities: incomingCapabilities, onExport,
   enableRowSelection = false, onSelectionChange, getRowId, stickyHeader = true, className,
 }: DataTableProps<TData, TValue>) {
   const [localQuery, setLocalQuery] = React.useState(initialTableQuery)
@@ -301,7 +307,9 @@ export function DataTable<TData, TValue = unknown>({
   // the pencil: one action column per table, not "Action" at the start and "Actions" at the end
   const mergedActions = onEdit ? visibleColumns.find((c) => c.id === 'actions') : undefined
   const shownColumns = mergedActions ? visibleColumns.filter((c) => c !== mergedActions) : visibleColumns
-  const EDIT_COL = mergedActions ? 104 : 68
+  // Pencil alone: 68 px. With the page's row buttons merged in: cell padding + pencil + gap (60 px) plus their width —
+  // `meta.actionsWidth` of the `actions` column when its buttons are wider (e.g. "Approve" beside the ⋯), else one icon (44 px)
+  const EDIT_COL = mergedActions ? 60 + (mergedActions.columnDef.meta?.actionsWidth ?? 44) : 68
   const tableWidth = shownColumns.reduce((sum, c) => sum + columnWidth(c), 0) + (selectionEnabled ? 48 : 0) + (onEdit ? EDIT_COL : 0)
   // Spare width (table narrower than its box) goes to the text columns only. Icon / action columns (no header text
   // or not resizable), the checkbox and pencil columns, and columns someone resized keep their width; otherwise
@@ -354,7 +362,35 @@ export function DataTable<TData, TValue = unknown>({
     setSearchValue('')
     changeQuery({ search: '', sorting: [], filters: [] })
     onSearch?.('')
+    onClearFilters?.()
   }
+  // What the Filters button offers: every column with a value to compare (not photos / actions / computed text
+  // joins), that the list can filter on (server lists: only what the API advertises, with the API's kind / values)
+  const filterFields = React.useMemo((): FilterField[] => leafColumns.flatMap((column): FilterField[] => {
+    const meta = column.columnDef.meta
+    if (meta?.filterable === false || column.columnDef.enableColumnFilter === false || !column.accessorFn || column.id === 'actions') return []
+    const label = columnLabel(column)
+    const api = server ? capabilities?.fields?.[column.id] : undefined
+    if (server && (!capabilities?.columns.includes(column.id) || !api)) return []
+    const explicit = meta?.filterOptions
+    if (api?.type === 'boolean') return [{ id: column.id, label, kind: 'select', options: explicit ?? [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }] }]
+    if (api?.type === 'date' || !api && meta?.filterType === 'date') return [{ id: column.id, label, kind: 'date' }]
+    if (api?.type === 'number' || !api && meta?.filterType === 'number') {
+      return column.id === 'id' || /Id$/.test(column.id) ? [] : [{ id: column.id, label, kind: 'number' }]
+    }
+    if (explicit || api?.options) {
+      return [{ id: column.id, label, kind: 'select', options: explicit ?? api!.options!.map((v) => ({ value: v, label: humanizeValue(v) })) }]
+    }
+    // Ids are not something people type in; free text is only offered where the page asked for a select or the
+    // API has the column as plain text
+    if (column.id === 'id' || /Id$/.test(column.id)) return []
+    if (!server && meta?.filterType === 'select') {
+      const values = Array.from(new Set(data.map((row, index) => column.accessorFn!(row, index))
+        .filter((v) => v !== null && v !== undefined && v !== '').map(String))).sort().slice(0, 50)
+      return values.length > 1 ? [{ id: column.id, label, kind: 'select', options: values.map((v) => ({ value: v, label: humanizeValue(v) })) }] : []
+    }
+    return api?.type === 'text' ? [{ id: column.id, label, kind: 'text' }] : []
+  }), [leafColumns, server, capabilities, data])
   const goToPage = (nextPage: number) => {
     if (server && !serverQuery) onPageChange?.(nextPage)
     else changeQuery({ page: nextPage }, false)
@@ -394,15 +430,14 @@ export function DataTable<TData, TValue = unknown>({
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"><X className="h-4 w-4" /></button>}
           </div>
         )}
-        {/* Date filter next to the search: every list with a date column (pick which date when it has several) */}
-        <DateRangeBar
-          columns={leafColumns.filter((c) => c.columnDef.meta?.filterType === 'date' && c.getCanFilter()).map((c) => ({ id: c.id, label: columnLabel(c) }))}
-          filters={query.filters}
-          onChange={(filters) => changeQuery({ filters })} />
+        {/* One Filters button next to the search: a panel with the date range and a filter per column (and the
+            page's own pickers); each list offers only the fields it can filter on */}
+        <FiltersButton fields={filterFields} filters={query.filters} onChange={(filters) => changeQuery({ filters })}
+          extra={pageFilters} extraCount={filtersCount} onClearExtra={onClearFilters} />
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {toolbar}
-          {(query.search || query.filters.length > 0 || query.sorting.length > 0) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear all</Button>}
+          {(query.search || query.filters.length > 0 || query.sorting.length > 0 || filtersCount > 0) && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear all</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm"><Settings2 className="mr-1.5 h-4 w-4" />Columns</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
@@ -432,6 +467,7 @@ export function DataTable<TData, TValue = unknown>({
         </div>
       </div>
 
+      <ActiveFilterChips fields={filterFields} filters={query.filters} onChange={(filters) => changeQuery({ filters })} />
       {server && !capabilities && <p className="text-xs text-muted-foreground">Header sorting is unavailable for this data source.</p>}
       {/* Not shown on screen (the header arrows show the sort); read out to screen readers when the sort changes */}
       {query.sorting.length > 0 && <p className="sr-only" aria-live="polite">

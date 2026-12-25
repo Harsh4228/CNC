@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Clock, Factory, Plus } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Factory, PackageOpen, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -75,7 +75,13 @@ export default function WorkOrdersOfItem() {
         description={item ? itemRefParts(item).map(([l, v]) => `${l} ${v}`).join(' · ') : undefined}
         breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' }, { label: item?.code ?? 'Item' }]}
         backHref="/production/work-orders"
-        actions={canEdit ? <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button> : undefined}
+        actions={canEdit ? (
+          // New WO: the work order as before. New batch: this item, made from one of its stock lots
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => navigate(`/production/work-orders/new?mode=stock&itemId=${itemId}`)}><PackageOpen className="mr-2 h-4 w-4" />New batch</Button>
+            <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button>
+          </div>
+        ) : undefined}
       />
 
       {isLoading ? <MachineLoader label="Loading batches…" /> : error ? (
