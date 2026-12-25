@@ -248,3 +248,32 @@ describe('a Quick Quote made by hand', () => {
     }
   })
 })
+
+describe('the whole request shown to staff', () => {
+  const plan = {
+    summary: 's', rawMaterial: 'EN8 Ø50', assumptions: [], generatedAt: '2026-12-25T00:00:00Z',
+    material: { name: 'EN8', ratePerKg: 78, rateSource: 'MARKET', inputWeightKg: 1.849, costPerPiece: 144.22 },
+    steps: [{
+      sequence: 10, name: 'Turning', operationType: 'TURNING', machineType: 'CNC_LATHE', machineId: null, machineCode: null, isExternal: false,
+      setupMin: 30, cycleMin: 4, loadMin: 0, unloadMin: 0, toolCostPerPiece: 1.75, otherCost: 0, note: null,
+      tools: [{ name: 'CNMG 120408', toolType: 'TURNING_INSERT', specification: null, toolCode: null, insertCode: null, insertGrade: null, quantity: 1,
+        toolPrice: null, lifePieces: null, insertPrice: 420, insertEdges: 4, piecesPerEdge: 60, costPerPiece: 1.75, priceSource: 'MARKET' }],
+    }],
+  } as ChatQuotePlan
+  test('without costing.view: no tool, insert or material money; weights and times stay', async () => {
+    const { requestForViewer } = await import('../src/modules/chatQuotes/planning')
+    const seen = requestForViewer({ id: 'r1', plan }, false)
+    const p = seen.plan!
+    expect(p.material).toMatchObject({ ratePerKg: null, costPerPiece: null, inputWeightKg: 1.849 })
+    expect(p.steps[0]).toMatchObject({ toolCostPerPiece: null, otherCost: null, cycleMin: 4 })
+    expect(p.steps[0].tools[0]).toMatchObject({ insertPrice: null, costPerPiece: null, insertEdges: 4 })
+    expect(JSON.stringify(seen)).not.toContain('144.22')
+  })
+  test('with costing.view, or with no plan: the request as it is', async () => {
+    const { requestForViewer } = await import('../src/modules/chatQuotes/planning')
+    const r = { id: 'r1', plan }
+    expect(requestForViewer(r, true)).toBe(r)
+    const none = { id: 'r2', plan: null }
+    expect(requestForViewer(none, false)).toBe(none)
+  })
+})

@@ -294,6 +294,13 @@ const withoutCosts = (plan: ChatQuotePlan) => ({
   material: { ...plan.material, ratePerKg: null, costPerPiece: null },
 })
 
+/**
+ * A request as a staff member may see it: the plan's money (tool, insert and material prices, step costs) only with
+ * costing.view. Every route that returns the whole request goes through this.
+ */
+export const requestForViewer = <T extends { plan: ChatQuotePlan | null }>(r: T, seeCosts: boolean) =>
+  seeCosts || !r.plan ? r : { ...r, plan: withoutCosts(r.plan) }
+
 /** The quote part's head as it is, or the defaults of a new one */
 const quoteHeadFor = async (r: RequestRow) => {
   if (r.quickQuoteId) {

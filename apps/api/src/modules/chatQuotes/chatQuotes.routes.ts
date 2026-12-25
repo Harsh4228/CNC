@@ -22,6 +22,8 @@ import messagesRoutes, { messagesPeerRoutes } from './messages.routes'
 import billingRoutes from './billing.routes'
 import convertRoutes from './convert.routes'
 import healthRoutes from './health.routes'
+import { requestForViewer } from './planning'
+import { canSeeCosts } from '@/utils/visibility'
 
 export const staffRoutes = Router()
 
@@ -48,7 +50,7 @@ staffRoutes.get('/requests', requirePermission('chatquotes.view'), validate({ qu
 })
 
 staffRoutes.get('/requests/:id', requirePermission('chatquotes.view'), validate({ params: idParams, query: emptyObject }), async (req, res, next) => {
-  try { success(res, await getRequest(req.params.id)) } catch (err) { next(err) }
+  try { success(res, requestForViewer(await getRequest(req.params.id), canSeeCosts(req.user?.role))) } catch (err) { next(err) }
 })
 
 /** A drawing / model the requester sent */
@@ -82,7 +84,7 @@ staffRoutes.get('/requests/:id/preview', requirePermission('chatquotes.view'), v
 staffRoutes.post('/requests/:id/send', requirePermission('chatquotes.edit'), validate({ params: idParams, body: emptyObject }), async (req, res, next) => {
   try {
     const r = await sendQuote(req.params.id, req.user!.userId, req.ip)
-    success(res, r, `Quotation Rev ${r.quoteRevision} sent to ${r.requestedByName ?? r.requestedBy}'s chat`)
+    success(res, requestForViewer(r, canSeeCosts(req.user?.role)), `Quotation Rev ${r.quoteRevision} sent to ${r.requestedByName ?? r.requestedBy}'s chat`)
   } catch (err) { next(err) }
 })
 

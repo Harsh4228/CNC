@@ -13,7 +13,7 @@ import { requireModule } from '@/platform/tenantMiddleware'
 import { success } from '@/utils/response'
 import { emptyObject, idParams } from '@/utils/validation'
 import { canSeeCosts } from '@/utils/visibility'
-import { approveRouting, reopenRouting, replanRouting, routingView, saveRouting, type RoutingEdit } from './planning'
+import { approveRouting, reopenRouting, replanRouting, requestForViewer, routingView, saveRouting, type RoutingEdit } from './planning'
 
 const planningRoutes = Router()
 
@@ -64,7 +64,7 @@ planningRoutes.post('/requests/:id/routing/approve', requirePermission('chatquot
   try {
     const out = await approveRouting(req.params.id, req.user!.userId, req.ip)
     const who = out.request.requestedByName ?? out.request.requestedBy
-    success(res, out, out.sentRevision !== null
+    success(res, { ...out, request: requestForViewer(out.request, canSeeCosts(req.user?.role)) }, out.sentRevision !== null
       ? `Routing approved — quotation Rev ${out.sentRevision} sent to ${who}'s chat`
       : `Routing approved — not sent: ${out.notSendingBecause.join('; ')}`)
   } catch (err) { next(err) }
