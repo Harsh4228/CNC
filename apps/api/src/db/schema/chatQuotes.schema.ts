@@ -96,6 +96,30 @@ export const chatQuoteFiles = pgTable('chat_quote_files', {
 }))
 
 /**
+ * A file the CellMate app is about to upload. The app sends it straight to the MES with a short signed ticket for
+ * this row (the chat server never sees the drawing); the row is used once: PENDING → UPLOADING → DONE (a
+ * chat_quote_files row). A failed upload goes back to PENDING and needs a new ticket.
+ */
+export const chatQuoteUploads = pgTable('chat_quote_uploads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  requestId: uuid('request_id').notNull().references(() => chatQuoteRequests.id, { onDelete: 'cascade' }),
+  /** DRAWING | MODEL | OTHER */
+  kind: varchar('kind', { length: 20 }).notNull(),
+  fileName: varchar('file_name', { length: 255 }).notNull(),
+  /** The size the app announced: the upload may not be bigger */
+  sizeBytes: integer('size_bytes').notNull(),
+  /** PENDING | UPLOADING | DONE */
+  status: varchar('status', { length: 12 }).notNull().default('PENDING'),
+  /** The newest ticket's end: an older or newer ticket is refused */
+  expiresAt: timestamp('expires_at').notNull(),
+  fileId: uuid('file_id').references(() => chatQuoteFiles.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  doneAt: timestamp('done_at'),
+}, (t) => ({
+  requestIdx: index('chat_quote_uploads_request_idx').on(t.requestId),
+}))
+
+/**
  * What the MES tells CellMate (status changes, questions, the quotation PDF): written in the same transaction as
  * the change, then delivered by the outbox (signed POST to the CellMate server) with retries — nothing is lost
  * when either server restarts, and CellMate ignores an event it already has (same id).

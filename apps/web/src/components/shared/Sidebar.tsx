@@ -8,7 +8,7 @@ import {
   Receipt, DollarSign, HandCoins, BarChart3, UserCog, Shield, ChevronDown,
   Cog, Layers, TrendingUp, BookOpen, AlertCircle, Cpu, Sparkles,
   Zap, Box, KeyRound, Fingerprint, ListOrdered, BadgeCheck, Wallet, Monitor,
-  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History, Scissors, QrCode,
+  PanelLeftClose, PanelLeftOpen, ClipboardList, X, CalendarCheck, Undo2, Download, History, Scissors, QrCode, MessagesSquare,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { storesApi } from '@/lib/api'
@@ -76,6 +76,7 @@ const navGroups: NavGroup[] = [
         label: 'Sales', icon: ShoppingCart, module: 'sales-group',
         children: [
           { label: 'RFQ',          href: '/sales/rfq',         icon: FileText,      module: 'sales' },
+          { label: 'Chat quotes',  href: '/sales/chat-quotes', icon: MessagesSquare, module: 'sales/chat-quotes' },
           { label: 'Quotations',   href: '/sales/quotations',  icon: Receipt,       module: 'sales' },
           { label: 'Sales Orders', href: '/sales/orders',      icon: ShoppingCart,  module: 'sales' },
           { label: 'Delivery Schedule', href: '/sales/delivery-schedule', icon: CalendarDays, module: 'sales' },

@@ -187,6 +187,8 @@ export const appRoutes: RouteObject[] = [
     { path: 'sales/rfq',              element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/RFQList'))}</ProtectedRoute> },
     { path: 'sales/rfq/new',         element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/RFQForm'))}</ProtectedRoute> },
     { path: 'sales/rfq/:id',          element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/RFQDetail'))}</ProtectedRoute> },
+    { path: 'sales/chat-quotes',      element: <ProtectedRoute module="sales/chat-quotes">{lp(() => import('@/pages/sales/chatQuotes/ChatQuotes'))}</ProtectedRoute> },
+    { path: 'sales/chat-quotes/:id',  element: <ProtectedRoute module="sales/chat-quotes">{lp(() => import('@/pages/sales/chatQuotes/ChatQuoteDetail'))}</ProtectedRoute> },
     { path: 'sales/quick-quotes',     element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/quick/QuickQuotes'))}</ProtectedRoute> },
     { path: 'sales/quick-quotes/new', element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/quick/QuickQuoteForm'))}</ProtectedRoute> },
     { path: 'sales/quick-quotes/:id', element: <ProtectedRoute module="sales">{lp(() => import('@/pages/sales/quick/QuickQuoteForm'))}</ProtectedRoute> },

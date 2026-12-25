@@ -5,6 +5,7 @@ import '@/modules/access/rolePermissions'   // registers the per-company permiss
 import { startTimerJanitor } from '@/modules/production/timerJanitor'
 import { startSignalSweep } from '@/modules/machineState/sweep'
 import { startWhatsAppJobs } from '@/services/whatsappAlerts'
+import { startChatQuoteOutbox } from '@/modules/chatQuotes/chatQuotes.service'
 import { migratePlatform, migrateAllTenants } from '@/platform/migrate'
 import { recoverInterruptedProvisioning } from '@/platform/tenants.service'
 import { recountAllStorage } from '@/platform/storage'
@@ -45,6 +46,8 @@ const stopTimerJanitor = startTimerJanitor()
 const stopSignalSweep = startSignalSweep()
 // WhatsApp payment reminders and daily summaries (companies with the "whatsapp" module) every 15 minutes
 const stopWhatsAppJobs = startWhatsAppJobs()
+// Chat quotations: status changes and quotations not yet delivered to the CellMate server are retried every 30 s
+const stopChatQuoteOutbox = startChatQuoteOutbox()
 
 // Graceful shutdown
 let shuttingDown = false
@@ -62,6 +65,7 @@ const gracefulShutdown = async (signal: string) => {
   stopTimerJanitor()
   stopSignalSweep()
   stopWhatsAppJobs()
+  stopChatQuoteOutbox()
 
   try {
     // Disconnects the sockets and closes the HTTP server it is attached to (waits for open requests)

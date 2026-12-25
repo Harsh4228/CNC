@@ -25,8 +25,9 @@ const VIEW: Record<string, string | string[]> = {
     'materials.view', 'tools.view', 'gauges.view', 'costing.view', 'shifts.edit'],
   sales: 'sales.view',
   'sales/complaints': 'complaints.view',
+  'sales/chat-quotes': 'chatquotes.view',
   /** The "Sales" menu group */
-  'sales-group': ['sales.view', 'complaints.view'],
+  'sales-group': ['sales.view', 'complaints.view', 'chatquotes.view'],
   engineering: 'engineering.view',
   procurement: 'procurement.view',
   ballooning: 'ballooning.view',

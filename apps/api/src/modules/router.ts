@@ -38,6 +38,7 @@ import platformRoutes from '@/platform/platform.routes'
 import { connectorRoutes, machineConnectRoutes } from './machineConnect/machineConnect.routes'
 import machineStateRoutes from './machineState/machineState.routes'
 import { staffRoutes as chatQuotesStaffRoutes, peerRoutes as chatLinkPeerRoutes } from './chatQuotes/chatQuotes.routes'
+import chatFilesRoutes from './chatQuotes/chatFiles.routes'
 import { tenantContext, requireModule } from '@/platform/tenantMiddleware'
 import { announceChanges } from '@/middleware/liveChanges'
 import { loadCompanyClock } from '@/services/companyClock'
@@ -51,6 +52,9 @@ router.get('/health', (_req, res) => {
 
 // Platform: company sign-up (public) and the super admin panel — not inside any company
 router.use('/platform', platformRoutes)
+
+// Drawings and quotation PDFs straight between the CellMate app and the MES: the signed ticket names the company
+router.use('/chat-files', chatFilesRoutes)
 
 // Everything below belongs to one company: its database, files, live events and modules (platform/context.ts)
 router.use(tenantContext)

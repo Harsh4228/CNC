@@ -13,7 +13,7 @@ Module: `chat_quotes` (paid extra, off by default; Super admin → Company → M
 | Step | What | State |
 |---|---|---|
 | 1 | QR pairing: Admin → CellMate (MES) ↔ Admin → CNC MES (CellMate) | built |
-| 2 | Quote requests in, quotation PDF out | next |
+| 2 | Quote requests in, engineer prices them by hand, quotation PDF out to the chat | built |
 | 3–8 | Drawing reading, routing with tool / insert prices (market price when the shop has none), auto-send, convert to item, billing per quote + AI, retry queue, app releases | planned |
 
 ## Connecting (step 1)
@@ -47,8 +47,45 @@ ends it; the other side is told with a signed call, and notices by itself on its
 The cryptography lives in `apps/api/src/modules/chatQuotes/linkCrypto.ts` here and `apps/server/src/mesLink.ts` in
 the CellMate repository; both test suites check the same fixed vectors.
 
+## Requests and quotations (step 2)
+
+**In CellMate** (Android, iPhone, desktop, browser): **Quotations** appears in the menu (phone: chat list ⋮; computer:
+the left rail) when the company's MES is connected and the user has the **Quotations** right (Admin → Rights; admins
+always). **New quote**: customer, part, part no., material, 1–6 quantities, needed by, notes, 2D drawing and/or 3D
+model (max 6 files, 50 MB each; allowed types per kind in `ALLOWED_EXT`). The screen tells the user honestly that
+this goes to the MES over HTTPS and is not end-to-end encrypted like chats.
+
+**In the MES**: **Sales → Chat quotes** (`chatquotes.view`). Open a request → **Make quote** creates a quick quote
+(the temporary quote part, kept apart from items; needs Quick quote rights to price it) → price it there →
+**Preview PDF** → **Send to chat** (`chatquotes.edit`). Sending again sends the next revision (Rev 0, 1, 2…). The
+requester sees *Being priced* → *Quotation ready* with the price per quantity, opens the PDF, and marks **Won** /
+**Lost** (or **Withdraw** before it is quoted).
+
+Statuses: `RECEIVED` → `IN_PROGRESS` → `QUOTED` → `WON` / `LOST`; `NEED_INFO`; `CANCELLED`.
+
+### How it travels
+
+- Request: app → CellMate server (checks the right, sets *who* sent it — the app cannot) → signed call
+  `POST /api/v1/chat-link/requests` → MES. Sending the same request again (same CellMate id) gives the same request.
+- Files: the MES answers with one **upload ticket** per file: `PUT /api/v1/chat-files/<ticket>`, valid 5 minutes,
+  usable once (`chat_quote_uploads` PENDING → UPLOADING → DONE). The ticket is `base64url(json).HMAC` with a key
+  derived from the link key, so it dies with the connection. Phones and the desktop app upload straight to the MES;
+  the browser app (which may only talk to its own server) goes through `PUT /v1/quotes/relay` on the CellMate server,
+  which streams it on — never stores it — and only to this company's MES `chat-files` address. Files that did not
+  arrive show as *Not received yet* with **Send again** (fresh tickets).
+- Stored at `tenantUploadDir()/chat-quotes/<request>/`, counted in the company's storage.
+- Quotation back: **Send to chat** writes the PDF and a `QUOTE` event to the outbox (`chat_quote_events`). The outbox
+  sends signed `POST /v1/integrations/mes/events` to CellMate every 30 s and right after each change, retrying with
+  back-off (30 s doubling, max 1 h). CellMate tells only the requester's apps to reload (content-free push when
+  offline) and ignores an event id it has seen.
+- PDF download: a 5-minute ticket (`POST /requests/:id/pdf` → `GET /api/v1/chat-files/<ticket>`).
+- The PDF shows prices in "Rs." (the PDF's built-in fonts have no ₹ sign). Internal notes and costs never leave the
+  MES; the CellMate view has no costs or file paths.
+- Audit: `CHAT_QUOTE_STARTED`, `CHAT_QUOTE_SENT`, `CHAT_QUOTE_OUTCOME` (MES); `quote.requested`, `quote.outcome`
+  (CellMate).
+
 ## Tables
 
 `chat_links` (one not REVOKED at a time), `chat_quote_requests` (CQ-26-00001, unique per link + CellMate id),
-`chat_quote_files`, `chat_quote_events` (outbox to CellMate, retried), `chat_quote_messages`. Nothing is written to
+`chat_quote_files`, `chat_quote_uploads` (upload tickets), `chat_quote_events` (outbox to CellMate, retried), `chat_quote_messages`. Nothing is written to
 items, drawings or routings until a quote is converted.

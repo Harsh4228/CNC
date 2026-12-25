@@ -1,5 +1,4 @@
 import express from 'express'
-import cors from 'cors'
 import helmet from 'helmet'
 import morgan from 'morgan'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
@@ -11,6 +10,7 @@ import fs from 'fs'
 import { env } from '@/config/env'
 import { errorHandler } from '@/middleware/errorHandler'
 import { requireFileAccess } from '@/middleware/auth'
+import { corsRules } from '@/middleware/corsRules'
 import routes from '@/modules/router'
 import { initializeSockets, socketRequestAllowed } from '@/sockets'
 import { INLINE_EXTENSIONS } from '@/middleware/upload'
@@ -53,11 +53,8 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }))
 
-app.use(cors({
-  origin: corsOrigin,
-  credentials: true,
-  exposedHeaders: ['X-Server-Time', 'X-Page-Count'],
-}))
+// Staff rule for the API; any origin only on the CellMate file links (signed ticket in the address, no cookie)
+app.use(corsRules(corsOrigin))
 
 // The server clock on every answer, stamped as the headers go out (after the DB work): tablets count running
 // timers on it, not on their own clock (web lib/serverClock.ts)
