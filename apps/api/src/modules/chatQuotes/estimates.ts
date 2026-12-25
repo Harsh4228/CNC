@@ -72,6 +72,13 @@ export function estimateInputWeight(
   return { stock, weightKg: kg, note }
 }
 
+/** The input piece in words — what a job-work customer sends: "Ø65 × 90 mm round bar", or the casting's envelope */
+export function stockLabel(stock: Stock | null, partType: string | null): string | null {
+  if (!stock) return null
+  if (partType && NEAR_NET.includes(partType)) return `${partType.toLowerCase()} (machining envelope about ${stockText(stock)})`
+  return `${stockText(stock)} ${stock.shape === 'ROUND' ? 'round bar' : 'block'}`
+}
+
 /** Typical Indian job-shop machine hour rates, ₹ per hour (2026, before GST) */
 const HOUR_RATES: [RegExp, number][] = [
   [/HMC|HORIZONTAL/i, 1500],

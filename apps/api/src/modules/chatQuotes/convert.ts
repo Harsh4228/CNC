@@ -251,8 +251,9 @@ export const convertStatus = async (id: string) => {
     why,
     converted: item ? { itemId: item.id, itemCode: item.code, itemName: item.name } : null,
     quote: q ? { id: q.id, quoteNo: q.quoteNo, leadName: q.leadName, customerId: q.customerId, customerName: q.customerName } : null,
-    // Material priced on the quote → we buy it (in-house); none → the customer sends it (job work)
-    suggestedItemType: (q && Number(q.materialCostPerPiece) > 0 ? 'IN_HOUSE' : 'JOB_WORK') as ConvertInput['itemType'],
+    // What the requester chose in CellMate (job work = the customer sends the material); older requests: material
+    // priced on the quote → we buy it (in-house), none → job work
+    suggestedItemType: (r.supply === 'JOB_WORK' ? 'JOB_WORK' : q && Number(q.materialCostPerPiece) > 0 ? 'IN_HOUSE' : r.supply === 'WITH_MATERIAL' && r.plan ? 'IN_HOUSE' : 'JOB_WORK') as ConvertInput['itemType'],
     brings: {
       drawing: drawing?.fileName ?? null,
       model: model?.fileName ?? null,

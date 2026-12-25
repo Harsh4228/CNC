@@ -165,8 +165,12 @@ export function recost(plan: ChatQuotePlan): ChatQuotePlan {
     const tools = s.tools.map(t => ({ ...t, costPerPiece: planToolCost(t).costPerPiece }))
     return { ...s, tools, toolCostPerPiece: stepToolCost(tools) }
   })
-  return { ...plan, steps, material: { ...plan.material, costPerPiece: materialCostPerPiece(plan.material.inputWeightKg, plan.material.ratePerKg) } }
+  return { ...plan, steps, material: { ...plan.material, costPerPiece: planMaterialCost(plan.material) } }
 }
+
+/** The material ₹ per piece of a plan: nothing for job work (the customer supplies it), else full weight × ₹/kg */
+export const planMaterialCost = (m: Pick<ChatQuotePlan['material'], 'inputWeightKg' | 'ratePerKg' | 'suppliedByCustomer'>): number | null =>
+  m.suppliedByCustomer ? 0 : materialCostPerPiece(m.inputWeightKg, m.ratePerKg)
 
 /** "Tools: CNMG 120408 (market), Ø8 drill" — the step's other-cost note on the quote part (255 characters at most) */
 export function toolsNote(tools: Pick<PlanTool, 'name' | 'priceSource'>[]): string | null {
@@ -246,8 +250,8 @@ const stepLabel = (s: Pick<PlanStep, 'sequence' | 'name'>) => `Step ${s.sequence
 export function planGaps(plan: ChatQuotePlan, typeRates: { machineType: string; rate: number | null }[], materialOnQuote = 0): string[] {
   const gaps: string[] = []
   const m = plan.material
-  // No material price in the plan, but typed on the quote part by hand: that one is used
-  if (m.costPerPiece === null && !(materialOnQuote > 0)) {
+  // No material price in the plan, but typed on the quote part by hand: that one is used. Job work: no material to price.
+  if (!m.suppliedByCustomer && m.costPerPiece === null && !(materialOnQuote > 0)) {
     if (!positive(m.ratePerKg)) gaps.push(`Material${m.name ? ` ${m.name}` : ''} has no ₹/kg — type it`)
     if (!positive(m.inputWeightKg)) gaps.push('The input weight of one piece is not known — type it (kg)')
   }

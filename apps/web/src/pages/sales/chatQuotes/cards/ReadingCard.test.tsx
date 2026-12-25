@@ -18,7 +18,7 @@ const reading: ChatQuoteReading = {
 const request = (over: Partial<ChatQuoteDetail> = {}): ChatQuoteDetail => ({
   id: 'r1', requestNo: 'CQ-0001', createdAt: '2026-12-25T09:00:00.000Z', updatedAt: new Date().toISOString(),
   customerName: 'Acme', partName: 'Shaft', partNo: null, quantities: [100], neededBy: null, status: 'RECEIVED', quoteRevision: -1, quotedAt: null,
-  material: 'EN8', notes: null, quickQuoteId: null,
+  material: 'EN8', notes: null, quickQuoteId: null, supply: 'WITH_MATERIAL',
   files: [{ id: 'f1', kind: 'DRAWING', fileName: 'shaft.pdf', sizeBytes: 1000, createdAt: '2026-12-25T09:00:00.000Z' }],
   waitingFiles: [], revisions: [], from: null, quote: null,
   readingStatus: 'NONE', reading: null, readingError: null, drawingApprovedAt: null, drawingApprovedBy: null,

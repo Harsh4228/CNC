@@ -28,6 +28,8 @@ export interface ChatQuoteRevision {
 }
 export interface ChatQuoteDetail extends Omit<ChatQuoteRow, 'files' | 'waitingFiles' | 'quickQuoteNo'> {
   material: string | null; notes: string | null; quickQuoteId: string | null
+  /** Chosen in CellMate: we buy and charge the material, or the customer sends it (job work — machining only) */
+  supply: 'WITH_MATERIAL' | 'JOB_WORK'
   files: { id: string; kind: 'DRAWING' | 'MODEL' | 'OTHER'; fileName: string; sizeBytes: number; createdAt: string }[]
   waitingFiles: { id: string; kind: string; fileName: string; status: string }[]
   revisions: ChatQuoteRevision[]
@@ -73,7 +75,13 @@ export interface ChatQuotePlanStep {
 }
 export interface ChatQuotePlan {
   summary: string; rawMaterial: string; assumptions: string[]; steps: ChatQuotePlanStep[]
-  material: { name: string | null; ratePerKg: number | null; rateSource: ChatQuotePriceSource | null; inputWeightKg: number | null; costPerPiece: number | null }
+  material: {
+    name: string | null; ratePerKg: number | null; rateSource: ChatQuotePriceSource | null; inputWeightKg: number | null; costPerPiece: number | null
+    /** Job work: the customer supplies the material — not charged */
+    suppliedByCustomer?: boolean
+    /** The input piece in words ("Ø65 × 90 mm round bar") */
+    stock?: string | null
+  }
   generatedAt: string
 }
 export interface ChatQuoteListParams { search?: string; status?: string; page?: number; pageSize?: number }

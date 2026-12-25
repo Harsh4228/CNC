@@ -152,6 +152,10 @@ export default function ChatQuoteDetail() {
               <div><dt className="text-muted-foreground">Customer</dt><dd className="font-medium">{r.customerName}</dd></div>
               <div><dt className="text-muted-foreground">Part</dt><dd className="font-medium">{r.partName}{r.partNo ? <span className="ml-1 font-mono text-xs text-muted-foreground">{r.partNo}</span> : null}</dd></div>
               <div><dt className="text-muted-foreground">Material</dt><dd className="font-medium">{r.material || '-'}</dd></div>
+              <div>
+                <dt className="text-muted-foreground">Quote type</dt>
+                <dd className="font-medium">{r.supply === 'JOB_WORK' ? 'Job work — customer sends the material' : 'With material — we supply it'}</dd>
+              </div>
               <div><dt className="text-muted-foreground">Quantities</dt><dd className="text-lg font-semibold tabular-nums">{qtyText(r.quantities)}</dd></div>
               <div><dt className="text-muted-foreground">Needed by</dt><dd className="font-medium">{r.neededBy ? formatDate(r.neededBy) : '-'}</dd></div>
             </dl>

@@ -7,6 +7,14 @@
 import type { ProcessDimension } from '@/services/ai.service'
 import type { ModelGeometry } from '@/services/model3d'
 
+/**
+ * Who supplies the material (chosen in CellMate): WITH_MATERIAL — the shop buys it and charges it on the full input
+ * weight; JOB_WORK — the customer sends it free of cost, only the machining is charged.
+ */
+export const SUPPLIES = ['WITH_MATERIAL', 'JOB_WORK'] as const
+export type Supply = (typeof SUPPLIES)[number]
+export const isJobWork = (supply: string | null | undefined) => supply === 'JOB_WORK'
+
 /** Progress of the drawing reading / the routing on a request */
 export type StepStatus = 'NONE' | 'RUNNING' | 'DONE' | 'FAILED' | 'APPROVED'
 
@@ -106,8 +114,12 @@ export interface ChatQuotePlan {
     rateSource: PriceSource | null
     /** Full input (stock) weight of one piece, kg */
     inputWeightKg: number | null
-    /** inputWeightKg × ratePerKg */
+    /** inputWeightKg × ratePerKg; 0 for job work */
     costPerPiece: number | null
+    /** Job work: the customer supplies the material — not charged (plans made before this field: absent = false) */
+    suppliedByCustomer?: boolean
+    /** The input piece, e.g. "Ø65 × 90 mm round bar" — what the customer sends for job work */
+    stock?: string | null
   }
   generatedAt: string
 }

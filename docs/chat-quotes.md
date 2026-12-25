@@ -55,9 +55,27 @@ the CellMate repository; both test suites check the same fixed vectors.
 
 **In CellMate** (Android, iPhone, desktop, browser): **Quotations** appears in the menu (phone: chat list ⋮; computer:
 the left rail) when the company's MES is connected and the user has the **Quotations** right (Admin → Rights; admins
-always). **New quote**: customer, part, part no., material, 1–6 quantities, needed by, notes, 2D drawing and/or 3D
-model (max 6 files, 50 MB each; allowed types per kind in `ALLOWED_EXT`). The screen tells the user honestly that
-this goes to the MES over HTTPS and is not end-to-end encrypted like chats.
+always). **New quote**: customer, part, part no., material, **quote type**, 1–6 quantities, needed by, notes, 2D
+drawing and/or 3D model (max 6 files, 50 MB each; allowed types per kind in `ALLOWED_EXT`). The screen tells the user
+honestly that this goes to the MES over HTTPS and is not end-to-end encrypted like chats.
+
+**Quote type** (`chat_quote_requests.supply`): **With material** (`WITH_MATERIAL`, the default — also for older apps
+that do not send it): the shop buys the material and charges it on the full input weight. **Job work** (`JOB_WORK`):
+the customer sends the material free of cost — the routing still works out the material and the input piece (bar,
+block or casting envelope, `plan.material.stock`) but charges nothing for it (`suppliedByCustomer`, `planMaterialCost`
+= 0, no material gaps); the PDF tells the customer what to send, prints the job-work SAC and job-work terms, and a won
+job-work quote converts to a **Job work** item.
+
+**The quotation PDF** (`quotePdf.ts`) is the company's letterhead from Admin → Company settings — document logo (PNG
+or JPEG; other formats are left out), name, address with city and PIN, phone, email, GSTIN with PAN and state — then:
+QUOTATION; To (customer, kind attn. the requester) beside quotation no. / Rev, date, valid till, enquiry date, our
+ref. (Quick Quote no.); subject and opening; the item table (Sr., description with part no., drawing no. + revision,
+material and supply, operations; HSN — or SAC for job work — from Company settings, job work falling back to SAC
+998898; qty, unit, rate, amount) with one row per quantity; the order value per quantity (parts, one-time, taxable,
+GST, grand total) and, for a single quantity, the amount in words; one-time charges; the material paragraph; numbered
+terms (price basis, GST, payment, delivery with the date needed, validity, job work, then Sales → Quote settings' other
+terms); notes; closing and **For <company> / Authorised Signatory**; a footer on every page. Estimates and internal
+notes never print.
 
 **In the MES**: **Sales → Chat quotes** (`chatquotes.view`). Open a request → **Make quote** creates a quick quote
 (the temporary quote part, kept apart from items; needs Quick quote rights to price it) → price it there →

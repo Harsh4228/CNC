@@ -3,8 +3,17 @@
 import { describe, test, expect } from 'bun:test'
 import {
   DEFAULT_HOUR_RATE, DEFAULT_OUTSIDE, FALLBACK_MATERIAL, NEAR_NET_FILL, estimateInputWeight, finishedFromDimensions,
-  marketHourRate, marketOutside, materialCandidates, nominalMm,
+  marketHourRate, marketOutside, materialCandidates, nominalMm, stockLabel,
 } from '../src/modules/chatQuotes/estimates'
+
+describe('the input piece in words (what a job-work customer sends)', () => {
+  test('bar, block, and a casting by its envelope', () => {
+    expect(stockLabel({ shape: 'ROUND', diaMm: 65, lengthMm: 90 }, 'TURNED')).toBe('Ø65 × 90 mm round bar')
+    expect(stockLabel({ shape: 'BLOCK', lengthMm: 105, widthMm: 65, heightMm: 35 }, 'PRISMATIC')).toBe('105 × 65 × 35 mm block')
+    expect(stockLabel({ shape: 'ROUND', diaMm: 220, lengthMm: 103 }, 'CASTING')).toBe('casting (machining envelope about Ø220 × 103 mm)')
+    expect(stockLabel(null, null)).toBeNull()
+  })
+})
 
 const dim = (dimensionType: string, nominalValue: string, unit = 'mm') => ({ dimensionType, nominalValue, unit })
 

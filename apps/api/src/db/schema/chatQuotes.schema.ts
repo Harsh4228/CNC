@@ -61,6 +61,11 @@ export const chatQuoteRequests = pgTable('chat_quote_requests', {
   partName: varchar('part_name', { length: 255 }).notNull(),
   partNo: varchar('part_no', { length: 100 }),
   material: varchar('material', { length: 255 }),
+  /**
+   * WITH_MATERIAL — the shop buys the material and charges it (full input weight); JOB_WORK — the customer supplies the
+   * material free of cost, only the machining is charged (SAC for job work on the quotation). Chosen in CellMate.
+   */
+  supply: varchar('supply', { length: 20 }).notNull().default('WITH_MATERIAL'),
   /** Quantities to price (quantity breaks), e.g. [100, 500, 1000] */
   quantities: jsonb('quantities').$type<number[]>().notNull().default([]),
   neededBy: date('needed_by'),

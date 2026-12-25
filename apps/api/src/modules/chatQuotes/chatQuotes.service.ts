@@ -18,10 +18,13 @@ import { assertStorageQuota, trackStorageDelta } from '@/platform/limits'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { getQuickQuote, quickQuoteDefaults } from '@/modules/sales/quickQuotes'
 import { activePeer, mesApiBase, peerCall, type PeerLink } from './chatLink.service'
-import { buildQuotePdf, quoteBreaks, quotePdfName, type PdfQuote } from './quotePdf'
+import { getQuoteTerms } from '@/services/costingSettings'
+import { getHsnDefaults } from '@/services/hsnDefaults'
+import { buildQuotePdf, logoBytes, quoteBreaks, quotePdfName, type PdfQuote } from './quotePdf'
 import { onFileArrived } from './reading'
 import { messagesFor, type PeerMessage } from './messages'
 import { recordQuoteFee } from './billing'
+import { isJobWork, type Supply } from './types'
 
 export const TICKET_MINUTES = 5
 export const MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -137,7 +140,7 @@ const peerView = (
 ) => ({
   id: r.externalId, requestNo: r.requestNo, status: r.status,
   requestedBy: r.requestedBy, requestedByName: r.requestedByName,
-  customerName: r.customerName, partName: r.partName, partNo: r.partNo, material: r.material, quantities: r.quantities,
+  customerName: r.customerName, partName: r.partName, partNo: r.partNo, material: r.material, supply: r.supply, quantities: r.quantities,
   neededBy: r.neededBy, notes: r.notes, createdAt: r.createdAt, updatedAt: r.updatedAt, quotedAt: r.quotedAt,
   revision: r.quoteRevision, latest: revisions[revisions.length - 1] ?? null, revisions, files, waitingFiles: waiting,
   // The shop's questions and the requester's answers (Ask in chat)
@@ -147,6 +150,8 @@ const peerView = (
 export interface NewRequestInput {
   externalId: string; requestedBy: string; requestedByName?: string | null
   customerName: string; partName: string; partNo?: string | null; material?: string | null
+  /** Older CellMate apps do not send it: WITH_MATERIAL */
+  supply?: Supply
   quantities: number[]; neededBy?: string | null; notes?: string | null
   files: { kind: FileKind; fileName: string; sizeBytes: number }[]
 }
@@ -164,6 +169,7 @@ export const createFromPeer = async (peer: PeerLink, input: NewRequestInput) => 
           requestNo: await generateNumber('CHAT_QUOTE', tx as unknown as typeof db), linkId: peer.id, externalId: input.externalId,
           requestedBy: input.requestedBy, requestedByName: input.requestedByName ?? null,
           customerName: input.customerName, partName: input.partName, partNo: input.partNo || null, material: input.material || null,
+          supply: input.supply ?? 'WITH_MATERIAL',
           quantities: [...new Set(input.quantities)].sort((a, b) => a - b), neededBy: input.neededBy || null, notes: input.notes || null,
         }).returning()
         if (input.files.length) {
@@ -425,15 +431,30 @@ const pdfData = async (r: RequestRow, revision: number, preview: boolean): Promi
   const q = await getQuickQuote(r.quickQuoteId)
   if (!(q.priced.price > 0)) throw new AppError(`${q.quoteNo} has no price yet — open it and add its steps or costs`, 422)
   const quantities = r.quantities.length ? r.quantities : [q.priced.qty]
+  const jobWork = isJobWork(r.supply)
+  const [company, terms, hsn] = await Promise.all([companyDetails(), getQuoteTerms(), getHsnDefaults()])
   return {
     requestNo: r.requestNo, quoteNo: q.quoteNo, revision, date: new Date(), validityDays: q.validityDays ?? 15, preview,
-    company: await companyDetails(), customerName: q.customerName ?? q.leadName, requestedByName: r.requestedByName,
-    part: { name: q.itemName, partNo: q.partNo, drawingNo: q.drawingNo, material: q.material },
+    company: { ...company, logo: logoBytes(company.printLogoUrl) },
+    customerName: q.customerName ?? q.leadName, requestedByName: r.requestedByName, enquiryDate: r.createdAt,
+    part: {
+      name: q.itemName, partNo: q.partNo, drawingNo: q.drawingNo || r.reading?.drawingNo || null,
+      drawingRevision: r.reading?.drawingRevision ?? null, material: q.material,
+    },
+    supply: jobWork ? 'JOB_WORK' : 'WITH_MATERIAL',
+    inputPiece: jobWork ? r.plan?.material.stock ?? null : null,
+    // Job work is a service (SAC); a part with our material is goods (HSN) — Admin → Company settings
+    hsn: jobWork ? hsn.jobWork ?? JOB_WORK_SAC : hsn.goods,
+    neededBy: r.neededBy,
     operations: q.steps.map((s) => s.name),
     breaks: quoteBreaks(q.priced.price, quantities, q.priced.oneTimeTotal, q.priced.gstPct),
     oneTimeCharges: q.priced.oneTimeCharges, gstPct: q.priced.gstPct, notes: q.notes,
+    terms: { payment: terms.paymentTerms, delivery: terms.deliveryTerms, freight: terms.freightTerms, other: terms.otherTerms.split('\n') },
   }
 }
+
+/** SAC of job work on goods owned by others (manufacturing services on physical inputs), when the company set none */
+export const JOB_WORK_SAC = '998898'
 
 export const previewQuote = async (id: string) => {
   const r = await requestRow(id)

@@ -269,8 +269,13 @@ export function RoutingCard({ request, canEdit, onChanged }: ChatQuoteCardProps)
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold">Material{plan.material.name ? ` — ${plan.material.name}` : ''}</h3>
-            {data.seeCosts && <SourceBadge source={plan.material.rateSource} />}
+            {data.seeCosts && !plan.material.suppliedByCustomer && <SourceBadge source={plan.material.rateSource} />}
           </div>
+          {plan.material.suppliedByCustomer && (
+            <p className="text-sm text-muted-foreground">
+              Job work: the customer sends the material{plan.material.stock ? ` (${plan.material.stock} per piece)` : ''} — it is not charged.
+            </p>
+          )}
           {editing ? (
             <div className="grid gap-3 sm:grid-cols-3">
               <NumField label="Input weight of one piece (kg)" value={shown.inputWeightKg} onChange={(v) => setMaterial('inputWeightKg', v)} />

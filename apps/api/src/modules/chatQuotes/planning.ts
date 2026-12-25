@@ -30,13 +30,13 @@ import { activePeer } from './chatLink.service'
 import { getRequest, makeQuote, sendQuote } from './chatQuotes.service'
 import { quoteRef } from './billing'
 import {
-  cheapestMachine, editedSource, isHandStep, materialCostPerPiece, pieceMinutes, planGaps, pricePlanTool, quoteInputFromPlan,
+  cheapestMachine, editedSource, isHandStep, pieceMinutes, planGaps, planMaterialCost, pricePlanTool, quoteInputFromPlan,
   quoteStepsFromPlan, r2, r4, recost, sendBlockers, stepToolCost, type MasterInsert, type MasterTool,
 } from './costing'
 import { marketMaterial } from './marketPrices'
 import { densityOf } from './materials'
-import { estimateInputWeight, marketHourRate, marketOutside, materialCandidates, FALLBACK_MATERIAL } from './estimates'
-import type { ChatQuoteGeometry, ChatQuotePlan, PlanStep, PriceSource, StepStatus } from './types'
+import { estimateInputWeight, marketHourRate, marketOutside, materialCandidates, stockLabel, FALLBACK_MATERIAL } from './estimates'
+import { isJobWork, type ChatQuoteGeometry, type ChatQuotePlan, type PlanStep, type PriceSource, type StepStatus } from './types'
 
 const OPEN = ['RECEIVED', 'IN_PROGRESS', 'NEED_INFO', 'QUOTED']
 /** A draft still RUNNING after this long has died (server restart, lost AI call): it counts as failed */
@@ -113,10 +113,13 @@ interface Masters {
  * The material and its ₹/kg, and the input weight of one piece. Material: the drawing's name, else the requester's —
  * the first the shop or the market list prices; nobody's → mild steel, named (estimates.ts). Weight: from the 3D model;
  * without one, estimated from the drawing's largest sizes. A missing price never stops the quotation; the engineer
- * corrects it in a revision.
+ * corrects it in a revision. Job work (the requester chose it in CellMate): the customer supplies the material — no
+ * ₹/kg is looked up and nothing is charged; the weight and the input piece are still worked out (outside work priced
+ * per kg, and the quotation tells the customer what to send).
  */
 const materialAndWeight = async (r: RequestRow) => {
   const geometry = r.geometry
+  const jobWork = isJobWork(r.supply)
   const estimated: string[] = []
   const names = materialCandidates(r.reading?.material, r.material)
   // Input weight: from the 3D model; without one, estimated from the drawing's largest sizes
@@ -125,35 +128,42 @@ const materialAndWeight = async (r: RequestRow) => {
   const inputWeightKg = geometry?.inputWeightKg ?? weightEstimate?.weightKg ?? null
   const stock = geometry?.stock ?? weightEstimate?.stock ?? null
   const stockDia = stock?.shape === 'ROUND' ? stock.diaMm : null
+  const stockName = stockLabel(stock, r.reading?.partType ?? null)
 
   let materialName: string | null = names[0] ?? null
   let rate: { ratePerKg: number; source: PriceSource; label: string } | null = null
-  for (const n of names) {
-    rate = await materialRate(n, stockDia)
-    if (rate) { materialName = n; break }
+  let materialNote: string
+  if (jobWork) {
+    materialNote = `Job work: the customer supplies the material${materialName ? ` (${materialName})` : ''}${stockName ? ` — ${stockName} per piece` : ''} free of cost; it is not charged.`
+  } else {
+    for (const n of names) {
+      rate = await materialRate(n, stockDia)
+      if (rate) { materialName = n; break }
+    }
+    materialNote = rate
+      ? `Material ${materialName}: ₹${rate.ratePerKg}/kg — ${rate.source === 'MASTER' ? `the shop's material ${rate.label}` : 'typical market price (2026, before GST) — check with your supplier'}.`
+      : `${materialName ? `Material "${materialName}" is not in the shop's materials or the market price list` : 'The material is not known'} — priced as ${FALLBACK_MATERIAL.name.toLowerCase()} at ₹${FALLBACK_MATERIAL.ratePerKg}/kg (estimate): correct it if it is another material.`
+    if (!rate) {
+      rate = { ratePerKg: FALLBACK_MATERIAL.ratePerKg, source: 'MARKET', label: FALLBACK_MATERIAL.name }
+      estimated.push('material price')
+    }
+    if (weightEstimate) estimated.push('input weight')
   }
-  let materialNote = rate
-    ? `Material ${materialName}: ₹${rate.ratePerKg}/kg — ${rate.source === 'MASTER' ? `the shop's material ${rate.label}` : 'typical market price (2026, before GST) — check with your supplier'}.`
-    : ''
-  if (!rate) {
-    rate = { ratePerKg: FALLBACK_MATERIAL.ratePerKg, source: 'MARKET', label: FALLBACK_MATERIAL.name }
-    materialNote = `${materialName ? `Material "${materialName}" is not in the shop's materials or the market price list` : 'The material is not known'} — priced as ${FALLBACK_MATERIAL.name.toLowerCase()} at ₹${FALLBACK_MATERIAL.ratePerKg}/kg (estimate): correct it if it is another material.`
-    estimated.push('material price')
-  }
-  if (weightEstimate) estimated.push('input weight')
-  const weightNote = weightEstimate
-    ? `${weightEstimate.note} Material is charged on the full input weight; scrap is not subtracted.`
-    : inputWeightKg
-      ? `Material is charged on the full input weight of ${inputWeightKg} kg per piece${stockText(geometry) ? ` (${stockText(geometry)})` : ''}; scrap is not subtracted.`
-      : 'The input (stock) weight is not known from a 3D model or the drawing — type the weight of one stock piece.'
-  return { materialName, rate, materialNote, inputWeightKg, weightNote, stockDia, estimated }
+  const weightNote = jobWork
+    ? (weightEstimate ? `${weightEstimate.note} (Job work: used only for outside work priced per kg.)` : `Input piece${inputWeightKg ? ` ${inputWeightKg} kg` : ''}${stockName ? `: ${stockName}` : ''} — supplied by the customer.`)
+    : weightEstimate
+      ? `${weightEstimate.note} Material is charged on the full input weight; scrap is not subtracted.`
+      : inputWeightKg
+        ? `Material is charged on the full input weight of ${inputWeightKg} kg per piece${stockText(geometry) ? ` (${stockText(geometry)})` : ''}; scrap is not subtracted.`
+        : 'The input (stock) weight is not known from a 3D model or the drawing — type the weight of one stock piece.'
+  return { materialName, rate, materialNote, inputWeightKg, weightNote, stockDia, stockName, jobWork, estimated }
 }
 
 const ESTIMATED = (what: string[]) => `Estimated so the quotation could go out by itself: ${what.join(', ')} — check them and send a revision if they differ.`
 
 /** The AI's plan priced: machines, tools, inserts, material (costing.ts) */
 const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): Promise<ChatQuotePlan> => {
-  const { materialName, rate, materialNote, inputWeightKg, weightNote, stockDia, estimated } = await materialAndWeight(r)
+  const { materialName, rate, materialNote, inputWeightKg, weightNote, stockDia, stockName, jobWork, estimated } = await materialAndWeight(r)
 
   const ops = [...result.operations].sort((a, b) => a.sequence - b.sequence)
   const steps = ops.map((op, i): PlanStep => {
@@ -197,7 +207,10 @@ const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): 
   ]
   return {
     summary: result.summary, rawMaterial: result.rawMaterial, assumptions, steps,
-    material: { name: materialName, ratePerKg: rate.ratePerKg, rateSource: rate.source, inputWeightKg, costPerPiece: materialCostPerPiece(inputWeightKg, rate.ratePerKg) },
+    material: {
+      name: materialName, ratePerKg: rate?.ratePerKg ?? null, rateSource: rate?.source ?? null, inputWeightKg, stock: stockName,
+      suppliedByCustomer: jobWork, costPerPiece: planMaterialCost({ inputWeightKg, ratePerKg: rate?.ratePerKg ?? null, suppliedByCustomer: jobWork }),
+    },
     generatedAt: new Date().toISOString(),
   }
 }
@@ -582,16 +595,18 @@ const withEstimates = async (r: RequestRow, plan: ChatQuotePlan): Promise<ChatQu
   const notes: string[] = []
   const estimated: string[] = []
   let material = m
-  if (!pos(m.ratePerKg) || !pos(m.inputWeightKg)) {
+  // Job work: no ₹/kg is needed (the customer supplies the material)
+  const needRate = !m.suppliedByCustomer && !pos(m.ratePerKg)
+  if (needRate || !pos(m.inputWeightKg)) {
     const mw = await materialAndWeight(r)
     material = {
       ...m,
-      ...(pos(m.ratePerKg) ? {} : { name: mw.materialName, ratePerKg: mw.rate.ratePerKg, rateSource: mw.rate.source }),
-      ...(pos(m.inputWeightKg) ? {} : { inputWeightKg: mw.inputWeightKg }),
+      ...(needRate && mw.rate ? { name: mw.materialName, ratePerKg: mw.rate.ratePerKg, rateSource: mw.rate.source } : {}),
+      ...(pos(m.inputWeightKg) ? {} : { inputWeightKg: mw.inputWeightKg, stock: m.stock ?? mw.stockName }),
     }
-    if (!pos(m.ratePerKg)) notes.push(mw.materialNote)
+    if (needRate) notes.push(mw.materialNote)
     if (!pos(m.inputWeightKg)) notes.push(mw.weightNote)
-    estimated.push(...mw.estimated.filter(e => (e === 'material price' ? !pos(m.ratePerKg) : !pos(m.inputWeightKg))))
+    estimated.push(...mw.estimated.filter(e => (e === 'material price' ? needRate : !pos(m.inputWeightKg))))
   }
   const steps = plan.steps.map((s): PlanStep => {
     if (!s.isExternal || (s.otherCost || 0) > 0) return s

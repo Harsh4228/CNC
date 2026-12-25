@@ -4,7 +4,7 @@
 // and that a Quick Quote made by hand keeps its price.
 import { describe, test, expect, mock } from 'bun:test'
 import {
-  cheapestMachine, insertCostPerPiece, materialCostPerPiece, planGaps, planToolCost, pricePlanTool, quoteInputFromPlan,
+  cheapestMachine, insertCostPerPiece, materialCostPerPiece, planGaps, planMaterialCost, planToolCost, pricePlanTool, quoteInputFromPlan,
   quoteStepsFromPlan, recost, sendBlockers, stepToolCost, toolCostPerPiece, toolsNote, type QuoteHead,
 } from '../src/modules/chatQuotes/costing'
 import { marketMaterial, marketTool, sizeFromText } from '../src/modules/chatQuotes/marketPrices'
@@ -198,6 +198,20 @@ describe('what keeps the quotation from going out by itself', () => {
       "Step 20 Heat treatment: outside work has no price — type the vendor's ₹ per piece",
       'Step 30 Turning: Ø6 drill has no life (pieces)',
     ])
+  })
+  test('job work: the customer supplies the material — nothing charged, nothing about material missing', () => {
+    const jobWork = plan(sample.steps, { ratePerKg: null, inputWeightKg: null, suppliedByCustomer: true })
+    expect(planGaps(jobWork, rates)).toEqual([])
+    expect(planMaterialCost({ inputWeightKg: 1.2, ratePerKg: 260, suppliedByCustomer: true })).toBe(0)
+    expect(planMaterialCost({ inputWeightKg: 1.2, ratePerKg: 260 })).toBe(312)
+    // recost keeps it at 0 and the quote part gets no material
+    expect(recost(jobWork).material.costPerPiece).toBe(0)
+    const head: QuoteHead = {
+      leadName: 'Acme Gears', customerId: null, contactName: null, contactPhone: null, contactEmail: null, leadAddress: null,
+      itemName: 'Shaft', partNo: null, drawingNo: null, material: 'EN8', qty: 100, materialCostPerPiece: '0', otherCostPerPiece: '0',
+      otherCostNote: null, perPieceCharges: [], oneTimeCharges: [], marginPct: '20', gstPct: '18', validityDays: 15, notes: null, status: 'DRAFT',
+    }
+    expect(quoteInputFromPlan(head, recost(jobWork), rates, null).materialCostPerPiece).toBe(0)
   })
   test('closed request, no CellMate, no price and the quote part warnings all stop it', () => {
     expect(sendBlockers({ requestOpen: false, connected: false, drawingApproved: false, price: 0, quoteWarnings: ['Turning: the machine has no hour rate yet — its time is not priced'], gaps: ['x'] })).toEqual([

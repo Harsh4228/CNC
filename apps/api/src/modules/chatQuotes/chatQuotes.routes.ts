@@ -16,6 +16,7 @@ import {
   MAX_FILE_BYTES, MAX_FILES, allowedFile, createFromPeer, getForPeer, getRequest, listForPeer, listRequests, makeQuote, outcomeFromPeer,
   pdfTicketForPeer, previewQuote, quotePdfFile, requestFile, sendQuote, ticketsForPeer, type FileKind,
 } from './chatQuotes.service'
+import { SUPPLIES } from './types'
 import readingRoutes from './reading.routes'
 import planningRoutes from './planning.routes'
 import messagesRoutes, { messagesPeerRoutes } from './messages.routes'
@@ -162,6 +163,8 @@ const newRequestBody = z.object({
   partName: z.string().trim().min(1).max(255),
   partNo: z.string().trim().max(100).nullish(),
   material: z.string().trim().max(255).nullish(),
+  // Older CellMate apps do not send it: the shop supplies the material, as before
+  supply: z.enum(SUPPLIES).default('WITH_MATERIAL'),
   quantities: z.array(z.number().int().min(1).max(10_000_000)).min(1).max(6),
   neededBy: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
   notes: z.string().trim().max(4000).nullish(),
