@@ -106,6 +106,10 @@ realistic estimate, named in the routing's assumptions and notes (internal scree
 
 It stops and waits on the request page — with the reason on the card and in the log — only when it truly cannot go
 on: no dimensions read and no model, AI off or its budget used up, CellMate not connected, a question waiting in chat.
+Requests that stopped before they were sent — sent before an update that brought the automatic approvals or the
+estimates, or cut off by a restart — go on by themselves once, a minute after the API starts (`resume.ts`): only
+when never sent, received / in progress, quiet for 5 minutes, not older than 14 days and with no engineer approval
+on them; a routing that stopped on missing numbers gets the estimates without a new AI call.
 The engineer can always correct an estimate and send a revision. A reading the engineer
 starts by hand (Read again) and a Re-plan the engineer starts are not approved by themselves: the engineer checks
 them. When the engineer approves a drawing by hand, the routing after it is approved and sent by itself.

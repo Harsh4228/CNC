@@ -690,7 +690,7 @@ export const reopenDrawing = async (requestId: string, userId: string, ip?: stri
 export const canApproveByItself = (r: { reading: ChatQuoteReading | null; geometry: ChatQuoteGeometry | null }) =>
   !!r.reading && (r.reading.dimensions.length > 0 || !!r.geometry?.model)
 
-const approveByItself = async (requestId: string) => {
+export const approveByItself = async (requestId: string) => {
   const r = await requestRow(requestId)
   if (r.readingStatus !== 'DONE' || !canApproveByItself(r)) {
     console.log(`[chat-quotes] ${r.requestNo}: the drawing waits for the engineer (${r.readingStatus === 'DONE' ? 'no dimensions read' : r.readingStatus})`)

@@ -11,7 +11,7 @@
 //   exactly as a hand-made Quick Quote — and, when nothing is missing, the quotation is sent to the chat by itself.
 //   Re-open routing undoes the approval; approving again after a send sends the next revision.
 import fs from 'fs'
-import { and, asc, desc, eq, inArray, lt, ne, or } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { chatQuoteFiles, chatQuoteRequests, cuttingInserts, machines, materials, operations, tools, vendors } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -109,13 +109,15 @@ interface Masters {
   vendors: { code: string; name: string }[]
 }
 
-/** The AI's plan priced: machines, tools, inserts, material (costing.ts) */
-const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): Promise<ChatQuotePlan> => {
+/**
+ * The material and its ₹/kg, and the input weight of one piece. Material: the drawing's name, else the requester's —
+ * the first the shop or the market list prices; nobody's → mild steel, named (estimates.ts). Weight: from the 3D model;
+ * without one, estimated from the drawing's largest sizes. A missing price never stops the quotation; the engineer
+ * corrects it in a revision.
+ */
+const materialAndWeight = async (r: RequestRow) => {
   const geometry = r.geometry
   const estimated: string[] = []
-
-  // Material: the drawing's name, else the requester's — the first the shop or the market list prices; nobody's → mild
-  // steel, named (estimates.ts). A missing price never stops the quotation; the engineer corrects it in a revision.
   const names = materialCandidates(r.reading?.material, r.material)
   // Input weight: from the 3D model; without one, estimated from the drawing's largest sizes
   const density = geometry?.densityGcc ?? densityOf(names[0])?.densityGcc ?? FALLBACK_MATERIAL.densityGcc
@@ -139,6 +141,19 @@ const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): 
     estimated.push('material price')
   }
   if (weightEstimate) estimated.push('input weight')
+  const weightNote = weightEstimate
+    ? `${weightEstimate.note} Material is charged on the full input weight; scrap is not subtracted.`
+    : inputWeightKg
+      ? `Material is charged on the full input weight of ${inputWeightKg} kg per piece${stockText(geometry) ? ` (${stockText(geometry)})` : ''}; scrap is not subtracted.`
+      : 'The input (stock) weight is not known from a 3D model or the drawing — type the weight of one stock piece.'
+  return { materialName, rate, materialNote, inputWeightKg, weightNote, stockDia, estimated }
+}
+
+const ESTIMATED = (what: string[]) => `Estimated so the quotation could go out by itself: ${what.join(', ')} — check them and send a revision if they differ.`
+
+/** The AI's plan priced: machines, tools, inserts, material (costing.ts) */
+const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): Promise<ChatQuotePlan> => {
+  const { materialName, rate, materialNote, inputWeightKg, weightNote, stockDia, estimated } = await materialAndWeight(r)
 
   const ops = [...result.operations].sort((a, b) => a.sequence - b.sequence)
   const steps = ops.map((op, i): PlanStep => {
@@ -176,13 +191,9 @@ const pricePlan = async (r: RequestRow, result: ProcessPlanResult, m: Masters): 
   const assumptions = [
     ...result.assumptions,
     materialNote,
-    weightEstimate
-      ? `${weightEstimate.note} Material is charged on the full input weight; scrap is not subtracted.`
-      : inputWeightKg
-        ? `Material is charged on the full input weight of ${inputWeightKg} kg per piece${stockText(geometry) ? ` (${stockText(geometry)})` : ''}; scrap is not subtracted.`
-        : 'The input (stock) weight is not known from a 3D model or the drawing — type the weight of one stock piece.',
+    weightNote,
     ...(steps.some(s => s.tools.some(t => t.priceSource === 'MARKET')) ? ["Tools marked \"market\" have no price in the shop's tool / insert master: priced from typical Indian dealer prices."] : []),
-    ...(estimated.length ? [`Estimated so the quotation could go out by itself: ${estimated.join(', ')} — check them and send a revision if they differ.`] : []),
+    ...(estimated.length ? [ESTIMATED(estimated)] : []),
   ]
   return {
     summary: result.summary, rawMaterial: result.rawMaterial, assumptions, steps,
@@ -564,6 +575,52 @@ export const approveRouting = async (requestId: string, userId: string | null, i
 }
 
 /** Re-open routing: the approval is undone so the routing can be changed (approving again after a send = next revision) */
+/** A priced routing with its missing numbers filled by estimates (estimates.ts) — no AI; what it had stays */
+const withEstimates = async (r: RequestRow, plan: ChatQuotePlan): Promise<ChatQuotePlan> => {
+  const pos = (v: number | null | undefined) => !!v && v > 0
+  const m = plan.material
+  const notes: string[] = []
+  const estimated: string[] = []
+  let material = m
+  if (!pos(m.ratePerKg) || !pos(m.inputWeightKg)) {
+    const mw = await materialAndWeight(r)
+    material = {
+      ...m,
+      ...(pos(m.ratePerKg) ? {} : { name: mw.materialName, ratePerKg: mw.rate.ratePerKg, rateSource: mw.rate.source }),
+      ...(pos(m.inputWeightKg) ? {} : { inputWeightKg: mw.inputWeightKg }),
+    }
+    if (!pos(m.ratePerKg)) notes.push(mw.materialNote)
+    if (!pos(m.inputWeightKg)) notes.push(mw.weightNote)
+    estimated.push(...mw.estimated.filter(e => (e === 'material price' ? !pos(m.ratePerKg) : !pos(m.inputWeightKg))))
+  }
+  const steps = plan.steps.map((s): PlanStep => {
+    if (!s.isExternal || (s.otherCost || 0) > 0) return s
+    const o = marketOutside(s.name, material.inputWeightKg)
+    estimated.push(`${s.name} (outside)`)
+    return { ...s, otherCost: o.perPiece, note: `${s.note ?? 'Outside work'} — typical ${o.label} price ₹${o.perPiece} per piece (estimate, before GST): type the vendor's price` }
+  })
+  return recost({ ...plan, material, steps, assumptions: [...plan.assumptions, ...notes, ...(estimated.length ? [ESTIMATED(estimated)] : [])] })
+}
+
+/**
+ * A routing approved by itself that did not go out because something was missing (before estimates.ts filled such
+ * gaps): the gaps are filled with estimates (no AI) and it is approved and sent by itself. Only while nobody has
+ * touched it — an engineer's approval or re-open leaves it alone (resume.ts).
+ */
+export const resumeRouting = async (requestId: string) => {
+  const r = await requestRow(requestId)
+  if (r.planStatus !== 'APPROVED' || r.routingApprovedBy || !r.plan || r.quoteRevision >= 0 || !['RECEIVED', 'IN_PROGRESS'].includes(r.status)) return
+  const plan = await withEstimates(r, r.plan)
+  const reopened = await db.update(chatQuoteRequests).set({ plan, planStatus: 'DONE', routingApprovedAt: null, updatedAt: new Date() })
+    .where(and(eq(chatQuoteRequests.id, requestId), eq(chatQuoteRequests.planStatus, 'APPROVED'), isNull(chatQuoteRequests.routingApprovedBy)))
+    .returning({ id: chatQuoteRequests.id })
+  if (!reopened.length) return
+  const out = await approveRouting(requestId, null)
+  console.log(out.sentRevision !== null
+    ? `[chat-quotes] ${out.request.requestNo}: quotation Rev ${out.sentRevision} sent by itself (picked up again)`
+    : `[chat-quotes] ${out.request.requestNo}: picked up again, not sent — ${out.notSendingBecause.join('; ')}`)
+}
+
 export const reopenRouting = async (requestId: string, userId: string, ip?: string | null) => {
   await db.transaction(async (tx) => {
     const [r] = await tx.select().from(chatQuoteRequests).where(eq(chatQuoteRequests.id, requestId)).for('update')
