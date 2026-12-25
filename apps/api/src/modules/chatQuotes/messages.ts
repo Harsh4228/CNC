@@ -9,7 +9,7 @@ import { chatQuoteEvents, chatQuoteMessages, chatQuoteRequests, employees, users
 import { AppError } from '@/middleware/errorHandler'
 import { writeAudit } from '@/services/auditLog'
 import { activePeer, type PeerLink } from './chatLink.service'
-import { getForPeer, kickOutbox } from './chatQuotes.service'
+import { findForPeer, getForPeer, kickOutbox } from './chatQuotes.service'
 
 /** A message on a request as CellMate shows it */
 export interface PeerMessage {
@@ -132,11 +132,9 @@ export interface PeerReplyInput {
 
 /** A message from the requester (an answer to the shop's question, or a note). Returns the request as CellMate sees it. */
 export const replyFromPeer = async (peer: PeerLink, requestExternalId: string, input: PeerReplyInput) => {
-  // The same lookup as every other CellMate call (this company's links only; 404 otherwise); the request number is unique
-  const before = await getForPeer(peer, requestExternalId)
-  const [row] = await db.select({ id: chatQuoteRequests.id }).from(chatQuoteRequests).where(eq(chatQuoteRequests.requestNo, before.requestNo)).limit(1)
-  if (!row) throw new AppError('Quote request not found', 404)
-  const added = await db.transaction(async (tx) => {
+  // The same lookup as every other CellMate call (this company's links only; 404 otherwise)
+  const row = await findForPeer(peer, requestExternalId)
+  await db.transaction(async (tx) => {
     const [r] = await tx.select().from(chatQuoteRequests).where(eq(chatQuoteRequests.id, row.id)).for('update')
     const [had] = await tx.select({ id: chatQuoteMessages.id }).from(chatQuoteMessages)
       .where(and(eq(chatQuoteMessages.requestId, r.id), eq(chatQuoteMessages.externalId, input.externalId))).limit(1)
@@ -155,5 +153,5 @@ export const replyFromPeer = async (peer: PeerLink, requestExternalId: string, i
     })
     return true
   })
-  return added ? getForPeer(peer, requestExternalId) : before
+  return getForPeer(peer, requestExternalId)
 }

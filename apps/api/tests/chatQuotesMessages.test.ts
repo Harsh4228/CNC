@@ -5,6 +5,7 @@ import { describe, test, expect } from 'bun:test'
 process.env.DATABASE_URL ??= 'postgres://x:x@127.0.0.1:1/never_connects'
 process.env.JWT_SECRET ??= 'x'.repeat(48)
 const { afterAnswer, afterQuestion, replyDecision } = await import('../src/modules/chatQuotes/messages')
+const { outcomeRefusal } = await import('../src/modules/chatQuotes/chatQuotes.service')
 
 describe('the shop asks a question', () => {
   test('a new request (RECEIVED) waits for the answer and remembers RECEIVED', () => {
@@ -70,5 +71,21 @@ describe('a message from CellMate sent again', () => {
   })
   test('a new message on a won, lost or withdrawn request is refused', () => {
     for (const s of ['WON', 'LOST', 'CANCELLED']) expect(replyDecision(false, s)).toBe('CLOSED')
+  })
+})
+
+describe('won / lost from CellMate while a question waits', () => {
+  test('a quoted request with a waiting question can still be marked won or lost', () => {
+    expect(outcomeRefusal({ status: 'NEED_INFO', quoteRevision: 0 }, 'WON')).toBeNull()
+    expect(outcomeRefusal({ status: 'NEED_INFO', quoteRevision: 2 }, 'LOST')).toBeNull()
+  })
+  test('a question before any quotation: won / lost refused, withdraw allowed', () => {
+    expect(outcomeRefusal({ status: 'NEED_INFO', quoteRevision: -1 }, 'WON')).toBe('Won or lost can be marked once the quotation is sent')
+    expect(outcomeRefusal({ status: 'NEED_INFO', quoteRevision: -1 }, 'CANCELLED')).toBeNull()
+  })
+  test('the old rules stay: quoted yes, received no, closed cannot be withdrawn', () => {
+    expect(outcomeRefusal({ status: 'QUOTED', quoteRevision: 0 }, 'WON')).toBeNull()
+    expect(outcomeRefusal({ status: 'RECEIVED', quoteRevision: -1 }, 'LOST')).not.toBeNull()
+    expect(outcomeRefusal({ status: 'WON', quoteRevision: 0 }, 'CANCELLED')).toBe('This request is won — it cannot be withdrawn')
   })
 })

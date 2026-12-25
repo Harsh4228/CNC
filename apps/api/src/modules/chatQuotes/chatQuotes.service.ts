@@ -100,7 +100,8 @@ const sameCompanyLinks = async (peer: PeerLink) => {
   return rows.map((r) => r.id)
 }
 
-const findForPeer = async (peer: PeerLink, externalId: string): Promise<RequestRow> => {
+/** A request of this company's CellMate link(s), by CellMate's id (404 otherwise) */
+export const findForPeer = async (peer: PeerLink, externalId: string): Promise<RequestRow> => {
   const links = await sameCompanyLinks(peer)
   const [r] = await db.select().from(chatQuoteRequests)
     .where(and(inArray(chatQuoteRequests.linkId, links), eq(chatQuoteRequests.externalId, externalId)))
@@ -234,18 +235,35 @@ export const pdfTicketForPeer = async (peer: PeerLink, externalId: string, revis
   return { url: filesUrl(token), fileName: quotePdfName(r.requestNo, rev), expiresAt }
 }
 
+/**
+ * Why the requester may not set this outcome now (null = allowed). Won / lost need a quotation sent — also while the
+ * shop's question waits on a quoted request (NEED_INFO after a send): the requester may decide without answering.
+ */
+export const outcomeRefusal = (cur: { status: string; quoteRevision: number }, status: 'WON' | 'LOST' | 'CANCELLED'): string | null => {
+  if (status === 'CANCELLED') return (OPEN as readonly string[]).includes(cur.status) ? null : `This request is ${cur.status.toLowerCase()} — it cannot be withdrawn`
+  const sent = ['QUOTED', 'WON', 'LOST'].includes(cur.status) || (cur.status === 'NEED_INFO' && cur.quoteRevision >= 0)
+  return sent ? null : 'Won or lost can be marked once the quotation is sent'
+}
+
 /** The CellMate user marks the quotation won / lost, or withdraws the request */
 export const outcomeFromPeer = async (peer: PeerLink, externalId: string, status: 'WON' | 'LOST' | 'CANCELLED', by: string) => {
   const r = await findForPeer(peer, externalId)
   return db.transaction(async (tx) => {
     const [cur] = await tx.select().from(chatQuoteRequests).where(eq(chatQuoteRequests.id, r.id)).for('update')
-    if (status === 'CANCELLED' && !(OPEN as readonly string[]).includes(cur.status)) throw new AppError(`This request is ${cur.status.toLowerCase()} — it cannot be withdrawn`, 409)
-    if (status !== 'CANCELLED' && !['QUOTED', 'WON', 'LOST'].includes(cur.status)) throw new AppError('Won or lost can be marked once the quotation is sent', 409)
-    const [done] = await tx.update(chatQuoteRequests).set({ status, updatedAt: new Date() }).where(eq(chatQuoteRequests.id, r.id)).returning()
+    const refused = outcomeRefusal(cur, status)
+    if (refused) throw new AppError(refused, 409)
+    // A question still waiting is over: the request is decided
+    const [done] = await tx.update(chatQuoteRequests).set({ status, statusBeforeQuestion: null, updatedAt: new Date() }).where(eq(chatQuoteRequests.id, r.id)).returning()
     if (cur.quickQuoteId && status !== 'CANCELLED') await tx.update(quickQuotes).set({ status, updatedAt: new Date() }).where(eq(quickQuotes.id, cur.quickQuoteId))
     await writeAudit(tx, { userId: null, action: 'CHAT_QUOTE_OUTCOME', entityType: 'chat_quote_request', entityId: r.id, oldValues: { status: cur.status }, newValues: { status, by } })
-    const revs = await revisionsOf([r.id])
-    return peerView(done, revs.get(r.id) ?? [])
+    return done
+  }).then(async (done) => {
+    // Read after the commit: the full view (with files and messages) so the app does not lose them on screen
+    const [{ files, waiting }, revs, msgs] = await Promise.all([filesOf(done.id), revisionsOf([done.id]), messagesFor([done.id])])
+    return peerView(
+      done, revs.get(done.id) ?? [], files.map(({ kind, fileName, sizeBytes }) => ({ kind, fileName, sizeBytes })),
+      waiting.map(({ id, kind, fileName }) => ({ id, kind, fileName })), msgs.get(done.id) ?? [],
+    )
   })
 }
 
