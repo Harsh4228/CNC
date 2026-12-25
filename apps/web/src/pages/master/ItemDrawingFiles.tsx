@@ -9,6 +9,7 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Box, CheckCircle, Download, Eye, FileText, Plus, Trash2, Upload } from 'lucide-react'
 import { MODEL_3D_ACCEPT, nextRevision } from '@/components/shared/UploadDrawingDialog'
+import { modelUploadToast } from '@/lib/modelFiles'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -89,7 +90,7 @@ export function ItemDrawingFiles({ itemId }: { itemId: string }) {
   const onError = (e: any) => toast({ title: 'Error', description: errMsg(e), variant: 'destructive' })
   const attachModel = useMutation({
     mutationFn: ({ revId, file }: { revId: string; file: File }) => engineeringApi.uploadRevisionModel(revId, file),
-    onSuccess: () => { refresh(); toast({ title: '3D model attached to the revision' }) },
+    onSuccess: (result) => { refresh(); toast(modelUploadToast(result)) },
     onError,
   })
   const setCurrent = useMutation({

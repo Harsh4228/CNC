@@ -210,9 +210,9 @@ export const NO_RETRY = { 'axios-retry': { retries: 0 } }
 export const AI_UPLOAD = { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120_000 }
 
 export type AiJobStart = { jobId: string; kind: string; status: string }
-/** What a STEP / STL model measures (apps/api services/model3d) */
+/** What a 3D model measures (apps/api services/model3d): STEP, IGES, Parasolid / NX / SolidWorks / Solid Edge, STL, OBJ */
 export interface ModelGeometry {
-  format: 'STEP' | 'STL'
+  format: 'STEP' | 'STL' | 'IGES' | 'PARASOLID' | 'OBJ'
   partName: string | null
   sizeMm: { x: number; y: number; z: number }
   volumeCm3: number | null

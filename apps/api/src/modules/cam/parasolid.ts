@@ -1,10 +1,12 @@
-// Parasolid text transmit files (.x_t, what NX and SolidWorks export) → the same solid the STEP reader makes, in mm.
-// The layout of each node type follows Siemens' "Parasolid XT Format Reference"; a newer file says, the first time a
-// type appears, which fields it added or dropped. A file that does not fit is refused: nothing is guessed.
+// Parasolid transmit files — text (.x_t) and neutral binary (.x_b, and the solid inside NX / SolidWorks / Solid Edge
+// part files, see nativeCad.ts) — → the same solid the STEP reader makes, in mm. The layout of each node type follows
+// Siemens' "Parasolid XT Format Reference"; a newer file says, the first time a type appears, which fields it added or
+// dropped, or defines a type the base schema lacks. A file that does not fit is refused: nothing is guessed.
 import { type Circle, type EdgeUse, type Face, type Solid, type V, add, cross, dot, len, mul, sub, unit } from './step'
 
 /**
- * One letter per field: d/n integer, u byte, p pointer, f double, v vector, c character, l logical.
+ * One letter per field: d integer, n short integer, u byte, p pointer, f double, v vector, c character, l logical
+ * (text files write d and n alike; binary files give d four bytes and n two).
  * `name:t*4` is four of them; `name:t*` is as many as the node says (variable-length nodes).
  */
 const GEOMETRY = 'node_id:d attributes:p owner:p next:p previous:p geometric_owner:p sense:c '
@@ -32,7 +34,7 @@ const LAYOUTS: Record<number, string> = {
   52: GEOMETRY + 'pvec:v axis:v radius:f sin_half_angle:f cos_half_angle:f x_axis:v',
   53: GEOMETRY + 'centre:v radius:f axis:v x_axis:v',
   54: GEOMETRY + 'centre:v axis:v major_radius:f minor_radius:f x_axis:v',
-  56: GEOMETRY + 'blend_type:c surface:p*3 spine:p range:f*2 thumb_weight:f*2 boundary:p*2 start:p end:p',
+  56: GEOMETRY + 'blend_type:c surface:p*2 spine:p range:f*2 thumb_weight:f*2 boundary:p*2 start:p end:p',
   59: GEOMETRY + 'boundary:n blend:p',
   60: GEOMETRY + 'check:c true_offset:l surface:p offset:f scale:f',
   67: GEOMETRY + 'section:p sweep:v scale:f',
@@ -52,13 +54,13 @@ const LAYOUTS: Record<number, string> = {
   101: 'assembly:p attributes:p body:p transform:p surface:p curve:p point:p alive:l attrib_def:p highest_id:d current_id:d',
   124: GEOMETRY + 'nurbs:p data:p',
   125: 'original_uint:f*2 original_vint:f*2 extended_uint:f*2 extended_vint:f*2 self_int:u limits:c*8 values:f*4 refs:p*4',
-  126: 'u_periodic:l v_periodic:l u_degree:d v_degree:d n_u_vertices:d n_v_vertices:d u_knot_type:u v_knot_type:u n_u_knots:d n_v_knots:d rational:l u_closed:l v_closed:l surface_form:u vertex_dim:d bspline_vertices:p u_knot_mult:p v_knot_mult:p u_knots:p v_knots:p',
-  127: 'mult:d*',
+  126: 'u_periodic:l v_periodic:l u_degree:n v_degree:n n_u_vertices:d n_v_vertices:d u_knot_type:u v_knot_type:u n_u_knots:d n_v_knots:d rational:l u_closed:l v_closed:l surface_form:u vertex_dim:n bspline_vertices:p u_knot_mult:p v_knot_mult:p u_knots:p v_knots:p',
+  127: 'mult:n*',
   128: 'knots:f*',
   133: GEOMETRY + 'basis_curve:p point_1:v point_2:v parm_1:f parm_2:f',
   134: GEOMETRY + 'nurbs:p data:p',
   135: 'self_int:u analytic_form:p',
-  136: 'degree:d n_vertices:d vertex_dim:d n_knots:d knot_type:u periodic:l closed:l rational:l curve_form:u bspline_vertices:p knot_mult:p knots:p',
+  136: 'degree:n n_vertices:d vertex_dim:n n_knots:d knot_type:u periodic:l closed:l rational:l curve_form:u bspline_vertices:p knot_mult:p knots:p',
   137: GEOMETRY + 'surface:p b_curve:p original:p tolerance_to_original:f',
   141: 'owner:p next:p previous:p shared_geometry:p',
 }
@@ -74,6 +76,166 @@ const layout = (spec: string): Field[] => spec.split(' ').filter(Boolean).map((p
   const [type, count] = [t[0], t.slice(2)]
   return { name, type, count: count ? Number(count) : t.endsWith('*') ? '*' : 1 }
 })
+
+/**
+ * How a transmit file spells its values. Text (.x_t) writes numbers as words; neutral binary (.x_b, and the solid
+ * that NX, SolidWorks and Solid Edge keep inside their own part files) writes the same values in a fixed size.
+ */
+interface XtTokens {
+  more(): boolean
+  nodeType(): number
+  /** First time a type appears: how many fields it has now, 255 when it is the base layout */
+  edits(): number
+  op(): string
+  name(): string
+  /** An added field: 0 for a value, else the kind of node it points to */
+  pointerType(): number
+  count(): number
+  typeName(): string
+  /** A new type's definition ends saying whether its last field is a list as long as the node says */
+  flag(): boolean
+  length(): number
+  index(): number
+  value(type: string): Value
+  chars(n: number): string
+}
+
+/** Node records → nodes by index: the same for text and binary */
+function readNodes(r: XtTokens, fail: (what: string) => never): Map<number, XtNode> {
+  const layouts = new Map<number, Field[]>()
+  const variable = new Set(VARIABLE)
+  const nodes = new Map<number, XtNode>()
+  const field = (): Field => {
+    const name = r.name()
+    const pointer = r.pointerType()
+    const count = r.count()
+    return { name, type: pointer ? 'p' : r.typeName(), count: count > 1 ? count : 1 }
+  }
+
+  /**
+   * The first time a type appears the file says how its fields differ from the base schema, or, for a type the base
+   * schema does not have, its name and every field
+   */
+  const schema = (type: number): Field[] => {
+    const known = layouts.get(type)
+    if (known) return known
+    const base = LAYOUTS[type] ? layout(LAYOUTS[type]) : undefined
+    const edits = r.edits()
+    let fields = base
+    if (!base && edits !== 255) {
+      r.name()   // the type's name
+      r.name()   // and its description
+      if (edits > 200) fail(`node type ${type} has too many fields`)
+      const out = Array.from({ length: edits }, field)
+      if (r.flag() && out.length) {
+        out[out.length - 1].count = '*'
+        variable.add(type)
+      }
+      fields = out
+    } else if (edits !== 255) {
+      const out: Field[] = []
+      let b = 0
+      for (let guard = 0; ; guard++) {
+        if (guard > 500) fail(`node type ${type} has too many field changes`)
+        const op = r.op()
+        if (op === 'Z') break
+        if (op === 'C') out.push(base?.[b++] ?? fail(`node type ${type} has more fields than known`))
+        else if (op === 'D') b++
+        else if (op === 'I' || op === 'A') out.push(field())
+        else fail(`unknown schema step "${op}" for node type ${type}`)
+      }
+      fields = out
+    }
+    if (!fields) return fail(`node type ${type} is not known`)
+    layouts.set(type, fields)
+    return fields
+  }
+
+  while (r.more()) {
+    const type = r.nodeType()
+    if (type === 1) return nodes
+    const fields = schema(type)
+    const length = variable.has(type) ? r.length() : 0
+    if (length < 0 || length > 1_000_000) fail('a list is too long')
+    const index = r.index()
+    const f: Record<string, Value> = {}
+    for (const field of fields) {
+      const n = field.count === '*' ? length : field.count
+      if (field.type === 'c' && field.count === '*') f[field.name] = r.chars(n)
+      else f[field.name] = field.count === 1 ? r.value(field.type) : Array.from({ length: n }, () => r.value(field.type))
+    }
+    nodes.set(index, { type, index, f })
+    if (nodes.size > 500_000) fail('the model is too large')
+  }
+  return fail('the file ends too early')
+}
+
+/** Parasolid's "no value" for a double in binary files */
+const NULL_DOUBLE = -3.14158e13
+
+/**
+ * The nodes of a neutral binary transmit file: the data after the text header, starting "PS". Numbers are big-endian:
+ * node types, pointers and indexes in 2 bytes, whole numbers in 4, doubles in 8.
+ */
+export function parseParasolidBinary(data: Uint8Array): Map<number, XtNode> {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  let i = 0
+  const fail = (what: string): never => { throw new Error(`This Parasolid binary file could not be read (${what} at byte ${i}). Export it as STEP instead.`) }
+  const need = (n: number) => { if (i + n > data.length) fail('the file ends too early') }
+  const u8 = () => { need(1); return data[i++] }
+  const u16 = () => { need(2); const v = view.getUint16(i); i += 2; return v }
+  const i32 = () => { need(4); const v = view.getInt32(i); i += 4; return v }
+  const f64 = () => { need(8); const v = view.getFloat64(i); i += 8; return v }
+  const chars = (n: number) => {
+    need(n)
+    let out = ''
+    for (let k = 0; k < n; k++) out += String.fromCharCode(data[i + k])
+    i += n
+    return out
+  }
+  const double = (): number | null => { const v = f64(); return Math.abs(v - NULL_DOUBLE) < 1e3 || !Number.isFinite(v) ? null : v }
+  const doubles = (n: number): Value => {
+    const v = Array.from({ length: n }, double)
+    return v[0] === null ? null : v
+  }
+
+  if (chars(2) !== 'PS') fail('no binary transmit header')
+  const titleLength = i32()
+  if (titleLength < 1 || titleLength > 400) fail('no transmit title')
+  if (!/TRANSMIT FILE/.test(chars(titleLength))) fail('no transmit title')
+  const schemaLength = i32()
+  if (schemaLength < 1 || schemaLength > 200 || !chars(schemaLength).startsWith('SCH_')) fail('no schema name')
+  const first = u16()
+  if (i32() !== 0 && first !== 0) fail('user fields are not supported')
+
+  return readNodes({
+    more: () => i < data.length,
+    nodeType: u16,
+    edits: u8,
+    op: () => chars(1),
+    name: () => chars(u8()),
+    pointerType: u16,
+    count: u16,
+    typeName: () => chars(u8()),
+    flag: () => u8() !== 0,
+    length: i32,
+    index: u16,
+    chars,
+    value: (type) => {
+      switch (type) {
+        case 'c': return chars(1)
+        case 'l': { const b = u8(); return b === 1 || b === 84 }
+        case 'u': return u8()
+        case 'n': case 'p': return u16()
+        case 'f': return double()
+        case 'v': case 'h': return doubles(3)
+        case 'i': return doubles(2)
+        case 'b': return doubles(6)
+        default: return i32()
+      }
+    },
+  }, fail)
+}
 
 /** The nodes of a transmit file, by their index */
 export function parseParasolid(text: string): Map<number, XtNode> {
@@ -119,58 +281,21 @@ export function parseParasolid(text: string): Map<number, XtNode> {
   const first = int()
   if (int() !== 0 && first !== 0) fail('user fields are not supported')
 
-  const layouts = new Map<number, Field[]>()
-  const variable = new Set(VARIABLE)
-  const nodes = new Map<number, XtNode>()
-
-  /** The first time a type appears the file says how its fields differ from the base schema */
-  const schema = (type: number): Field[] => {
-    const known = layouts.get(type)
-    if (known) return known
-    const base = LAYOUTS[type] ? layout(LAYOUTS[type]) : undefined
-    const edits = int()
-    let fields = base
-    if (edits !== 255) {
-      const out: Field[] = []
-      let b = 0
-      for (;;) {
-        space()
-        const op = chars(1)
-        if (op === 'Z') break
-        if (op === 'C') out.push(base?.[b++] ?? fail(`node type ${type} has more fields than known`))
-        else if (op === 'D') b++
-        else if (op === 'I' || op === 'A') {
-          const name = chars(int())
-          const pointer = int()
-          const count = int()
-          const t = pointer ? 'p' : chars(int())
-          out.push({ name, type: t, count: count > 1 ? count : 1 })
-        } else fail(`unknown schema step "${op}" for node type ${type}`)
-      }
-      fields = out
-    }
-    if (!fields) return fail(`node type ${type} is not known`)
-    layouts.set(type, fields)
-    return fields
-  }
-
-  while (i < s.length) {
-    const type = int()
-    if (type === 1) return nodes
-    const fields = schema(type)
-    const length = variable.has(type) ? int() : 0
-    if (length < 0 || length > 1_000_000) fail('a list is too long')
-    const index = int()
-    const f: Record<string, Value> = {}
-    for (const field of fields) {
-      const n = field.count === '*' ? length : field.count
-      if (field.type === 'c' && field.count === '*') f[field.name] = chars(n)
-      else f[field.name] = field.count === 1 ? value(field.type) : Array.from({ length: n }, () => value(field.type))
-    }
-    nodes.set(index, { type, index, f })
-    if (nodes.size > 500_000) fail('the model is too large')
-  }
-  return fail('the file ends too early')
+  return readNodes({
+    more: () => i < s.length,
+    nodeType: int,
+    edits: int,
+    op: () => { space(); return chars(1) },
+    name: () => chars(int()),
+    pointerType: int,
+    count: int,
+    typeName: () => chars(int()),
+    flag: () => int() !== 0,
+    length: int,
+    index: int,
+    chars,
+    value,
+  }, fail)
 }
 
 /* ── Nodes → solid ─────────────────────────────────────────────────────── */
@@ -178,8 +303,17 @@ export function parseParasolid(text: string): Map<number, XtNode> {
 const MM = 1000   // Parasolid works in metres
 const TYPE = { body: 12, shell: 13, face: 14, loop: 15, fin: 17, vertex: 18, point: 29, line: 30, circle: 31, ellipse: 32, intersection: 38, plane: 50, cylinder: 51, cone: 52, sphere: 53, torus: 54, swept: 67, bSurface: 124, trimmed: 133, bCurve: 134, spCurve: 137 }
 
+/** A Parasolid text file (.x_t) → solid */
 export function readParasolidSolid(text: string): Solid {
-  const nodes = parseParasolid(text)
+  return solidFromNodes(parseParasolid(text))
+}
+
+/** A Parasolid neutral binary transmit body (from "PS" on) → solid */
+export function readParasolidBinarySolid(data: Uint8Array): Solid {
+  return solidFromNodes(parseParasolidBinary(data))
+}
+
+export function solidFromNodes(nodes: Map<number, XtNode>): Solid {
   const get = (p: Value | undefined) => (typeof p === 'number' && p ? nodes.get(p) : undefined)
   const num = (v: Value | undefined) => (typeof v === 'number' ? v : 0)
   const vec = (v: Value | undefined): V => (Array.isArray(v) ? [num(v[0]), num(v[1]), num(v[2])] : [0, 0, 0])

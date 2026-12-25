@@ -453,7 +453,7 @@ export default function NcSimulator({ programId, versionId, code, canEdit }: { p
     return (
       <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
         <p className="font-medium">This program cannot be simulated yet.</p>
-        <p className="mt-1">{errorMessage(shapeQuery.error) || 'The item has no 3D model.'} Upload the model (STEP or Parasolid .x_t) in CAM, linked to this item, and come back here.</p>
+        <p className="mt-1">{errorMessage(shapeQuery.error) || 'The item has no 3D model.'} Upload the model (STEP, Parasolid, or the NX / SolidWorks / Solid Edge part file) in CAM, linked to this item, and come back here.</p>
       </div>
     )
   }

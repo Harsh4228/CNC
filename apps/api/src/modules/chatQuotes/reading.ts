@@ -21,7 +21,7 @@ import { writeAudit } from '@/services/auditLog'
 import { isAiConfigured, isAiReadableDrawing, type AiExtractResult } from '@/services/ai.service'
 import { pipelineEnabled } from '@/services/drawingPipeline/pipeline'
 import { pipelineConfigured } from '@/services/llm/config'
-import { isReadableModel, modelSummaryText, readModelGeometry, type ModelGeometry } from '@/services/model3d'
+import { hasExactFaces, isReadableModel, measureModel, modelSummaryText, readModelGeometry, type ModelGeometry } from '@/services/model3d'
 import { aiContext, assertAiBudget } from '@/services/aiMetering'
 import { startAiJob, userFacingAiError } from '@/services/aiJobs'
 import { normalizeTable, pickVariant, resolveDimension, resolveDrawing, type ResolvedDimension } from '@/services/drawingNormalize'
@@ -106,8 +106,8 @@ export function finishedFromModel(model: ModelGeometry, partType: string | null)
   if (fill != null && fill > 0.8) return block('it fills more of its box than a round part can')
   if (partType && TURNED.includes(partType)) return round('the drawing says a turned part')
   if (model.diameters.some((d) => near(d.mm, pair.dia))) return round(`the model has a round face of Ø${mm(pair.dia)}`)
-  if (model.format === 'STEP') return block(`two sizes are equal but the model has no round face of Ø${mm(pair.dia)}`)
-  return round('two sizes are equal (taken as a turned part: an STL file has no faces to check)')
+  if (hasExactFaces(model)) return block(`two sizes are equal but the model has no round face of Ø${mm(pair.dia)}`)
+  return round(`two sizes are equal (taken as a turned part: an ${model.format} mesh has no faces to check)`)
 }
 
 /** The overall sizes the AI read on the drawing (no model) */
@@ -431,8 +431,9 @@ const refreshGeometry = async (requestId: string, opts: { readModel?: boolean; d
   let measured: { model: ModelGeometry | null; modelNote: string | null } | null = null
   if (opts.readModel) {
     const file = modelToMeasure(await filesOf(requestId))
-    const model = file ? await readModelGeometry(file.filePath) : null
-    measured = { model, modelNote: file && !model ? `3D model: ${file.fileName} cannot be measured here (STEP and STL only)` : null }
+    const got = file ? await measureModel(file.filePath, file.fileName) : null
+    const model = got?.geometry ?? null
+    measured = { model, modelNote: file && !model ? `3D model: ${got?.why ?? `${file.fileName} cannot be measured here`}` : null }
   }
   await db.transaction(async (tx) => {
     const [r] = await tx.select().from(chatQuoteRequests).where(eq(chatQuoteRequests.id, requestId)).for('update')

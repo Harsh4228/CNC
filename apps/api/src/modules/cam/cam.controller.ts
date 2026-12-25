@@ -9,6 +9,7 @@ import { addToRoute, generate, generateByHand, proposeByLibrary, listColumns, li
 
 import { clearEdits, getEdits, saveEdits } from './camModelEdits.service'
 import { getAssembly, saveAssembly } from './camAssembly.service'
+import { isParasolidNative, readNativeSolid } from './nativeCad'
 
 export const camController = {
   list: async (req: Request, res: Response, next: NextFunction) => {
@@ -65,10 +66,25 @@ export const camController = {
     try { success(res, await addToRoute(req.params.revId, req.body, req.user!.userId), 'Route updated') } catch (err) { next(err) }
   },
 
-  /** Before an upload is stored as a drawing: CAM reads STEP, IGES and Parasolid text only. */
+  /**
+   * Before an upload is stored as a drawing: CAM reads STEP, IGES, Parasolid (.x_t / .x_b) and the part files of NX,
+   * SolidWorks and Solid Edge (their Parasolid solid). A part file without a readable solid (a Creo .prt) is refused here
+   * with what to export instead, not stored to fail later.
+   */
   onlyStepFiles: async (req: Request, _res: Response, next: NextFunction) => {
-    if (!req.file || ['.step', '.stp', '.igs', '.iges', '.x_t'].includes(path.extname(req.file.path).toLowerCase())) return next()
+    if (!req.file) return next()
+    const ext = path.extname(req.file.path).toLowerCase()
+    if (['.step', '.stp', '.igs', '.iges', '.x_t'].includes(ext)) return next()
+    if (isParasolidNative(req.file.path)) {
+      try {
+        readNativeSolid(await fs.promises.readFile(req.file.path), req.file.originalname || req.file.path)
+        return next()
+      } catch (err) {
+        await fs.promises.unlink(req.file.path).catch(() => {})
+        return next(new AppError((err as Error).message, 422))
+      }
+    }
     await fs.promises.unlink(req.file.path).catch(() => {})
-    next(new AppError('Upload a STEP (.step, .stp), IGES (.igs, .iges) or Parasolid text (.x_t) file.', 400))
+    next(new AppError('Upload a STEP (.step, .stp), IGES (.igs, .iges), Parasolid (.x_t, .x_b), NX (.prt), SolidWorks (.sldprt) or Solid Edge (.par) file.', 400))
   },
 }

@@ -46,9 +46,10 @@ const ALLOWED: Record<string, string[]> = {
   '.iges': CAD,
   '.x_t': ['application/zip', ...TEXT],
   // Native CAD / mesh / scans / archives: no reliable browser type; always sent back as a download
-  ...Object.fromEntries(['.stl', '.x_b', '.sldprt', '.sldasm', '.slddrw', '.ipt', '.iam', '.idw', '.catpart',
-    '.catproduct', '.prt', '.zip', '.xlsm'].map(ext => [ext, ['application/zip', 'application/x-zip-compressed', 'model/stl',
-    'application/sla', 'application/vnd.ms-pki.stl', 'application/vnd.ms-excel.sheet.macroenabled.12', ...GENERIC]])),
+  ...Object.fromEntries(['.stl', '.obj', '.x_b', '.xmt_bin', '.xmt_txt', '.sldprt', '.sldasm', '.slddrw', '.par', '.psm',
+    '.ipt', '.iam', '.idw', '.catpart', '.catproduct', '.prt', '.zip', '.xlsm'].map(ext => [ext, ['application/zip',
+    'application/x-zip-compressed', 'model/stl', 'model/obj', 'application/sla', 'application/vnd.ms-pki.stl',
+    'application/vnd.ms-excel.sheet.macroenabled.12', ...TEXT, ...GENERIC]])),
   '.tif': ['image/tiff', ...GENERIC],
   '.tiff': ['image/tiff', ...GENERIC],
   '.bmp': ['image/bmp', 'image/x-ms-bmp', ...GENERIC],

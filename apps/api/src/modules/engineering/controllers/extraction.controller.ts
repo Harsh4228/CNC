@@ -16,7 +16,7 @@ import {
 } from '../engineeringFlow'
 import type { CreateItemFromDrawingData } from '../engineering.types'
 import { drawingSupportZ } from '../engineering.validation'
-import { readModelGeometry, modelSummaryText, isReadableModel } from '@/services/model3d'
+import { measureModel, modelSummaryText, isReadableModel } from '@/services/model3d'
 import fs from 'fs'
 
 /** The `support` field (JSON) → prompt lines, checked field by field; bad JSON is refused, nothing is passed raw. */
@@ -99,9 +99,8 @@ export const extractionController = {
     const filePath = req.file?.path
     try {
       if (!filePath) throw new AppError('Attach the 3D model file', 400)
-      if (!isReadableModel(filePath)) throw new AppError('Only STEP (.step / .stp) and STL models can be read — the file is still kept with the item', 415)
-      const geometry = await readModelGeometry(filePath)
-      if (!geometry) throw new AppError('Nothing could be read from this model file — is it a complete STEP or STL file?', 422)
+      const { geometry, why } = await measureModel(filePath, req.file?.originalname || undefined)
+      if (!geometry) throw new AppError(`${why ?? 'Nothing could be read from this model file'} — the file is still kept with the item`, isReadableModel(filePath) ? 422 : 415)
       success(res, geometry)
     } catch (err) { next(err) } finally {
       if (filePath) await fs.promises.unlink(filePath).catch(() => { /* already gone */ })

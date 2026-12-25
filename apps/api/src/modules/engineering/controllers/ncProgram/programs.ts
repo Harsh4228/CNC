@@ -22,7 +22,7 @@ export const programHandlers = {
       const [prog] = await db.select({ itemId: ncPrograms.itemId }).from(ncPrograms).where(eq(ncPrograms.id, req.params.id)).limit(1)
       if (!prog) throw new AppError('NC Program not found', 404)
       const found = prog.itemId ? await itemModelRevision(prog.itemId) : null
-      if (!found) throw new AppError('This item has no 3D model yet. Upload it (STEP or Parasolid .x_t) in CAM to simulate the code on it.', 404)
+      if (!found) throw new AppError('This item has no 3D model yet. Upload it (STEP, Parasolid, or the NX / SolidWorks / Solid Edge part file) in CAM to simulate the code on it.', 404)
       success(res, await modelShape(found.revId))
     } catch (err) { next(err) }
   },

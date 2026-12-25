@@ -131,7 +131,8 @@ export default function ItemForm() {
       setElapsed(0)
       const used = { casting: castingFile, model: modelFile }
       const castingReadable = !!castingFile && /\.(pdf|png|jpe?g|gif|webp)$/i.test(castingFile.name)
-      const modelReadable = !!modelFile && /\.(step|stp|stl)$/i.test(modelFile.name)
+      // Every model is sent to be measured: one that cannot be read comes back with what to export instead
+      const modelReadable = !!modelFile && !/\.zip$/i.test(modelFile.name)
       const [castingRes, modelRes] = await Promise.allSettled([
         castingReadable ? runAiJob<{ fileName: string; reading: CastingReading }>(() => engineeringApi.readCastingDrawing(castingFile!), () => {}) : Promise.resolve(null),
         modelReadable ? engineeringApi.readModel(modelFile!) : Promise.resolve(null),
@@ -553,8 +554,8 @@ export default function ItemForm() {
           <div className="grid gap-3 md:grid-cols-2">
             <FileSlot label="3D model (optional)" accept={MODEL_3D_ACCEPT} file={modelFile} onChange={(f) => { setModelFile(f); setModelGeom(null) }}
               hint={aiReady
-                ? 'STEP or STL is measured (size, volume, round faces) when you read with AI, and helps plan the setups. Other formats are kept as files.'
-                : 'STEP, IGES, STL, Parasolid, SolidWorks… — kept with the drawing'} />
+                ? 'STEP, IGES, Parasolid, NX .prt, SolidWorks .sldprt, Solid Edge, STL or OBJ is measured (size, volume, round faces) when you read with AI, and plans the setups. Creo / Inventor / CATIA: save as STEP first.'
+                : 'STEP, IGES, Parasolid, NX .prt, SolidWorks .sldprt, Solid Edge, STL… — kept with the drawing'} />
             <FileSlot label="Casting / forging drawing (optional)" hint={aiReady ? 'PDF or image: read with the drawing — weight, material, number…' : 'PDF, image, DXF or DWG'}
               accept={DRAWING_ACCEPT} file={castingFile} onChange={onPickCasting}>
               {castingFile && (

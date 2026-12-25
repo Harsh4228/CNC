@@ -117,7 +117,7 @@ realistic estimate, named in the routing's assumptions and notes (internal scree
 
 | Missing | Estimate |
 |---|---|
-| Input weight (no 3D model we can measure — e.g. Parasolid `.x_t`) | From the drawing's largest Ø × longest length (inch drawings converted) as the bar / block it needs; a casting or forging is half of that envelope |
+| Input weight (no 3D model we can measure — e.g. a Creo, Inventor or CATIA file) | From the drawing's largest Ø × longest length (inch drawings converted) as the bar / block it needs; a casting or forging is half of that envelope |
 | Material on the drawing ("see material table") | The requester's material; one nobody prices → mild steel at the market rate |
 | Machine type with no machine and no hour rate | Typical Indian job-shop rate (VMC ₹900/h, turning ₹600/h, HMC ₹1,500/h …) |
 | Outside work price | Typical vendor price (engraving ₹15/pc, heat treatment ₹70/kg min ₹40 …) |
@@ -139,7 +139,7 @@ if so that reading is copied at no AI cost ("Copied from CQ-…"). Otherwise, wh
 image, the AI reads it by itself (the same reader as item drawings), billed to the request. **Read drawing** / **Read
 again** (`chatquotes.edit`) start it by hand; a reading quiet for 15 minutes counts as stopped and can be restarted.
 The Reading card shows every dimension with its limits (worked out in code, not by the AI). Stock and input weight
-come from the 3D model (STEP / STL: round bar Ø + 2 mm rounded up to a standard bar, length + 5 mm; else a block,
+come from the 3D model (STEP, IGES, Parasolid .x_t / .x_b, NX .prt, SolidWorks .sldprt, Solid Edge .par / .psm, STL, OBJ — see [3D model files](cam.md#3d-model-files): round bar Ø + 2 mm rounded up to a standard bar, length + 5 mm; else a block,
 sides + 3 mm), else from the drawing's sizes or its stock note; density from the requested material (`materials.ts`);
 every assumption is listed. The engineer corrects fields, rows, stock or density — or types the whole drawing by hand
 when there is no AI — then **Approve drawing** (audited; a RECEIVED request becomes IN_PROGRESS, which CellMate shows

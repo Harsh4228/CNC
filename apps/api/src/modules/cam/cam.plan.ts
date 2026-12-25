@@ -136,7 +136,7 @@ export async function camStepForOperation(operation: {
   if (!operation.machining) return null
   const cam = await camPlanForItem(operation.itemId)
   if (!cam) {
-    throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP or Parasolid .x_t) in CAM, or under Engineering → Drawings: the setup and program are made from the model, not guessed.', 422)
+    throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP, Parasolid, or the NX / SolidWorks / Solid Edge part file) in CAM, or under Engineering → Drawings: the setup and program are made from the model, not guessed.', 422)
   }
   const kind = (t: string | null) => (/vmc|mill|machining cent|hmc/i.test(t ?? '') ? 'VMC' : 'LATHE') as 'LATHE' | 'VMC'
   const mine = kind(operation.machineType)

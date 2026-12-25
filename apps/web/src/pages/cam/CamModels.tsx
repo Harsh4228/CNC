@@ -16,6 +16,7 @@ import { useTableQuery } from '@/hooks/useTableQuery'
 import { usePermissions } from '@/hooks/usePermissions'
 import { camApi, type CamModelRow } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
+import { CAM_MODEL_ACCEPT, CAM_MODEL_WORDS } from '@/lib/modelFiles'
 import { formatDate } from '@/lib/utils'
 
 export default function CamModels() {
@@ -57,7 +58,7 @@ export default function CamModels() {
         {...tableQuery.tableProps}
         searchable searchPlaceholder="Search by model no, title or item..."
         onRowClick={r => navigate(`/cam/${r.revId}`)}
-        emptyMessage="No 3D models yet. Upload a STEP, IGES or Parasolid (.x_t) file with the button above."
+        emptyMessage={`No 3D models yet. Upload a ${CAM_MODEL_WORDS} file with the button above.`}
       />
       {uploading && <UploadDialog onClose={() => setUploading(false)} />}
     </div>
@@ -92,10 +93,10 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
   })
 
   return (
-    <Modal open onOpenChange={o => { if (!o && !upload.isPending) onClose() }} title="Upload a 3D model" description="One part (or an assembly, where you then choose the part), as STEP (.step, .stp), IGES (.igs, .iges) or Parasolid text (.x_t).">
+    <Modal open onOpenChange={o => { if (!o && !upload.isPending) onClose() }} title="Upload a 3D model" description={`One part (or a STEP assembly, where you then choose the part): ${CAM_MODEL_WORDS}.`}>
       <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (file && drawingNo.trim()) upload.mutate() }}>
         <FormField label="Model file" required>
-          <Input type="file" accept=".step,.stp,.igs,.iges,.x_t" onChange={e => {
+          <Input type="file" accept={CAM_MODEL_ACCEPT} onChange={e => {
             const f = e.target.files?.[0] ?? null
             setFile(f)
             if (f && !drawingNo) setDrawingNo(`${f.name.replace(/\.[^.]+$/, '').slice(0, 90)}-3D`)
