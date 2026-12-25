@@ -214,17 +214,35 @@ const draftPlan = async (requestId: string, instructions: string | null): Promis
   })
 }
 
-/** Runs the draft and stores what came out. Never throws. */
-const draftAndSave = async (requestId: string, instructions: string | null) => {
+/**
+ * Runs the draft and stores what came out. `approveAfter` (the draft that follows an approved drawing — the automatic
+ * chain): the routing is approved by itself and the quotation sent when nothing is missing (approveRouting). A Re-plan
+ * the engineer starts is left for the engineer to check and approve. Never throws.
+ */
+const draftAndSave = async (requestId: string, instructions: string | null, approveAfter: boolean, userId: string | null) => {
+  let saved = false
   try {
     const plan = await draftPlan(requestId, instructions)
-    await db.update(chatQuoteRequests)
+    // Stored only while still RUNNING: a drawing re-opened meanwhile drops this draft
+    saved = (await db.update(chatQuoteRequests)
       .set({ plan, planStatus: 'DONE', planError: null, routingApprovedAt: null, routingApprovedBy: null, updatedAt: new Date() })
       .where(and(eq(chatQuoteRequests.id, requestId), eq(chatQuoteRequests.planStatus, 'RUNNING')))
+      .returning({ id: chatQuoteRequests.id })).length > 0
   } catch (err) {
     console.error(`[chat-quotes] routing draft of ${requestId} failed:`, err)
     await markFailed(requestId, userFacingAiError(err).message)
       .catch(e => console.error(`[chat-quotes] could not record the failed routing of ${requestId}:`, e))
+    return
+  }
+  if (!saved || !approveAfter) return
+  try {
+    // In the name of whoever approved the drawing (null = it went by itself)
+    const out = await approveRouting(requestId, userId)
+    console.log(out.sentRevision !== null
+      ? `[chat-quotes] ${out.request.requestNo}: quotation Rev ${out.sentRevision} sent by itself`
+      : `[chat-quotes] ${out.request.requestNo}: routing approved by itself, not sent — ${out.notSendingBecause.join('; ')}`)
+  } catch (err) {
+    console.log(`[chat-quotes] ${requestId}: the routing waits for the engineer — ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -259,7 +277,7 @@ const beginPlanning = async (requestId: string, userId: string | null, instructi
   if (!claimed) return refuse('The routing is being drafted already')
 
   const ref = quoteRef(requestId)
-  const run = () => draftAndSave(requestId, instructions)
+  const run = () => draftAndSave(requestId, instructions, !manual, userId)
   if (userId) {
     // The person's hourly and the company's daily AI caps apply (startAiJob)
     try { startAiJob(AI_KIND, userId, run, { ref }) } catch (err) { const e = userFacingAiError(err); return fail(e.message, e.statusCode) }
@@ -451,7 +469,7 @@ export const saveRouting = async (requestId: string, e: RoutingEdit, userId: str
  * The quote part is written before the approval (saveQuickQuote has its own transaction): if the approval then fails,
  * the quote part simply shows the routing as drafted, and approving again writes the same thing.
  */
-export const approveRouting = async (requestId: string, userId: string, ip?: string | null) => {
+export const approveRouting = async (requestId: string, userId: string | null, ip?: string | null) => {
   const r = await requestRow(requestId)
   if (!OPEN.includes(r.status)) throw new AppError(`This request is ${r.status.toLowerCase()}`, 409)
   if (r.readingStatus !== 'APPROVED') throw new AppError('Approve the drawing first — the routing is priced from it', 409)

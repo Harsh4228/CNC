@@ -55,8 +55,11 @@ axiosRetry(api, {
 /** When the request left — with the answer's X-Server-Time it gives the server clock (lib/serverClock.ts) */
 type TimedConfig = InternalAxiosRequestConfig & { _sentAt?: number }
 
-/** Endpoints that work without an access token */
-const PUBLIC_PATH = /\/(auth\/(login|login\/mfa|refresh|logout|forgot-password|reset-password)|portal\/auth|health)\/?$/
+/**
+ * Endpoints that work without an access token. Anchored at the start: a company route that only ENDS like one
+ * (e.g. /chat-quotes/link/health) still gets the token.
+ */
+export const PUBLIC_PATH = /^\/?(auth\/(login|login\/mfa|refresh|logout|forgot-password|reset-password)|portal\/auth|health)\/?$/
 
 const FIELD_LABELS: Record<string, string> = { gstNumber: 'GST number', gst_number: 'GST number', hsnCode: 'HSN code', ifsc: 'IFSC', aadharNo: 'Aadhaar' }
 /** "items.0.qtyReceived" → "Line 1 · Qty received" */

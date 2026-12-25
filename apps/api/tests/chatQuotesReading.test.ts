@@ -5,7 +5,7 @@ import { describe, test, expect } from 'bun:test'
 import { densityOf } from '../src/modules/chatQuotes/materials'
 import {
   TYPED_DENSITY, TYPED_STOCK, buildGeometry, finishedFromDrawing, finishedFromModel, mergeDimensions, readingFromExtraction,
-  standardSize, stockFor, stockFromText, stockVolumeCm3, weightKg, type DimensionInput,
+  standardSize, stockFor, stockFromText, stockVolumeCm3, weightKg, canApproveByItself, type DimensionInput,
 } from '../src/modules/chatQuotes/reading'
 import type { AiExtractResult } from '../src/services/ai.service'
 import type { ModelGeometry } from '../src/services/model3d'
@@ -238,5 +238,23 @@ describe('the engineer\'s corrections', () => {
   test('the same ref twice: the second row becomes a new one', () => {
     const { dimensions } = mergeDimensions(before, [asInput(before[0]), asInput(before[0])], null)
     expect(dimensions.map((d) => d.ref)).toEqual(['D1', 'D3'])
+  })
+})
+
+describe('the automatic chain: a drawing read by itself is approved by itself only when it can be planned', () => {
+  const reading = (dims: number) => ({
+    source: 'AI' as const, reusedFrom: null, partType: null, partDescription: null, drawingNo: null, drawingRevision: null, material: null,
+    stockSuggestion: null, generalTolerance: null, notes: [], warnings: [], readAt: '2026-12-25T08:14:00Z',
+    dimensions: Array.from({ length: dims }, (_, i) => ({ ref: `D${i + 1}` }) as never),
+  })
+  test('dimensions read → goes on by itself', () => {
+    expect(canApproveByItself({ reading: reading(12), geometry: null })).toBe(true)
+  })
+  test('no dimensions but a measured 3D model → goes on by itself', () => {
+    expect(canApproveByItself({ reading: reading(0), geometry: { model: step(50, 50, 120), stock: null, densityGcc: 7.85, inputWeightKg: null, partWeightKg: null, notes: [] } })).toBe(true)
+  })
+  test('nothing to plan from, or no reading → waits for the engineer', () => {
+    expect(canApproveByItself({ reading: reading(0), geometry: null })).toBe(false)
+    expect(canApproveByItself({ reading: null, geometry: null })).toBe(false)
   })
 })

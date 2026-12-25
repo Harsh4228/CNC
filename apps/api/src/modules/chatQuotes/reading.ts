@@ -625,8 +625,11 @@ export const saveCorrections = async (requestId: string, userId: string, input: 
   })
 }
 
-/** Approve drawing: the reading and the stock are what the routing is planned and priced on */
-export const approveDrawing = async (requestId: string, userId: string, ip?: string | null) => {
+/**
+ * Approve drawing: the reading and the stock are what the routing is planned and priced on. `userId` null = approved
+ * by itself (the automatic chain, approveByItself); the routing is then drafted, approved and sent by itself too.
+ */
+export const approveDrawing = async (requestId: string, userId: string | null, ip?: string | null) => {
   const out = await db.transaction(async (tx: Tx) => {
     const [r] = await tx.select().from(chatQuoteRequests).where(eq(chatQuoteRequests.id, requestId)).for('update')
     if (!r) throw new AppError('Quote request not found', 404)
@@ -641,7 +644,7 @@ export const approveDrawing = async (requestId: string, userId: string, ip?: str
     if (status !== r.status) await tx.insert(chatQuoteEvents).values(statusEvent(requestId, status, userId))
     await writeAudit(tx, {
       userId, action: 'CHAT_QUOTE_DRAWING_APPROVED', entityType: 'chat_quote_request', entityId: requestId, ipAddress: ip,
-      newValues: { source: r.reading.source, dimensions: r.reading.dimensions.length, stock: r.geometry?.stock ?? null, inputWeightKg: r.geometry?.inputWeightKg ?? null },
+      newValues: { source: r.reading.source, dimensions: r.reading.dimensions.length, stock: r.geometry?.stock ?? null, inputWeightKg: r.geometry?.inputWeightKg ?? null, automatic: !userId },
     })
     return { row, approved: true }
   })
@@ -677,7 +680,30 @@ export const reopenDrawing = async (requestId: string, userId: string, ip?: stri
 
 // ── By itself, when a file arrives ───────────────────────────────────────────────────────────────────────────────
 
-/** A drawing arrived: reuse an earlier reading of it, else read it with AI (billed to the request). Never throws. */
+/**
+ * Only people the company admin gave the Quotations right send requests, so the whole chain runs by itself: a drawing
+ * read (or reused) by itself is approved by itself when it can be planned — it has dimensions or a 3D model — and the
+ * routing is then drafted, approved and the quotation sent by itself (planning.ts). What cannot be approved by itself
+ * (no dimensions read, a closed request, someone re-opened it meanwhile) waits on the request page for the engineer.
+ * A reading the engineer starts by hand (Read again) is not approved by itself: the engineer checks it.
+ */
+export const canApproveByItself = (r: { reading: ChatQuoteReading | null; geometry: ChatQuoteGeometry | null }) =>
+  !!r.reading && (r.reading.dimensions.length > 0 || !!r.geometry?.model)
+
+const approveByItself = async (requestId: string) => {
+  const r = await requestRow(requestId)
+  if (r.readingStatus !== 'DONE' || !canApproveByItself(r)) {
+    console.log(`[chat-quotes] ${r.requestNo}: the drawing waits for the engineer (${r.readingStatus === 'DONE' ? 'no dimensions read' : r.readingStatus})`)
+    return
+  }
+  try {
+    await approveDrawing(requestId, null)
+  } catch (err) {
+    console.log(`[chat-quotes] ${r.requestNo}: the drawing waits for the engineer — ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+/** A drawing arrived: reuse an earlier reading of it, else read it with AI (billed to the request), then go on by itself. Never throws. */
 const readByItself = async (requestId: string) => {
   try {
     const r = await requestRow(requestId)
@@ -686,10 +712,14 @@ const readByItself = async (requestId: string) => {
     const file = drawingToRead(files)
     if (!file) return
     const src = await reuseSource(requestId, files)
-    if (src) { await reuseInto(requestId, src, ['NONE', 'FAILED']); return }
+    if (src) {
+      if (await reuseInto(requestId, src, ['NONE', 'FAILED'])) await approveByItself(requestId)
+      return
+    }
     if (!aiReady() || !isAiReadableDrawing(file.filePath)) return
     if (!(await claim(requestId, ['NONE', 'FAILED']))) return
     await aiContext.run({ userId: null, kind: READING_JOB, ref: quoteRef(requestId) }, () => readWithAi(requestId, file, true))
+    await approveByItself(requestId)
   } catch (err) {
     console.error(`[chat-quotes] reading the drawing of ${requestId} failed:`, err)
   }

@@ -88,6 +88,18 @@ Statuses: `RECEIVED` → `IN_PROGRESS` → `QUOTED` → `WON` / `LOST`; `NEED_IN
 - Audit: `CHAT_QUOTE_STARTED`, `CHAT_QUOTE_SENT`, `CHAT_QUOTE_OUTCOME` (MES); `quote.requested`, `quote.outcome`
   (CellMate).
 
+## Automatic: request in → quotation out
+
+Only people the company admin gave the **Quotations** right send requests, so the whole chain runs by itself: the
+drawing is read (or an earlier reading of the same file reused) → approved by itself when it has dimensions or a 3D
+model → the routing is drafted → approved by itself → the quotation PDF goes to the chat when nothing is missing
+(price there, nothing unpriced, CellMate connected, no question waiting). Each automatic approval is audited with
+`automatic: true` (no user). It stops and waits on the request page — with the reason on the card and in the log —
+when it cannot go on: no dimensions read and no model, AI off or its budget used up, a step with no machine and no
+rate, outside work without a price. The engineer can always correct and send a revision. A reading the engineer
+starts by hand (Read again) and a Re-plan the engineer starts are not approved by themselves: the engineer checks
+them. When the engineer approves a drawing by hand, the routing after it is approved and sent by itself.
+
 ## Reading the drawing (step 3)
 
 When a 2D drawing arrives, the MES first checks whether the same file (same sha256) was read for an earlier request;
