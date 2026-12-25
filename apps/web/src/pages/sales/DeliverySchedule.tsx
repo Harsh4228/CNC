@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { salesApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { SCHEDULE_STATE } from '@/components/sales/DeliverySchedulePanel'
+import { DateInput } from '@/components/ui/date-input'
 
 interface Row {
   id: string; dueDate: string; qty: number; covered: number; short: number; state: 'SHORT' | 'OVERDUE' | 'DUE'
@@ -54,7 +55,7 @@ export default function DeliverySchedule() {
         breadcrumbs={[{ label: 'Sales' }, { label: 'Delivery Schedule' }]}
       />
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1"><Label htmlFor="sched-to">Due up to</Label><Input id="sched-to" type="date" className="w-44" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+        <div className="space-y-1"><Label htmlFor="sched-to">Due up to</Label><DateInput id="sched-to" className="w-44" value={to} onChange={(e) => setTo(e.target.value)} /></div>
         <div className="space-y-1">
           <Label>Show</Label>
           <Select value={state} onValueChange={setState}>

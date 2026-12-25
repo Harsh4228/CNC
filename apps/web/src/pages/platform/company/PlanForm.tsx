@@ -6,6 +6,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { dateInputValue } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 // ── Plan form (approve and edit share it) ───────────────────────────────────
 
@@ -24,7 +26,7 @@ export interface PlanState {
   notes: string
 }
 
-const toInput = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : '')
+const toInput = (iso: string | null) => (iso ? dateInputValue(iso) : '')
 export const limitOf = (v: string) => (v.trim() === '' ? null : Math.max(1, Math.floor(Number(v))))
 
 const PLAN_STORAGE_DEFAULTS: Record<string, number> = {
@@ -85,7 +87,7 @@ export function PlanForm({ value, onChange, modules, features, approving }: {
         ) : (
           <div className="space-y-1.5">
             <Label htmlFor="ends">Access until</Label>
-            <Input id="ends" type="date" value={value.endsOn} onChange={(e) => set({ endsOn: e.target.value })} />
+            <DateInput id="ends" value={value.endsOn} onChange={(e) => set({ endsOn: e.target.value })} />
             <p className="text-xs text-muted-foreground">Empty = no end. After it, the workspace is read-only.</p>
           </div>
         )}

@@ -14,6 +14,7 @@ import { VendorCombobox } from '@/components/shared/VendorCombobox'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { MaterialCombobox } from '@/components/shared/MaterialCombobox'
 import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -156,7 +157,7 @@ export default function PurchaseOrderForm() {
                 />
               </FormField>
               <FormField label="Expected delivery">
-                <Input type="date" {...register('expectedDelivery')} />
+                <DateInput {...register('expectedDelivery')} />
               </FormField>
             </FormSectionPart>
             <FormSectionPart className="sm:grid-cols-1">

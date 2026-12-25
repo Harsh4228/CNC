@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { LostReason } from '@/types'
+import { toLocalDay } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 export const LOST_REASON_LABEL: Record<LostReason, string> = {
   PRICE: 'Price too high',
@@ -62,7 +64,7 @@ export function LostQuoteDialog({ open, onOpenChange, onSubmit, isLoading }: {
   )
 }
 
-const isoDay = (d: Date) => d.toISOString().slice(0, 10)
+const isoDay = (d: Date) => toLocalDay(d)
 
 /** Extend (or change) the valid-until date of a draft / sent quote. */
 export function ValidityDialog({ open, onOpenChange, current, defaultDays, onSubmit, isLoading }: {
@@ -92,7 +94,7 @@ export function ValidityDialog({ open, onOpenChange, current, defaultDays, onSub
         </>
       }>
       <FormField label="Valid until" required error={inPast ? 'Pick today or a later date' : undefined}>
-        <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+        <DateInput value={date} onChange={e => setDate(e.target.value)} />
       </FormField>
     </Modal>
   )

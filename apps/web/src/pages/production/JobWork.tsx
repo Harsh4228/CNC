@@ -25,6 +25,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import { serverMessage } from '@/lib/gstNotes'
 import { OpeningChallanDialog, ReceiveChallanDialog } from '@/components/production/OpeningChallanDialogs'
 import { EwayBillButton } from '@/components/dispatch/EwayBillButton'
+import { DateInput } from '@/components/ui/date-input'
 
 interface Challan {
   id: string; challanNo: string; challanDate: string; vendorName: string; vendorGstin: string | null; itemCode: string; itemName: string
@@ -39,16 +40,17 @@ interface Challan {
 export default function JobWork() {
   return (
     <div className="space-y-6">
+      <Tabs defaultValue="challans">
       <PageHeader
         title="Job Work"
         description="Delivery challans of pieces sent to vendors for outside processes, what came back, and the ITC-04 return"
         breadcrumbs={[{ label: 'Production' }, { label: 'Job Work' }]}
+        tabs={<TabsList>
+        <TabsTrigger value="challans">Challans</TabsTrigger>
+        <TabsTrigger value="itc04">ITC-04</TabsTrigger>
+        </TabsList>}
       />
-      <Tabs defaultValue="challans">
-        <TabsList>
-          <TabsTrigger value="challans">Challans</TabsTrigger>
-          <TabsTrigger value="itc04">ITC-04</TabsTrigger>
-        </TabsList>
+
         <TabsContent value="challans" className="mt-4"><ChallanList /></TabsContent>
         <TabsContent value="itc04" className="mt-4"><Itc04 /></TabsContent>
       </Tabs>
@@ -252,8 +254,8 @@ function Itc04() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1"><Label htmlFor="itc-from">From</Label><Input id="itc-from" type="date" className="w-44" value={range.from} onChange={(e) => setRange(r => ({ ...r, from: e.target.value }))} /></div>
-        <div className="space-y-1"><Label htmlFor="itc-to">To</Label><Input id="itc-to" type="date" className="w-44" value={range.to} onChange={(e) => setRange(r => ({ ...r, to: e.target.value }))} /></div>
+        <div className="space-y-1"><Label htmlFor="itc-from">From</Label><DateInput id="itc-from" className="w-44" value={range.from} onChange={(e) => setRange(r => ({ ...r, from: e.target.value }))} /></div>
+        <div className="space-y-1"><Label htmlFor="itc-to">To</Label><DateInput id="itc-to" className="w-44" value={range.to} onChange={(e) => setRange(r => ({ ...r, to: e.target.value }))} /></div>
         <Button onClick={() => setAsked(range)} disabled={!range.from || !range.to}>Show</Button>
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{serverMessage(error)}</p>}

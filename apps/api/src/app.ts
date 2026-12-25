@@ -9,6 +9,8 @@ import fs from 'fs'
 
 import { env } from '@/config/env'
 import { errorHandler } from '@/middleware/errorHandler'
+import { z } from 'zod'
+import { plainZodErrors } from '@/utils/plainErrors'
 import { requireFileAccess } from '@/middleware/auth'
 import { corsRules } from '@/middleware/corsRules'
 import routes from '@/modules/router'
@@ -18,6 +20,9 @@ import { loginLookupKey } from '@/modules/auth/accounts'
 import { secretReplacer } from '@/utils/visibility'
 import { TENANT_HEADER } from '@/platform/tenantMiddleware'
 import { normalizeSlug } from '@/platform/registry'
+
+// Every validation message in plain words (utils/plainErrors.ts): people read them in toasts and under fields
+z.setErrorMap(plainZodErrors)
 
 const app = express()
 const httpServer = createServer(app)

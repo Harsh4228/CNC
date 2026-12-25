@@ -32,12 +32,14 @@ const EVENTS = { breakdown: 'Breakdown', dispatch: 'Dispatch', paymentReminder: 
 export default function PlatformSettings() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Platform settings" description="Defaults for every company, and SpindleIQ's shared WhatsApp sender" />
       <Tabs defaultValue="defaults">
-        <TabsList>
-          <TabsTrigger value="defaults">Company defaults</TabsTrigger>
-          <TabsTrigger value="whatsapp">WhatsApp sender</TabsTrigger>
-        </TabsList>
+      <PageHeader title="Platform settings" description="Defaults for every company, and SpindleIQ's shared WhatsApp sender"
+        tabs={<TabsList>
+        <TabsTrigger value="defaults">Company defaults</TabsTrigger>
+        <TabsTrigger value="whatsapp">WhatsApp sender</TabsTrigger>
+        </TabsList>}
+      />
+
         <TabsContent value="defaults" className="mt-4"><CompanyDefaults /></TabsContent>
         <TabsContent value="whatsapp" className="mt-4"><WhatsAppSender /></TabsContent>
       </Tabs>

@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { getAccessToken, renewSession, signOut, setOffline, isBusyError, SessionEndedError } from '@/lib/session'
 import { noteServerTime } from '@/lib/serverClock'
 import { getCompanyCode } from '@/lib/company'
+import { plainErrorText } from '@/lib/errors'
 /** Two-step sign-in (authenticator app) */
 export interface MfaChallenge { mfaRequired: true; mfaToken: string }
 export interface MfaStatus { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number }
@@ -133,6 +134,9 @@ api.interceptors.response.use(
   async (error: AxiosError<{ message?: string; code?: string }>) => {
     if (error instanceof SessionEndedError) return Promise.reject(error)
     explainValidation(error.response?.status, error.response?.data)
+    // Screens that show error.message get the server's words, or plain words for the browser's own texts
+    // ("Network Error", "Request failed with status code 500") — lib/errors.ts
+    error.message = error.response?.data?.message || plainErrorText(error.message)
     const originalRequest = error.config as RetryConfig | undefined
     const status = error.response?.status
     const code = error.response?.data?.code

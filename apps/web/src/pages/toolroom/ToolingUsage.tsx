@@ -16,6 +16,8 @@ import { toolroomApi } from '@/lib/api'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import { moveText, onShelf, usedNotEntered } from '@/lib/toolingStock'
 import { cn } from '@/lib/utils'
+import { toLocalDay } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 interface Change {
   id: string; type: 'CORNER' | 'INSERT' | 'TOOL'; createdAt: string; machineCode: string; toolCode: string; toolName: string
@@ -41,7 +43,7 @@ const CHANGE: Record<Change['type'], { label: string; cls: string }> = {
   INSERT: { label: 'Insert change', cls: 'border-amber-200 bg-amber-50 text-amber-800' },
   TOOL: { label: 'Tool change', cls: 'border-violet-200 bg-violet-50 text-violet-800' },
 }
-const day = (d: Date) => d.toISOString().slice(0, 10)
+const day = (d: Date) => toLocalDay(d)
 type View = 'changes' | 'machines' | 'movements'
 type Kind = '' | 'tool' | 'insert'
 
@@ -151,8 +153,8 @@ export default function ToolingUsage() {
                   className={cn('rounded px-3 py-1', kind === k ? 'bg-primary text-primary-foreground' : 'hover:bg-muted')}>{l}</button>
               ))}
             </div>
-            <label className="text-xs text-muted-foreground">From<Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-9 w-40" /></label>
-            <label className="text-xs text-muted-foreground">To<Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="h-9 w-40" /></label>
+            <label className="text-xs text-muted-foreground">From<DateInput value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-9 w-40" /></label>
+            <label className="text-xs text-muted-foreground">To<DateInput value={to} min={from} onChange={(e) => setTo(e.target.value)} className="h-9 w-40" /></label>
           </div>
         )}
       </div>

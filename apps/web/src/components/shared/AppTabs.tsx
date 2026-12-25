@@ -246,7 +246,6 @@ export function AppTabsHost() {
       indicator.style.width = `${tab.offsetWidth}px`
       indicator.style.height = `${tab.offsetHeight}px`
       indicator.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`
-      tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     place()
     const frame = requestAnimationFrame(() => { indicator.dataset.animate = 'true' })
@@ -259,10 +258,10 @@ export function AppTabsHost() {
   return (
     <>
       {/* Tab bar */}
-      <div ref={bar} className="no-print sticky top-16 z-[9] -mx-4 -mt-4 mb-3 flex items-center gap-2 border-b bg-card/95 px-3 py-1.5 backdrop-blur md:-mx-6 md:-mt-6">
+      <div ref={bar} className="no-print sticky top-16 z-30 -mx-4 -mt-4 mb-3 flex items-center gap-2 border-b bg-card/95 px-3 py-1.5 backdrop-blur md:-mx-6 md:-mt-6">
         {/* Gray track with the open pages; the selected one is a white card that slides */}
         <div ref={trackRef} role="tablist" aria-label="Open pages"
-          className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-lg bg-muted p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          className="relative flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden rounded-lg bg-muted p-1">
         <span ref={indicatorRef} aria-hidden="true" hidden
           className="pointer-events-none absolute left-0 top-0 rounded-md bg-background shadow-[0_1px_2px_hsl(var(--foreground)/0.08),0_1px_6px_hsl(var(--foreground)/0.06)] ring-1 ring-border/70 data-[animate=true]:transition-[transform,width,height] data-[animate=true]:duration-200 data-[animate=true]:ease-out motion-reduce:!transition-none" />
         {state.tabs.map((t) => {
@@ -273,7 +272,7 @@ export function AppTabsHost() {
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); close(t.id) } }}
               onKeyDown={(e) => { if (e.key === 'Enter') switchTo(t.id) }}
               title={t.title || fallbackTitle(t.loc.pathname)}
-              className={cn('group relative z-[1] flex h-7 min-w-[6.5rem] max-w-[13rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-md pl-3 pr-1.5 text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+              className={cn('group relative z-[1] flex h-7 min-w-0 max-w-[13rem] flex-1 basis-0 cursor-pointer items-center gap-1.5 rounded-md pl-2.5 pr-1 text-xs font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
                 on ? 'text-foreground' : 'text-foreground/80 hover:bg-background/50 hover:text-foreground')}>
               <span className="min-w-0 flex-1 truncate">{t.title || fallbackTitle(t.loc.pathname)}</span>
               {state.tabs.length > 1 && (

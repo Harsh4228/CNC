@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/use-toast'
 import { salesApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { serverMessage } from '@/lib/gstNotes'
+import { DateInput } from '@/components/ui/date-input'
 
 export interface ScheduleRow { id: string; dueDate: string; qty: number; covered: number; short: number; state: 'DONE' | 'SHORT' | 'OVERDUE' | 'DUE'; notes: string | null }
 interface OrderLine { id: string; itemCode: string; itemName: string; unit: string | null; qty: number; qtyDispatched: number; scheduledQty: number; schedule: ScheduleRow[] }
@@ -96,6 +97,7 @@ function EditScheduleDialog({ soId, line, onClose }: { soId: string; line: Order
     const start = new Date(`${splitFrom}T00:00:00Z`)
     setRows(Array.from({ length: n }, (_, i) => {
       const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, start.getUTCDate()))
+      // d is built in UTC on purpose (Date.UTC above), so its UTC day is the right one here
       return { key: key(), dueDate: d.toISOString().slice(0, 10), qty: String(i === n - 1 ? Math.round((line.qty - each * (n - 1)) * 1000) / 1000 : each), notes: '' }
     }))
   }
@@ -123,7 +125,7 @@ function EditScheduleDialog({ soId, line, onClose }: { soId: string; line: Order
           <span className="w-full text-xs text-muted-foreground">Quick fill: split the order into monthly deliveries</span>
           <Input type="number" min={1} max={24} className="h-9 w-20" value={splitN} onChange={(e) => setSplitN(e.target.value)} aria-label="Number of deliveries" />
           <span className="pb-2">deliveries from</span>
-          <Input type="date" className="h-9 w-40" value={splitFrom} onChange={(e) => setSplitFrom(e.target.value)} aria-label="First delivery date" />
+          <DateInput className="h-9 w-40" value={splitFrom} onChange={(e) => setSplitFrom(e.target.value)} aria-label="First delivery date" />
           <Button type="button" variant="outline" size="sm" onClick={split} disabled={!splitFrom}>Split</Button>
         </div>
         <div className="overflow-x-auto">
@@ -132,7 +134,7 @@ function EditScheduleDialog({ soId, line, onClose }: { soId: string; line: Order
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.key}>
-                  <td className="p-1"><Input type="date" className="h-9" value={r.dueDate} onChange={(e) => set(r.key, { dueDate: e.target.value })} aria-label={`Due date of line ${i + 1}`} /></td>
+                  <td className="p-1"><DateInput className="h-9" value={r.dueDate} onChange={(e) => set(r.key, { dueDate: e.target.value })} aria-label={`Due date of line ${i + 1}`} /></td>
                   <td className="p-1"><Input type="number" min={0} step="any" className="h-9 w-28" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} aria-label={`Quantity of line ${i + 1}`} /></td>
                   <td className="p-1"><Input className="h-9" maxLength={255} value={r.notes} onChange={(e) => set(r.key, { notes: e.target.value })} aria-label={`Notes of line ${i + 1}`} /></td>
                   <td className="p-1"><Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows(rs => rs.filter(x => x.key !== r.key))} aria-label={`Remove line ${i + 1}`}><Trash2 className="h-3.5 w-3.5" /></Button></td>

@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/use-toast'
 import { financeApi, type CustomerCreditMove, type PaymentMode } from '@/lib/api/dispatch'
 import { errorText } from '@/lib/errors'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { DateInput } from '@/components/ui/date-input'
 
 const sel = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
 const MODES: [PaymentMode, string][] = [['NEFT', 'NEFT'], ['RTGS', 'RTGS'], ['UPI', 'UPI'], ['CHEQUE', 'Cheque'], ['CASH', 'Cash']]
@@ -131,7 +132,7 @@ export function CustomerCreditDialog({ customerId, onClose, canEdit }: { custome
                     <Input type="number" step="0.01" min="0.01" value={refund.amount} onChange={e => setRefund(r => ({ ...r, amount: e.target.value }))} />
                   </FormField>
                   <FormField label="Date" required>
-                    <Input type="date" value={refund.moveDate} onChange={e => setRefund(r => ({ ...r, moveDate: e.target.value }))} />
+                    <DateInput value={refund.moveDate} onChange={e => setRefund(r => ({ ...r, moveDate: e.target.value }))} />
                   </FormField>
                   <FormField label="Paid back by" required>
                     <select className={sel} value={refund.paymentMode} onChange={e => setRefund(r => ({ ...r, paymentMode: e.target.value as PaymentMode }))}>

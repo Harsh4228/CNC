@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { dashboardApi, masterApi } from '@/lib/api'
 import { Activity, Clock, Target, TrendingUp } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
+import { toLocalDay, todayISO } from '@/lib/dates'
 
 interface OEERow {
   date: string
@@ -64,9 +65,9 @@ export default function OEEReport() {
   const [dateFrom, setDateFrom] = useState(() => {
     const d = new Date()
     d.setDate(d.getDate() - 30)
-    return d.toISOString().split('T')[0]
+    return toLocalDay(d)
   })
-  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0])
+  const [dateTo, setDateTo] = useState(todayISO())
 
   const { data: machines } = useQuery({
     queryKey: ['machines-list'],

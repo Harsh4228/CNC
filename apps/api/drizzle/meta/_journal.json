@@ -981,6 +981,13 @@
       "when": 1798191265990,
       "tag": "0139_chat_quote_supply",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1798220594412,
+      "tag": "0140_hr_soft_delete_and_check_in",
+      "breakpoints": true
     }
   ]
 }

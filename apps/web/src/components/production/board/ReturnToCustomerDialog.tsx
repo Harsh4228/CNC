@@ -18,8 +18,10 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { EwayBillButton } from '@/components/dispatch/EwayBillButton'
 import { formatDate } from '@/lib/utils'
 import { errMsg, useRefreshProduction } from './boardUi'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 
 /** Shared header fields of a return challan */
 export function ReturnHeaderFields({ value, onChange, askCustomer }: {
@@ -36,7 +38,7 @@ export function ReturnHeaderFields({ value, onChange, askCustomer }: {
       <FormField label="Why does it go back?" required className="sm:col-span-2">
         <Textarea value={value.reason} onChange={set('reason')} rows={2} maxLength={1000} placeholder="e.g. Customer stopped the order — taking the pieces as they are" />
       </FormField>
-      <FormField label="Date" required><Input type="date" value={value.returnDate} onChange={set('returnDate')} /></FormField>
+      <FormField label="Date" required><DateInput value={value.returnDate} onChange={set('returnDate')} /></FormField>
       <FormField label="Challan no." hint="Blank = next number (RC-…)"><Input value={value.returnNo} maxLength={100} onChange={set('returnNo')} placeholder="Automatic" /></FormField>
       <FormField label="Vehicle no."><Input value={value.vehicleNo} maxLength={50} onChange={set('vehicleNo')} placeholder="GJ-01-AA-1234" /></FormField>
       <FormField label="Transport name" hint="Who takes it (printed on the challan)"><Input value={value.transportName} maxLength={100} onChange={set('transportName')} /></FormField>

@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { clock, hm } from '@/lib/shiftReportFormat'
 import type { ReportCheck, ReportWindow } from '@/types/shiftReports'
 import { BrandLogo } from '@/components/shared/BrandLogo'
+import { DateInput } from '@/components/ui/date-input'
 
 export interface ShiftOption { id: string; name: string; startTime: string; endTime: string }
 
@@ -33,7 +34,7 @@ export function ReportPickers(props: {
         </div>
         <div>
           <Label className="mb-1 block">Date the shift starts</Label>
-          <Input type="date" value={props.date} onChange={e => props.onDate(e.target.value)} />
+          <DateInput value={props.date} onChange={e => props.onDate(e.target.value)} />
         </div>
         <div>
           <Label className="mb-1 block">Shift</Label>

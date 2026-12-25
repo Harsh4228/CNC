@@ -21,6 +21,7 @@ import { salesApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { formatCurrency } from '@/lib/utils'
 import type { CostingSettings, QuoteTerms } from '@/types'
+import { DateInput } from '@/components/ui/date-input'
 
 type Header = {
   customerId: string; validUntil: string; notes: string; marginPct: string; packingPct: string
@@ -134,7 +135,7 @@ export default function QuotationForm() {
               />
             </FormField>
             <FormField label="Valid until" hint={`Blank = ${settings?.quoteValidityDays ?? 30} days from today`}>
-              <Input {...register('validUntil')} type="date" />
+              <DateInput {...register('validUntil')} />
             </FormField>
             <FormField label="Margin %" hint="For every line; a line can change it">
               <Input {...register('marginPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultMargin} className="text-right tabular-nums" />

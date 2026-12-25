@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from '@/components/ui/use-toast'
 import { financeApi } from '@/lib/api'
+import { DateInput } from '@/components/ui/date-input'
 
 const LEDGER_LABELS = {
   sales: 'Sales', outputCgst: 'Output CGST', outputSgst: 'Output SGST', outputIgst: 'Output IGST',
@@ -93,8 +94,8 @@ export default function TallyExport() {
         <CardHeader className="pb-3"><CardTitle className="text-base">Period and vouchers</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <FormField label="From" required><Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></FormField>
-            <FormField label="To" required><Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></FormField>
+            <FormField label="From" required><DateInput value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></FormField>
+            <FormField label="To" required><DateInput value={toDate} onChange={(e) => setToDate(e.target.value)} /></FormField>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {(Object.keys(INCLUDE) as IncludeKey[]).map(k => (

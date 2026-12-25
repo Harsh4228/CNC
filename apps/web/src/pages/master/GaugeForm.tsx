@@ -13,6 +13,8 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import type { Gauge } from '@/types'
 import { apiMessage } from '@/lib/errors'
+import { dateInputValue, toLocalDay } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 const optNumber = z.preprocess((v) => (v === '' || v === null || v === undefined ? undefined : v), z.coerce.number().optional())
 // Only the instrument ID and the price are needed; the rest can be filled in later
@@ -34,7 +36,7 @@ const schema = z.object({
   nextCalibrationDue: z.string().optional(),
 })
 const FREQ = [['6 months', 182], ['1 year', 365], ['2 years', 730]] as const
-const dateOnly = (v?: string | null) => (v ? new Date(v).toISOString().split('T')[0] : '')
+const dateOnly = (v?: string | null) => (v ? dateInputValue(v) : '')
 
 type FormData = z.infer<typeof schema>
 
@@ -105,7 +107,7 @@ export default function GaugeForm() {
   const fillDue = (lastDate?: string, days?: number) => {
     if (!lastDate || !days) return
     const d = new Date(lastDate); d.setDate(d.getDate() + Number(days))
-    setValue('nextCalibrationDue', d.toISOString().split('T')[0], { shouldDirty: true })
+    setValue('nextCalibrationDue', toLocalDay(d), { shouldDirty: true })
   }
 
   return (
@@ -178,7 +180,7 @@ export default function GaugeForm() {
           <Input {...register('lastCalibratedAt', { onChange: (e) => fillDue(e.target.value, freq) })} type="date" />
         </FormField>
         <FormField label="Due date" hint="Filled from the calibration date + how often; change if needed" error={errors.nextCalibrationDue?.message}>
-          <Input {...register('nextCalibrationDue')} type="date" />
+          <DateInput {...register('nextCalibrationDue')} />
         </FormField>
         <FormField label="Certificate no."><Input {...register('certificateNo')} /></FormField>
       </FormSection>

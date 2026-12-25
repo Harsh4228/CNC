@@ -18,6 +18,8 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
 import { hrApi } from '@/lib/api'
+import { EmployeePayCard } from '@/components/hr/EmployeePayCard'
+import { AttendanceCalendar } from '@/components/hr/AttendanceCalendar'
 import { formatDate } from '@/lib/utils'
 import { useAuth } from '@/hooks/useAuth'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -127,9 +129,20 @@ export default function EmployeeDetail() {
 
   return (
     <div className="space-y-6">
+      <Tabs defaultValue="profile">
       <PageHeader
         title={employee?.name || ''}
-        description={`${employee?.designation ?? ''} — ${employee?.department ?? ''}`}
+        description={[employee?.designation, employee?.department].filter(Boolean).join(' — ') || undefined}
+        tabs={
+          <TabsList>
+            <TabsTrigger value="profile">Profile</TabsTrigger>
+            <TabsTrigger value="certifications">Certifications</TabsTrigger>
+            <TabsTrigger value="productivity">Productivity</TabsTrigger>
+            <TabsTrigger value="training">Training</TabsTrigger>
+            <TabsTrigger value="attendance">Attendance</TabsTrigger>
+            <TabsTrigger value="salary">Salary</TabsTrigger>
+          </TabsList>
+        }
         breadcrumbs={[
           { label: 'HR' },
           { label: 'Employees', href: '/hr/employees' },
@@ -160,13 +173,6 @@ export default function EmployeeDetail() {
         }
       />
 
-      <Tabs defaultValue="profile">
-        <TabsList>
-          <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="certifications">Certifications</TabsTrigger>
-          <TabsTrigger value="productivity">Productivity</TabsTrigger>
-          <TabsTrigger value="training">Training</TabsTrigger>
-        </TabsList>
 
         {/* ── Profile ─────────────────────────────────────────── */}
         <TabsContent value="profile" className="mt-4">
@@ -417,6 +423,14 @@ export default function EmployeeDetail() {
         </TabsContent>
 
         {/* ── Training ────────────────────────────────────────── */}
+        <TabsContent value="attendance" className="mt-4">
+          <AttendanceCalendar employeeId={id} fixed />
+        </TabsContent>
+
+        <TabsContent value="salary" className="mt-4">
+          <EmployeePayCard employeeId={id} editable={canEdit('hr/employees')} />
+        </TabsContent>
+
         <TabsContent value="training" className="mt-4">
           <Card>
             <CardHeader>

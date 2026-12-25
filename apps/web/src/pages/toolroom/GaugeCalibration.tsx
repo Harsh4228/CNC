@@ -125,17 +125,18 @@ export default function GaugeCalibration() {
 
   return (
     <div>
+      <Tabs defaultValue="all">
       <PageHeader
         title="Gauge Calibration"
         description="Manage measuring instrument calibration"
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Gauges' }]}
+        tabs={<TabsList>
+        <TabsTrigger value="all">All Gauges</TabsTrigger>
+        <TabsTrigger value="due">Due for Calibration ({due.length})</TabsTrigger>
+        <TabsTrigger value="log">Calibration Log</TabsTrigger>
+        </TabsList>}
       />
-      <Tabs defaultValue="all">
-        <TabsList>
-          <TabsTrigger value="all">All Gauges</TabsTrigger>
-          <TabsTrigger value="due">Due for Calibration ({due.length})</TabsTrigger>
-          <TabsTrigger value="log">Calibration Log</TabsTrigger>
-        </TabsList>
+
         <TabsContent value="all" className="mt-4">
           <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-toolroom-gauge-calibration-1" columns={columns} data={allGauges} isLoading={isLoading} />
         </TabsContent>

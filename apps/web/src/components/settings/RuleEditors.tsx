@@ -185,7 +185,7 @@ export function SalaryRulesEditor({ value, onSave, saving, onReset }: EditorProp
         {numField('pfWageCeiling', 'PF wage ceiling (₹)', 'PF is worked out on at most this much basic', '1')}
         {numField('esiRatePct', 'ESI employee share (%)')}
         {numField('esiWageLimit', 'ESI wage limit (₹/month)', 'ESI only for wages up to this', '1')}
-        {numField('otMultiplier', 'Overtime rate (× ordinary)', 'Used when a person has no own OT rate', '0.25')}
+        {numField('otMultiplier', 'Overtime rate (× ordinary)', 'Only when a person has no own OT rate; 1 = not doubled', '0.25')}
         {numField('hoursPerDay', 'Working hours in a day', 'Ordinary hourly rate = daily rate ÷ this', '0.5')}
         {numField('dailyWageDaysPerMonth', 'Days in a month (daily wage)', "For a daily worker's monthly wage (ESI limit)", '1')}
       </div>

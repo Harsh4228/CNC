@@ -12,6 +12,8 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi, qualityApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { confirmAction } from '@/lib/confirmAction'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 const OBS = 8
 const EMPTY_MACHINE_PARAM = { seqNo: 1, tooling: '', rpm: '', feed: '', coolantRatio: '', checkPressure: '', remarks: '' }
@@ -26,7 +28,7 @@ function defaultProductParams(n = 5) {
 
 const blankForm = () => ({
   itemCode: '', itemName: '', partNo: '', material: '', heatNo: '', lotNo: '',
-  remarks: '', date: new Date().toISOString().split('T')[0],
+  remarks: '', date: todayISO(),
   // Links set by the prefill (not typed)
   itemId: '', routingOperationId: '', jobCardId: '', operationId: '', machineId: '', operatorId: '',
 })
@@ -215,7 +217,7 @@ export default function SettingApprovalForm() {
             ))}
             <div className="space-y-1">
               <Label>Date</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
+              <DateInput value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} />
             </div>
             <div className="space-y-1 md:col-span-2">
               <Label>Remarks</Label>

@@ -17,6 +17,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useAuthStore } from '@/stores/auth.store'
 import type { User, UserRole, RoleInfo } from '@/types'
 import { PasswordInput } from '@/components/auth/PasswordInput'
+import { DateInput } from '@/components/ui/date-input'
 
 const NOT_LINKED = '__none'
 const mobileOk = (v: string) => /^(\+91|0)?[6-9]\d{9}$/.test(v.replace(/[\s-]/g, ''))
@@ -273,7 +274,7 @@ export default function UserForm() {
                   </SelectContent>
                 </Select>
               </FormField>
-              <FormField label="Date of Joining"><Input {...register('dateOfJoining')} type="date" /></FormField>
+              <FormField label="Date of Joining"><DateInput {...register('dateOfJoining')} /></FormField>
               <FormField label="Email" hint={editUser ? 'The person’s e-mail (HR record)' : 'Optional: for password reset e-mails. They sign in with the username.'} error={errors.email?.message}>
                 <Input {...register('email')} type="email" />
               </FormField>

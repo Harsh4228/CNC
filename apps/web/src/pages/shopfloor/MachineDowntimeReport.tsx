@@ -11,6 +11,8 @@ import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { shopfloorApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
 import { LoadError } from '@/components/shopfloor/LoadError'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 const CATEGORY_LABELS: Record<string, string> = {
   BREAKDOWN: 'Breakdown',
@@ -45,7 +47,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 const CATEGORIES = ['BREAKDOWN', 'NO_MATERIAL', 'POWER_CUT', 'CHANGEOVER', 'WAITING_INSPECTION', 'NO_OPERATOR', 'PLANNED_MAINTENANCE', 'OTHER']
 
 export default function MachineDowntimeReport() {
-  const today = new Date().toISOString().split('T')[0]
+  const today = todayISO()
   const [date, setDate] = useState(today)
   const [machineId, setMachineId] = useState('')
 
@@ -79,7 +81,7 @@ export default function MachineDowntimeReport() {
           <div className="flex flex-wrap gap-4 items-end">
             <div className="space-y-1">
               <Label>Date</Label>
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
+              <DateInput value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
             </div>
             <div className="space-y-1 min-w-[200px]">
               <Label>Machine (optional)</Label>

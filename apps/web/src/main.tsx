@@ -14,6 +14,11 @@ import { keepFocusedFieldVisible } from '@/lib/touchKeyboard'
 import { useAuthStore } from '@/stores/auth.store'
 import { startOutbox, onOutboxDelivered } from '@/lib/outbox'
 import '@/index.css'
+import { z } from 'zod'
+import { plainZodErrors } from '@/lib/plainErrors'
+
+// Form messages in plain words (lib/plainErrors.ts), never the validation library's own wording
+z.setErrorMap(plainZodErrors)
 
 keepFocusedFieldVisible()
 

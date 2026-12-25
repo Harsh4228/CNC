@@ -5,8 +5,9 @@ import {
   idParams, employeeIdParams, productivityQuery, incentiveListQuery, calculateIncentivesSchema, emptyBody,
   trainingListQuery, createTrainingSchema, updateTrainingSchema,
   employeeListQuery, createEmployeeSchema, createEmployeeFromLoginSchema, updateEmployeeSchema, createEmployeeLoginSchema, setEmployeePasswordSchema,
-  createCertificationSchema, certParams, attendanceDayQuery, attendanceMonthQuery, saveAttendanceSchema, attendanceImportQuery,
+  createCertificationSchema, certParams, attendanceDayQuery, attendanceMonthQuery, attendanceEmployeeMonthQuery, saveAttendanceSchema, attendanceImportQuery,
   savePaySchema, salaryRunBody, salaryLineBody, salaryLineParams, payEmployeeParams,
+  selfAttendanceSchema,
 } from './hr.validation'
 import { employeeController as employee } from './controllers/employee.controller'
 import { tabletPinSchema } from '@/utils/validation'
@@ -38,6 +39,9 @@ router.post('/employees/from-login', hrAdmin, validate({ body: createEmployeeFro
 router.get('/employees/:id', hrStaff, validate({ params: idParams }), employee.get)
 router.put('/employees/:id', hrAdmin, validate({ params: idParams, body: updateEmployeeSchema }), employee.update)
 router.post('/employees/:id/deactivate', hrAdmin, validate({ params: idParams, body: emptyBody }), employee.deactivate)
+// Soft delete (history kept) and restore
+router.post('/employees/:id/delete', hrAdmin, validate({ params: idParams, body: emptyBody }), employee.softDelete)
+router.post('/employees/:id/restore', hrAdmin, validate({ params: idParams, body: emptyBody }), employee.restore)
 router.post('/employees/:id/login', hrAdmin, validate({ params: idParams, body: createEmployeeLoginSchema }), employee.createLogin)
 router.post('/employees/:id/set-password', hrAdmin, validate({ params: idParams, body: setEmployeePasswordSchema }), employee.setPassword)
 router.post('/employees/:id/tablet-pin', hrAdmin, validate({ params: idParams, body: tabletPinSchema }), employee.setTabletPin)
@@ -71,6 +75,11 @@ router.delete('/training/:id', hrWrite, validate({ params: idParams }), training
 router.get('/attendance', hrStaff, validate({ query: attendanceDayQuery }), attendanceCtl.day)
 router.put('/attendance', hrWrite, validate({ body: saveAttendanceSchema }), attendanceCtl.save)
 router.get('/attendance/summary', hrStaff, validate({ query: attendanceMonthQuery }), attendanceCtl.summary)
+router.get('/attendance/employee', hrStaff, validate({ query: attendanceEmployeeMonthQuery }), attendanceCtl.employeeMonth)
+// Each person's own check-in / check-out (top bar), with the device location
+const selfAttendance = requirePermission('hr.self_attendance')
+router.get('/attendance/me', selfAttendance, validate({ query: emptyBody }), attendanceCtl.myToday)
+router.post('/attendance/me', selfAttendance, validate({ body: selfAttendanceSchema }), attendanceCtl.checkInOut)
 // Export of the attendance (biometric) machine: preview, then ?commit=true
 router.post('/attendance/import', hrWrite, ...uploadFile, validate({ query: attendanceImportQuery, body: emptyBody }), attendanceImport.import)
 

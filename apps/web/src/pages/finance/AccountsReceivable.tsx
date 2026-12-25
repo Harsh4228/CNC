@@ -22,6 +22,8 @@ import { cn } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 import { usePermissions } from '@/hooks/usePermissions'
 import { CustomerCreditDialog } from '@/components/finance/CustomerCreditDialog'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 const paymentSchema = z.object({
   invoiceId: z.string().min(1, 'Required'),
@@ -73,7 +75,7 @@ export default function AccountsReceivable() {
     setSelectedInvoice(invoice)
     setValue('invoiceId', invoice.id)
     setValue('amount', invoice.balanceDue)
-    setValue('paymentDate', new Date().toISOString().split('T')[0])
+    setValue('paymentDate', todayISO())
     setPayModalOpen(true)
   }
 
@@ -255,7 +257,7 @@ export default function AccountsReceivable() {
             <Input {...register('amount')} type="number" step="0.01" min="0.01" />
           </FormField>
           <FormField label="Payment Date" required error={errors.paymentDate?.message}>
-            <Input {...register('paymentDate')} type="date" />
+            <DateInput {...register('paymentDate')} />
           </FormField>
           <FormField label="Payment Mode" required error={errors.paymentMode?.message}>
             <Controller

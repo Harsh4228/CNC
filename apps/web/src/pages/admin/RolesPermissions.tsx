@@ -287,7 +287,7 @@ export default function RolesPermissions() {
 
       {/* Unsaved changes bar */}
       {changes.count > 0 && selected && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-6 py-3 shadow-lg backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-20 md:left-[var(--sidebar-w)] border-t bg-background/95 px-6 py-3 shadow-lg backdrop-blur">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
             <p className="text-sm">
               <b>{selected.name}</b>: {changes.added.length ? `+${changes.added.length} added` : ''}

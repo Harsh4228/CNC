@@ -11,6 +11,7 @@ import { toast } from '@/components/ui/use-toast'
 import { maintenanceApi } from '@/lib/api'
 import { MachineCombobox } from '@/components/shared/MachineCombobox'
 import { apiMessage } from '@/lib/errors'
+import { DateInput } from '@/components/ui/date-input'
 
 const schema = z.object({
   machineId: z.string().min(1, 'Machine is required'),
@@ -119,7 +120,7 @@ export default function PMScheduleForm() {
           <Input {...register('frequencyDays')} type="number" min="1" placeholder={byHours ? 'e.g. 365' : 'e.g. 30'} />
         </FormField>
         <FormField label="Next Due Date" required error={errors.nextDueAt?.message}>
-          <Input {...register('nextDueAt')} type="date" />
+          <DateInput {...register('nextDueAt')} />
         </FormField>
       </div>
     </FormPage>

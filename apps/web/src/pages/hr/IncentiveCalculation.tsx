@@ -36,9 +36,15 @@ export default function IncentiveCalculation() {
     queryFn: () => hrApi.getIncentives({ month: Number(month), year: Number(year), ...tableQuery.params }),
   })
 
+  const [calculated, setCalculated] = useState(false)
   const calculateMutation = useMutation({
     mutationFn: () => hrApi.calculateIncentives({ month: Number(month), year: Number(year) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['incentives'] }); toast({ title: 'Incentives calculated' }) },
+    onSuccess: (res: { count?: number; items?: unknown[] } | unknown[] | undefined) => {
+      qc.invalidateQueries({ queryKey: ['incentives'] })
+      const n = Array.isArray(res) ? res.length : res?.count ?? res?.items?.length
+      setCalculated(true)
+      toast(n === 0 ? { title: 'Nothing to pay this month', description: 'No operator logged production time in this month, so there are no incentives.' } : { title: 'Incentives calculated' })
+    },
     onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
@@ -60,11 +66,8 @@ export default function IncentiveCalculation() {
         ? <div><p className="font-medium text-sm">{row.original.employeeName}</p><p className="text-xs text-muted-foreground font-mono">{row.original.employeeCode}</p></div>
         : <span className="font-mono text-xs">{row.original.employeeId?.slice(0, 8)}…</span>, accessorFn: (record) => [record?.employeeName, record?.employeeCode, record?.employeeId].filter(value => value !== null && value !== undefined).join(' ')},
     {
-      accessorKey: 'periodFrom', header: 'Period From',
-      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
-    {
-      accessorKey: 'periodTo', header: 'Period To',
-      cell: ({ getValue }) => formatDate(getValue() as string), meta: { filterType: 'date' }},
+      accessorKey: 'periodFrom', header: 'Period',
+      cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.periodFrom)} – {formatDate(row.original.periodTo)}</span>, meta: { filterType: 'date' }},
     { accessorKey: 'baseAmount', header: 'Base Amount', cell: ({ getValue }) => money(getValue()) , meta: { filterType: 'number' }},
     { accessorKey: 'efficiencyBonus', header: 'Efficiency Bonus', cell: ({ getValue }) => money(getValue()) , meta: { filterType: 'number' }},
     { accessorKey: 'qualityBonus', header: 'Quality Bonus', cell: ({ getValue }) => money(getValue()) , meta: { filterType: 'number' }},
@@ -126,7 +129,7 @@ export default function IncentiveCalculation() {
         columns={columns}
         data={records}
         isLoading={isLoading}
-        emptyMessage="No incentive data. Click Calculate to generate."
+        emptyMessage={calculated ? 'No incentives for this month: no operator logged production time in it.' : 'No incentives for this month yet. Press Calculate to work them out from production time.'}
       />
 
       <ConfirmDialog

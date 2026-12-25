@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils'
 import type { TaskSummary } from '@/types/production'
 import { PiecePicker, useTaskPieces } from './pickers'
 import { errMsg, useRefreshProduction } from './boardUi'
+import { toLocalDay } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null; onClose: () => void }) {
   const refresh = useRefreshProduction()
@@ -34,7 +36,7 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
     setVendorId(task?.vendor?.id ?? '')
     setChallanNo('')
     // Back in the step's usual vendor days (routing → Outside → Back in)
-    setExpectedReturn(task?.vendorDays ? new Date(Date.now() + task.vendorDays * 86_400_000).toISOString().slice(0, 10) : '')
+    setExpectedReturn(task?.vendorDays ? toLocalDay(new Date(Date.now() + task.vendorDays * 86_400_000)) : '')
     setPicked(new Set())
   }, [task])
   // Default: every ready piece (once per opening, not on every refetch)
@@ -95,7 +97,7 @@ export function SendToVendorDialog({ task, onClose }: { task: TaskSummary | null
             <Input value={challanNo} maxLength={100} onChange={(e) => setChallanNo(e.target.value)} placeholder="Automatic" />
           </FormField>
           <FormField label="Expected return">
-            <Input type="date" value={expectedReturn} onChange={(e) => setExpectedReturn(e.target.value)} />
+            <DateInput value={expectedReturn} onChange={(e) => setExpectedReturn(e.target.value)} />
           </FormField>
           <FormField label="Value / pc (₹)" hint="On the challan; blank = order rate">
             <Input type="number" min={0} step="0.01" value={extra.valuePerPiece} onChange={setX('valuePerPiece')} placeholder="Automatic" />

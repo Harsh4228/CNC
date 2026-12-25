@@ -25,6 +25,8 @@ import { procurementApi } from '@/lib/api'
 import { formatQty, isPieceUnit } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
 import { usePermissions } from '@/hooks/usePermissions'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 type Line = {
   /** A raw material (material lot) or a bought item (casting, forging, part → Item Stock) */
@@ -64,7 +66,7 @@ interface PoEntry { received: string; rejected: string; reason: string; heatNo: 
 interface OpenPo { id: string; poNo: string; poDate: string; expectedDelivery: string | null; status: string; vendorId: string }
 
 const EMPTY_LINE: Line = { kind: 'ITEM', materialId: '', itemId: '', qtyReceived: '', qtyRejected: '', rejectionReason: '', supplierLotNo: '', storageLocation: '', bars: '', barLengthMm: '' }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 const rowsOf = <T,>(d: unknown): T[] => (Array.isArray(d) ? d : ((d as { items?: T[] })?.items ?? []))
 const num = (v: unknown) => Number(v || 0) || 0
 const TONES = {
@@ -240,7 +242,7 @@ export default function DirectReceiptForm() {
               <Input {...register('challanNo', { required: 'Required', validate: (v) => v.trim() !== '' || 'Required' })} className="font-mono" />
             </FormField>
             <FormField label="Challan date" required error={errors.challanDate?.message}>
-              <Input type="date" max={today()} {...register('challanDate', { required: 'Required' })} />
+              <DateInput max={today()} {...register('challanDate', { required: 'Required' })} />
             </FormField>
           </div>
           {/* Printed on the receipt note */}
@@ -293,7 +295,7 @@ export default function DirectReceiptForm() {
                       <FormField label="Rejected"><Input type="number" min={0} step={step} value={e.rejected} placeholder="0" onChange={(ev) => setE(l.id, { rejected: ev.target.value })} /></FormField>
                       <FormField label="Supplier Lot / Heat No."><Input className="font-mono" value={e.heatNo} onChange={(ev) => setE(l.id, { heatNo: ev.target.value })} /></FormField>
                       <FormField label="Storage Location"><Input value={e.location} placeholder="e.g. Bar Rack A-1" onChange={(ev) => setE(l.id, { location: ev.target.value })} /></FormField>
-                      <FormField label="Expiry"><Input type="date" value={e.expiry} onChange={(ev) => setE(l.id, { expiry: ev.target.value })} /></FormField>
+                      <FormField label="Expiry"><DateInput value={e.expiry} onChange={(ev) => setE(l.id, { expiry: ev.target.value })} /></FormField>
                       {l.material?.shape && (
                         <>
                           <FormField label="Bars (accepted)" hint="Count of bars, so stock shows whole bars"><Input type="number" min={0} step={1} value={e.bars} placeholder="e.g. 20" onChange={(ev) => setE(l.id, { bars: ev.target.value })} /></FormField>

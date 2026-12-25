@@ -16,6 +16,7 @@ import { useNotificationsStore } from '@/stores/notifications.store'
 import { cn, getFileUrl, getInitials, formatDateTime } from '@/lib/utils'
 import { notificationsApi } from '@/lib/api'
 import { GlobalSearch } from './GlobalSearch'
+import { CheckInButton } from '@/components/hr/CheckInButton'
 
 interface TopbarProps {
   onMenuToggle: () => void
@@ -45,7 +46,7 @@ export function Topbar({ onMenuToggle, mobileNavOpen }: TopbarProps) {
 
   return (
     <header className={cn(
-      'sidebar-follow fixed right-0 top-0 z-10 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-md px-4 left-0 transition-all shadow-sm md:left-[var(--sidebar-w)]',
+      'sidebar-follow fixed right-0 top-0 z-40 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-md px-4 left-0 transition-all shadow-sm md:left-[var(--sidebar-w)]',
     )}>
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Button
@@ -63,6 +64,8 @@ export function Topbar({ onMenuToggle, mobileNavOpen }: TopbarProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
+        {/* Own check-in / check-out */}
+        <div className="mr-1"><CheckInButton /></div>
         {/* Notifications */}
         <DropdownMenu open={notifOpen} onOpenChange={setNotifOpen}>
           <DropdownMenuTrigger asChild>

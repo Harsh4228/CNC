@@ -1,5 +1,6 @@
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { DateInput } from '@/components/ui/date-input'
 
 /** One bordered bar for a report's filters; each field has a visible label. Wraps on tablets. */
 export function ReportFilterBar({ children }: { children: React.ReactNode }) {
@@ -24,8 +25,8 @@ export function FilterField({ label, children, className }: { label: string; chi
 export function DateRangeFields({ from, to, onFrom, onTo }: { from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void }) {
   return (
     <>
-      <FilterField label="From"><Input type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className="w-40" aria-label="From date" /></FilterField>
-      <FilterField label="To"><Input type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className="w-40" aria-label="To date" /></FilterField>
+      <FilterField label="From"><DateInput value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className="w-40" aria-label="From date" /></FilterField>
+      <FilterField label="To"><DateInput value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className="w-40" aria-label="To date" /></FilterField>
     </>
   )
 }

@@ -12,6 +12,8 @@ import { FormSection, FormSectionPart, LinesHeader, linesTable } from '@/compone
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
+import { todayISO } from '@/lib/dates'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
@@ -36,7 +38,7 @@ export default function RFQForm() {
   const qc = useQueryClient()
 
   const { register, handleSubmit, control, watch, setValue, formState: { errors } } = useForm<FormData>({
-    defaultValues: { customerId: '', receivedDate: new Date().toISOString().slice(0, 10), requiredBy: '', notes: '', items: [{ ...EMPTY_LINE }] },
+    defaultValues: { customerId: '', receivedDate: todayISO(), requiredBy: '', notes: '', items: [{ ...EMPTY_LINE }] },
   })
   const { fields, append, remove } = useFieldArray({ control, name: 'items' })
   const lines = watch('items')
@@ -93,10 +95,10 @@ export default function RFQForm() {
               />
             </FormField>
             <FormField label="Received date" required error={errors.receivedDate?.message}>
-              <Input {...register('receivedDate', { required: 'Received date is required' })} type="date" />
+              <DateInput {...register('receivedDate', { required: 'Received date is required' })} />
             </FormField>
             <FormField label="Price needed by" error={errors.requiredBy?.message}>
-              <Input {...register('requiredBy')} type="date" />
+              <DateInput {...register('requiredBy')} />
             </FormField>
           </FormSectionPart>
           <FormSectionPart className="sm:grid-cols-1">

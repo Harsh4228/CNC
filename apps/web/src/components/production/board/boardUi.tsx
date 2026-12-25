@@ -5,6 +5,7 @@ import { Check, X, RotateCcw, Circle, Hourglass, Play, Truck, Minus, type Lucide
 import { cn } from '@/lib/utils'
 import { errorText } from '@/lib/errors'
 import type { FirstOffStatus, TaskPieceState, TaskStatus, WoPriority, WoStatus } from '@/types/production'
+import { todayISO } from '@/lib/dates'
 
 /** The API's message (AppError / validation), else a generic text */
 export const errMsg = (e: unknown): string => errorText(e) ?? 'Something went wrong'
@@ -151,7 +152,7 @@ export const isWoOverdue = (dueDate: string | null | undefined, status: string) 
 export const toNum = (v: string | number | null | undefined) => Number(v ?? 0) || 0
 
 /** Today as yyyy-mm-dd (date inputs) */
-export const todayIso = () => new Date().toISOString().slice(0, 10)
+export const todayIso = () => todayISO()
 export const isoDate = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : '')
 
 /** A Sales Order line, as the batch page and the SO page use it */

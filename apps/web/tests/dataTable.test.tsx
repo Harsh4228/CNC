@@ -87,7 +87,7 @@ describe('global data table', () => {
     expect(markup).toContain('maxLength="200"')
   })
 
-  test('shows a pencil Edit button first only on rows that may be edited', () => {
+  test('shows a pencil Edit button in the last column, only on rows that may be edited', () => {
     const rows = [{ id: 'a', name: 'Shaft', isActive: true }, { id: 'b', name: 'Old shaft', isActive: false }]
     const markup = renderToStaticMarkup(
       <DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={rows}
@@ -95,7 +95,7 @@ describe('global data table', () => {
     )
     expect(markup).toContain('>Action<')
     expect(markup.match(/aria-label="Edit"/g)).toHaveLength(1)
-    expect(markup.indexOf('>Action<')).toBeLessThan(markup.indexOf('Sort Part.'))
+    expect(markup.indexOf('>Action<')).toBeGreaterThan(markup.indexOf('Sort Part.'))
     const without = renderToStaticMarkup(<DataTable columns={[{ accessorKey: 'name', header: 'Part' }]} data={rows} />)
     expect(without).not.toContain('>Action<')
   })
@@ -106,7 +106,7 @@ describe('global data table', () => {
         columns={[{ accessorKey: 'name', header: 'Part' }, { id: 'actions', header: 'Actions', cell: () => <button type="button">Row menu</button> }]} />,
     )
     expect(markup).not.toContain('>Actions<')
-    expect(markup.indexOf('Row menu')).toBeLessThan(markup.indexOf('Shaft'))
+    expect(markup.indexOf('Row menu')).toBeGreaterThan(markup.indexOf('Shaft'))
   })
 
   test('keeps the rows on screen while a new sort or page loads', () => {
@@ -242,5 +242,20 @@ describe('global data table', () => {
     await expect(collectTableExport(initialTableQuery(), async () => ({ items: [{ id: '1' }], total: 2, pageSize: 500 }))).rejects.toThrow('every matching record')
     await expect(collectTableExport(initialTableQuery(), async ({ page }) => ({ items: [{ id: String(page) }], total: page === 1 ? 2 : 3, pageSize: 1 }))).rejects.toThrow('Records changed')
     await expect(collectTableExport(initialTableQuery(), async () => ({ items: [{ id: '1' }, { id: '1' }], total: 2, pageSize: 500 }))).rejects.toThrow('duplicate records')
+  })
+})
+
+describe('column widths from the data', () => {
+  test('the longest word fits on one line, typical text gets room, empty columns need nothing', async () => {
+    const { contentWidths } = await import('../src/components/shared/DataTable')
+    const names = contentWidths(['Demo Administrator', 'Ravi Kumar'])
+    expect(names.min).toBeGreaterThan(100)
+    // ALL-CAPS text needs more room than the same words in small letters
+    expect(contentWidths(['ASCOT TECHNOTECH']).preferred).toBeGreaterThan(contentWidths(['Ascot technotech']).preferred)
+    // ids and ISO timestamps (shown as names / short dates) do not widen a column
+    expect(contentWidths(['0f9b0957-561c-4846-9d9c-d7f82091244b', '2026-12-25T10:00:00.000Z'])).toEqual({ min: 0, preferred: 0 })
+    expect(names.preferred).toBeGreaterThan(80)
+    expect(contentWidths([null, '', undefined])).toEqual({ min: 0, preferred: 0 })
+    expect(contentWidths(['x'.repeat(200)]).min).toBeLessThanOrEqual(224)
   })
 })

@@ -50,7 +50,8 @@ export const trainingRecords = pgTable('training_records', {
 /** One mark per employee per day. HALF_DAY counts as half a day worked; LEAVE / WEEK_OFF / HOLIDAY are not "absent". */
 export const attendanceStatusEnum = pgEnum('attendance_status', ['PRESENT', 'HALF_DAY', 'ABSENT', 'LEAVE', 'WEEK_OFF', 'HOLIDAY'])
 /** Where the mark came from: typed by HR, taken over from the operator's tablet activity, or imported */
-export const attendanceSourceEnum = pgEnum('attendance_source', ['MANUAL', 'TABLET', 'IMPORT'])
+/** SELF: the person checked in / out themselves (top bar button, with the device's location when allowed) */
+export const attendanceSourceEnum = pgEnum('attendance_source', ['MANUAL', 'TABLET', 'IMPORT', 'SELF'])
 
 /**
  * Daily attendance register (HR → Attendance). `workDate` is the plant's calendar day the shift STARTS on, so a
@@ -69,6 +70,13 @@ export const attendance = pgTable('attendance', {
   notes: varchar('notes', { length: 255 }),
   /** Login that last saved the mark */
   markedBy: uuid('marked_by'),
+  /** Where a self check-in / check-out was done (device GPS, metres of accuracy); null = not shared. Private: hr.pii */
+  inLat: numeric('in_lat', { precision: 9, scale: 6 }),
+  inLng: numeric('in_lng', { precision: 9, scale: 6 }),
+  inAccuracyM: integer('in_accuracy_m'),
+  outLat: numeric('out_lat', { precision: 9, scale: 6 }),
+  outLng: numeric('out_lng', { precision: 9, scale: 6 }),
+  outAccuracyM: integer('out_accuracy_m'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 }, (t) => ({

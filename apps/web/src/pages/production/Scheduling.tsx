@@ -19,6 +19,8 @@ import { productionApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { cn, formatDate } from '@/lib/utils'
 import type { CanDeliver, ScheduleBar, ScheduleWorkOrder } from '@/types/schedule'
+import { toLocalDay } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 const DAYS = 10
 const PX_PER_HOUR = 14
@@ -202,7 +204,7 @@ export default function Scheduling() {
 function CanDeliverCard() {
   const [itemId, setItemId] = useState('')
   const [qty, setQty] = useState('100')
-  const [by, setBy] = useState(() => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10))
+  const [by, setBy] = useState(() => toLocalDay(new Date(Date.now() + 14 * 86_400_000)))
   const [answer, setAnswer] = useState<CanDeliver | null>(null)
   const ask = useMutation({
     mutationFn: () => productionApi.canDeliver({ itemId, qty: Number(qty), by }),
@@ -222,7 +224,7 @@ function CanDeliverCard() {
           <div className="space-y-1.5"><Label htmlFor="cd-qty">Pieces</Label>
             <Input id="cd-qty" type="number" min={1} step={1} value={qty} onChange={(e) => setQty(e.target.value)} aria-invalid={!qtyOk} /></div>
           <div className="space-y-1.5"><Label htmlFor="cd-by">By</Label>
-            <Input id="cd-by" type="date" value={by} onChange={(e) => setBy(e.target.value)} /></div>
+            <DateInput id="cd-by" value={by} onChange={(e) => setBy(e.target.value)} /></div>
           <Button type="submit" className="sm:col-span-2 lg:col-span-4 lg:w-fit" disabled={!itemId || !qtyOk || !by || ask.isPending}>{ask.isPending ? 'Planning…' : 'Check'}</Button>
         </form>
         {answer && (

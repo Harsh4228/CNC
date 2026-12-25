@@ -15,6 +15,8 @@ import { toast } from '@/components/ui/use-toast'
 import { dispatchApi } from '@/lib/api'
 import { cn, formatCurrency } from '@/lib/utils'
 import { CREDIT_REASONS, isGoodsReason, serverMessage, type CreditReason } from '@/lib/gstNotes'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 interface InvoiceOption { id: string; invNo: string; status: string; customer?: { name?: string } | null; totalAmount: string }
 interface CreditLine {
@@ -24,7 +26,7 @@ interface CreditLine {
 interface Creditable { invoice: { id: string; invNo: string; customerName: string; interState: boolean }; lines: CreditLine[] }
 interface Draft { on: boolean; qty: string; rate: string }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 const n = (v: unknown) => Number(v) || 0
 const round2 = (v: number) => Math.round(v * 100) / 100
 
@@ -118,7 +120,7 @@ export default function CreditNoteForm() {
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="Credit note date" required><Input type="date" value={noteDate} onChange={(e) => setNoteDate(e.target.value)} /></FormField>
+            <FormField label="Credit note date" required><DateInput value={noteDate} onChange={(e) => setNoteDate(e.target.value)} /></FormField>
             <FormField label="Notes" className="sm:col-span-2 lg:col-span-3"><Input value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. 12 pcs returned on LR 4471, bore oversize" /></FormField>
           </FormSectionPart>
         </FormSection>

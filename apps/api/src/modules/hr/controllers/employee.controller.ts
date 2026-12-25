@@ -4,7 +4,7 @@ import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 // must change it at first login. "Set new password" (forgot password) works the same way.
 // Only an Admin may create, re-role, reset or deactivate Admin / HR accounts.
 import { Request, Response, NextFunction } from 'express'
-import { eq, and, desc, asc, sql } from 'drizzle-orm'
+import { eq, and, desc, asc, sql, isNull, isNotNull } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   employees, users, shifts, machines, operations, employeeCertifications, jobCards, routingOperations,
@@ -91,6 +91,8 @@ export const employeeController = {
       const where = tq.whereWith(whereAll([
         searchOn(params.search, employees.name, employees.code, employees.phone),
         params.isActive !== undefined ? eq(employees.isActive, params.isActive) : undefined,
+        // Deleted employees only when asked for (Show deleted → Restore)
+        req.query.deleted === 'true' ? isNotNull(employees.deletedAt) : isNull(employees.deletedAt),
       ]))
       const result = await paginate(params, employees, where, (limit, offset) =>
         db.select({ ...employeeCols, shiftName: shifts.name, ...loginCols })
@@ -206,6 +208,45 @@ export const employeeController = {
       // Committed now: drop session checks a request may have re-cached as live in between
       if (login) forgetUser(login.id)
       success(res, null, 'Employee deactivated')
+    } catch (err) { next(err) }
+  },
+
+  /** POST /hr/employees/:id/delete — soft delete: inactive, login blocked and signed out, hidden; history kept */
+  softDelete: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const login = await findLogin(req.params.id)
+      assertMayManage(req, login?.role)
+      if (login && login.id === req.user?.userId) throw new AppError('You cannot delete yourself', 400)
+      const [emp] = await db.select({ name: employees.name, deletedAt: employees.deletedAt }).from(employees).where(eq(employees.id, req.params.id)).limit(1)
+      if (!emp) throw new AppError('Employee not found', 404)
+      if (emp.deletedAt) throw new AppError(`${emp.name} is already deleted`, 409)
+      await db.transaction(async (tx) => {
+        await tx.update(employees).set({ isActive: false, deletedAt: new Date(), deletedBy: req.user?.userId ?? null }).where(eq(employees.id, req.params.id))
+        if (login) {
+          await tx.update(users).set({ isActive: false, updatedAt: new Date() }).where(eq(users.id, login.id))
+          await revokeUserSessions(tx, login.id, 'DEACTIVATED')
+        }
+        await auditInTx(tx, {
+          userId: req.user?.userId, action: 'EMPLOYEE_DELETED', entityType: 'employee', entityId: req.params.id, ipAddress: req.ip,
+          newValues: { deleted: true, isActive: false, loginUserId: login?.id ?? null },
+        })
+      })
+      if (login) forgetUser(login.id)
+      success(res, null, `${emp.name} deleted — find them under Show deleted to restore`)
+    } catch (err) { next(err) }
+  },
+
+  /** POST /hr/employees/:id/restore — back in the lists and active; their login stays blocked until HR sets a new password */
+  restore: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const [emp] = await db.select({ name: employees.name, deletedAt: employees.deletedAt }).from(employees).where(eq(employees.id, req.params.id)).limit(1)
+      if (!emp) throw new AppError('Employee not found', 404)
+      if (!emp.deletedAt) throw new AppError(`${emp.name} is not deleted`, 409)
+      await db.transaction(async (tx) => {
+        await tx.update(employees).set({ isActive: true, deletedAt: null, deletedBy: null }).where(eq(employees.id, req.params.id))
+        await auditInTx(tx, { userId: req.user?.userId, action: 'EMPLOYEE_RESTORED', entityType: 'employee', entityId: req.params.id, ipAddress: req.ip, newValues: { deleted: false, isActive: true } })
+      })
+      success(res, null, `${emp.name} restored`)
     } catch (err) { next(err) }
   },
 

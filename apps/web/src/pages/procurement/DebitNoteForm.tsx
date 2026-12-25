@@ -17,6 +17,8 @@ import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import { DEBIT_REASONS, serverMessage, type DebitReason } from '@/lib/gstNotes'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 interface GrnOption { id: string; grnNo: string; receivedDate: string; challanNo: string | null }
 interface GrnLine {
@@ -29,7 +31,7 @@ interface Line { key: string; grItemId: string | null; materialId: string | null
 
 const NO_GRN = 'NONE'
 const NO_BILL = 'NONE'
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 const n = (v: unknown) => Number(v) || 0
 const round2 = (v: number) => Math.round(v * 100) / 100
 let keySeq = 0
@@ -137,7 +139,7 @@ export default function DebitNoteForm() {
                 <SelectContent>{(Object.keys(DEBIT_REASONS) as DebitReason[]).map(r => <SelectItem key={r} value={r}>{DEBIT_REASONS[r]}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
-            <FormField label="Debit note date" required><Input type="date" value={noteDate} onChange={(e) => setNoteDate(e.target.value)} /></FormField>
+            <FormField label="Debit note date" required><DateInput value={noteDate} onChange={(e) => setNoteDate(e.target.value)} /></FormField>
           </FormSectionPart>
           {/* The vendor's bill: picked from Payables (the issued note lowers what we owe on it), else its number typed in */}
           <FormSectionPart className={vendorBillId ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)]'}>

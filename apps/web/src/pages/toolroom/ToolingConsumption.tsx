@@ -14,6 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toolroomApi } from '@/lib/api'
 import { cn, formatCurrency, formatDateTime } from '@/lib/utils'
+import { toLocalDay } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 type How = 'USED' | 'GOOD_BACK' | 'REJECTED' | 'WRITTEN_OFF'
 interface Line {
@@ -34,7 +36,7 @@ const HOW: Record<How, { label: string; cls: string }> = {
 }
 
 /** yyyy-mm-dd in local time */
-const ymd = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+const ymd = (d: Date) => toLocalDay(d)
 const ALL = '__all'
 
 type Group = 'stock' | 'item' | 'operator' | 'machine' | 'lines'
@@ -157,8 +159,8 @@ export default function ToolingConsumption() {
         breadcrumbs={[{ label: 'Tool Room' }, { label: 'Tooling consumption' }]} />
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-        <label className="text-xs text-muted-foreground">From<Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-9 w-40" /></label>
-        <label className="text-xs text-muted-foreground">To<Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="h-9 w-40" /></label>
+        <label className="text-xs text-muted-foreground">From<DateInput value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-9 w-40" /></label>
+        <label className="text-xs text-muted-foreground">To<DateInput value={to} min={from} onChange={(e) => setTo(e.target.value)} className="h-9 w-40" /></label>
         <div className="flex rounded-md border p-0.5 text-sm" role="group" aria-label="Tools or inserts">
           {([['', 'All'], ['insert', 'Inserts'], ['tool', 'Tools']] as const).map(([k, l]) => (
             <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}

@@ -28,19 +28,20 @@ export default function Stock() {
 
   return (
     <div className="space-y-4">
+      <Tabs value={tab} onValueChange={choose}>
       <PageHeader
         title="Stock"
         description="What is on the shelf, by item, lot and material"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Stock' }]}
+        tabs={<TabsList>
+        <TabsTrigger value="items">Items</TabsTrigger>
+        <TabsTrigger value="item-lots">Item lots</TabsTrigger>
+        <TabsTrigger value="materials">Materials</TabsTrigger>
+        <TabsTrigger value="lots">Material lots</TabsTrigger>
+        <TabsTrigger value="rejected">Rejected</TabsTrigger>
+        </TabsList>}
       />
-      <Tabs value={tab} onValueChange={choose}>
-        <TabsList>
-          <TabsTrigger value="items">Items</TabsTrigger>
-          <TabsTrigger value="item-lots">Item lots</TabsTrigger>
-          <TabsTrigger value="materials">Materials</TabsTrigger>
-          <TabsTrigger value="lots">Material lots</TabsTrigger>
-          <TabsTrigger value="rejected">Rejected</TabsTrigger>
-        </TabsList>
+
         <TabsContent value="items" className="mt-4"><ItemStockByItem /></TabsContent>
         {/* Every lot of every item (customers' and own): search, owner filter, and Issue / Make batch / Hold / Return / Correct */}
         <TabsContent value="item-lots" className="mt-4"><ItemLotsTable /></TabsContent>

@@ -24,16 +24,17 @@ export default function Ledger() {
 
   return (
     <div className="space-y-4">
+      <Tabs value={tab} onValueChange={choose}>
       <PageHeader
         title="Ledger"
         description="Every stock movement: materials and items"
         breadcrumbs={[{ label: 'Stores' }, { label: 'Ledger' }]}
+        tabs={<TabsList>
+        <TabsTrigger value="materials">Materials</TabsTrigger>
+        <TabsTrigger value="items">Items</TabsTrigger>
+        </TabsList>}
       />
-      <Tabs value={tab} onValueChange={choose}>
-        <TabsList>
-          <TabsTrigger value="materials">Materials</TabsTrigger>
-          <TabsTrigger value="items">Items</TabsTrigger>
-        </TabsList>
+
         <TabsContent value="materials" className="mt-4"><MaterialLedger /></TabsContent>
         <TabsContent value="items" className="mt-4"><ItemLedgerTab /></TabsContent>
       </Tabs>

@@ -20,6 +20,8 @@ import { scrapApi } from '@/lib/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { kg } from './scrapUi'
 import { apiMessage } from '@/lib/errors'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 type Row = {
   id: string; saleNo: string; saleDate: string; buyerName: string; buyerPhone: string | null; vehicleNo: string | null
@@ -30,7 +32,7 @@ type Form = {
   scrapTypeId: string; customerId: string; buyerName: string; buyerPhone: string; vehicleNo: string
   qtyKg: string; ratePerKg: string; saleDate: string; notes: string
 }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 const EMPTY: Form = { scrapTypeId: '', customerId: '', buyerName: '', buyerPhone: '', vehicleNo: '', qtyKg: '', ratePerKg: '', saleDate: today(), notes: '' }
 
 /** Sell scrap — to a customer or to anyone who comes for it. The sale lowers the scrap stock; there is no GST on it. */
@@ -125,7 +127,7 @@ export default function ScrapSales() {
               )} />
           </FormField>
           <FormField label="Sale date" required error={errors.saleDate?.message}>
-            <Input type="date" max={today()} {...register('saleDate', { required: 'Required' })} />
+            <DateInput max={today()} {...register('saleDate', { required: 'Required' })} />
           </FormField>
 
           <FormField label="Weight (kg)" required error={errors.qtyKg?.message}>

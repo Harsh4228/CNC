@@ -52,9 +52,11 @@ export default function CamToolLibrary() {
 
   return (
     <div>
-      <PageHeader title="CAM tool library" description="The tools your CAM code may use: size, holder, how far each sticks out, and the speed and feed for each material. Cost and stock stay in Master, Tools." />
       <Tabs defaultValue="tools">
-        <TabsList><TabsTrigger value="tools">Tools</TabsTrigger><TabsTrigger value="holders">Holders</TabsTrigger></TabsList>
+      <PageHeader title="CAM tool library" description="The tools your CAM code may use: size, holder, how far each sticks out, and the speed and feed for each material. Cost and stock stay in Master, Tools."
+        tabs={<TabsList><TabsTrigger value="tools">Tools</TabsTrigger><TabsTrigger value="holders">Holders</TabsTrigger></TabsList>}
+      />
+
         <TabsContent value="tools">
           {canEdit && <div className="mb-2 flex justify-end"><Button onClick={() => setToolDialog('new')}><Plus className="mr-2 h-4 w-4" />Add tool</Button></div>}
           <DataTable columns={toolCols} data={tools.data ?? []} isLoading={tools.isLoading} error={tools.error ? apiMessage(tools.error) : undefined}

@@ -1,12 +1,13 @@
 // Run: bun test tests/salaryMaths.test.ts   (from apps/api) — salary of one month (no database)
 import { test, expect } from 'bun:test'
-import { salaryFor, otRateOf } from '../src/modules/hr/salaryMaths'
+import { salaryFor, otRateOf, DEFAULT_SALARY_RULES } from '../src/modules/hr/salaryMaths'
 
 const none = { incentive: 0, otherAddition: 0, advance: 0, otherDeduction: 0 }
 const monthly = { wageType: 'MONTHLY' as const, wageAmount: 18000, otRatePerHour: null, pfApplicable: true, esiApplicable: true }
 
 test('monthly operator, 30-day month: 24 worked + 4 week offs + 1 leave, 1 absent; 10 h OT', () => {
-  const s = salaryFor(monthly, { present: 23, halfDay: 2, leave: 1, weekOff: 4, holiday: 0, absent: 1, unmarked: 0, overtimeHours: 10 }, 30, { ...none, incentive: 1200, advance: 2000 })
+  // A company that pays overtime at double (Company rules → Salary: multiplier 2)
+  const s = salaryFor(monthly, { present: 23, halfDay: 2, leave: 1, weekOff: 4, holiday: 0, absent: 1, unmarked: 0, overtimeHours: 10 }, 30, { ...none, incentive: 1200, advance: 2000 }, { ...DEFAULT_SALARY_RULES, otMultiplier: 2 })
   expect(s.daysWorked).toBe(24)
   expect(s.paidDays).toBe(29)
   expect(s.basicEarned).toBe(17400) // 18 000 × 29 / 30
@@ -42,4 +43,6 @@ test('paid days never pass the days in the month; the set OT rate wins', () => {
   const s = salaryFor(monthly, { present: 31, halfDay: 0, leave: 0, weekOff: 0, holiday: 1, absent: 0, unmarked: 0, overtimeHours: 0 }, 31, none)
   expect(s.paidDays).toBe(31)
   expect(otRateOf({ ...monthly, otRatePerHour: 175 }, 30)).toBe(175)
+  // No own rate, built-in rules: the ordinary hourly rate, not doubled (600 a day ÷ 8)
+  expect(otRateOf(monthly, 30)).toBe(75)
 })

@@ -20,6 +20,8 @@ import { toast } from '@/components/ui/use-toast'
 import { usePermissions } from '@/hooks/usePermissions'
 import { toolroomApi } from '@/lib/api'
 import { cn, formatDate } from '@/lib/utils'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 interface IssueRow {
   id: string; insertId: string; insertCode: string; insertName: string; size: string | null; material: string | null; make: string | null
@@ -27,7 +29,7 @@ interface IssueRow {
   goodReturned: number; scrapReturned: number; pending: number; returnedAt: string | null; receivedByName: string | null; returnNotes: string | null
 }
 type Status = 'open' | 'all'
-const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10) }
+const today = () => todayISO()
 const apiErr = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message
 
 /** Tool Room → Inserts issued: who holds inserts from the crib (optional — the stock moves at the machine) */
@@ -121,7 +123,7 @@ function IssueDialog({ onClose }: { onClose: () => void }) {
         <FormField label="Insert" required><InsertCombobox value={f.insertId} onChange={(v) => setF({ ...f, insertId: v })} /></FormField>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField label="Quantity" required><Input type="number" min="1" step="1" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></FormField>
-          <FormField label="Date"><Input type="date" max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>
+          <FormField label="Date"><DateInput max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>
         </div>
         <FormField label="Issued to" required><EmployeeCombobox addNew value={f.issuedTo} onChange={(v) => setF({ ...f, issuedTo: v })} placeholder="Pick the person" /></FormField>
         <FormField label="Job card" hint="Optional"><JobCardCombobox value={f.jobCardId} onChange={(v) => setF({ ...f, jobCardId: v })} /></FormField>
@@ -156,7 +158,7 @@ function ReturnDialog({ row, onClose }: { row: IssueRow; onClose: () => void }) 
         </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FormField label="Received by"><EmployeeCombobox value={f.receivedBy} onChange={(v) => setF({ ...f, receivedBy: v })} placeholder="Who took them" /></FormField>
-          <FormField label="Date"><Input type="date" max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>
+          <FormField label="Date"><DateInput max={today()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></FormField>
         </div>
         <FormField label="Note"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
       </div>

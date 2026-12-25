@@ -13,6 +13,8 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
 import type { Drawing, DrawingType } from '@/types'
 import { apiMessage } from '@/lib/errors'
+import { todayISO } from '@/lib/dates'
+import { DateInput } from '@/components/ui/date-input'
 
 export const DRAWING_TYPES: { value: DrawingType; label: string }[] = [
   { value: 'PART', label: 'Part drawing' },
@@ -72,7 +74,7 @@ interface UploadDrawingDialogProps {
   defaults?: Partial<Pick<Form, 'drawingNo' | 'title'>>
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayISO()
 
 /**
  * The one drawing upload, used on the Drawings page and the item page.
@@ -272,7 +274,7 @@ export function UploadDrawingDialog({ open, onOpenChange, onUploaded, reviseDraw
         <FormField label="Revision" required error={errors.revision?.message} hint={values.isRevision ? 'Suggested next revision; change if the customer uses another label' : undefined}>
           <Input {...register('revision', { validate: v => !!v.trim() || 'Revision is required' })} placeholder="A" />
         </FormField>
-        <FormField label="Received Date"><Input type="date" {...register('receivedDate')} /></FormField>
+        <FormField label="Received Date"><DateInput {...register('receivedDate')} /></FormField>
         <FormField label="Customer Ref / ECN No" className="col-span-2"><Input {...register('customerRef')} placeholder="ECN-2026-014 / letter ref" /></FormField>
         <FormField label="Drawing File (PDF / DXF / DWG / image)" required error={fileError} className="col-span-2">
           <Input type="file" accept={`${DRAWING_ACCEPT},${MODEL_3D_ACCEPT}`} {...register('file', { onChange: () => setFileError('') })} />

@@ -12,6 +12,8 @@ import { FormSection, FormSectionPart, LinesHeader, linesTable } from '@/compone
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { ItemCombobox } from '@/components/shared/ItemCombobox'
 import { Input } from '@/components/ui/input'
+import { DateInput } from '@/components/ui/date-input'
+import { todayISO } from '@/lib/dates'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
@@ -40,7 +42,7 @@ export default function SalesOrderForm() {
   const qc = useQueryClient()
 
   const { register, handleSubmit, control, watch, formState: { errors } } = useForm<FormData>({
-    defaultValues: { customerId: '', customerPoNo: '', soDate: new Date().toISOString().slice(0, 10), deliveryDate: '', notes: '', items: [{ ...EMPTY_LINE }] },
+    defaultValues: { customerId: '', customerPoNo: '', soDate: todayISO(), deliveryDate: '', notes: '', items: [{ ...EMPTY_LINE }] },
   })
   const { fields, append, remove } = useFieldArray({ control, name: 'items' })
   const lines = watch('items')
@@ -106,10 +108,10 @@ export default function SalesOrderForm() {
                 <Input {...register('customerPoNo')} placeholder="Their purchase order reference" className="font-mono" />
               </FormField>
               <FormField label="SO date" required error={errors.soDate?.message}>
-                <Input {...register('soDate', { required: 'SO date is required' })} type="date" />
+                <DateInput {...register('soDate', { required: 'SO date is required' })} />
               </FormField>
               <FormField label="Delivery date" hint="Lines without their own date take this">
-                <Input {...register('deliveryDate')} type="date" />
+                <DateInput {...register('deliveryDate')} />
               </FormField>
             </FormSectionPart>
             <FormSectionPart className="sm:grid-cols-1">
@@ -193,7 +195,7 @@ export default function SalesOrderForm() {
                         <Input aria-label={`Line ${i + 1} drawing revision`} placeholder="Rev A" className="font-mono" {...register(`items.${i}.drawingRev`)} />
                       </td>
                       <td className={linesTable.td}>
-                        <Input aria-label={`Line ${i + 1} delivery date`} type="date" {...register(`items.${i}.deliveryDate`)} />
+                        <DateInput aria-label={`Line ${i + 1} delivery date`} {...register(`items.${i}.deliveryDate`)} />
                         {!lines?.[i]?.deliveryDate && orderDelivery && !blank && <p className="mt-1 text-xs text-muted-foreground">Order's date</p>}
                       </td>
                       <td className="px-2 py-2.5 text-right">

@@ -18,6 +18,7 @@ import {
   CredentialsModal, useRoleOptions, cleanEmployeePayload, baseSchema, createSchema, fromLoginSchema, blankEmployee, usesPin, type EmployeeFormData, type Credentials,
 } from './EmployeeForm'
 import { apiMessage } from '@/lib/errors'
+import { DateInput } from '@/components/ui/date-input'
 
 /** Add employee (/hr/employees/new) or edit employee (/hr/employees/:id/edit). */
 export default function EmployeeFormPage() {
@@ -188,7 +189,7 @@ export default function EmployeeFormPage() {
                 options={shifts.map((s) => ({ value: s.id, label: s.name, sub: s.startTime && s.endTime ? `${String(s.startTime).slice(0, 5)}–${String(s.endTime).slice(0, 5)}` : undefined }))} />
             )} />
           </FormField>
-          <FormField label="Date of Joining" error={errors.dateOfJoining?.message}><Input {...register('dateOfJoining')} type="date" /></FormField>
+          <FormField label="Date of Joining" error={errors.dateOfJoining?.message}><DateInput {...register('dateOfJoining')} /></FormField>
           <FormField label="Email" error={errors.email?.message}><Input {...register('email')} type="email" placeholder="Optional" /></FormField>
           <FormField label="Aadhaar No." error={errors.aadharNo?.message}><Input {...register('aadharNo')} placeholder="1234 5678 9012" /></FormField>
           <FormField label="Bank Account" error={errors.bankAccount?.message}><Input {...register('bankAccount')} /></FormField>

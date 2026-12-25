@@ -11,16 +11,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { hrApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
 import { Users, TrendingUp, Clock, Award } from 'lucide-react'
+import { toLocalDay } from '@/lib/dates'
 
 function getDateRange(period: string): { fromDate: string; toDate: string } {
   const now = new Date()
-  const toDate = now.toISOString().split('T')[0]
+  const toDate = toLocalDay(now)
   let from = new Date()
   if (period === 'TODAY') { from = new Date(now.getFullYear(), now.getMonth(), now.getDate()) }
   else if (period === 'THIS_WEEK') { from.setDate(now.getDate() - now.getDay()) }
   else if (period === 'THIS_MONTH') { from = new Date(now.getFullYear(), now.getMonth(), 1) }
   else if (period === 'THIS_QUARTER') { from = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1) }
-  return { fromDate: from.toISOString().split('T')[0], toDate }
+  return { fromDate: toLocalDay(from), toDate }
 }
 
 export default function EmployeeProductivity() {
@@ -108,7 +109,7 @@ export default function EmployeeProductivity() {
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <KPICard title="Avg Efficiency" value={`${Number(summary?.avgEfficiency ?? 0).toFixed(1)}%`} icon={TrendingUp} color="blue" />
+        <KPICard title="Avg Efficiency" value={summary?.operatorCount ? `${Number(summary?.avgEfficiency ?? 0).toFixed(1)}%` : '—'} icon={TrendingUp} color="blue" />
         <KPICard title="Operators" value={summary?.operatorCount ?? 0} icon={Users} color="green" />
         <KPICard title="Total Hours" value={`${Number(summary?.totalHours ?? 0).toFixed(0)}h`} icon={Clock} color="yellow" />
         <KPICard title="Top Performer" value={summary?.topPerformer ?? '—'} icon={Award} color="green" />
@@ -155,7 +156,7 @@ export default function EmployeeProductivity() {
       <Card>
         <CardHeader><CardTitle>Productivity Records</CardTitle></CardHeader>
         <CardContent>
-          <DataTable error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => hrApi.getProductivity({ fromDate, toDate, ...params }))}
+          <DataTable emptyMessage="No production logged in this period. Operators' job time on the tablet shows up here." error={tableError0 ? String(tableError0) : undefined} onRetry={() => { void retryTable0() }} capabilities={data?.tableCapabilities} onExport={() => tableQuery.exportAll<any>(params => hrApi.getProductivity({ fromDate, toDate, ...params }))}
             columns={columns}
             data={records}
             isLoading={isLoading}

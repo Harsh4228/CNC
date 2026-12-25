@@ -16,6 +16,7 @@ import {
   type TableCapabilities, type TableFilter, type TableQueryState,
 } from './tableQuery'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Download, Inbox, Search, Settings2, SquarePen, X } from 'lucide-react'
+import { todayISO } from '@/lib/dates'
 
 export interface DataTableProps<TData, TValue = unknown> {
   tableId?: string
@@ -109,13 +110,59 @@ function columnLabel<T>(column: Column<T, unknown>): string {
 
 const DEFAULT_COLUMN_SIZE = 180
 
+/** Width of a header word as the browser draws it (13 px Inter semibold); a letter-count guess where there is no canvas */
+let measureCtx: CanvasRenderingContext2D | null | undefined
+const headerWordCache = new Map<string, number>()
+function headerTextWidth(word: string): number {
+  const hit = headerWordCache.get(word)
+  if (hit !== undefined) return hit
+  if (measureCtx === undefined) {
+    try { measureCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null } catch { measureCtx = null }
+    if (measureCtx) measureCtx.font = "600 13px Inter, system-ui, sans-serif"
+  }
+  const w = measureCtx ? Math.ceil(measureCtx.measureText(word).width * 1.04) : word.length * 8.5
+  headerWordCache.set(word, w)
+  return w
+}
+
 /** Narrowest a column may get before the table scrolls sideways: its header stays on whole words. */
 function headerMinWidth(header: unknown): number {
   const label = typeof header === 'string' ? header : ''
-  const longestWord = label.split(/\s+/).reduce((n, w) => Math.max(n, w.length), 0)
-  // Allow room for the header text, padding, and sort control.
-  const fromHeader = label ? Math.min(240, Math.max(longestWord * 10, Math.ceil(label.length / 2) * 9) + 68) : 56
-  return label ? Math.max(104, fromHeader) : 64
+  const longestWord = label.split(/\s+/).reduce((n, w) => Math.max(n, headerTextWidth(w)), 0)
+  // Room for the header's longest word on one line (measured in the header font) plus the cell padding and the ↑↓
+  // pair (~58 px: 24 padding, 4 gap, ~22 arrows, 8 spare); longer headers wrap onto more lines, never mid-word
+  const fromHeader = label ? Math.min(200, longestWord + 58) : 56
+  return label ? Math.max(72, Math.round(fromHeader)) : 64
+}
+
+/** Rough width of text at 14 px: capitals and digits are wider than small letters (ALL-CAPS names need more room) */
+const textWidth = (text: string) => {
+  let px = 0
+  for (const ch of text) px += /[A-Z0-9@#%&MW]/.test(ch) ? 8.8 : /[\s.,:;'|il-]/.test(ch) ? 4 : 7.2
+  return px
+}
+
+/**
+ * How wide a column's data needs to be, read from its values (first 100 rows): `min` keeps the longest word on one
+ * line (a name never breaks "Administrato / r"), `preferred` gives typical text one line. Empty columns need
+ * nothing, so they stay at their header's width. Cell padding is 24 px.
+ */
+export function contentWidths(values: unknown[]): { min: number; preferred: number } {
+  let longestWord = 0, total = 0, filled = 0
+  for (const value of values.slice(0, 100)) {
+    if (value === null || value === undefined || typeof value === 'object') continue
+    const text = String(value).trim()
+    // Ids and ISO timestamps are shown as names / short dates by their cells: they say nothing about the width
+    if (!text || text === '-' || text === '—' || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text) || /^\d{4}-\d{2}-\d{2}T/.test(text)) continue
+    filled++
+    total += Math.min(textWidth(text), 420)
+    for (const word of text.split(/\s+/)) longestWord = Math.max(longestWord, Math.min(textWidth(word), 200))
+  }
+  if (!filled) return { min: 0, preferred: 0 }
+  return {
+    min: Math.min(224, Math.ceil(longestWord) + 24),
+    preferred: Math.min(360, Math.ceil(total / filled) + 24),
+  }
 }
 
 function columnMinWidth<T>(column: Column<T, unknown>): number {
@@ -238,12 +285,22 @@ export function DataTable<TData, TValue = unknown>({
     })
     const type = column.meta?.filterType ?? inferFilterType(id, values)
     const allowed = !server || !!capabilities?.columns.includes(id)
-    const minSize = Math.max(headerMinWidth(column.header), column.minSize ?? (column.header === '' ? 64 : 80))
+    // Width from the header AND the data: the header's longest word, the cells' longest word (no mid-word breaks),
+    // and room for typical text — unless the page set a size itself. Spare width then goes to the text columns,
+    // and when space is short they shrink back to these minimums before a scrollbar appears.
+    const content = contentWidths(values)
+    const minSize = Math.max(headerMinWidth(column.header), column.minSize ?? (column.header === '' ? 64 : 80), column.header === '' ? 0 : content.min)
+    // A size set by the page is a ceiling, not a promise: an empty column shrinks to its header, a sparse one to its
+    // data (+ room for an icon) — so wide-but-empty columns stop squeezing the busy ones into two lines
+    const fromData = Math.max(minSize, content.preferred)
+    const preferred = column.size === undefined ? fromData
+      : content.preferred === 0 && column.header !== '' ? minSize
+      : Math.min(column.size, fromData + 24)
     return {
       ...column,
       id,
       minSize,
-      size: Math.max(column.size ?? minSize, minSize),
+      size: Math.max(preferred, minSize),
       meta: { ...column.meta, filterType: type },
       enableSorting: column.enableSorting !== false && allowed,
       enableColumnFilter: column.enableColumnFilter !== false && allowed,
@@ -301,7 +358,11 @@ export function DataTable<TData, TValue = unknown>({
   const visibleColumns = table.getVisibleLeafColumns()
   // Column widths in px: the header's whole words fit; a column someone resized (or the page sized) keeps that size.
   // The table is at least as wide as the screen area and scrolls sideways when the columns need more.
-  const columnWidth = (column: Column<TData, unknown>) => Math.max(columnMinWidth(column), column.getSize())
+  // A column is at least as wide as cell content that cannot wrap (buttons, chips, dates): measured from the drawn
+  // cells (below), so three buttons never spill out of their column and push the table sideways
+  const [measuredWidths, setMeasuredWidths] = React.useState<Record<string, number>>({})
+  const columnWidth = (column: Column<TData, unknown>) =>
+    Math.max(columnMinWidth(column), column.getSize(), measuredWidths[column.id] ?? 0)
   const selectionEnabled = enableRowSelection && !!onSelectionChange
   // With a pencil, the page's own row menu (the `actions` column) moves into the same Action column, right after
   // the pencil: one action column per table, not "Action" at the start and "Actions" at the end
@@ -316,6 +377,24 @@ export function DataTable<TData, TValue = unknown>({
   // the browser spreads the spare over every column and a photo column next to the checkbox becomes a wide gap.
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [boxWidth, setBoxWidth] = React.useState(0)
+  // Measure the header-less columns once their cells are drawn (and again when the rows change)
+  React.useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const found: Record<string, number> = {}
+    box.querySelectorAll<HTMLElement>('td[data-measure]').forEach((td) => {
+      // Only content that cannot wrap and sticks out (buttons, chips, dates) widens a column; text just wraps
+      const inner = td.firstElementChild instanceof HTMLElement ? td.firstElementChild.scrollWidth + 24 : 0
+      const needed = Math.ceil(Math.max(inner, td.scrollWidth))
+      if (needed <= td.clientWidth + 1) return
+      const id = td.dataset.measure as string
+      found[id] = Math.max(found[id] ?? 0, needed)
+    })
+    setMeasuredWidths((current) => {
+      const changed = Object.entries(found).some(([id, w]) => Math.abs((current[id] ?? 0) - w) > 2 && w > (current[id] ?? 0))
+      return changed ? { ...current, ...Object.fromEntries(Object.entries(found).filter(([id, w]) => w > (current[id] ?? 0))) } : current
+    })
+  })
   React.useLayoutEffect(() => {
     const box = boxRef.current
     if (!box) return
@@ -331,8 +410,21 @@ export function DataTable<TData, TValue = unknown>({
   const flexWidth = tableWidth - fixedWidth
   const innerWidth = Math.max(0, boxWidth - 2) // the table's 1px border on each side
   const spread = innerWidth > tableWidth && flexWidth > 0 ? (innerWidth - fixedWidth) / flexWidth : 1
-  const shownWidth = (column: Column<TData, unknown>) => keepsWidth(column) ? columnWidth(column) : Math.floor(columnWidth(column) * spread)
-  const shownTableWidth = spread > 1 ? innerWidth : tableWidth
+  // Too wide for the box: the text columns first give up their extra width (down to their minimum — the header's
+  // longest word; cells wrap) before a sideways scrollbar appears. Only below the minimums does the table scroll.
+  // A column's floor: its header / data minimum, or what its unwrappable content measured, whichever is wider
+  const floorOf = (c: Column<TData, unknown>) => Math.max(columnMinWidth(c), measuredWidths[c.id] ?? 0)
+  const flexMin = shownColumns.filter((c) => !keepsWidth(c)).reduce((sum, c) => sum + floorOf(c), 0)
+  const shrink = innerWidth > 0 && innerWidth < tableWidth && flexWidth > flexMin
+    ? Math.max(0, (innerWidth - fixedWidth - flexMin) / (flexWidth - flexMin)) : 1
+  const shownWidth = (column: Column<TData, unknown>) => {
+    const width = columnWidth(column)
+    if (keepsWidth(column)) return width
+    if (spread > 1) return Math.floor(width * spread)
+    if (shrink < 1) { const min = floorOf(column); return Math.floor(min + (width - min) * shrink) }
+    return width
+  }
+  const shownTableWidth = spread > 1 ? innerWidth : shrink < 1 ? Math.max(innerWidth, fixedWidth + flexMin) : tableWidth
 
   React.useEffect(() => {
     if (!server && query.page > totalPages) setLocalQuery((current) => ({ ...current, page: totalPages }))
@@ -351,12 +443,16 @@ export function DataTable<TData, TValue = unknown>({
     selectionCallback.current?.(selected.map(({ row }) => row))
   }, [rowSelection, data, rowId])
 
+  // With a pencil, the row-action buttons live in the Action column beside it: in the Columns menu they are listed
+  // last, can be shown / hidden, but not moved (their place is fixed); the other columns move among themselves
+  const rowActionsColumn = onEdit ? leafColumns.find((column) => column.id === 'actions') : undefined
+  const movableColumns = rowActionsColumn ? leafColumns.filter((column) => column !== rowActionsColumn) : leafColumns
   const moveColumn = (id: string, direction: -1 | 1) => {
-    const order = leafColumns.map((column) => column.id)
+    const order = movableColumns.map((column) => column.id)
     const from = order.indexOf(id), to = from + direction
-    if (to < 0 || to >= order.length) return
+    if (from < 0 || to < 0 || to >= order.length) return
     ;[order[from], order[to]] = [order[to], order[from]]
-    setColumnOrder(order)
+    setColumnOrder(rowActionsColumn ? [...order, rowActionsColumn.id] : order)
   }
   const clearFilters = () => {
     setSearchValue('')
@@ -408,7 +504,7 @@ export function DataTable<TData, TValue = unknown>({
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `${tableId ?? 'table'}-${new Date().toISOString().slice(0, 10)}.csv`
+      anchor.download = `${tableId ?? 'table'}-${todayISO()}.csv`
       document.body.append(anchor)
       try { anchor.click() } finally { anchor.remove(); URL.revokeObjectURL(url) }
     } catch (e) {
@@ -443,7 +539,7 @@ export function DataTable<TData, TValue = unknown>({
             <DropdownMenuContent align="end" className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
               <DropdownMenuLabel>Show, hide and reorder columns</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {leafColumns.map((column, index) => <div key={column.id} className="flex items-center gap-2 px-2 py-1">
+              {movableColumns.map((column, index) => <div key={column.id} className="flex items-center gap-2 px-2 py-1">
                 <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
                   <input type="checkbox" className="h-4 w-4 accent-primary" checked={column.getIsVisible()}
                     disabled={column.getIsVisible() && visibleColumns.length === 1 || !column.getCanHide()}
@@ -453,8 +549,13 @@ export function DataTable<TData, TValue = unknown>({
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label={`Move ${columnLabel(column)} left`}
                   disabled={index === 0} onClick={() => moveColumn(column.id, -1)}><ArrowLeft className="h-3.5 w-3.5" /></Button>
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label={`Move ${columnLabel(column)} right`}
-                  disabled={index === leafColumns.length - 1} onClick={() => moveColumn(column.id, 1)}><ArrowRight className="h-3.5 w-3.5" /></Button>
+                  disabled={index === movableColumns.length - 1} onClick={() => moveColumn(column.id, 1)}><ArrowRight className="h-3.5 w-3.5" /></Button>
               </div>)}
+              {rowActionsColumn && <label className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-primary" checked={rowActionsColumn.getIsVisible()}
+                  disabled={!rowActionsColumn.getCanHide()} onChange={rowActionsColumn.getToggleVisibilityHandler()} />
+                <span className="min-w-0 flex-1 truncate">Row actions <span className="text-muted-foreground">(beside the pencil)</span></span>
+              </label>}
               <DropdownMenuSeparator />
               <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => {
                 setColumnVisibility({}); setColumnOrder([]); setColumnSizing({})
@@ -485,23 +586,22 @@ export function DataTable<TData, TValue = unknown>({
         </div> : <div className="relative">
           {refreshing && <div role="progressbar" aria-label="Loading records" className="dt-progress pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden rounded-t-lg" />}
           <Table containerClassName={cn(stickyHeader && 'print:overflow-visible', 'transition-opacity duration-200', refreshing && 'opacity-60 [&_tbody]:pointer-events-none')}
-          className="table-fixed" style={{ width: spread > 1 ? `${shownTableWidth}px` : `max(100%, ${tableWidth}px)` }}>
-          <TableHeader className={cn('bg-muted', stickyHeader && 'sticky top-0 z-10 shadow-sm')}>
+          className="table-fixed" style={{ width: spread > 1 || shrink < 1 ? `${shownTableWidth}px` : `max(100%, ${tableWidth}px)` }}>
+          <TableHeader className={cn('select-none bg-muted', stickyHeader && 'sticky top-0 z-10 shadow-sm')}>
             {table.getHeaderGroups().map((headerGroup) => <TableRow key={headerGroup.id} className="hover:bg-transparent">
               {selectionEnabled && <TableHead className="w-12 px-3 align-middle" style={{ width: 48 }}>
                 <input type="checkbox" className="block h-4 w-4 accent-primary" aria-label="Select all rows on this page" checked={table.getIsAllPageRowsSelected()}
                   ref={(el) => { if (el) el.indeterminate = table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected() }}
                   onChange={table.getToggleAllPageRowsSelectedHandler()} />
               </TableHead>}
-              {onEdit && <TableHead className="px-3 align-middle text-[13px] font-semibold normal-case tracking-[0.01em] text-foreground/70" style={{ width: EDIT_COL }}>Action</TableHead>}
               {headerGroup.headers.filter((header) => header.column !== mergedActions).map((header) => {
                 const column = header.column, sorted = column.getIsSorted(), label = columnLabel(column)
                 return <TableHead key={header.id} colSpan={header.colSpan}
                   style={{ width: shownWidth(column) }}
                   className="relative h-11 min-w-0 px-3 py-1.5 align-middle text-[13px] font-semibold normal-case leading-tight tracking-[0.01em] text-foreground/70"
                   aria-sort={sorted && column.getSortIndex() === 0 ? sorted === 'asc' ? 'ascending' : 'descending' : undefined}>
-                  {!header.isPlaceholder && <div className="flex min-h-7 min-w-0 items-center pr-3">
-                    {column.getCanSort() ? <button type="button" className="group inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm text-left font-semibold hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  {!header.isPlaceholder && <div className="flex min-h-7 min-w-0 items-center pr-1">
+                    {column.getCanSort() ? <button type="button" className="group inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm text-left font-semibold hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                       title={`Sort ${label}. Shift-click to sort multiple columns.`}
                       onClick={(e) => column.toggleSorting(undefined, e.shiftKey)}>
                       <span className="min-w-0 break-words">{flexRender(column.columnDef.header, header.getContext())}</span>
@@ -517,7 +617,14 @@ export function DataTable<TData, TValue = unknown>({
                   </div>}
                   {column.getCanResize() && <div role="separator" aria-label={`Resize ${label}`} aria-orientation="vertical" aria-valuenow={columnWidth(column)}
                     aria-valuemin={Math.max(columnMinWidth(column), column.columnDef.minSize ?? 80)} aria-valuemax={column.columnDef.maxSize ?? 800}
-                    tabIndex={0} onMouseDown={header.getResizeHandler()} onTouchStart={header.getResizeHandler()}
+                    tabIndex={0} onMouseDown={(e) => {
+                      // Resizing is a drag: it must not start a text selection across the page (everything turning
+                      // blue); the resize cursor stays on until the mouse is let go
+                      e.preventDefault()
+                      document.documentElement.setAttribute('data-column-resizing', '')
+                      window.addEventListener('mouseup', () => document.documentElement.removeAttribute('data-column-resizing'), { once: true })
+                      header.getResizeHandler()(e)
+                    }} onTouchStart={header.getResizeHandler()}
                     onDoubleClick={() => column.resetSize()} onKeyDown={(e) => {
                       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
                       e.preventDefault()
@@ -526,6 +633,8 @@ export function DataTable<TData, TValue = unknown>({
                     }} className="absolute bottom-0 right-0 top-0 w-2 cursor-col-resize touch-none bg-transparent hover:bg-primary/20 focus-visible:bg-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring print:hidden" />}
                 </TableHead>
               })}
+              {/* The Action column is always the last one */}
+              {onEdit && <TableHead className="px-3 align-middle text-[13px] font-semibold normal-case tracking-[0.01em] text-foreground/70" style={{ width: EDIT_COL }}>Action</TableHead>}
             </TableRow>)}
           </TableHeader>
           <TableBody className="[&_tr:nth-child(even)]:bg-transparent">
@@ -537,7 +646,9 @@ export function DataTable<TData, TValue = unknown>({
                 e.preventDefault()
                 onRowClick(row.original)
               } : undefined}
-              className={cn('data-[state=selected]:!bg-primary/10', onRowClick && 'cursor-pointer hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]')}
+              // Clicking / dragging across a row must not paint its text and badges blue (text selection); codes in
+              // monospace stay selectable so they can still be copied, and fields inside cells work as usual
+              className={cn('select-none data-[state=selected]:!bg-primary/10 [&_.font-mono]:select-text', onRowClick && 'cursor-pointer hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]')}
               onClick={onRowClick ? (e) => {
                 const target = e.target
                 if (target instanceof Element && target.closest('a,button,input,select,textarea,[role="button"],[role="checkbox"],[role^="menuitem"],[data-no-row-click]')) return
@@ -545,6 +656,8 @@ export function DataTable<TData, TValue = unknown>({
               } : undefined}>
               {selectionEnabled && <TableCell className="w-12 px-3 align-middle"><input type="checkbox" className="block h-4 w-4 accent-primary" aria-label={`Select row ${row.index + 1}`}
                 checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} /></TableCell>}
+              {row.getVisibleCells().filter((cell) => cell.column !== mergedActions).map((cell) => <TableCell key={cell.id} className="break-words px-3 py-2 [&_img]:max-w-full"
+                data-measure={columnSizing[cell.column.id] === undefined ? cell.column.id : undefined}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
               {onEdit && <TableCell className="px-3 py-1.5 align-middle">
                 {/* Icon buttons side by side; the focus outline only for keyboard use (not left behind after a click / menu) */}
                 <div className="flex items-center gap-1 [&_button:focus:not(:focus-visible)]:ring-0 [&_button:focus:not(:focus-visible)]:ring-offset-0 [&_button]:shrink-0">
@@ -558,7 +671,6 @@ export function DataTable<TData, TValue = unknown>({
                   })()}
                 </div>
               </TableCell>}
-              {row.getVisibleCells().filter((cell) => cell.column !== mergedActions).map((cell) => <TableCell key={cell.id} className="break-words px-3 py-2 [&_img]:max-w-full">{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>)}
             </TableRow>) : <TableRow><TableCell colSpan={Math.max(1, shownColumns.length + (selectionEnabled ? 1 : 0) + (onEdit ? 1 : 0))} className="h-32 text-center">
               {/* Stays in view when the (empty) table is wider than a phone screen */}
               <div className="sticky left-4 flex w-[min(100%,calc(100cqw-2rem))] flex-col items-center gap-2 text-muted-foreground"><Inbox className="h-8 w-8" /><p className="text-sm">{emptyMessage}</p></div>

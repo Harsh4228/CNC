@@ -16,6 +16,7 @@ import { SupplierReturnDialog, type SupplierReturnSource } from '@/components/st
 import { usePermissions } from '@/hooks/usePermissions'
 import { productionApi, storesApi } from '@/lib/api'
 import { formatDate, formatQty } from '@/lib/utils'
+import { DateInput } from '@/components/ui/date-input'
 
 type Row = {
   kind: 'ITEM' | 'MATERIAL' | 'BATCH'; lineId: string; code: string; name: string; unit: string | null
@@ -93,9 +94,9 @@ export function RejectedStockTab() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Item, party, receipt, challan, reason…" className="pl-9" aria-label="Search rejected" />
         </div>
-        <Input type="date" aria-label="From date" className="w-[9.5rem]" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <DateInput aria-label="From date" className="w-[9.5rem]" value={from} onChange={(e) => setFrom(e.target.value)} />
         <span className="text-sm text-muted-foreground">to</span>
-        <Input type="date" aria-label="To date" className="w-[9.5rem]" value={to} onChange={(e) => setTo(e.target.value)} />
+        <DateInput aria-label="To date" className="w-[9.5rem]" value={to} onChange={(e) => setTo(e.target.value)} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />Also show fully returned</label>
       </div>
       {/* Several at once: tick batches / receipt lines (or Select all for the whole item) and send them back on one trip */}

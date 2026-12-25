@@ -4,7 +4,8 @@
 import { Request, Response, NextFunction } from 'express'
 import { and, eq, gte, inArray, lt, lte, or, sql, count, sum, max, min, asc } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { attendance, employees, shifts, jobTimeLogs, jobCardLogs } from '@/db/schema'
+import { attendance, employees, shifts, jobTimeLogs, jobCardLogs, users } from '@/db/schema'
+import { hasPermission } from '@/modules/access/rolePermissions'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { auditInTx } from '@/modules/auth/audit'
@@ -13,10 +14,32 @@ import {
   activityWindow, clockOf, hoursAtWork, inOutInstants, isAtWork, markableDays, plantToday, summariseMonth,
   type AttendanceStatus, type MarkCount,
 } from '../attendance.logic'
-import type { SaveAttendanceInput } from '../hr.validation'
+import type { SaveAttendanceInput, SelfAttendanceInput } from '../hr.validation'
 
 /** A shop has tens to a few hundred people; the cap keeps the register bounded all the same */
 const MAX_EMPLOYEES = 2000
+
+/** A stored GPS point → { lat, lng, accuracyM } for the screen (null when none was shared) */
+const whereOf = (lat: string | null, lng: string | null, accuracyM: number | null) =>
+  lat !== null && lng !== null ? { lat: Number(lat), lng: Number(lng), accuracyM } : null
+
+/** The signed-in login's employee; a login without one cannot check in */
+const myEmployee = async (req: Request) => {
+  const userId = req.user?.userId
+  if (!userId) throw new AppError('Sign in first', 401)
+  const [emp] = await db.select({ id: employees.id, code: employees.code, name: employees.name, shiftId: employees.shiftId, deletedAt: employees.deletedAt })
+    .from(users).innerJoin(employees, eq(employees.id, users.employeeId)).where(eq(users.id, userId)).limit(1)
+  if (!emp || emp.deletedAt) throw new AppError('Your login is not linked to an employee, so you cannot check in. Ask HR to link it.', 404, 'NO_EMPLOYEE')
+  return { id: emp.id, code: emp.code, name: emp.name, shiftId: emp.shiftId }
+}
+
+/** Today's row → none / in (since) / done, with plant-clock times and minutes worked */
+const todayState = (row: { inAt: Date | null; outAt: Date | null } | undefined, tz: string) => {
+  const inTime = row?.inAt ? clockOf(row.inAt.getTime(), tz) : null
+  const outTime = row?.outAt ? clockOf(row.outAt.getTime(), tz) : null
+  const workedMin = row?.inAt && row.outAt ? Math.max(0, Math.round((row.outAt.getTime() - row.inAt.getTime()) / 60000)) : null
+  return { state: (!inTime ? 'none' : !outTime ? 'in' : 'done') as 'none' | 'in' | 'done', inTime, outTime, inAt: row?.inAt ?? null, workedMin }
+}
 
 const shiftDef = (s: { startTime: string; endTime: string } | null) =>
   s ? { startTime: s.startTime.slice(0, 5), endTime: s.endTime.slice(0, 5) } : null
@@ -206,6 +229,95 @@ export const attendanceController = {
   },
 
   /** GET /hr/attendance/summary?month&year — days worked, absences and overtime per employee for one month */
+  /** GET /hr/attendance/employee?employeeId=&month=&year= — one person's marks for a month (calendar view) */
+  employeeMonth: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const month = Number(req.query.month)
+      const year = Number(req.query.year)
+      const employeeId = String(req.query.employeeId)
+      const first = `${year}-${String(month).padStart(2, '0')}-01`
+      const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
+      const [emp] = await db.select({ id: employees.id, code: employees.code, name: employees.name }).from(employees).where(eq(employees.id, employeeId)).limit(1)
+      if (!emp) throw new AppError('Employee not found', 404)
+      const days = await db.select({
+        date: attendance.workDate, status: attendance.status, inAt: attendance.inAt, outAt: attendance.outAt,
+        overtimeMin: attendance.overtimeMin, notes: attendance.notes, source: attendance.source,
+        inLat: attendance.inLat, inLng: attendance.inLng, inAccuracyM: attendance.inAccuracyM,
+        outLat: attendance.outLat, outLng: attendance.outLng, outAccuracyM: attendance.outAccuracyM,
+      }).from(attendance)
+        .where(and(eq(attendance.employeeId, employeeId), gte(attendance.workDate, first), lte(attendance.workDate, last)))
+        .orderBy(asc(attendance.workDate))
+      const tz = plantTimeZone()
+      // Check-in locations are private (hr.pii): others see the times only
+      const seesWhere = hasPermission(req.user?.role, 'hr.pii')
+      success(res, {
+        month, year, today: plantToday(Date.now(), tz), employee: emp, seesWhere,
+        days: days.map(d => ({
+          date: d.date, status: d.status, overtimeMin: d.overtimeMin, notes: d.notes, source: d.source,
+          inTime: d.inAt ? clockOf(d.inAt.getTime(), tz) : null, outTime: d.outAt ? clockOf(d.outAt.getTime(), tz) : null,
+          inWhere: seesWhere ? whereOf(d.inLat, d.inLng, d.inAccuracyM) : null,
+          outWhere: seesWhere ? whereOf(d.outLat, d.outLng, d.outAccuracyM) : null,
+        })),
+      })
+    } catch (err) { next(err) }
+  },
+
+  /** GET /hr/attendance/me — the signed-in person's day: not in yet, in since, or done (with times) */
+  myToday: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const emp = await myEmployee(req)
+      const tz = plantTimeZone()
+      const today = plantToday(Date.now(), tz)
+      const [row] = await db.select({ status: attendance.status, inAt: attendance.inAt, outAt: attendance.outAt })
+        .from(attendance).where(and(eq(attendance.employeeId, emp.id), eq(attendance.workDate, today))).limit(1)
+      success(res, { employee: emp, today, ...todayState(row, tz) })
+    } catch (err) { next(err) }
+  },
+
+  /**
+   * POST /hr/attendance/me — check in (today's mark becomes Present, in = now) or check out (out = now), with the
+   * device location when shared. One check-in and one check-out a day; a day HR marked as leave / off is refused.
+   */
+  checkInOut: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = req.body as SelfAttendanceInput
+      const emp = await myEmployee(req)
+      const tz = plantTimeZone()
+      const now = new Date()
+      const today = plantToday(now.getTime(), tz)
+      const lat = body.lat == null ? null : body.lat.toFixed(6)
+      const lng = body.lng == null ? null : body.lng.toFixed(6)
+      const acc = body.accuracy == null ? null : Math.round(body.accuracy)
+      const saved = await db.transaction(async (tx) => {
+        const [row] = await tx.select().from(attendance)
+          .where(and(eq(attendance.employeeId, emp.id), eq(attendance.workDate, today))).limit(1).for('update')
+        if (row && !['PRESENT', 'HALF_DAY'].includes(row.status) && (body.kind === 'out' || row.status !== 'ABSENT')) {
+          throw new AppError(`Today is marked as ${row.status.toLowerCase().replace('_', ' ')}. Ask HR to change it.`, 409)
+        }
+        if (body.kind === 'in') {
+          if (row?.inAt) throw new AppError(`You already checked in today at ${clockOf(row.inAt.getTime(), tz)}`, 409)
+          const values = { status: 'PRESENT' as const, inAt: now, inLat: lat, inLng: lng, inAccuracyM: acc, source: 'SELF' as const, markedBy: req.user?.userId ?? null, updatedAt: now }
+          const [r] = row
+            ? await tx.update(attendance).set(values).where(eq(attendance.id, row.id)).returning()
+            : await tx.insert(attendance).values({ employeeId: emp.id, workDate: today, shiftId: emp.shiftId, ...values }).returning()
+          return r
+        }
+        if (!row?.inAt) throw new AppError('Check in first — there is no check-in today', 409)
+        if (row.outAt) throw new AppError(`You already checked out today at ${clockOf(row.outAt.getTime(), tz)}`, 409)
+        const [r] = await tx.update(attendance).set({ outAt: now, outLat: lat, outLng: lng, outAccuracyM: acc, markedBy: req.user?.userId ?? null, updatedAt: now })
+          .where(eq(attendance.id, row.id)).returning()
+        await auditInTx(tx, {
+          userId: req.user?.userId, action: 'ATTENDANCE_SELF_OUT', entityType: 'attendance', entityId: row.id, ipAddress: req.ip,
+          newValues: { located: lat !== null },
+        })
+        return r
+      })
+      const state = todayState(saved, tz)
+      success(res, { employee: emp, today, ...state },
+        body.kind === 'in' ? `Checked in at ${state.inTime}` : `Checked out at ${state.outTime}${state.workedMin !== null ? `, ${Math.floor(state.workedMin / 60)} h ${state.workedMin % 60} min` : ''}`)
+    } catch (err) { next(err) }
+  },
+
   summary: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const month = Number(req.query.month)
@@ -228,6 +340,16 @@ export const attendanceController = {
           .where(and(inArray(attendance.employeeId, ids), gte(attendance.workDate, first), lte(attendance.workDate, last)))
           .groupBy(attendance.employeeId, attendance.status)
         : []
+      // Each person's mark per day (the team month grid): day of the month → status
+      const marks = ids.length
+        ? await db.select({ employeeId: attendance.employeeId, workDate: attendance.workDate, status: attendance.status }).from(attendance)
+          .where(and(inArray(attendance.employeeId, ids), gte(attendance.workDate, first), lte(attendance.workDate, last)))
+        : []
+      const marksOf = new Map<string, Record<number, string>>()
+      for (const m of marks) {
+        const day = Number(m.workDate.slice(8, 10))
+        marksOf.set(m.employeeId, { ...(marksOf.get(m.employeeId) ?? {}), [day]: m.status })
+      }
       const byEmployee = new Map<string, MarkCount[]>()
       for (const c of counts) {
         byEmployee.set(c.employeeId, [...(byEmployee.get(c.employeeId) ?? []),
@@ -240,9 +362,10 @@ export const attendanceController = {
           employee: { id: e.id, code: e.code, name: e.name, department: e.department, isActive: e.isActive },
           shiftName: e.shiftName,
           ...summariseMonth(byEmployee.get(e.id) ?? [], markableDays(month, year, today, joined)),
+          marks: marksOf.get(e.id) ?? {},
         }
       })
-      success(res, { month, year, rows })
+      success(res, { month, year, today, daysInMonth: Number(last.slice(8, 10)), rows })
     } catch (err) { next(err) }
   },
 }

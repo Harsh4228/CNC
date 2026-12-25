@@ -346,6 +346,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'hr/productivity', element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/EmployeeProductivity'))}</ProtectedRoute> },
     { path: 'hr/incentives',   element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/IncentiveCalculation'))}</ProtectedRoute> },
     { path: 'hr/training/new', element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/TrainingRecordForm'))}</ProtectedRoute> },
+    { path: 'hr/training/:id/edit', element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/TrainingRecordForm'))}</ProtectedRoute> },
     { path: 'hr/training',     element: <ProtectedRoute module="hr">{lp(() => import('@/pages/hr/TrainingRecords'))}</ProtectedRoute> },
 
     // ── Safety ─────────────────────────────────────────────────────

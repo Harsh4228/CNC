@@ -91,7 +91,8 @@ const loginRole = z.string({ required_error: 'Pick a role' }).trim().min(1, 'Pic
 export { employeeFields } from './employeeFields'
 import { employeeFields } from './employeeFields'
 
-export const employeeListQuery = listQuery
+/** deleted=true: the deleted employees instead (to restore one) */
+export const employeeListQuery = listQueryWith({ deleted: z.enum(['true', 'false']).optional() })
 export const certParams = uuidParams('id', 'certId')
 
 /**
@@ -142,6 +143,8 @@ const clockTime = z.preprocess(
 
 export const attendanceDayQuery = z.object({ date: isoDay })
 export const attendanceMonthQuery = z.object({ month, year })
+/** One person's month (the calendar view) */
+export const attendanceEmployeeMonthQuery = z.object({ employeeId: uuid, month, year })
 
 /** One row of the day register. status null = remove the mark. */
 const attendanceEntry = z.object({
@@ -186,6 +189,14 @@ export const salaryLineBody = z.object({
 })
 export const salaryLineParams = uuidParams('id', 'lineId')
 export const payEmployeeParams = uuidParams('employeeId')
+/** Self check-in / check-out: the device location when the browser shared it (null when refused) */
+export const selfAttendanceSchema = z.object({
+  kind: z.enum(['in', 'out']),
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+  accuracy: z.number().min(0).max(100000).nullable().optional(),
+}).refine(v => (v.lat == null) === (v.lng == null), { message: 'Send both latitude and longitude, or neither' })
+export type SelfAttendanceInput = z.infer<typeof selfAttendanceSchema>
 export type SavePay = z.infer<typeof savePaySchema>
 export type SalaryRunBody = z.infer<typeof salaryRunBody>
 export type SalaryLineBody = z.infer<typeof salaryLineBody>

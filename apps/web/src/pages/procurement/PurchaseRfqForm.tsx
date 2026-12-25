@@ -17,6 +17,7 @@ import { toast } from '@/components/ui/use-toast'
 import { procurementApi } from '@/lib/api'
 import { serverMessage } from '@/lib/gstNotes'
 import { cn, formatQty } from '@/lib/utils'
+import { DateInput } from '@/components/ui/date-input'
 
 type Kind = 'material' | 'item' | 'text'
 interface Line { key: string; kind: Kind; materialId: string; itemId: string; description: string; qty: string; unit: string; neededBy: string }
@@ -80,7 +81,7 @@ export default function PurchaseRfqForm() {
         <FormSection label="RFQ details" strip={<NextNumber label="RFQ" value={nextNo.data?.next} loading={nextNo.isLoading} failed={nextNo.isError} />}>
           <FormSectionPart className="lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)]">
             <FormField label="For" required hint="e.g. EN8 bar for December orders"><Input value={title} maxLength={255} onChange={(e) => setTitle(e.target.value)} /></FormField>
-            <FormField label="Answers wanted by"><Input type="date" value={replyBy} onChange={(e) => setReplyBy(e.target.value)} /></FormField>
+            <FormField label="Answers wanted by"><DateInput value={replyBy} onChange={(e) => setReplyBy(e.target.value)} /></FormField>
             <FormField label="Notes for the vendors"><Input value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. with mill test certificate, delivery to our works" /></FormField>
           </FormSectionPart>
           <FormSectionPart title="Vendors to ask" className="sm:grid-cols-1">
@@ -141,7 +142,7 @@ export default function PurchaseRfqForm() {
                     </td>
                     <td className={linesTable.td}><Input className="h-9 text-right tabular-nums" type="number" min={0} step="any" value={l.qty} placeholder="0" onChange={(e) => set(l.key, { qty: e.target.value })} aria-label={`Quantity of line ${i + 1}`} /></td>
                     <td className={linesTable.td}><Input className="h-9" value={l.unit} maxLength={20} placeholder="Unit" onChange={(e) => set(l.key, { unit: e.target.value })} aria-label={`Unit of line ${i + 1}`} /></td>
-                    <td className={linesTable.td}><Input className="h-9" type="date" value={l.neededBy} onChange={(e) => set(l.key, { neededBy: e.target.value })} aria-label={`Needed by, line ${i + 1}`} /></td>
+                    <td className={linesTable.td}><DateInput className="h-9" value={l.neededBy} onChange={(e) => set(l.key, { neededBy: e.target.value })} aria-label={`Needed by, line ${i + 1}`} /></td>
                     <td className={linesTable.td}>
                       <Button type="button" size="icon" variant="ghost" className="h-9 w-9" disabled={lines.length === 1} onClick={() => setLines(ls => ls.filter(x => x.key !== l.key))} aria-label={`Remove line ${i + 1}`}><Trash2 className="h-4 w-4" /></Button>
                     </td>
