@@ -53,14 +53,21 @@ export function CheckStep({ made, programs, settings, onChange, revId, routeRows
       {made?.tolerance && (
         <Fold title="Tolerances" summary="what the code aims at">
           <div className="space-y-2 text-sm">
-            <p>From drawing {made.tolerance.drawing}. The code aims at the middle of the tolerance for these diameters:</p>
+            <p>From {made.tolerance.drawing}. The code aims at the middle of the tolerance for these diameters:</p>
             {made.tolerance.matched.length === 0 && <p className="text-muted-foreground">None matched.</p>}
             <ul>
-              {made.tolerance.matched.map((m, i) => <li key={i}>{m.balloonNo && <b className="mr-2">Balloon {m.balloonNo}</b>}{m.bore ? 'Bore' : 'Outside'} Ø{m.dia} → cut to Ø{m.aim}</li>)}
+              {made.tolerance.matched.map((m, i) => (
+                <li key={i}>
+                  {m.balloonNo && <b className="mr-2">Balloon {m.balloonNo}</b>}
+                  {m.from === 'MODEL' && <b className="mr-2">Model PMI {m.name.replace(' (model PMI)', '')}</b>}
+                  {m.bore ? 'Bore' : 'Outside'} Ø{m.dia} → cut to Ø{m.aim}
+                </li>
+              ))}
             </ul>
             {made.tolerance.unmatched.length > 0 && (
-              <p className="text-amber-700">No tolerance found on the drawing for: {made.tolerance.unmatched.map(u => `Ø${u.dia}`).join(', ')}. Cut to the model size.</p>
+              <p className="text-amber-700">No tolerance found for: {made.tolerance.unmatched.map(u => `Ø${u.dia}`).join(', ')}. Cut to the model size.</p>
             )}
+            {made.tolerance.notes.map((n, i) => <p key={`n${i}`} className="text-amber-700">{n}</p>)}
           </div>
         </Fold>
       )}

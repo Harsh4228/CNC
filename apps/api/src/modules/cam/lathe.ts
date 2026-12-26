@@ -11,6 +11,8 @@ export interface LatheSettings {
   stockDia: number | null
   /** Material to remove per side, on diameters and on faces */
   stockPerSide: number
+  /** Stock on each end face when it differs from the stock on the diameter (the item's cut length); null = stockPerSide */
+  faceStock?: number | null
   /** Diameter the bore starts from (cored or drilled); null = smallest bore − 2 × stock */
   preHoleDia: number | null
   depthOfCut: number
@@ -541,7 +543,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
   const bar = s.barFeed?.on ? s.barFeed : null
   const sub = s.subSpindle?.on ? s.subSpindle : null
   if (bar) checkBarFeedSettings(bar, s.partOff)
-  if (sub) checkSubSettings(sub, { po: s.partOff, stockPerSide: s.stockPerSide, zeroWords: { A: s.zero?.A?.word ?? 'NONE', B: s.zero?.B?.word ?? 'NONE' } })
+  if (sub) checkSubSettings(sub, { po: s.partOff, stockPerSide: s.faceStock ?? s.stockPerSide, zeroWords: { A: s.zero?.A?.word ?? 'NONE', B: s.zero?.B?.word ?? 'NONE' } })
 
   // A bore that runs through the whole part, and its smallest radius
   const through = part.inner.length > 0 && part.inner[0].z1 - part.zMin < 0.05 && part.zMax - part.inner.at(-1)!.z2 < 0.05
@@ -578,7 +580,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     const zero = s.zero?.[end]
     if (zero?.word === 'G50') throw new Error(`End ${end}: the G50 coordinate shift is not made. Its form depends on the control and on where the tool stands when it is read, and it could not be confirmed from a manual. Choose a work offset G54 to G59 and set it on the machine.`)
     let fz = 0
-    if (zero?.from === 'STOCK') fz = -s.stockPerSide
+    if (zero?.from === 'STOCK') fz = -(s.faceStock ?? s.stockPerSide)
     else if (zero?.from === 'SHOULDER') {
       if (!(zero.depth > 0.05 && zero.depth < part.length - 0.05)) throw new Error(`End ${end}: a work zero on a shoulder needs a depth between 0 and the part length (${round3(part.length)} mm).`)
       fz = zero.depth
@@ -672,7 +674,7 @@ export function lathePrograms(part: PartFeatures, settings: LatheSettings, targe
     const [odGrooves, idGrooves] = sorted
 
     const stockD = 2 * stockR
-    const faceStock = s.stockPerSide
+    const faceStock = s.faceStock ?? s.stockPerSide
     const faceEndX = idPath ? Math.max(-1.6, 2 * preHoleR - 2) : through ? Math.max(-1.6, 2 * throughR - 2) : -1.6
     const home = `${s.home} U0. W0.`
     const rough: Setup['rough'] = []

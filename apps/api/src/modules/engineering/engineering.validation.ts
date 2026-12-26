@@ -205,7 +205,8 @@ export const confirmPlanSchema = z.object({
     // Code made by CAM for this step: saved as its NC program (draft) when the routing is created
     camProgram: z.object({
       ref: z.string().trim().min(1).max(100), code: z.string().min(1).max(2_000_000),
-      controller: z.enum(['FANUC', 'SIEMENS']), minutes: z.number().min(0).max(100_000),
+      // Fanuc and Siemens from older screens; the others since CAM writes the shop's own control
+      controller: z.enum(['FANUC', 'SIEMENS', 'HAAS', 'MITSUBISHI', 'HEIDENHAIN']), minutes: z.number().min(0).max(100_000),
     }).optional(),
   })).min(1, 'The plan has no operations').max(60),
 })

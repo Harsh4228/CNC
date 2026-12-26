@@ -89,7 +89,9 @@ export function parseEntities(text: string): Map<number, Entity> {
         space()
         if (text[i] === '(') parts[w] = list(0)
       }
-      if (parts.B_SPLINE_SURFACE || parts.B_SPLINE_CURVE || parts.REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION || parts.REPRESENTATION_RELATIONSHIP) out.set(id, { type: 'COMPLEX', args: [], parts })
+      // … and the PMI's measures, geometric tolerances and sizes (stepPmi.ts)
+      if (parts.B_SPLINE_SURFACE || parts.B_SPLINE_CURVE || parts.REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION || parts.REPRESENTATION_RELATIONSHIP
+        || parts.MEASURE_WITH_UNIT || parts.GEOMETRIC_TOLERANCE || parts.DIMENSIONAL_SIZE) out.set(id, { type: 'COMPLEX', args: [], parts })
     }
     else {
       const type = word()

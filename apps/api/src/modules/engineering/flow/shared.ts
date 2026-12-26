@@ -28,6 +28,7 @@ import { assertDimensionsVerified } from '../drawingQuality'
 import type { PdfExtractResult } from '@/services/pdfExtract.service'
 import { AI_MODEL, CONTROLLERS, isAiConfigured, isAiReadableDrawing, extractDrawing, type AiExtractResult, supportBlock } from '@/services/ai.service'
 import { readModelGeometry, modelSummaryText, isReadableModel } from '@/services/model3d'
+import { pmiSummaryLines, readStepPmi } from '@/modules/cam/stepPmi'
 import { tenantUploadDir } from '@/platform/uploads'
 import { balloonsInTextLayer } from '../readGuidance'
 import { resolveDrawing, resolveDimension, pickVariant, normalizeTable, type DefaultTolerances, type GaugeRow, type ResolvedDimension, type SizeTable } from '@/services/drawingNormalize'
@@ -425,9 +426,22 @@ export async function itemModelSummary(itemId: string | null | undefined): Promi
   ].filter((p): p is string => !!p && isReadableModel(p) && fs.existsSync(p))
   for (const p of candidates) {
     const g = await readModelGeometry(p)
-    if (g) return modelSummaryText(g)
+    if (!g) continue
+    return [modelSummaryText(g), ...(await modelPmiLines(p))].join('\n')
   }
   return null
+}
+
+/** The sizes and tolerances on the 3D model (STEP AP242 PMI) for the planner; a native NX part's PMI cannot be read */
+async function modelPmiLines(file: string): Promise<string[]> {
+  if (/\.prt$/i.test(file)) return ['Note: the model is a native NX part; its PMI (sizes and tolerances on the model) is not readable here. Export STEP AP242 with semantic PMI to give them to the planner.']
+  if (!/\.(stp|step)$/i.test(file)) return []
+  try {
+    return pmiSummaryLines(readStepPmi(await fs.promises.readFile(file, 'latin1')))
+  } catch (err) {
+    console.warn('[plan] model PMI not read:', (err as Error).message)
+    return []
+  }
 }
 
 export async function loadRevision(revisionId: string) {

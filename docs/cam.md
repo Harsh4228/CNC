@@ -220,8 +220,8 @@ shop's control uses (parameter 3401). Then `lathe.ts` could write `G83 Z.. R.. Q
 
 ## Not done
 Undercuts the tool cannot reach (reported), grooves narrower or deeper than the tool, lathe G83 / G50, face grooves not listed by hand,
-steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 5-axis, G12.1 polar milling and canned live-tool cycles, countersinks, angled holes
-(listed only), collision check with chuck, jaws, clamps or fixtures. Which holes are tapped and which diameters are
+steps on turned parts, pockets with angled or rounded floors, 3D surfaces, 5-axis, G12.1 polar milling and canned live-tool cycles, countersinks of another angle
+than 90° and chamfers at the far end of a hole (said; 90° ones at the drilled end are cut, `Hole.csink`), angled holes (listed only), collision check with chuck, jaws, clamps or fixtures. Which holes are tapped and which diameters are
 
 steps on turned parts, pockets with angled or rounded floors, free-form (spline) surfaces, simultaneous 4th / 5th axis,
 collision check with chuck, jaws, clamps or fixtures. Angled holes and tilted pockets: see 3+2 below. Which holes are tapped and which diameters are
@@ -369,13 +369,50 @@ the shop's own program. Not proven on a machine.
 
 ## In the Routing planner
 
-"Plan Process with AI" (Engineering → Drawing) now needs the item's 3D model. With one, `cam.plan.ts` makes the
-machining steps from CAM with its default settings: one lathe step per clamping, one VMC step per side (and one for
-radial holes), each with its program, its tools and the program's own time. The AI plans the rest (material, inspection,
-outside work) and assigns the dimensions; its own machining steps are replaced. Confirming the plan saves each program
-as a draft NC program of its step. "Generate NC code" on a machining step also takes the code from the model (the n-th
-lathe step gets the n-th lathe setup). Without a model the planner asks for one; "Plan without a model" gives the old
-AI estimate with no code. Threads and tapped holes appear only when chosen in CAM; setup times are a standard allowance.
+"Plan Process with AI" (Engineering → Drawing) needs the item's 3D model. With one, `cam.plan.ts` makes the machining
+steps from CAM, with settings taken from the shop's own data (`routeShop.ts` rules, `routeShop.service.ts` loads them):
+
+| Setting | Comes from | When it is missing |
+|---|---|---|
+| Which steps CAM programs | the machine type (lathe types, machining-centre types; saw, grinder, radial drill, EDM are not) and whether its machines are CNC | a custom type is read from its code and name |
+| Machine type of each setup | the usual CNC lathe / VMC type, a bigger lathe type when the part is wider than the lathes' max turning Ø | — |
+| Control (code dialect) | CAM → Machines, else the machine master's controller make (Fanuc, Siemens, Haas, Mitsubishi, Heidenhain ISO) | Fanuc lathe, Siemens VMC, said in the plan |
+| Spindle limit, rapid, tool change | the lowest max rpm of that type's machines; CAM → Machines for motion limits | 2500 rpm lathe / 6000 rpm VMC, said |
+| 4th axis | CAM → Machines rotary, else the machine master's axis count | unknown: the radial program is kept with a note |
+| Cutting data | the work material's ISO group (`materialGroupOf`) → the CAM tool library's median for that group, else the low end of the tool makers' range (HSS-Co drills) | steel (P) assumed, said |
+| Stock | the item's stock shape and size (hex and square over their corners), cut length → facing stock per end | the model + 3 mm, said |
+| Threads and tapped holes | THREAD dimensions of the primary drawing (metric ISO and UN), matched to a turned diameter or the holes of tap-drill / thread size | not cut, said per thread |
+| Setup time | the median of 5 or more recorded setups (job cards) on that machine type | an allowance: 15 / 20 / 30 min + 3 min per tool + 10 min first-off |
+| Cycle time | the program's own time read from its code with the machine's limits, plus loading (0.5 min chuck, 1 min vice / rotary) | — |
+
+The AI is told each setup, its machine type and what it makes (diameters, bores, holes, threads), and plans the rest
+around them. Joining the two (`engineering/flow/camMerge.ts`): only lathe-type and machining-centre-type steps are
+replaced, in place (the n-th lathe step becomes CAM's n-th lathe setup, so a step after heat treatment stays after it);
+sawing, grinding, radial drilling, outside work and inspection stay as planned. A planned step beyond CAM's setups is
+kept with a note; a CAM setup the plan lacks goes after the plan's last step of its kind. Each diameter, bore, hole and
+thread dimension moves to the setup whose program makes it, unless the plan gave it to a non-CAM step (a ground size
+stays with the grinder). When the AI chose another machine type of the same kind, CAM is run again for that type. The
+saved program keeps its control (Fanuc, Siemens, Haas, Mitsubishi, Heidenhain ISO; Heidenhain ISO is saved as `.i`).
+
+On a 3-axis shop the sides of the part get their own clampings (`indexed.ts` → `reclampSetups`): a block's side holes
+and closed side pockets, one clamping per side (zero at the left front top corner, setup A's top to the back, holder
+Ø40 with the tool 50 mm out checked against the model), and a turned part's radial holes when its machining centres have
+no 4th axis, one V-block clamping per angle (X0 end A, Y0 the axis, Z0 the top of the largest diameter). Holes at other
+angles need an angle plate or a 5-axis machine: counted, not made.
+
+"Generate NC code" on a machining step also takes the code from the model, made for that step's machine type. Without a
+model the planner asks for one; "Plan without a model" gives the old AI estimate with no code. Not proven on a real
+routing against a shop's own: check the first plans against a proven job.
+
+## PMI in the model (STEP AP242)
+
+`stepPmi.ts` reads the semantic PMI the designer put on a STEP AP242 model: sizes (diameter, radius, thickness …) tied
+to their faces, their values, ± tolerances and ISO 286 fits (limits from `isoFit`), distances, geometric tolerances with
+their datum letters. Used for: the lathe code aims at the middle of a PMI tolerance for a diameter the drawing gives none
+for (`toleranceTargets.ts`; the drawing always wins and a difference is said); the routing planner reads the PMI as
+text. Graphic-only PMI (lines and text) has no values: the planner is told to export semantic PMI. NX `.prt` and
+Parasolid files carry no PMI that can be read: in NX export STEP AP242 with semantic PMI. Tested on hand-written AP242
+entities following the CAx-IF practice, not yet on an NX / SolidWorks export.
 
 ## Simulating and editing code in the NC program page
 
@@ -733,7 +770,9 @@ quotations (stock, weight). Code: `apps/api/src/modules/cam/` (`step.ts`, `iges.
 | STL `.stl`, OBJ `.obj` | size and volume | meshes: no round faces, so round or block is a guess |
 | Creo `.prt`, Inventor `.ipt`, CATIA `.catpart` | no | closed kernels: kept as files; the upload says which program it is and what to export (STEP) |
 
-Limits: blend (rolling-ball fillet) surfaces of Parasolid files are not read as faces — CAM lists them as free-form faces
-to check, the overall size still includes their edges. A file whose schema adds a node type defines it inside the file
+Blend (rolling-ball fillet) surfaces of Parasolid files are read when their ball centre runs on a circle (a torus) or a
+line (a cylinder), only after every edge point is checked to lie on that surface; which way the face looks is taken
+from the face it runs into without a crease. Other blends (variable radius, a spine that is a spline) are listed as
+free-form faces to check; the overall size still includes their edges. Tested on a written file, not yet on an NX part with fillets. A file whose schema adds a node type defines it inside the file
 (name, fields, whether the last is a list): it is read from that definition. The 3D model upload on a drawing revision
 answers at once whether the file was read, with its size, or why not.

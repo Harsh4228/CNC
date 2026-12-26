@@ -69,6 +69,8 @@ export const generateSchema = z.object({
   lathe: z.object({
     stockDia: between(1, 5000).nullable(),
     stockPerSide: between(0, 50),
+    /** Stock on each end face when it is not the stock on the diameter (from the item's cut length); left out = stockPerSide */
+    faceStock: between(0, 50).nullable().optional(),
     preHoleDia: between(1, 5000).nullable(),
     depthOfCut: between(0.1, 10),
     retract: between(0.1, 5),

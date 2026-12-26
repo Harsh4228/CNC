@@ -25,6 +25,8 @@ export interface Hole {
   side: 'A' | 'B' | 'R'
   angle: number | null
   note: string | null
+  /** A chamfer or countersink right at the drilled end: its diameter at the face and its included angle (degrees) */
+  csink?: { dia: number; angle: number }
 }
 
 export interface PartFeatures {
@@ -133,6 +135,14 @@ export function findFeatures(solid: Solid): PartFeatures {
   if (main && outward(main) > 0) {
     const across = Math.max(...allPts.map(p => offLine(p, main)))
     turned = outward(main) >= across * 0.7
+    // Near the line the reading may be wrong: a turned part with big lugs, or a block with a large round boss
+    const share = outward(main) / across
+    if (share >= 0.55 && share < 0.85) {
+      const pct = Math.round(share * 100)
+      warnings.push(turned
+        ? `Read as a turned part, but its largest outside diameter (Ø${round3(2 * outward(main))}) reaches only ${pct}% of the part's size across that axis: something sticks out (lugs, flats, bosses). If it is milled from a block, the lathe code is wrong — check the route.`
+        : `Read as a milled part, though a round outside face (Ø${round3(2 * outward(main))}) reaches ${pct}% of the part's size across its axis. If the part is turned first, check the model and the route.`)
+    }
   }
   // Not turned: drill along the direction most holes share, from the middle of the part's outline
   const axis: Axis = turned ? main! : boxAxis(faces, allPts)
@@ -221,7 +231,7 @@ function fromTheNearSide(holes: Hole[], length: number): Hole[] {
 type Covered = (mouth: number, r: number, dir: 1 | -1, drillR: number) => boolean
 
 /** One diameter (or one chamfer) on a hole's centre line, with where it starts and ends along the drilling direction */
-interface Step { lo: number; hi: number; r: number; cone: boolean }
+interface Step { lo: number; hi: number; r: number; cone: boolean; /** A cone's half angle, radians */ semi?: number }
 
 /** From one end of a hole outward through the coaxial chamfers and bigger diameters that open it up */
 function mouthOf(end: number, R: number, dir: 1 | -1, steps: Step[]) {
@@ -256,7 +266,7 @@ function findHoles(faces: Face[], main: Axis, turned: boolean, zMin: number, zMa
   const holes: Hole[] = []
   const counterbores = new Set<string>()
   const keyOf = (w: V, R: number) => `${round3(dot(w, u))},${round3(dot(w, v))},${round3(R)}`
-  let partial = 0, chamfered = 0
+  let partial = 0, chamfered = 0, farChamfer = 0, explained = 0
   for (const { axis, R } of groups) {
     const tOf = (p: V) => dot(sub(p, axis.o), axis.d)
     // Full circle at one end at least, else it is the rounded end of a slot or pocket
@@ -287,6 +297,7 @@ function findHoles(faces: Face[], main: Axis, turned: boolean, zMin: number, zMa
     const parallel = Math.abs(dot(axis.d, main.d)) > 0.99999
     let side: Hole['side'] = 'R'
     let top = 0, bottom = -(t2 - t1), x: number, y: number, angle: number | null = null, note: string | null = null
+    let csink: Hole['csink']
     const w = sub(add(axis.o, mul(axis.d, (t1 + t2) / 2)), main.o)
     if (parallel) {
       // Positions of the two ends along the main axis
@@ -297,7 +308,7 @@ function findHoles(faces: Face[], main: Axis, turned: boolean, zMin: number, zMa
       const sameLine = (f: Face) => offLine(f.o, axis) < 0.01 && Math.abs(dot(f.d, axis.d)) > 0.99999
       const step = (fs: Face[], r: number, cone: boolean): Step => {
         const zs = fs.flatMap(f => f.pts.map(zOf))
-        return { lo: Math.min(...zs), hi: Math.max(...zs), r, cone }
+        return { lo: Math.min(...zs), hi: Math.max(...zs), r, cone, ...(cone && { semi: fs[0].semi }) }
       }
       const steps = [
         ...groups.filter(g => g.axis !== axis && sameLine(g.axis.faces[0])).map(g => step(g.axis.faces, g.R, false)),
@@ -318,6 +329,13 @@ function findHoles(faces: Face[], main: Axis, turned: boolean, zMin: number, zMa
         top = side === 'A' ? up.face - zMax : zMin - down.face
         bottom = side === 'A' ? lo - zMax : zMin - hi
         if (side === 'B') y = -y
+        // A cone right at the drilled end (no bigger diameter before it): the hole's chamfer or countersink
+        const first = (side === 'A' ? up : down).passed[0]
+        if (first?.cone && first.semi !== undefined) csink = { dia: round3(2 * first.r), angle: Math.round(2 * first.semi * 1800 / Math.PI) / 10 }
+        // A chamfer at the far end of a through hole needs a back-chamfer tool or the part turned over
+        const far = (side === 'A' ? down : up).passed.some(p => p.cone)
+        if (far) farChamfer++
+        if (far || csink) explained++
       } else {
         bottom = -(hi - lo)
         note = 'Metal is in the way from both ends — needs another set-up or a long reach tool'
@@ -348,10 +366,15 @@ function findHoles(faces: Face[], main: Axis, turned: boolean, zMin: number, zMa
       angle = Math.round(Math.atan2(dot(w, v), dot(w, u)) * 1800 / Math.PI) / 10
       note = 'Angled hole: not drilled by this program'
     }
-    holes.push({ dia: round3(2 * R), x: round3(x), y: round3(y), top: round3(top), bottom: round3(bottom), through: !closed1 && !closed2, flat: closed1 === 'FLAT' || closed2 === 'FLAT', side, angle, note })
+    holes.push({ dia: round3(2 * R), x: round3(x), y: round3(y), top: round3(top), bottom: round3(bottom), through: !closed1 && !closed2, flat: closed1 === 'FLAT' || closed2 === 'FLAT', side, angle, note, ...(csink && { csink }) })
   }
   if (partial) warnings.push(`${partial} partly round face group(s) are not drilled or milled: check them on the drawing.`)
-  if (chamfered) warnings.push(`${chamfered} hole(s) have a chamfer or countersink in the model. Countersinking is not in the program.`)
+  // 90° chamfers and countersinks at the drilled end are cut by the VMC program (mill.ts); the others are said
+  const odd = holes.filter(h => h.csink && Math.abs(h.csink.angle - 90) > 1)
+  if (odd.length) warnings.push(`${odd.length} hole(s) have a countersink of another angle than 90° (${[...new Set(odd.map(h => `${h.csink!.angle}°`))].join(', ')}): it is not in the program. Countersink them with a tool of that angle.`)
+  if (farChamfer) warnings.push(`${farChamfer} hole(s) have a chamfer at their far end: it is not in the program (a back-chamfer tool, or turn the part over).`)
+  const unplaced = chamfered - explained
+  if (unplaced > 0) warnings.push(`${unplaced} hole(s) have a chamfer or countersink in the model that is not in the program: check them on the drawing.`)
   // A diameter that opens up a smaller hole is not drilled
   for (const h of holes) {
     const yA = h.side === 'B' ? -h.y : h.y

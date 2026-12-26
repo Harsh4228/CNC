@@ -125,7 +125,7 @@ const versionHandlers = {
       const text = code.replace(/\r?\n/g, '\r\n')
       const bytes = Buffer.byteLength(text, 'utf8')
       assertStorageQuota(bytes)
-      const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ncExtension(prog.controller)}`)
+      const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ncExtension(prog.controller, code)}`)
       await fs.promises.writeFile(filePath, text, 'utf8')
       let updated: Awaited<ReturnType<typeof replaceVersionCode>>
       try {

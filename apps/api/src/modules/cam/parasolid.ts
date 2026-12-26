@@ -301,7 +301,7 @@ export function parseParasolid(text: string): Map<number, XtNode> {
 /* ── Nodes → solid ─────────────────────────────────────────────────────── */
 
 const MM = 1000   // Parasolid works in metres
-const TYPE = { body: 12, shell: 13, face: 14, loop: 15, fin: 17, vertex: 18, point: 29, line: 30, circle: 31, ellipse: 32, intersection: 38, plane: 50, cylinder: 51, cone: 52, sphere: 53, torus: 54, swept: 67, bSurface: 124, trimmed: 133, bCurve: 134, spCurve: 137 }
+const TYPE = { body: 12, shell: 13, face: 14, loop: 15, fin: 17, vertex: 18, point: 29, line: 30, circle: 31, ellipse: 32, intersection: 38, plane: 50, cylinder: 51, cone: 52, sphere: 53, torus: 54, blend: 56, swept: 67, bSurface: 124, trimmed: 133, bCurve: 134, spCurve: 137 }
 
 /** A Parasolid text file (.x_t) → solid */
 export function readParasolidSolid(text: string): Solid {
@@ -438,8 +438,21 @@ export function solidFromNodes(nodes: Map<number, XtNode>): Solid {
   }
 
   /** The plane, cylinder … a face lies on; null for free-form */
-  const surfaceOf = (s: XtNode): { kind: Face['kind']; o: V; d: V; R: number; r2: number } | null => {
+  const surfaceOf = (s: XtNode): { kind: Face['kind']; o: V; d: V; R: number; r2: number; blend?: true } | null => {
     const f = s.f
+    if (s.type === TYPE.blend) {
+      // A rolling-ball blend (a fillet or round): its ball centre runs along the spine at the blend's radius. Along a
+      // circle that is a torus, along a line a cylinder. Checked against the face's edges, and its sense found from
+      // the faces it runs into, below.
+      const range = Array.isArray(f.range) ? f.range.map(num) : []
+      if (range.length < 2 || !(Math.abs(range[0]) > 0) || Math.abs(Math.abs(range[0]) - Math.abs(range[1])) > 1e-12) return null
+      let spine = get(f.spine)
+      for (let i = 0; spine?.type === TYPE.trimmed && i < 5; i++) spine = get(spine.f.basis_curve)
+      const r = Math.abs(range[0]) * MM
+      if (spine?.type === TYPE.circle) return { kind: 'TORUS', o: point(spine.f.centre), d: unit(vec(spine.f.normal)), R: num(spine.f.radius) * MM, r2: r, blend: true }
+      if (spine?.type === TYPE.line) return { kind: 'CYL', o: point(spine.f.pvec), d: unit(vec(spine.f.direction)), R: r, r2: 0, blend: true }
+      return null
+    }
     if (s.type === TYPE.plane) return { kind: 'PLANE', o: point(f.pvec), d: unit(vec(f.normal)), R: 0, r2: 0 }
     if (s.type === TYPE.cylinder) return { kind: 'CYL', o: point(f.pvec), d: unit(vec(f.axis)), R: num(f.radius) * MM, r2: 0 }
     if (s.type === TYPE.cone) return { kind: 'CONE', o: point(f.pvec), d: unit(vec(f.axis)), R: num(f.radius) * MM, r2: 0 }
@@ -469,14 +482,16 @@ export function solidFromNodes(nodes: Map<number, XtNode>): Solid {
   const bodies = [...byBody.values()].sort((a, b) => b.length - a.length)
 
   const faces: Face[] = []
+  const blends: Face[] = []
   let freeform = 0
   for (const n of bodies[0] ?? []) {
     const s = get(n.f.surface)
     const surf = s && surfaceOf(s)
     if (!s || !surf) { freeform++; continue }
     const { uses, lone } = loopsOf(n)
+    const { blend, ...shape } = surf
     const face: Face = {
-      ...surf, semi: 0, same: (n.f.sense !== '-') === (s.f.sense !== '-'),
+      ...shape, semi: 0, same: (n.f.sense !== '-') === (s.f.sense !== '-'),
       pts: [...lone, ...uses.flat().flatMap(u => [u.pts[0], u.pts[u.pts.length - 1]])],
       circles: uses.flat().flatMap(u => u.circle ?? []), loops: uses.length + lone.length, bounds: uses,
     }
@@ -488,8 +503,66 @@ export function solidFromNodes(nodes: Map<number, XtNode>): Solid {
       const narrows = at.length && hi.t - lo.t > 1e-6 ? hi.r < lo.r : num(s.f.sin_half_angle) < 0
       if (narrows) face.d = mul(face.d, -1)
     }
+    if (blend) blends.push(face)
     faces.push(face)
   }
+  // A blend is kept only when its edges lie on the torus / cylinder found and a face it runs into says which way it looks
+  // A blend beside another blend is decided once that one is: passes until nothing more is found
+  const pending = new Set(blends)
+  for (let found = true; found && pending.size;) {
+    found = false
+    for (const b of pending) {
+      const same = blendSense(b, faces, pending)
+      if (same === null) continue
+      b.same = same
+      pending.delete(b)
+      found = true
+    }
+  }
+  for (const b of pending) { faces.splice(faces.indexOf(b), 1); freeform++ }
   const extra = bodies.length > 1 ? ` · ${bodies.length} bodies in the file: the largest is used` : ''
   return { faces, solids: Math.min(1, bodies.length), freeform, unitNote: `Parasolid model, in mm${extra}` }
+}
+
+/** The direction a round surface looks at p (away from its axis, or its tube centre), before the face's own sense */
+function naturalNormal(f: Face, p: V): V | null {
+  const q = sub(p, f.o)
+  const t = dot(q, f.d)
+  const radial = sub(q, mul(f.d, t))
+  if (f.kind === 'PLANE') return f.d
+  if (f.kind === 'SPHERE') return unit(q)
+  if (len(radial) < 1e-9) return null
+  if (f.kind === 'CYL') return unit(radial)
+  if (f.kind === 'CONE') return unit(sub(mul(unit(radial), Math.cos(f.semi)), mul(f.d, Math.sin(f.semi))))
+  // Away from the tube's centre circle
+  if (f.kind === 'TORUS') return unit(sub(p, add(f.o, mul(unit(radial), f.R))))
+  return null
+}
+
+/** How far p is off the face's surface, mm */
+function offSurface(f: Face, p: V): number {
+  const q = sub(p, f.o)
+  const radial = sub(q, mul(f.d, dot(q, f.d)))
+  if (f.kind === 'CYL') return Math.abs(len(radial) - f.R)
+  if (f.kind === 'TORUS') return Math.abs(len(sub(p, add(f.o, mul(unit(radial), f.R)))) - f.r2)
+  return Infinity
+}
+
+/**
+ * Whether a blend face looks the way its torus / cylinder does: a blend meets the faces beside it without a crease,
+ * so at a shared edge it looks the way they look. null when its edges are not on the surface, or no neighbour tells.
+ */
+function blendSense(b: Face, faces: Face[], undecided: Set<Face>): boolean | null {
+  const edgePts = b.bounds.flat().flatMap(u => u.pts)
+  if (!edgePts.length || edgePts.some(p => offSurface(b, p) > 2e-3)) return null
+  for (const use of b.bounds.flat()) {
+    const other = faces.find(f => f !== b && !undecided.has(f) && f.bounds.some(loop => loop.some(u => u.id === use.id)))
+    if (!other) continue
+    const p = use.pts[Math.floor(use.pts.length / 2)]
+    const mine = naturalNormal(b, p), theirs = naturalNormal(other, p)
+    if (!mine || !theirs) continue
+    const c = dot(mine, mul(theirs, other.same ? 1 : -1))
+    if (Math.abs(c) > 0.99) return c > 0
+  }
+  return null
 }

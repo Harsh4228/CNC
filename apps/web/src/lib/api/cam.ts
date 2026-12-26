@@ -40,8 +40,11 @@ export interface CamResult {
   drill: CamDrillProgram[]
   tolerance: {
     drawing: string
-    matched: { dia: number; aim: number; balloonNo: string | null; name: string; bore: boolean }[]
+    /** from: the drawing's tolerance, or the one on the 3D model (STEP AP242 PMI) where the drawing gives none */
+    matched: { dia: number; aim: number; balloonNo: string | null; name: string; bore: boolean; from: 'DRAWING' | 'MODEL' }[]
     unmatched: { dia: number; bore: boolean }[]
+    /** Where the drawing and the model's PMI disagree */
+    notes: string[]
   } | null
 }
 export type Point3 = [number, number, number]

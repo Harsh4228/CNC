@@ -16,7 +16,7 @@
 import type { PartFeatures, Hole } from './features'
 import { round3 } from './features'
 import type { MillSettings } from './mill'
-import { drillPrograms } from './mill'
+import { drillPrograms, type DrillProgram } from './mill'
 import { type Mesh, meshSolid } from './mesh'
 import { type P2, type Pocket, type Seg2, across, findPockets, inside, polygonOf } from './pockets'
 import { type Face, type Solid, type V, add, cross, dot, len, mul, sub, unit } from './step'
@@ -224,68 +224,141 @@ export interface TiltedResult { planes: TiltedPlane[]; warnings: string[] }
 
 const dirKey = (d: V) => d.map(x => Math.round(x * 1e5)).join(',')
 
-export function tiltedPlanes(solid: Solid, part: PartFeatures, s: TiltedSettings, name: string): TiltedResult {
-  const warnings: string[] = []
+/* ── What every direction shares, and the work found along one ───────────────────────────────────────── */
+
+interface Scene { solid: Solid; mesh: Mesh; groups: RoundGroup[]; stepped: RoundGroup[]; o: V; main: V; taken: Set<RoundGroup> }
+type Along = { g: RoundGroup; sign: 1 | -1; mouth: V; end: V; through: boolean }
+
+/** The part as triangles (for every clearance check) and its holes in any direction; refuses a model it cannot check */
+function sceneOf(solid: Solid, part: PartFeatures, work: string): Scene {
   if (solid.freeform) {
-    throw new Error(`This model has ${solid.freeform} free-form face(s), which are not read. Tilted work needs the whole model to check that the tool and holder clear the part, so nothing is made. Export it with plane, cylinder, cone, sphere and torus faces only.`)
+    throw new Error(`This model has ${solid.freeform} free-form face(s), which are not read. ${work} needs the whole model to check that the tool and holder clear the part, so nothing is made. Export it with plane, cylinder, cone, sphere and torus faces only.`)
   }
   const { mesh, skipped } = meshSolid(solid)
   if (skipped) throw new Error(`${skipped} face(s) of this model could not be turned into triangles, so the tool clearance cannot be checked. Nothing is made.`)
+  const { groups, stepped } = holeGroups(solid)
+  return { solid, mesh, groups, stepped, o: part.frame.o, main: unit(part.frame.d), taken: new Set() }
+}
+
+/** Directions worth looking at (never the main axis): the way each hole points (both ways) and the way each flat face looks */
+function directionsOf(scene: Scene, warnings: string[]): V[] {
+  const dirs: V[] = []
+  const addDir = (d: V) => {
+    if (parallel(d, scene.main) || dirs.some(x => parallel(x, d) && dot(x, d) > 0)) return
+    dirs.push(unit(d))
+  }
+  for (const g of scene.groups) { addDir(g.axis); addDir(mul(g.axis, -1)) }
+  for (const f of scene.solid.faces) if (f.kind === 'PLANE') addDir(mul(f.d, f.same ? 1 : -1))
+  if (dirs.length > 24) warnings.push(`${dirs.length} directions were found; only the first 24 are looked at.`)
+  return dirs.slice(0, 24)
+}
+
+/** The highest and lowest point of the part along n, from the part's origin */
+function heightsAlong(scene: Scene, n: V) {
+  const t = scene.mesh.tris, o = scene.o
+  let hi = -Infinity, lo = Infinity
+  for (let i = 0; i < t.length; i += 3) {
+    const h = (t[i] - o[0]) * n[0] + (t[i + 1] - o[1]) * n[1] + (t[i + 2] - o[2]) * n[2]
+    if (h > hi) hi = h
+    if (h < lo) lo = h
+  }
+  return { hi, lo }
+}
+
+/** The holes that point along n and are open at the end facing the tool (each hole is taken once), and the closed pockets that open this way */
+function featuresAlong(scene: Scene, n: V) {
+  const { hi: zTop, lo: zLow } = heightsAlong(scene, n)
+  const mine: Along[] = []
+  for (const g of scene.groups) {
+    if (scene.taken.has(g) || !parallel(g.axis, n)) continue
+    const sign = dot(g.axis, n) > 0 ? 1 : -1
+    const tMouth = sign > 0 ? g.hi : g.lo, tEnd = sign > 0 ? g.lo : g.hi
+    const mouth = add(g.p0, mul(g.axis, tMouth)), end = add(g.p0, mul(g.axis, tEnd))
+    if (!openAlong(scene.mesh, mouth, n, g.R)) continue
+    scene.taken.add(g)
+    mine.push({ g, sign: sign as 1 | -1, mouth, end, through: openAlong(scene.mesh, end, mul(n, -1), g.R) })
+  }
+  const found = findPockets(scene.solid, { o: scene.o, d: n, zMin: zLow, zMax: zTop }, false)
+  const pockets = found.pockets.filter(p => p.side === 'A' && !p.open)
+  const skippedOpen = found.pockets.filter(p => p.side === 'A' && p.open).length
+  return { zTop, zLow, mine, pockets, skippedOpen }
+}
+
+/** The holes and pockets in the plane's own X Y Z, those the drill and the holder can reach; the others are said in `refused` */
+function placeInPlane(scene: Scene, frame: PlaneFrame, n: V, mine: Along[], pockets: Pocket[], holder: { dia: number; stickOut: number }, refused: string[]) {
+  const { mesh, solid } = scene
+  const tris = new Array<number>(mesh.tris.length)
+  for (let i = 0; i < mesh.tris.length; i += 3) {
+    const p = toPlane(frame, [mesh.tris[i], mesh.tris[i + 1], mesh.tris[i + 2]])
+    tris[i] = p[0]; tris[i + 1] = p[1]; tris[i + 2] = p[2]
+  }
+  const slabs = new Map<number, Slab>()
+  const slabFrom = (z: number) => {
+    const key = Math.round(z * 100)
+    let slab = slabs.get(key)
+    if (!slab) { slab = new Slab(tris, z, 1e9); slabs.set(key, slab) }
+    return slab
+  }
+  const holderR = holder.dia / 2
+
+  const holes: PlaneHole[] = []
+  for (const m of mine) {
+    const at = toPlane(frame, m.g.p0)
+    const dia = round3(2 * m.g.R)
+    const mouth = toPlane(frame, m.mouth), end = toPlane(frame, m.end)
+    const where = `Ø${dia} at X${round3(at[0])} Y${round3(at[1])}`
+    // Closed end: a flat disc of the hole's size, else a drill point (or nothing: through)
+    const flat = !m.through && solid.faces.some(f => f.kind === 'PLANE' && f.loops === 1 && f.circles.length > 0 && f.circles.every((c) => {
+      const w = sub(c.c, m.end)
+      return Math.abs(c.r - m.g.R) < 0.01 && len(w) < 0.01
+    }))
+    const top = round3(mouth[2]), bottom = round3(end[2])
+    const tip = m.through ? bottom - 0.3 * dia - 1 : flat ? bottom : bottom - 0.3 * dia
+    // Anything over the hole where the drill comes in, and the holder where it ends up
+    const shank = slabFrom(top + 0.02).gap(at[0], at[1], m.g.R + 1) - m.g.R
+    if (shank < -1e-6) { refused.push(`${where}: the part stands in the way of the drill above the hole. It is not made.`); continue }
+    const held = slabFrom(tip + holder.stickOut).gap(at[0], at[1], holderR + 3) - holderR
+    if (held < 0) { refused.push(`${where}: with a tool ${num(holder.stickOut)} mm out of the holder, the Ø${num(holder.dia)} holder would hit the part from this side. Use a longer tool or a smaller holder. It is not made.`); continue }
+    holes.push({ dia, x: round3(at[0]), y: round3(at[1]), top, bottom, through: m.through, flat, side: 'A', angle: null, note: null, mouth: m.mouth, end: m.end })
+  }
+
+  // Pockets, laid in this plane's X and Y
+  const [ua, va] = (() => { const a = across(n); return [a.u, a.v] })()
+  const c = dot(ua, frame.u), sn = dot(va, frame.u)
+  const rot = (p: P2): P2 => [c * p[0] + sn * p[1], -sn * p[0] + c * p[1]]
+  const moved: Pocket[] = []
+  for (const [pi, p] of pockets.entries()) {
+    const loops = p.loops.map(l => l.map((seg): Seg2 => ({ from: rot(seg.from), to: rot(seg.to), ...(seg.arc && { arc: { c: rot(seg.arc.c), r: seg.arc.r, ccw: seg.arc.ccw } }) })))
+    const rings = loops.map(polygonOf)
+    const xs = rings[0].map(q => q[0]), ys = rings[0].map(q => q[1])
+    let blocked = false
+    for (let x = Math.min(...xs); x <= Math.max(...xs) + 1e-9 && !blocked; x += 6) {
+      for (let y = Math.min(...ys); y <= Math.max(...ys) + 1e-9; y += 6) {
+        if (inside([x, y], rings) && slabFrom(p.floor + holder.stickOut).gap(x, y, holderR + 3) - holderR < 0) { blocked = true; break }
+      }
+    }
+    if (blocked) { refused.push(`Pocket ${pi + 1}: with a tool ${num(holder.stickOut)} mm out of the holder, the Ø${num(holder.dia)} holder would hit the part from this side. It is not made.`); continue }
+    moved.push({ ...p, loops })
+  }
+  return { holes, moved }
+}
+
+export function tiltedPlanes(solid: Solid, part: PartFeatures, s: TiltedSettings, name: string): TiltedResult {
+  const warnings: string[] = []
+  const scene = sceneOf(solid, part, 'Tilted work')
   if (s.kinematics.type === 'HEAD_TABLE' && !s.kinematics.planeOn) {
     warnings.push('Head-table machine: only the angles are given. Your control\'s own tilted-plane or tool-centre-point lines are needed (Tilted-plane lines in the settings) before any code is made.')
   }
   if (s.mill.dialect !== 'FANUC') throw new Error('Tilted planes are written for Fanuc code only. Choose the Fanuc dialect.')
+  const { o, stepped } = scene
+  const candidates = directionsOf(scene, warnings)
 
-  const main = unit(part.frame.d), o = part.frame.o
-  const { groups, stepped } = holeGroups(solid)
-  const mainDir = (d: V) => parallel(d, main)
-
-  // Directions worth looking at: the way each hole points (both ways) and the way each flat face looks
-  const dirs: { d: V; hole: boolean }[] = []
-  const addDir = (d: V, hole: boolean) => {
-    if (mainDir(d) || dirs.some(x => parallel(x.d, d) && dot(x.d, d) > 0)) return
-    dirs.push({ d: unit(d), hole })
-  }
-  for (const g of groups) { addDir(g.axis, true); addDir(mul(g.axis, -1), true) }
-  for (const f of solid.faces) if (f.kind === 'PLANE') addDir(mul(f.d, f.same ? 1 : -1), false)
-  if (dirs.length > 24) warnings.push(`${dirs.length} directions were found; only the first 24 are looked at.`)
-  const candidates = dirs.slice(0, 24)
-
-  const taken = new Set<RoundGroup>()
   const planes: TiltedPlane[] = []
   const used = new Set<number>()
-  const allPts = mesh.tris
-  const heightsAlong = (n: V) => {
-    let hi = -Infinity, lo = Infinity
-    for (let i = 0; i < allPts.length; i += 3) {
-      const h = (allPts[i] - o[0]) * n[0] + (allPts[i + 1] - o[1]) * n[1] + (allPts[i + 2] - o[2]) * n[2]
-      if (h > hi) hi = h
-      if (h < lo) lo = h
-    }
-    return { hi, lo }
-  }
 
-  for (const { d: n } of candidates) {
-    const { hi: zTop, lo: zLow } = heightsAlong(n)
+  for (const n of candidates) {
     const refused: string[] = []
-
-    // Holes that point this way and are open at their end facing the tool
-    type Mine = { g: RoundGroup; sign: 1 | -1; mouth: V; end: V; through: boolean }
-    const mine: Mine[] = []
-    for (const g of groups) {
-      if (taken.has(g) || !parallel(g.axis, n)) continue
-      const sign = dot(g.axis, n) > 0 ? 1 : -1
-      const tMouth = sign > 0 ? g.hi : g.lo, tEnd = sign > 0 ? g.lo : g.hi
-      const mouth = add(g.p0, mul(g.axis, tMouth)), end = add(g.p0, mul(g.axis, tEnd))
-      if (!openAlong(mesh, mouth, n, g.R)) continue
-      taken.add(g)
-      mine.push({ g, sign: sign as 1 | -1, mouth, end, through: openAlong(mesh, end, mul(n, -1), g.R) })
-    }
-
-    // Pockets whose opening faces this way
-    const found = findPockets(solid, { o, d: n, zMin: zLow, zMax: zTop }, false)
-    const pockets = found.pockets.filter(p => p.side === 'A' && !p.open)
-    const skippedOpen = found.pockets.filter(p => p.side === 'A' && p.open).length
+    const { zTop, mine, pockets, skippedOpen } = featuresAlong(scene, n)
     if (!mine.length && !pockets.length) continue
 
     const k = planes.length
@@ -305,61 +378,7 @@ export function tiltedPlanes(solid: Solid, part: PartFeatures, s: TiltedSettings
     const frame: PlaneFrame = { o: add(o, mul(n, zTop)), u: axes.u, v: axes.v, n: axes.n }
     base.frame = frame
     base.angles = { axis: s.kinematics.tiltAxis, tilt: chosen.tilt, turn: chosen.turn, other: chosen.other }
-
-    // The mesh in this plane's own coordinates, for the clearance checks
-    const tris = new Array<number>(mesh.tris.length)
-    for (let i = 0; i < mesh.tris.length; i += 3) {
-      const p = toPlane(frame, [mesh.tris[i], mesh.tris[i + 1], mesh.tris[i + 2]])
-      tris[i] = p[0]; tris[i + 1] = p[1]; tris[i + 2] = p[2]
-    }
-    const slabs = new Map<number, Slab>()
-    const slabFrom = (z: number) => {
-      const key = Math.round(z * 100)
-      let slab = slabs.get(key)
-      if (!slab) { slab = new Slab(tris, z, 1e9); slabs.set(key, slab) }
-      return slab
-    }
-    const holderR = s.holderDia / 2
-
-    const holes: PlaneHole[] = []
-    for (const m of mine) {
-      const at = toPlane(frame, m.g.p0)
-      const dia = round3(2 * m.g.R)
-      const mouth = toPlane(frame, m.mouth), end = toPlane(frame, m.end)
-      const where = `Ø${dia} at X${round3(at[0])} Y${round3(at[1])}`
-      // Closed end: a flat disc of the hole's size, else a drill point (or nothing: through)
-      const flat = !m.through && solid.faces.some(f => f.kind === 'PLANE' && f.loops === 1 && f.circles.length > 0 && f.circles.every((c) => {
-        const w = sub(c.c, m.end)
-        return Math.abs(c.r - m.g.R) < 0.01 && len(w) < 0.01
-      }))
-      const top = round3(mouth[2]), bottom = round3(end[2])
-      const tip = m.through ? bottom - 0.3 * dia - 1 : flat ? bottom : bottom - 0.3 * dia
-      // Anything over the hole where the drill comes in, and the holder where it ends up
-      const shank = slabFrom(top + 0.02).gap(at[0], at[1], m.g.R + 1) - m.g.R
-      if (shank < -1e-6) { refused.push(`${where}: the part stands in the way of the drill above the hole. It is not made.`); continue }
-      const held = slabFrom(tip + s.stickOut).gap(at[0], at[1], holderR + 3) - holderR
-      if (held < 0) { refused.push(`${where}: with a tool ${num(s.stickOut)} mm out of the holder, the Ø${num(s.holderDia)} holder would hit the part at this tilt. Use a longer tool or a smaller holder. It is not made.`); continue }
-      holes.push({ dia, x: round3(at[0]), y: round3(at[1]), top, bottom, through: m.through, flat, side: 'A', angle: null, note: null, mouth: m.mouth, end: m.end })
-    }
-
-    // Pockets, laid in this plane's X and Y
-    const [ua, va] = (() => { const a = across(n); return [a.u, a.v] })()
-    const c = dot(ua, frame.u), sn = dot(va, frame.u)
-    const rot = (p: P2): P2 => [c * p[0] + sn * p[1], -sn * p[0] + c * p[1]]
-    const moved: Pocket[] = []
-    for (const [pi, p] of pockets.entries()) {
-      const loops = p.loops.map(l => l.map((seg): Seg2 => ({ from: rot(seg.from), to: rot(seg.to), ...(seg.arc && { arc: { c: rot(seg.arc.c), r: seg.arc.r, ccw: seg.arc.ccw } }) })))
-      const rings = loops.map(polygonOf)
-      const xs = rings[0].map(q => q[0]), ys = rings[0].map(q => q[1])
-      let blocked = false
-      for (let x = Math.min(...xs); x <= Math.max(...xs) + 1e-9 && !blocked; x += 6) {
-        for (let y = Math.min(...ys); y <= Math.max(...ys) + 1e-9; y += 6) {
-          if (inside([x, y], rings) && slabFrom(p.floor + s.stickOut).gap(x, y, holderR + 3) - holderR < 0) { blocked = true; break }
-        }
-      }
-      if (blocked) { refused.push(`Pocket ${pi + 1}: with a tool ${num(s.stickOut)} mm out of the holder, the Ø${num(s.holderDia)} holder would hit the part at this tilt. It is not made.`); continue }
-      moved.push({ ...p, loops })
-    }
+    const { holes, moved } = placeInPlane(scene, frame, n, mine, pockets, { dia: s.holderDia, stickOut: s.stickOut }, refused)
     base.holes = holes
     base.pockets = moved.length
     if (!holes.length && !moved.length) continue
@@ -404,4 +423,127 @@ export function tiltedPlanes(solid: Solid, part: PartFeatures, s: TiltedSettings
   if (!planes.length) warnings.push('Nothing points away from the part\'s main axis, so there is nothing to do with tilted planes.')
   if (stepped.length && !planes.some(p => p.refused.some(r => r.startsWith('A stepped hole')))) warnings.push(`${stepped.length} stepped hole(s) are not made on tilted planes.`)
   return { planes, warnings }
+}
+
+/* ── Re-clamping on a 3-axis machine ─────────────────────────────────────────────────────────────────── */
+
+export interface ReclampSettings {
+  mill: MillSettings
+  /** The tool holder's diameter and the tool's length below it, to keep the holder off the part */
+  holderDia: number
+  stickOut: number
+}
+/** One more clamping on a 3-axis VMC: the part turned so one side faces the spindle, and its own program */
+export interface ClampSetup {
+  id: string
+  /** "side +X" (block, as seen in setup A) or "radial 90°" (turned part, round its axis) */
+  label: string
+  /** How to clamp it, and where its zero is, for the setter */
+  clamping: string
+  zero: string
+  normal: V
+  frame: PlaneFrame
+  holes: PlaneHole[]
+  pockets: number
+  refused: string[]
+  program: DrillProgram | null
+}
+export interface ReclampResult { setups: ClampSetup[]; warnings: string[] }
+
+/**
+ * Holes and closed pockets in the sides of the part (square to its main axis), each side as one more clamping on a
+ * 3-axis machine: the same drilling and milling code as side A, in that side's own X Y Z, with its zero said in the
+ * program. A turned part lies in a V-block with end A to the left, one clamping per angle of its radial holes; a block
+ * lies on its side with setup A's top towards the back. Directions at another angle need an angle plate or a tilting
+ * table: they are counted, not made.
+ */
+export function reclampSetups(solid: Solid, part: PartFeatures, s: ReclampSettings, name: string): ReclampResult {
+  return part.turned ? radialClampings(part, s, name) : sideClampings(solid, part, s, name)
+}
+
+const deg1 = (r: number) => Math.round(deg(r) * 10) / 10 || 0
+
+/** The program's title names the clamping (comments keep only letters, digits and spaces): "SIDE PLUS X", "RADIAL 90 DEG" */
+const titled = (code: string, label: string) => {
+  const words = label.toUpperCase().replace(/\+/g, 'PLUS ').replace(/-/g, 'MINUS ').replace(/°/g, ' DEG')
+  return code.replace(/^((?:O\d+ \(|; ).*?) - SIDE A MILLING/m, `$1 - ${words} MILLING`)
+}
+
+/** A turned part's radial holes (as features.ts found them), one V-block clamping per angle round the axis */
+function radialClampings(part: PartFeatures, s: ReclampSettings, name: string): ReclampResult {
+  const main = unit(part.frame.d), u0 = unit(part.frame.u), v0 = unit(part.frame.v), o = part.frame.o
+  const topR = part.maxDia / 2
+  const byAngle = new Map<number, Hole[]>()
+  for (const h of part.holes) {
+    if (h.side !== 'R' || h.note || h.angle === null) continue
+    const key = Math.round(h.angle * 10) / 10 || 0
+    byAngle.set(key, [...(byAngle.get(key) ?? []), h])
+  }
+  const setups: ClampSetup[] = []
+  for (const [angle, list] of [...byAngle].sort((a, b) => a[0] - b[0])) {
+    const n = unit(add(mul(u0, Math.cos(rad(angle))), mul(v0, Math.sin(rad(angle)))))
+    const u = mul(main, -1), v = cross(n, u)
+    const frame: PlaneFrame = { o: add(o, add(mul(main, part.zMax), mul(n, topR))), u, v, n }
+    const holes: PlaneHole[] = list.map((h) => {
+      const mouth = add(o, add(mul(main, part.zMax + h.x), mul(n, h.y)))
+      const top = round3(h.y - topR)
+      return { ...h, side: 'A', angle: null, x: round3(-h.x), y: 0, top, bottom: round3(top + h.bottom), mouth, end: add(mouth, mul(n, h.bottom)) }
+    })
+    const id = `C${setups.length + 1}`
+    const label = `radial ${angle}°`
+    const clamping = `In a V-block or vice, end A to the left, turned so the holes at ${angle}° (from setup A's X) face up.`
+    const zero = `X0 = end A face, Y0 = part axis, Z0 = top of the largest diameter (Ø${round3(part.maxDia)})`
+    const settings: MillSettings = { ...s.mill, workOffset: 54, zeroNote: zero.toUpperCase(), programNo: s.mill.programNo + 10 * (setups.length + 2), face: { ...s.mill.face, on: false } }
+    const made = drillPrograms(holes, settings, `${name} ${id}`).find(p => p.side === 'A') ?? null
+    setups.push({ id, label, clamping, zero, normal: n.map(x => round3(x * 1e3) / 1e3 || 0) as V, frame, holes, pockets: 0, refused: [], program: made && { ...made, code: titled(made.code, label), notes: [clamping, ...made.notes] } })
+  }
+  return { setups, warnings: [] }
+}
+
+/** A block's holes and closed pockets in its sides, found on the model in every direction square to its main axis */
+function sideClampings(solid: Solid, part: PartFeatures, s: ReclampSettings, name: string): ReclampResult {
+  const warnings: string[] = []
+  const scene = sceneOf(solid, part, 'Clamping the part on its side')
+  const { o, main, stepped } = scene
+  const u0 = unit(part.frame.u), v0 = unit(part.frame.v)
+  const setups: ClampSetup[] = []
+  let angled = 0
+
+  for (const n of directionsOf(scene, warnings)) {
+    if (Math.abs(dot(n, main)) > 1e-4) {
+      const { mine, pockets } = featuresAlong(scene, n)
+      if (mine.length || pockets.length) angled++
+      continue
+    }
+    const { zTop, mine, pockets, skippedOpen } = featuresAlong(scene, n)
+    if (!mine.length && !pockets.length) continue
+    const refused: string[] = []
+    if (skippedOpen) refused.push(`${skippedOpen} step(s) or open slot(s) on this side are not made (only closed pockets are).`)
+    for (const g of stepped) if (parallel(g.axis, n)) refused.push(`A stepped hole (counterbore or two sizes) of Ø${round3(2 * g.R)} points this way and is not made from the side.`)
+
+    // The side's own X Y Z: setup A's top towards the back (+Y), zero at the part's left front top corner
+    const around = deg1(Math.atan2(dot(n, v0), dot(n, u0)))
+    const v = main, u = cross(v, n)
+    const t = scene.mesh.tris
+    let uMin = Infinity, vMin = Infinity
+    for (let i = 0; i < t.length; i += 3) {
+      const w: V = [t[i] - o[0], t[i + 1] - o[1], t[i + 2] - o[2]]
+      uMin = Math.min(uMin, dot(w, u)); vMin = Math.min(vMin, dot(w, v))
+    }
+    const frame: PlaneFrame = { o: add(o, add(mul(n, zTop), add(mul(u, uMin), mul(v, vMin)))), u, v, n }
+    const axisName = ([[u0, '+X'], [mul(u0, -1), '-X'], [v0, '+Y'], [mul(v0, -1), '-Y']] as [V, string][]).find(([d]) => dot(d, n) > 0.99999)?.[1]
+    const label = axisName ? `side ${axisName}` : `side at ${around}°`
+    const clamping = `On its side in the vice: the ${axisName ? `${axisName} side` : `side at ${around}° from setup A's X`} of setup A facing up, setup A's top face towards the back.`
+    const zero = 'X0 Y0 = left front corner of the part seen from above, Z0 = top of the part in this clamping'
+    const id = `C${setups.length + 1}`
+    const { holes, moved } = placeInPlane(scene, frame, n, mine, pockets, { dia: s.holderDia, stickOut: s.stickOut }, refused)
+    const setup: ClampSetup = { id, label, clamping, zero, normal: n.map(x => round3(x * 1e3) / 1e3 || 0) as V, frame, holes, pockets: moved.length, refused, program: null }
+    setups.push(setup)
+    if (!holes.length && !moved.length) continue
+    const settings: MillSettings = { ...s.mill, workOffset: 54, zeroNote: zero.toUpperCase(), programNo: s.mill.programNo + 10 * (setups.length + 1), face: { ...s.mill.face, on: false } }
+    const made = drillPrograms(holes, settings, `${name} ${id}`, moved).find(p => p.side === 'A')
+    if (made) setup.program = { ...made, code: titled(made.code, label), notes: [clamping, ...made.notes] }
+  }
+  if (angled) warnings.push(`${angled} direction(s) with holes or pockets are neither along nor square to the part's axis: they need an angle plate, a tilting table or a 5-axis machine, and are not made here.`)
+  return { setups, warnings }
 }

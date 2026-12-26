@@ -8,7 +8,7 @@ import { findFeatures, type Hole } from '@/modules/cam/features'
 import { lathePrograms, diaKey, type LatheSettings } from '@/modules/cam/lathe'
 import { drillPrograms, type MillSettings } from '@/modules/cam/mill'
 import { manualPrograms, modelFeatures } from '@/modules/cam/manual'
-import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, chamferedBore, block as blockPart, stepped, bossPlate, rect, roundRect, obround } from './helpers/stepWriter'
+import { flange, radiusShaft, chamferDisc, groovedShaft, spool, counterbored, sunkHoles, screw, blindFromB, chamferedBore, block as blockPart, stepped, bossPlate, rect, roundRect, obround, stepWriter } from './helpers/stepWriter'
 
 const lathe: LatheSettings = {
   stockDia: null, stockPerSide: 2, preHoleDia: null, depthOfCut: 1, retract: 0.5, finishX: 0.5, finishZ: 0.15,
@@ -153,6 +153,33 @@ describe('cases that could scrap a part', () => {
       [6, 'A', 30, 0, true], [6.5, 'B', -30, -6, true], [11, 'B', -30, 0, false],
     ])
     expect(holes[2].note).toContain('Counterbore over Ø6.5')
+  })
+
+  test('a part near the line between turned and milled is read, and the doubt is said', () => {
+    // A Ø60 × 40 round with a lug reaching 40 from the axis: the round is 75% of the part's size across
+    const s = stepWriter()
+    s.cylinder(0, 40, 30, true)
+    s.cylinder(0, 10, 5, true, [35, 0])
+    s.disc(0, [[0, 0, 30], [35, 0, 5]], false)
+    s.disc(40, [[0, 0, 30]])
+    s.disc(10, [[35, 0, 5]])
+    const part = read(s.text())
+    expect(part.turned).toBe(true)
+    expect(part.warnings.join(' ')).toContain('Read as a turned part, but its largest outside diameter (Ø60) reaches only 75%')
+    // A plain round part says nothing of the kind
+    expect(read(flange()).warnings.join(' ')).not.toContain('Read as')
+  })
+
+  test('a 90° countersink at the drilled end is cut to the model\'s size, after drilling', () => {
+    const part = read(sunkHoles())
+    expect(part.holes[0].csink).toEqual({ dia: 10, angle: 90 })
+    expect(part.holes.slice(1).some(h => h.csink)).toBe(false)
+    expect(part.warnings.join(' ')).not.toContain('countersink')
+    const a = drillPrograms(part.holes, mill, 'Sunk').find(p => p.side === 'A')!
+    expect(a.tools).toEqual(['T1 SPOT DRILL 90 DEG', 'T2 DRILL 6', 'T3 COUNTERSINK 90 DEG'])
+    // Ø10 at the face, 90°, on a Ø6 hole: 2 deep
+    expect(a.code).toContain('G98 G82 X30. Y0. Z-2. R2. P0 F')
+    expect(a.notes.join(' ')).toContain('90° countersink bigger than Ø10')
   })
 
   test('a bore too small to rough bore is left to the drill', () => {

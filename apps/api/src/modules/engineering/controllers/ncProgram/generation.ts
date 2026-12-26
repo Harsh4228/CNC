@@ -23,7 +23,7 @@ import { ncExtension } from './shared'
 export async function saveNcCode(routingOperationId: string, userId: string, data: SaveNcProgramData) {
   // Fails early (before writing the file) for an unknown / external step
   await findNcStep(db, routingOperationId)
-  const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ncExtension(data.controller)}`)
+  const filePath = path.join(tenantUploadDir(), `${randomUUID()}${ncExtension(data.controller, data.code)}`)
   const codeBytes = Buffer.byteLength(data.code.replace(/\r?\n/g, '\r\n'), 'utf8')
   assertStorageQuota(codeBytes)
   await fs.promises.writeFile(filePath, data.code.replace(/\r?\n/g, '\r\n'), 'utf8')

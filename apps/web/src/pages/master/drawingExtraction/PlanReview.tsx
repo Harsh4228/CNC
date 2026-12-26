@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useMachineTypes } from '@/hooks/useMachineTypes'
 
+const CONTROL_NAME = { FANUC: 'Fanuc', SIEMENS: 'Siemens', HAAS: 'Haas', MITSUBISHI: 'Mitsubishi', HEIDENHAIN: 'Heidenhain ISO' } as const
+
 // ── AI process plan review ────────────────────────────────────────────────────
 
 export type PlanOp = {
@@ -37,7 +39,7 @@ export type PlanOp = {
   workInstructions: string
   reasoning: string
   /** Code made by CAM from the 3D model: saved as this step's draft NC program when the routing is created */
-  camProgram?: { ref: string; code: string; controller: 'FANUC' | 'SIEMENS'; minutes: number }
+  camProgram?: { ref: string; code: string; controller: 'FANUC' | 'SIEMENS' | 'HAAS' | 'MITSUBISHI' | 'HEIDENHAIN'; minutes: number }
 }
 export type Plan = {
   summary: string
@@ -110,8 +112,8 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
             </div>
             {op.camProgram && (
               <p className="px-2 pb-1 text-xs text-emerald-700">
-                Made from the 3D model: program {op.camProgram.ref} ({op.camProgram.controller === 'SIEMENS' ? 'Siemens' : 'Fanuc'}, {op.camProgram.code.split('\n').length} lines),
-                cycle time {op.camProgram.minutes} min from the code. It is saved as a draft NC program when you confirm.
+                Made from the 3D model: program {op.camProgram.ref} ({CONTROL_NAME[op.camProgram.controller]}, {op.camProgram.code.split('\n').length} lines),
+                program time {op.camProgram.minutes} min, read from the code. It is saved as a draft NC program when you confirm.
               </p>
             )}
             <div className="flex flex-wrap items-center gap-1 px-2 pb-2">

@@ -15,9 +15,10 @@ import { markDraftSent } from './camDraft.service'
 import { generationDialect, styledPrograms } from './post'
 import { assertMachineType } from '../master/machineTypes'
 import { stepFieldsFor, workTypeOf } from '../master/stepWork'
-import { findFeatures, rAt, round3, type PartFeatures } from './features'
-import { diaKey, lathePrograms, levelDiameters, type LathePlan, type Targets } from './lathe'
+import { findFeatures, round3, type PartFeatures } from './features'
+import { lathePrograms, levelDiameters, type LathePlan } from './lathe'
 import { drillPrograms } from './mill'
+import { reclampSetups } from './indexed'
 import { manualPrograms, modelFeatures } from './manual'
 import { annotatePrograms, checkDialect } from './handReport'
 import { meshFaceWhy } from './mesh'
@@ -26,6 +27,8 @@ import { readParasolidSolid } from './parasolid'
 import { readIgesSolid } from './iges'
 import { MAX_NATIVE_BYTES, isParasolidNative, readNativeSolid } from './nativeCad'
 import type { Solid } from './step'
+import { readStepPmi, type StepPmi } from './stepPmi'
+import { straightDias, toleranceTargets, type Matched } from './toleranceTargets'
 import { loadAssemblyChoice, loadEdits } from './camModelEdits.store'
 import type { AssemblyChoice } from './camModelEdits.validation'
 import { applyEdits, editsView, fixturesFromModel } from './modelEdits'
@@ -121,23 +124,13 @@ async function drawingTargets(itemId: string, part: PartFeatures) {
   }).from(drawingDimensions).where(and(eq(drawingDimensions.revisionId, rev.id), eq(drawingDimensions.dimensionType, 'DIAMETER'))))
     .map(d => ({ ...d, nominal: Number.parseFloat(d.nominal ?? ''), upper: Number.parseFloat(d.upper ?? ''), lower: Number.parseFloat(d.lower ?? '') }))
     .filter(d => Number.isFinite(d.nominal))
-  const targets: Targets = { outer: new Map(), inner: new Map() }
-  const matched: { dia: number; aim: number; balloonNo: string | null; name: string; bore: boolean }[] = []
-  const unmatched: { dia: number; bore: boolean }[] = []
-  for (const bore of [false, true]) {
-    // Only true diameters: straight pieces of the profile
-    const dias = new Set((bore ? part.inner : part.outer)
-      .filter(p => !p.seg.arc && Math.abs(rAt(p.seg, p.z1) - rAt(p.seg, p.z2)) < 0.001)
-      .map(p => round3(2 * rAt(p.seg, p.z1))))
-    for (const dia of dias) {
-      const d = dims.find(x => Math.abs(x.nominal - dia) <= 0.05 && x.kind !== (bore ? 'EXTERNAL' : 'INTERNAL'))
-      if (!d || !Number.isFinite(d.upper) || !Number.isFinite(d.lower)) { unmatched.push({ dia, bore }); continue }
-      const aim = round3((d.upper + d.lower) / 2)
-      ;(bore ? targets.inner : targets.outer).set(diaKey(dia), aim)
-      matched.push({ dia, aim, balloonNo: d.balloonNo, name: d.name, bore })
-    }
+  const matched: Matched[] = []
+  for (const { dia, bore } of straightDias(part)) {
+    const d = dims.find(x => Math.abs(x.nominal - dia) <= 0.05 && x.kind !== (bore ? 'EXTERNAL' : 'INTERNAL'))
+    if (!d || !Number.isFinite(d.upper) || !Number.isFinite(d.lower)) continue
+    matched.push({ dia, aim: round3((d.upper + d.lower) / 2), balloonNo: d.balloonNo, name: d.name, bore, from: 'DRAWING' })
   }
-  return { targets, matched, unmatched, drawing: `${rev.drawingNo} rev ${rev.revision}` }
+  return { matched, drawing: `drawing ${rev.drawingNo} rev ${rev.revision}` }
 }
 
 /**
@@ -160,14 +153,23 @@ export async function readModel(revId: string, choice?: Partial<AssemblyChoice>)
   }
   if (native) {
     const buf = await fs.promises.readFile(file)
-    return { model, solid: explain(() => readNativeSolid(buf, file)), explain, format: 'PARASOLID' as const }
+    // A native part's PMI is not in its Parasolid copy: only STEP AP242 carries it
+    return { model, solid: explain(() => readNativeSolid(buf, file)), explain, format: 'PARASOLID' as const, pmi: (): StepPmi | null => null }
   }
   const text = await fs.promises.readFile(file, 'utf8')
   const saved = choice ? null : await loadAssemblyChoice(revId)
   const pick = { occurrence: choice?.occurrence ?? saved?.occurrence ?? undefined, fixtures: choice?.fixtures ?? saved?.fixtures ?? [] }
   const read = /\.x_t$/i.test(file) ? readParasolidSolid : /\.(igs|iges)$/i.test(file) ? readIgesSolid : (t: string) => readStepSolid(t, pick)
   const solid = explain(() => read(text))
-  return { model, solid, explain, format: /\.x_t$/i.test(file) ? 'PARASOLID' as const : /\.(igs|iges)$/i.test(file) ? 'IGES' as const : 'STEP' as const }
+  const format = /\.x_t$/i.test(file) ? 'PARASOLID' as const : /\.(igs|iges)$/i.test(file) ? 'IGES' as const : 'STEP' as const
+  // The sizes and tolerances on the model (STEP AP242 semantic PMI), read only when asked for
+  let pmiRead: StepPmi | undefined
+  const pmi = (): StepPmi | null => {
+    if (format !== 'STEP') return null
+    // PMI is extra: a file whose PMI cannot be followed still makes code, without it
+    try { return (pmiRead ??= readStepPmi(text)) } catch (err) { console.warn('[cam] model PMI not read:', (err as Error).message); return null }
+  }
+  return { model, solid, explain, format, pmi }
 }
 
 /**
@@ -262,14 +264,37 @@ export async function proposeByLibrary(revId: string, input: ProposeInput) {
   return { ...proposal, libraryTools: library.length }
 }
 
-export async function generate(revId: string, input: GenerateInput, plan?: LathePlan) {
-  const { model, solid, explain } = await readModel(revId)
+/** The holder assumed for the side clampings' clearance check: Ø40, tool 50 mm out of it */
+export const SIDE_HOLDER = { holderDia: 40, stickOut: 50 }
+
+export interface GenerateOptions {
+  /** Also make one more 3-axis clamping per side of the part (holes and pockets square to its axis), when this says so */
+  sides?: (part: PartFeatures) => boolean
+}
+
+/**
+ * Automatic lathe and VMC code from the model. `settings` may be a function of the part, so the routing planner can
+ * choose stock, threads and taps from what the model holds without reading the file twice.
+ */
+export async function generate(revId: string, settings: GenerateInput | ((part: PartFeatures) => GenerateInput), plan?: LathePlan, opts: GenerateOptions = {}) {
+  const { model, solid, explain, pmi } = await readModel(revId)
   const { part } = await partWithEdits(revId, solid, explain)
+  const input = typeof settings === 'function' ? settings(part) : settings
   const drawing = input.useDrawingTolerance && model.itemId ? await drawingTargets(model.itemId, part) : null
-  const targets = drawing?.targets ?? { outer: new Map(), inner: new Map() }
+  const tolerance = input.useDrawingTolerance && part.turned ? toleranceTargets(part, drawing, pmi()) : null
+  const targets = tolerance?.targets ?? { outer: new Map(), inner: new Map() }
   const setups = part.turned ? explain(() => lathePrograms(part, input.lathe, targets, model.drawingNo, plan)) : []
   const mill = { ...input.mill, dialect: generationDialect(input.mill.dialect) }
   const drill = explain(() => drillPrograms(part.holes, mill, model.drawingNo, part.pockets, part.turned ? undefined : part.extent, part.turned ? part.maxDia / 2 : 0))
+  // The sides of the part as more 3-axis clampings; a model whose clearance cannot be checked is said, not refused
+  let sides: ReturnType<typeof reclampSetups> | null = null
+  if (opts.sides?.(part)) {
+    try { sides = reclampSetups(solid, part, { mill, ...SIDE_HOLDER }, model.drawingNo) } catch (err) { sides = { setups: [], warnings: [`The sides of the part are not programmed: ${(err as Error).message}`] } }
+  }
+  const sidePrograms = (sides?.setups ?? []).flatMap(c => (c.program ? [{ ...c.program, time: readCodeTime(c.program.code, mill.safeZ) }] : []))
+  // Styled in one list, so the shop style numbers the side programs after the others
+  const millStyled = explain(() => styledPrograms([...drill.map(p => ({ ...p, time: readCodeTime(p.code, mill.safeZ) })), ...sidePrograms], input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect, fanucStd: input.fanucStd }))
+  let nextSide = drill.length
   return {
     part: {
       turned: part.turned, length: round3(part.length), maxDia: round3(part.maxDia), holes: part.holes, pockets: part.pockets.length,
@@ -278,8 +303,15 @@ export async function generate(revId: string, input: GenerateInput, plan?: Lathe
       diameters: part.turned ? levelDiameters(part).map(d => ({ dia: d.dia, internal: d.internal, length: round3(d.z2 - d.z1) })) : [],
     },
     setups: explain(() => styledPrograms(setups.map(p => ({ ...p, time: readLatheTime(p.code) })), input.style, { drawingNo: model.drawingNo, lathe: input.lathe.controller })),
-    drill: explain(() => styledPrograms(drill.map(p => ({ ...p, time: readCodeTime(p.code, mill.safeZ) })), input.style, { drawingNo: model.drawingNo, dialect: input.mill.dialect, fanucStd: input.fanucStd })),
-    tolerance: drawing && { drawing: drawing.drawing, matched: drawing.matched, unmatched: drawing.unmatched },
+    drill: millStyled.slice(0, drill.length),
+    sides: sides && {
+      warnings: sides.warnings,
+      setups: sides.setups.map(c => ({
+        id: c.id, label: c.label, clamping: c.clamping, zero: c.zero, holes: c.holes.map(h => h.dia), pockets: c.pockets, refused: c.refused,
+        program: c.program ? millStyled[nextSide++] : null,
+      })),
+    },
+    tolerance: tolerance && { drawing: tolerance.drawing, matched: tolerance.matched, unmatched: tolerance.unmatched, notes: tolerance.notes },
   }
 }
 

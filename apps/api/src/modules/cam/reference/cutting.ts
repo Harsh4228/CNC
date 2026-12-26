@@ -5,7 +5,7 @@ import type { Sourced } from './types'
 
 export type IsoGroup = 'P' | 'M' | 'K' | 'N' | 'S' | 'H'
 export const ISO_GROUPS: IsoGroup[] = ['P', 'M', 'K', 'N', 'S', 'H']
-export type CuttingTool = 'DRILL_CARBIDE' | 'END_MILL_CARBIDE' | 'TAP' | 'TURN_INSERT'
+export type CuttingTool = 'DRILL_CARBIDE' | 'DRILL_HSS' | 'END_MILL_CARBIDE' | 'TAP' | 'TURN_INSERT'
 
 export interface CuttingRange extends Sourced {
   tool: CuttingTool
@@ -26,6 +26,11 @@ export const CUTTING_RANGES: CuttingRange[] = [
   r('DRILL_CARBIDE', 'P', 210, 300, 0.005, 0.01, 'xD/rev', 'medium', 'iscar-drill-data', 'Read for non-alloy steel below 0.25 % C. Harder steel: take the lower half or less.'),
   r('DRILL_CARBIDE', 'M', 60, 110, 0.004, 0.008, 'xD/rev'), r('DRILL_CARBIDE', 'K', 120, 200, 0.006, 0.012, 'xD/rev'),
   r('DRILL_CARBIDE', 'N', 150, 300, 0.008, 0.015, 'xD/rev'), r('DRILL_CARBIDE', 'S', 20, 45, 0.003, 0.006, 'xD/rev'), r('DRILL_CARBIDE', 'H', 40, 80, 0.003, 0.006, 'xD/rev'),
+  // HSS-Co twist drills, flood coolant: the drill a job shop most often has in the VMC magazine. No row for H: hardened
+  // steel is not drilled with HSS (the carbide row is used).
+  r('DRILL_HSS', 'P', 20, 30, 0.01, 0.02, 'xD/rev', 'low', 'toolmaker-ranges', 'Typical HSS-Co values; free-cutting steel runs faster, alloy steel slower.'),
+  r('DRILL_HSS', 'M', 8, 15, 0.008, 0.015, 'xD/rev'), r('DRILL_HSS', 'K', 15, 25, 0.012, 0.025, 'xD/rev'),
+  r('DRILL_HSS', 'N', 50, 90, 0.015, 0.03, 'xD/rev'), r('DRILL_HSS', 'S', 5, 10, 0.006, 0.012, 'xD/rev'),
   // Solid carbide end mills (10 mm, coated), side milling
   r('END_MILL_CARBIDE', 'P', 120, 220, 0.04, 0.08, 'mm/tooth'), r('END_MILL_CARBIDE', 'M', 80, 140, 0.03, 0.06, 'mm/tooth'),
   r('END_MILL_CARBIDE', 'K', 120, 200, 0.05, 0.09, 'mm/tooth'), r('END_MILL_CARBIDE', 'N', 300, 800, 0.06, 0.12, 'mm/tooth'),

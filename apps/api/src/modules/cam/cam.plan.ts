@@ -1,30 +1,62 @@
 // The machining steps of a routing, made from the item's 3D model: one step per lathe clamping and per VMC side,
-// each with its program, the tools the program calls and the time the program takes.
-import { generate, itemModelRevision } from './cam.service'
+// each with its program, the tools the program calls and the time the program takes. The settings come from the shop's
+// own data (routeShop.ts): the work material's cutting data, the item's raw stock, the drawing's threads and tapped
+// holes, the control and spindle limit of the machine type the step runs on, and the shop's recorded setup times.
+import { SIDE_HOLDER, generate, itemModelRevision } from './cam.service'
 import { defaultGenerateInput } from './cam.defaults'
+import { generateSchema, type GenerateInput } from './cam.validation'
+import { levelDiameters } from './lathe'
+import { readLatheTime } from './codeTimeLathe'
+import { readCodeTime } from './codeTime'
+import { round3, type PartFeatures } from './features'
+import { loadMachineKinds, loadRouteShop } from './routeShop.service'
+import {
+  HANDLING_MIN, camKindFor, controlFor, cuttingFor, materialGroupOf, setupMinutes, stockFor, threadsFor, typeForKind,
+  type CamKind, type ControlChoice,
+} from './routeShop'
 import { AppError } from '@/middleware/errorHandler'
 import type { SetupOperation } from '@/services/ai/setupPlan'
 
 export interface CamStepTool {
   position: string; existingToolCode: null; existingInsertCode: null; name: string
   toolType: 'TURNING_INSERT' | 'GROOVING' | 'THREADING' | 'BORING_BAR' | 'DRILL' | 'CENTER_DRILL' | 'TAP' | 'END_MILL' | 'FACE_MILL' | 'OTHER'
-  specification: null; insertGrade: null; quantity: 1; expectedLifePieces: null; cuttingSpeedMmin: null; feedMmRev: null
+  specification: null; insertGrade: null; quantity: 1; expectedLifePieces: null; cuttingSpeedMmin: number | null; feedMmRev: number | null
+}
+/** What one setup produces, so each drawing dimension can go to the setup that makes it (diameters in mm) */
+export interface CamMakes {
+  outside: number[]
+  bores: number[]
+  holes: number[]
+  threads: { major: number; internal: boolean }[]
 }
 export interface CamStep {
-  kind: 'LATHE' | 'VMC'
+  kind: CamKind
   name: string
-  program: { ref: string; code: string; controller: 'FANUC' | 'SIEMENS'; minutes: number }
+  /** The company's machine type the step is planned on */
+  machineType: string | null
+  program: { ref: string; code: string; controller: ControlChoice['controller']; minutes: number }
+  /** Cycle time per piece: the program's time and loading / unloading */
+  cycle: { programMin: number; handlingMin: number; totalMin: number }
+  /** The main cutting data the program was made with (m/min; mm/rev for turning, mm/tooth for milling) */
+  cutting: { vc: number; feed: number }
   tools: CamStepTool[]
   notes: string[]
   setupTimeMin: number
+  makes: CamMakes
   /** The setup as a setup plan reads it: clamping, zero, stock and the features the program machines */
   setup: Omit<SetupOperation, 'opNo' | 'machineType'>
 }
-export interface CamPlan { revId: string; drawingNo: string; unitNote: string; steps: CamStep[]; warnings: string[] }
+export interface CamPlan {
+  revId: string; drawingNo: string; unitNote: string; steps: CamStep[]; warnings: string[]
+  /** How the settings were chosen from the shop's data (and what was assumed), for the plan's assumptions */
+  assumptions: string[]
+  /** The machine type each kind of setup was planned on (null: the shop has no type of that kind) */
+  types: Record<CamKind, string | null>
+}
 
-const tool = (position: string, name: string, toolType: CamStepTool['toolType']): CamStepTool => ({
+const tool = (position: string, name: string, toolType: CamStepTool['toolType'], vc: number | null = null, feed: number | null = null): CamStepTool => ({
   position, existingToolCode: null, existingInsertCode: null, name, toolType, specification: null, insertGrade: null,
-  quantity: 1, expectedLifePieces: null, cuttingSpeedMmin: null, feedMmRev: null,
+  quantity: 1, expectedLifePieces: null, cuttingSpeedMmin: vc, feedMmRev: feed,
 })
 
 /** The tools a lathe program calls: each T word, named by the comment block it opens */
@@ -38,7 +70,7 @@ export function latheTools(code: string): CamStepTool[] {
     const t = /^T(\d{4})$/.exec(line)
     if (!t) continue
     const upper = title.toUpperCase()
-    const type: CamStepTool['toolType'] = /THREAD/.test(upper) ? 'THREADING' : /GROOVE|PART OFF/.test(upper) ? 'GROOVING' : /BORE/.test(upper) ? 'BORING_BAR' : 'TURNING_INSERT'
+    const type: CamStepTool['toolType'] = /THREAD/.test(upper) ? 'THREADING' : /GROOVE|PART OFF/.test(upper) ? 'GROOVING' : /BORE/.test(upper) ? 'BORING_BAR' : /DRILL/.test(upper) ? 'DRILL' : 'TURNING_INSERT'
     const entry = found.get(`${line}${type}`) ?? { position: line, titles: [], type }
     if (title && !entry.titles.includes(title)) entry.titles.push(title)
     found.set(`${line}${type}`, entry)
@@ -57,16 +89,26 @@ export function millTools(list: string[]): CamStepTool[] {
   })
 }
 
+/** Diameters of the straight runs of a finished profile ([z, r] points): the sizes this setup turns or bores */
+export function straightDiameters(points: [number, number][]): number[] {
+  const out = new Set<number>()
+  for (let i = 1; i < points.length; i++) {
+    const [z1, r1] = points[i - 1], [z2, r2] = points[i]
+    if (Math.abs(r1 - r2) < 0.0015 && Math.abs(z2 - z1) >= 0.05 && r1 > 0.01) out.add(round3(2 * r1))
+  }
+  return [...out].sort((a, b) => a - b)
+}
+
 type Feature = SetupOperation['features'][number]
-const feature = (n: number, type: Feature['type'], description: string, tool: string | null = null): Feature => ({
-  id: `F${n}`, type, description, status: 'AI_GENERATED', toolRecommendation: tool, cuttingStrategy: null, placeholderFilled: false,
+const feature = (n: number, type: Feature['type'], description: string, toolNo: string | null = null): Feature => ({
+  id: `F${n}`, type, description, status: 'AI_GENERATED', toolRecommendation: toolNo, cuttingStrategy: null, placeholderFilled: false,
 })
 const setupTools = (tools: CamStepTool[]) => tools.map(t => ({ toolNo: t.position, description: t.name, holder: null, stickOutMm: null, notes: null }))
 
 /** The features of a lathe clamping, from what its program machines */
 function latheSetup(s: { end: 'A' | 'B'; code: string; stockR: number; faceStock: number; grooves: unknown[]; threads: unknown[]; finishBore: unknown[]; preHoleR: number; notes: string[] }, tools: CamStepTool[]): CamStep['setup'] {
   const length = /\(STOCK DIA ([\d.]+) - LENGTH ([\d.]+)\)/.exec(s.code)
-  const features: Feature[] = [feature(1, 'face_mill', `Face end ${s.end} (${s.faceStock} mm of stock)`, 'T0101')]
+  const features: Feature[] = [feature(1, 'face_mill', `Face end ${s.end} (${s.faceStock} mm of stock)`, tools[0]?.position ?? null)]
   let n = 2
   features.push(feature(n++, 'turn', 'Rough and finish the outside profile'))
   if (s.finishBore.length) features.push(feature(n++, 'bore', `Rough and finish bore${s.preHoleR ? ` from a Ø${Math.round(2 * s.preHoleR * 1000) / 1000} hole` : ''}`))
@@ -84,67 +126,220 @@ function latheSetup(s: { end: 'A' | 'B'; code: string; stockR: number; faceStock
 }
 
 /** The features of a VMC program, from the tools it calls */
-function millSetup(side: 'A' | 'B' | 'R', notes: string[], tools: CamStepTool[], holes: number): CamStep['setup'] {
-  const type = (t: CamStepTool): Feature['type'] => (t.toolType === 'TAP' ? 'tap' : t.toolType === 'END_MILL' ? 'pocket' : t.toolType === 'FACE_MILL' ? 'face_mill' : t.toolType === 'CENTER_DRILL' ? 'chamfer' : 'drill')
+function millSetup(side: 'A' | 'B' | 'R', notes: string[], tools: CamStepTool[], holes: number, clamp?: { method: string; zero: string }): CamStep['setup'] {
+  const type = (t: CamStepTool): Feature['type'] => (t.toolType === 'TAP' ? 'tap' : t.toolType === 'END_MILL' ? 'pocket' : t.toolType === 'FACE_MILL' ? 'face_mill' : t.toolType === 'CENTER_DRILL' || /^Countersink/.test(t.name) ? 'chamfer' : 'drill')
   const features = tools.map((t, i) => feature(i + 1, type(t), `${t.name}${t.toolType === 'DRILL' || t.toolType === 'TAP' ? ` — ${holes} position(s) in this setup` : ''}`, t.position))
   return {
-    clampingMethod: side === 'R' ? 'Part held on the rotary (4th axis), axis along X' : 'Vice or fixture; the part sits on its other end',
+    clampingMethod: clamp?.method ?? (side === 'R' ? 'Part held on the rotary (4th axis), axis along X' : 'Vice or fixture; the part sits on its other end'),
     jawSizeMm: null, workOffset: side === 'R' ? 'G55' : 'G54',
-    workZeroDescription: side === 'R' ? 'X0 = finished face of end A, Z0 = the part axis, A zero as set in CAM' : `X0 Y0 = the part's axis, Z0 = the outer face of side ${side}`,
+    workZeroDescription: clamp?.zero ?? (side === 'R' ? 'X0 = finished face of end A, Z0 = the part axis, A zero as set in CAM' : `X0 Y0 = the part's axis, Z0 = the outer face of side ${side}`),
     stockDimensions: null, features, notes: notes.join(' '),
-    locatingSurfaces: side === 'R' ? 'Finished outside diameters' : 'Finished face and diameter turned on the lathe',
+    locatingSurfaces: clamp ? 'Finished faces from the earlier setups' : side === 'R' ? 'Finished outside diameters' : 'Finished face and diameter turned on the lathe',
     clampPoints: 'Keep every move clear of the clamps (the program does not know them)',
     zeroMeasuringMethod: 'PROBE', fixtureSuggestion: null, tools: setupTools(tools),
   }
 }
 
-/** Setting up and proving the first piece, by kind of clamping: a standard allowance, the engineer adjusts it */
-const SETUP_MIN = { LATHE: 30, VMC: 40, ROTARY: 50 }
+/** The program's own time read back from its code with the machine's limits, else the generator's estimate */
+function programTime(kind: CamKind, code: string, estimate: number, limits: ControlChoice['limits'], safeZ: number): number {
+  if (!limits) return estimate
+  const read = kind === 'LATHE' ? readLatheTime(code, limits) : readCodeTime(code, safeZ, limits)
+  // Lines the reader does not understand (a Siemens CYCLE call) would be left out of its total: keep the estimate then
+  return read.unread ? Math.max(estimate, read.totalMin) : read.totalMin
+}
 
-export async function camPlanForItem(itemId: string): Promise<CamPlan | null> {
+interface Context {
+  types: Record<CamKind, string | null>
+  control: Record<CamKind, ControlChoice>
+  cutting: ReturnType<typeof cuttingFor>
+  taps: { holeDia: number; major: number }[]
+  lathe: { major: number; internal: boolean }[]
+  assumptions: string[]
+}
+
+/**
+ * The settings for this part from the shop's data. `wanted` is the machine type a routing step already names (its
+ * control and spindle limit are used); otherwise the shop's usual type of each kind. `basic`: Fanuc lathe and Fanuc /
+ * Siemens VMC text only (after the control's own form was refused).
+ */
+function settingsFor(part: PartFeatures, shop: Awaited<ReturnType<typeof loadRouteShop>>, wanted: Partial<Record<CamKind, string | null>>, basic: boolean, ctx: { value?: Context }): GenerateInput {
+  const assumptions: string[] = []
+  const types = {
+    LATHE: typeForKind('LATHE', shop.types, shop.machines, part, wanted.LATHE),
+    VMC: typeForKind('VMC', shop.types, shop.machines, part, wanted.VMC),
+  }
+  const control = {
+    LATHE: controlFor('LATHE', types.LATHE, shop.camMachines, shop.machines),
+    VMC: controlFor('VMC', types.VMC, shop.camMachines, shop.machines),
+  }
+  if (basic) {
+    control.LATHE = { ...control.LATHE, lathe: 'FANUC', controller: 'FANUC' }
+    const mill = control.VMC.mill === 'SIEMENS' ? 'SIEMENS' : 'FANUC'
+    control.VMC = { ...control.VMC, mill, controller: mill }
+  }
+  const group = materialGroupOf(shop.material)
+  if (!group) assumptions.push(shop.material
+    ? `The material "${shop.material}" is not one CAM recognises: cutting data for steel (ISO P) is used. Write the grade (EN8, SS304, HE30 …) in the item's material.`
+    : 'The item has no material: cutting data for steel (ISO P) is used. Enter the material on the item.')
+  else assumptions.push(`Material ${shop.material}: machined as ISO group ${group}.`)
+  const cutting = cuttingFor(group ?? 'P', shop.library)
+  assumptions.push(...cutting.notes)
+  const stock = stockFor(shop.stock, part)
+  assumptions.push(...stock.notes)
+  const threads = threadsFor(shop.threadDims, part, part.turned ? levelDiameters(part) : [])
+  assumptions.push(...threads.notes)
+
+  const base = defaultGenerateInput()
+  const input = generateSchema.parse({
+    ...base,
+    lathe: {
+      ...base.lathe,
+      stockDia: stock.stockDia, faceStock: stock.faceStock,
+      cuttingSpeed: cutting.turnVc, roughFeed: cutting.roughFeed, finishFeed: cutting.finishFeed, depthOfCut: cutting.depthOfCut,
+      threadSpeed: cutting.threadVc, maxRpm: control.LATHE.maxRpm, controller: control.LATHE.lathe,
+      threads: threads.lathe,
+    },
+    mill: {
+      ...base.mill,
+      dialect: control.VMC.mill, drillSpeed: cutting.drillVc, tapSpeed: cutting.tapVc, millSpeed: cutting.millVc, feedPerTooth: cutting.feedPerTooth,
+      taps: threads.taps.map(({ holeDia, name, pitch, drillDia }) => ({ holeDia, name, pitch, drillDia })),
+      face: stock.faceStock !== null && !part.turned ? { ...base.mill.face, on: true, stock: stock.faceStock } : base.mill.face,
+    },
+  })
+  ctx.value = {
+    types, control, cutting, assumptions,
+    taps: threads.taps.map(t => ({ holeDia: t.holeDia, major: t.major })),
+    lathe: threads.lathe.map(t => ({ major: t.major, internal: t.internal })),
+  }
+  return input
+}
+
+/** Recorded setups of a type, for the setup time */
+const recorded = (history: Map<string, number[]>, type: string | null) => (type ? history.get(type) ?? [] : [])
+
+export async function camPlanForItem(itemId: string, opts: { types?: Partial<Record<CamKind, string | null>> } = {}): Promise<CamPlan | null> {
   const found = await itemModelRevision(itemId)
   if (!found) return null
-  const made = await generate(found.revId, defaultGenerateInput())
+  const shop = await loadRouteShop(itemId)
+  const ctx: { value?: Context } = {}
+  let made: Awaited<ReturnType<typeof generate>>
+  const fallbackNote: string[] = []
+  // The sides of the part as more 3-axis clampings: a block's side holes (never drilled from its two ends), and a turned
+  // part's radial holes when the shop's machining centres have no 4th axis
+  const sides = (part: PartFeatures) => (part.turned
+    ? ctx.value?.control.VMC.rotary === false && part.holes.some(h => h.side === 'R' && !h.note)
+    : part.holes.some(h => h.side === 'R'))
+  try {
+    made = await generate(found.revId, part => settingsFor(part, shop, opts.types ?? {}, false, ctx), undefined, { sides })
+  } catch (err) {
+    // The control's own form could not be written (a construct its translation refuses): Fanuc / Siemens text instead
+    const chosen = ctx.value?.control
+    if (!chosen || (chosen.LATHE.lathe === 'FANUC' && ['FANUC', 'SIEMENS'].includes(chosen.VMC.mill))) throw err
+    fallbackNote.push(`The code could not be written for the ${chosen.LATHE.lathe} lathe / ${chosen.VMC.mill} VMC control (${(err as Error).message}). Fanuc-style text is made instead.`)
+    made = await generate(found.revId, part => settingsFor(part, shop, opts.types ?? {}, true, ctx), undefined, { sides })
+  }
+  const c = ctx.value!
+  const safeZ = defaultGenerateInput().mill.safeZ
   const steps: CamStep[] = []
-  made.setups.forEach((s, i) => steps.push({
-    kind: 'LATHE', name: `CNC turning – setup ${steps.length + 1} (end ${s.end})`,
-    program: { ref: `${found.drawingNo}-T${i + 1}`.slice(0, 100), code: s.code, controller: 'FANUC', minutes: s.minutes },
-    tools: latheTools(s.code), notes: s.notes, setupTimeMin: SETUP_MIN.LATHE,
-    setup: latheSetup(s, latheTools(s.code)),
-  }))
+
+  made.setups.forEach((s, i) => {
+    const tools = latheTools(s.code).map(t => ({ ...t, cuttingSpeedMmin: t.toolType === 'THREADING' ? c.cutting.threadVc : t.toolType === 'DRILL' ? c.cutting.drillVc : c.cutting.turnVc, feedMmRev: t.toolType === 'TURNING_INSERT' || t.toolType === 'BORING_BAR' ? c.cutting.roughFeed : null }))
+    const programMin = round3(programTime('LATHE', s.code, s.minutes, c.control.LATHE.limits, safeZ))
+    const setupTime = setupMinutes('LATHE', tools.length, recorded(shop.setupHistory, c.types.LATHE))
+    const cutThreads = c.lathe.filter(t => s.threads.some(e => Math.abs(2 * e[3] - t.major) < 0.05))
+    steps.push({
+      kind: 'LATHE', name: `CNC turning – setup ${steps.length + 1} (end ${s.end})`, machineType: c.types.LATHE,
+      program: { ref: `${found.drawingNo}-T${i + 1}`.slice(0, 100), code: s.code, controller: c.control.LATHE.controller, minutes: programMin },
+      cycle: { programMin, handlingMin: HANDLING_MIN.LATHE, totalMin: round3(programMin + HANDLING_MIN.LATHE) },
+      cutting: { vc: c.cutting.turnVc, feed: c.cutting.roughFeed },
+      tools, notes: s.notes, setupTimeMin: setupTime.minutes,
+      makes: { outside: straightDiameters(s.finishOd), bores: straightDiameters(s.finishBore), holes: [], threads: cutThreads },
+      setup: latheSetup(s, tools),
+    })
+  })
+  // A turned part's radial holes made in side clampings: the 4th-axis program is not used
+  const radialBySides = made.part.turned && !!made.sides?.setups.some(x => x.program)
   for (const d of made.drill) {
     if (!d.holes && !d.tools.length) continue
+    if (d.side === 'R' && radialBySides) continue
     const label = d.side === 'R' ? '4th axis (radial holes)' : `side ${d.side}`
+    const kind = d.side === 'R' ? 'ROTARY' : 'VMC'
+    const tools = millTools(d.tools).map(t => ({ ...t, cuttingSpeedMmin: t.toolType === 'TAP' ? c.cutting.tapVc : t.toolType === 'END_MILL' ? c.cutting.millVc : t.toolType === 'DRILL' || t.toolType === 'CENTER_DRILL' || /^Countersink/.test(t.name) ? c.cutting.drillVc : null }))
+    const programMin = round3(programTime('VMC', d.code, d.minutes, c.control.VMC.limits, safeZ))
+    const setupTime = setupMinutes(kind, tools.length, recorded(shop.setupHistory, c.types.VMC))
+    const holes = [...new Set(made.part.holes.filter(h => h.side === d.side && !h.note).map(h => h.dia))]
+    const notes = [...d.notes]
+    if (d.side === 'R' && c.control.VMC.rotary === false) notes.unshift(`The shop's ${c.types.VMC ?? 'VMC'} machines have no 4th axis: these radial holes need a rotary table, or one clamping per hole direction.`)
     steps.push({
-      kind: 'VMC', name: `VMC – setup ${steps.filter(x => x.kind === 'VMC').length + 1} (${label})`,
-      program: { ref: `${found.drawingNo}-V${d.side}`.slice(0, 100), code: d.code, controller: 'SIEMENS', minutes: d.minutes },
-      tools: millTools(d.tools), notes: d.notes, setupTimeMin: d.side === 'R' ? SETUP_MIN.ROTARY : SETUP_MIN.VMC,
-      setup: millSetup(d.side, d.notes, millTools(d.tools), d.holes),
+      kind: 'VMC', name: `VMC – setup ${steps.filter(x => x.kind === 'VMC').length + 1} (${label})`, machineType: c.types.VMC,
+      program: { ref: `${found.drawingNo}-V${d.side}`.slice(0, 100), code: d.code, controller: c.control.VMC.controller, minutes: programMin },
+      cycle: { programMin, handlingMin: HANDLING_MIN[kind], totalMin: round3(programMin + HANDLING_MIN[kind]) },
+      cutting: { vc: c.cutting.millVc, feed: c.cutting.feedPerTooth },
+      tools, notes, setupTimeMin: setupTime.minutes,
+      makes: { outside: [], bores: [], holes, threads: c.taps.filter(t => holes.some(h => Math.abs(h - t.holeDia) < 0.01)).map(t => ({ major: t.major, internal: true })) },
+      setup: millSetup(d.side, notes, tools, d.holes),
     })
   }
-  return { revId: found.revId, drawingNo: found.drawingNo, unitNote: made.part.unitNote, steps, warnings: made.part.warnings }
+
+  for (const side of made.sides?.setups ?? []) {
+    const d = side.program
+    if (!d) continue
+    const tools = millTools(d.tools).map(t => ({ ...t, cuttingSpeedMmin: t.toolType === 'TAP' ? c.cutting.tapVc : t.toolType === 'END_MILL' ? c.cutting.millVc : t.toolType === 'DRILL' || t.toolType === 'CENTER_DRILL' || /^Countersink/.test(t.name) ? c.cutting.drillVc : null }))
+    const programMin = round3(programTime('VMC', d.code, d.minutes, c.control.VMC.limits, safeZ))
+    const setupTime = setupMinutes('VMC', tools.length, recorded(shop.setupHistory, c.types.VMC))
+    const holes = [...new Set(side.holes)]
+    const notes = [...d.notes, ...side.refused]
+    steps.push({
+      kind: 'VMC', name: `VMC – setup ${steps.filter(x => x.kind === 'VMC').length + 1} (${side.label})`, machineType: c.types.VMC,
+      program: { ref: `${found.drawingNo}-${side.id}`.slice(0, 100), code: d.code, controller: c.control.VMC.controller, minutes: programMin },
+      cycle: { programMin, handlingMin: HANDLING_MIN.VMC, totalMin: round3(programMin + HANDLING_MIN.VMC) },
+      cutting: { vc: c.cutting.millVc, feed: c.cutting.feedPerTooth },
+      tools, notes, setupTimeMin: setupTime.minutes,
+      makes: { outside: [], bores: [], holes, threads: c.taps.filter(t => holes.some(h => Math.abs(h - t.holeDia) < 0.01)).map(t => ({ major: t.major, internal: true })) },
+      setup: millSetup('A', notes, tools, d.holes, { method: side.clamping, zero: side.zero }),
+    })
+  }
+
+  const assumptions = [...fallbackNote, ...c.assumptions]
+  if (made.sides?.setups.some(x => x.program)) {
+    assumptions.push(`Holes and pockets in the sides of the part are made in ${made.sides.setups.filter(x => x.program).length} more clamping(s) on a 3-axis machine, each with its own program and zero (said at the top of the program). The holder is assumed Ø${SIDE_HOLDER.holderDia} with the tool ${SIDE_HOLDER.stickOut} mm out for the clearance check.`)
+  }
+  for (const k of ['LATHE', 'VMC'] as const) {
+    if (!steps.some(s => s.kind === k)) continue
+    assumptions.push(...c.control[k].notes)
+    const rec = recorded(shop.setupHistory, c.types[k])
+    assumptions.push(rec.filter(x => x > 0).length >= 5
+      ? `${k === 'LATHE' ? 'Lathe' : 'VMC'} setup time: the median of the shop's ${rec.length} recorded setups on ${c.types[k]} machines.`
+      : `${k === 'LATHE' ? 'Lathe' : 'VMC'} setup time: a standard allowance (clamping and zero, 3 min per tool, 10 min first-off check) — fewer than 5 setups are recorded on ${c.types[k] ?? 'these'} machines.`)
+  }
+  if (steps.length) assumptions.push('Cycle time per piece = the program\'s own time read from its code, plus loading and unloading (0.5 min in a chuck, 1 min in a vice or on the rotary).')
+  const fromModel = made.tolerance?.matched.filter(m => m.from === 'MODEL') ?? []
+  if (fromModel.length) assumptions.push(`The lathe code aims at the middle of the tolerance the 3D model's PMI gives for ${fromModel.map(m => `Ø${m.dia}`).join(', ')} (the drawing gives none for ${fromModel.length > 1 ? 'them' : 'it'}).`)
+  return {
+    revId: found.revId, drawingNo: found.drawingNo, unitNote: made.part.unitNote, steps, warnings: [...made.part.warnings, ...(made.tolerance?.notes ?? []), ...(made.sides?.warnings ?? []), ...(made.sides?.setups ?? []).filter(x => !x.program).flatMap(x => x.refused.map(r => `${x.label}: ${r}`))],
+    assumptions: [...new Set(assumptions)], types: c.types,
+  }
 }
 
 /**
  * The CAM step that belongs to a routing step: the n-th lathe (or mill) step of the routing gets CAM's n-th lathe (or
- * mill) setup. `null` for a step that is not machining here; a person is asked for a model when there is none.
+ * mill) setup, made for the step's own machine type (its control and spindle limit). `null` for a step CAM does not
+ * program (saw, grinder, radial drill, a conventional machine) and for a step beyond the setups CAM made from the model
+ * (finish turning after heat treatment): those are planned the usual way. A person is asked for a model when there is none.
  */
 export async function camStepForOperation(operation: {
   id: string; machineType: string | null; machining: boolean; itemId: string
   siblings: { id: string; machineType: string | null }[]
 }): Promise<{ cam: CamPlan; step: CamStep } | null> {
   if (!operation.machining) return null
-  const cam = await camPlanForItem(operation.itemId)
+  const kinds = await loadMachineKinds()
+  const mine = camKindFor(operation.machineType, kinds.types, kinds.machines)
+  if (!mine) return null
+  const cam = await camPlanForItem(operation.itemId, { types: { [mine]: operation.machineType } })
   if (!cam) {
     throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP, Parasolid, or the NX / SolidWorks / Solid Edge part file) in CAM, or under Engineering → Drawings: the setup and program are made from the model, not guessed.', 422)
   }
-  const kind = (t: string | null) => (/vmc|mill|machining cent|hmc/i.test(t ?? '') ? 'VMC' : 'LATHE') as 'LATHE' | 'VMC'
-  const mine = kind(operation.machineType)
-  const same = operation.siblings.filter(o => kind(o.machineType) === mine)
-  const ofKind = cam.steps.filter(x => x.kind === mine)
-  const step = ofKind[same.findIndex(o => o.id === operation.id)]
-  if (!step) {
-    throw new AppError(`CAM made ${ofKind.length} ${mine === 'VMC' ? 'mill' : 'lathe'} setup(s) from the 3D model; this routing has more ${mine === 'VMC' ? 'mill' : 'lathe'} steps than that. Plan the process again, or remove the extra step.`, 422)
-  }
-  return { cam, step }
+  const same = operation.siblings.filter(o => camKindFor(o.machineType, kinds.types, kinds.machines) === mine)
+  const step = cam.steps.filter(x => x.kind === mine)[same.findIndex(o => o.id === operation.id)]
+  return step ? { cam, step } : null
 }

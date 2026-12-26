@@ -289,7 +289,7 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
           const say = (text: string) => { if (!said.has(text)) { said.add(text); notes.push(`${label}: ${text}`) } }
           const troch = o?.trochoidal && closed && !hand?.walls ? trochoidal(pocket, dia, s.allowance, !!s.conventional, o.helix?.angle ?? 3, s.stepDown) : null
           const loops = troch && 'why' in troch ? (say(`trochoidal path not used, ${troch.why}.`), null) : troch
-          if (loops) say(`trochoidal clearing: ${loops.count} loops of path �${round3(2 * loops.rho)}, climb or conventional as the pocket, step ${round3(0.15 * dia)} mm along the slot.`)
+          if (loops) say(`trochoidal clearing: ${loops.count} loops of path Ø${round3(2 * loops.rho)}, climb or conventional as the pocket, step ${round3(0.15 * dia)} mm along the slot.`)
           const spots = new Map<string, ReturnType<typeof helixSpot>>()
           // Helical entry: the row with the most room first, then outward both ways; each row beside one just cut is reached at depth
           let rowList = path.rows
@@ -435,6 +435,17 @@ function sidePrograms(holes: Hole[], s: MillSettings, name: string, pockets: Poc
         ops.push({ kind: hand.kind, label: `${hand.kind} ${round3(dia)}`, dia, holes: here.filter(h => h.dia === dia).map(h => ({ h, z: h.through ? h.bottom - 2 : h.bottom })) })
       }
       if (here.some(h => !h.through && h.flat === false)) notes.push('A blind hole with a drill point in the model is finished to its full depth: the reamer or bar must clear the point.')
+    }
+    if (!hand) {
+      // The 90° chamfers and countersinks the model has at the holes' drilled ends, after drilling and before tapping
+      const sunk = here.filter(h => h.csink && Math.abs(h.csink.angle - 90) <= 1 && h.csink.dia > h.dia + 0.01)
+      const reachable = sunk.filter(open)
+      if (reachable.length < sunk.length) notes.push(`${sunk.length - reachable.length} countersink(s) are not cut: their face is not open yet in this program.`)
+      if (reachable.length) {
+        const big = Math.max(...reachable.map(h => h.csink!.dia))
+        ops.push({ kind: 'CSINK', label: 'COUNTERSINK 90 DEG', dia: big, holes: reachable.map(h => ({ h, z: round3(h.top - (h.csink!.dia - h.dia) / 2) })) })
+        notes.push(`Countersinks: a 90° countersink bigger than Ø${round3(big)}, to the depth of each one's diameter in the model.`)
+      }
     }
     if (hand?.kind === 'CSINK') {
       const cs = hand.csDia ?? 0
