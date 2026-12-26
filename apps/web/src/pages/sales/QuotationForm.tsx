@@ -9,6 +9,7 @@ import { useForm, Controller } from 'react-hook-form'
 import { AlertTriangle, FileText, Plus } from 'lucide-react'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormField } from '@/components/shared/FormField'
+import { InfoHint } from '@/components/shared/InfoHint'
 import { FormSection, FormSectionPart, LinesHeader } from '@/components/shared/FormSection'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { SectionToggle } from '@/components/shared/SectionToggle'
@@ -134,13 +135,13 @@ export default function QuotationForm() {
                 render={({ field }) => <CustomerCombobox value={field.value} onChange={field.onChange} placeholder="Search customer..." addNew />}
               />
             </FormField>
-            <FormField label="Valid until" hint={`Blank = ${settings?.quoteValidityDays ?? 30} days from today`}>
+            <FormField label="Valid until" labelAside={<InfoHint className="-my-px self-center" text={`Blank = ${settings?.quoteValidityDays ?? 30} days from today`} />}>
               <DateInput {...register('validUntil')} />
             </FormField>
-            <FormField label="Margin %" hint="For every line; a line can change it">
+            <FormField label="Margin %" labelAside={<InfoHint className="-my-px self-center" text="For every line; a line can change it" />}>
               <Input {...register('marginPct')} type="number" step="0.1" min="0" max="100" placeholder={defaultMargin} className="text-right tabular-nums" />
             </FormField>
-            <FormField label="Packing & forwarding %" hint="For every line; a line can change it">
+            <FormField label="Packing %" labelAside={<InfoHint className="-my-px self-center" text="Packing & forwarding, for every line; a line can change it" />}>
               <Input {...register('packingPct')} type="number" step="0.1" min="0" max="50" placeholder={defaultPacking} className="text-right tabular-nums" />
             </FormField>
           </FormSectionPart>
