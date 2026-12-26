@@ -22,7 +22,9 @@ articles that apply before each task, and check your work against its
    (never hex). Before any frontend change read [`docs/ui-guide.md`](docs/ui-guide.md) and, for lists,
    [`docs/data-tables.md`](docs/data-tables.md) (edit pencil `onEdit`, dropdowns, reload behaviour). Use only
    props and components that exist in the code: check the file, do not guess.
-7. **Never test against production or Aiven.** Use a throwaway Postgres; clean up test data and files.
+7. **Never test with a real company's data.** On the live server, test only inside a test company made for it (code
+   starting `test`, name starting `TEST –`), with made-up data; never read, change or copy a real company's data or
+   files to test. Automated test suites run against a throwaway database (never Aiven). Clean up test data and files.
 8. **Report honestly** what you ran and what you did not.
 
 ## Commands

@@ -420,8 +420,14 @@ cd apps/web && bun x tsc --noEmit -p . && bun x eslint src && bun test && bun x 
 - A change to sign-in, sessions, tenancy, uploads, sockets or the operator panel **MUST** be exercised end to end:
   real API + real web app against a **throwaway** Postgres, through the browser, including the failure paths
   (wrong company, suspended company, disabled feature, read-only plan).
-- **MUST NOT** run tests, seeds or experiments against a production or shared hosted database (server, Aiven).
-  Use a throwaway cluster; delete test data and test files afterwards.
+- **MUST NOT** test with a real company's data: no tests, seeds or experiments that read, change or copy the
+  data or files of a company that uses the product (on the live server, on Aiven, in a backup).
+- **MAY** test on the live server inside a **test company** made for it from the super admin panel: code starting
+  `test`, name starting `TEST –`, filled with made-up items, drawings and models only (never copied from a real
+  company). Nothing in it may reach real people (no e-mail or WhatsApp to real customers, vendors or staff).
+  Delete what was made when the check is done, or suspend the test company.
+- Automated test suites (`bun test`) run against a throwaway cluster or a database that never connects (the CI
+  settings), never against the server or Aiven.
 
 ### 13.4 Honesty
 
@@ -497,6 +503,6 @@ A change is done only when **every** line below is true (or marked not applicabl
       keyboard-accessible.
 - [ ] No secrets, debug logs, dead code or `any` added.
 - [ ] Typecheck, lint, tests and build pass (Article 13.1); new logic has tests; tenancy / auth / operator changes
-      checked end to end on a throwaway database.
+      checked end to end on a throwaway database or in a test company on the live server (Article 13.3).
 - [ ] Documentation and `.env.example` updated.
 - [ ] Commit message explains the change; nothing unrelated is included.

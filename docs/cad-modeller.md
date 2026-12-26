@@ -131,7 +131,7 @@ a drag ignored, a face picked, and the fillet and boss built from those picks ma
 ## Not done / limits
 - **Not run against a database.** The kernel worker, the 3D view, picking, the drawing dialog and the weight panel ran in
   headless Chrome on test pages; the full screen with a real login, saving to the server and migration 0133 were not
-  exercised locally (no local Postgres, and never test on production).
+  exercised locally (no local Postgres), nor yet in a test company on the live server.
 - Drawings have no section views, detail views, tolerances on individual dimensions, surface-finish or GD&T symbols, bills of
   material or balloons; dimensions are the overall size and the hole positions and diameters only (no slots, steps or chamfers
   yet). The sheet is a standard one, not a user template.
