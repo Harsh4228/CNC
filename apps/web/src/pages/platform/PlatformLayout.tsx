@@ -34,7 +34,7 @@ export default function PlatformLayout() {
   return (
     <div className="min-h-dvh bg-muted/30">
       <header className="sticky top-0 z-20 border-b bg-card">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
+        <div className="flex h-14 items-center gap-4 px-4 md:px-6">
           <div className="flex items-center gap-2 font-semibold">
             <ShieldCheck className="h-5 w-5 text-primary" />
             <span className="hidden sm:inline">{platformName} · Super admin</span>
@@ -65,7 +65,8 @@ export default function PlatformLayout() {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl p-4 md:p-6">
+      {/* Full width on big monitors, like the company app */}
+      <main className="p-4 md:p-6">
         <Outlet />
       </main>
     </div>

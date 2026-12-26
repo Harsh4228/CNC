@@ -6,7 +6,8 @@ Read with `CONSTITUTION.md` (UI rules). Components live in `apps/web/src/compone
 - **Spacing**: 4 / 8 px steps only (`1, 2, 3, 4, 5, 6, 8`). Between sections `space-y-5` or `gap-5`; inside cards `p-5`; between a label and its control `space-y-1`.
 - **Type**: page title `text-xl font-semibold` (PageHeader only) - section title `text-base font-semibold` (SectionCard) - body `text-sm` - caption `text-xs text-muted-foreground`. Do not use sizes below 12 px for anything a person must read.
 - **Colour**: one accent (navy `primary`) plus neutrals. Status colours (green success, amber warning, red danger, blue info) only for state, never decoration. Use `Badge` variants or `StatusBadge`.
-- **Width**: pages sit inside a 1600 px centred column (AppLayout). Do not add your own `max-w` wider than that.
+- **Width**: pages use the full width beside the sidebar on every screen size (AppLayout has no centred column). Do not
+  cap a whole page with `max-w`; only a form or a block of reading text may be narrower (`max-w-3xl` …) to stay readable.
 
 ## Colours and surfaces (theme tokens in `apps/web/src/index.css`)
 - The page canvas is a soft blue-grey (`--page`, used by `AppLayout` as `bg-[hsl(var(--page))]`); content sits on
