@@ -385,14 +385,34 @@ steps from CAM, with settings taken from the shop's own data (`routeShop.ts` rul
 | Setup time | the median of 5 or more recorded setups (job cards) on that machine type | an allowance: 15 / 20 / 30 min + 3 min per tool + 10 min first-off |
 | Cycle time | the program's own time read from its code with the machine's limits, plus loading (0.5 min chuck, 1 min vice / rotary) | — |
 
-The AI is told each setup, its machine type and what it makes (diameters, bores, holes, threads), and plans the rest
-around them. Joining the two (`engineering/flow/camMerge.ts`): only lathe-type and machining-centre-type steps are
-replaced, in place (the n-th lathe step becomes CAM's n-th lathe setup, so a step after heat treatment stays after it);
-sawing, grinding, radial drilling, outside work and inspection stay as planned. A planned step beyond CAM's setups is
-kept with a note; a CAM setup the plan lacks goes after the plan's last step of its kind. Each diameter, bore, hole and
-thread dimension moves to the setup whose program makes it, unless the plan gave it to a non-CAM step (a ground size
-stays with the grinder). When the AI chose another machine type of the same kind, CAM is run again for that type. The
-saved program keeps its control (Fanuc, Siemens, Haas, Mitsubishi, Heidenhain ISO; Heidenhain ISO is saved as `.i`).
+The AI is told each setup by number, with its program, machine type, time and what it makes (diameters, bores, holes,
+threads), and plans the rest around them. **The engineer's instructions come first** (the instruction box of "Re-plan
+with AI" and "Plan again"). Joining the two (`engineering/flow/camMerge.ts`):
+
+- Only lathe-type and machining-centre-type steps are replaced; sawing, grinding, radial drilling, outside work and
+  inspection stay as planned, in the plan's order (a step after heat treatment stays after it).
+- The AI names the CAM setup each step runs (`camSetup`); that step then keeps the plan's name and operation-master
+  entry. A step without a number gets CAM's next unused setup of its kind in order, with CAM's name.
+- A setup the instructions send elsewhere ("VMC drilling at VM Industries", "turn complete in one setup", "drill on the
+  radial drill") stays out of the plan when the AI says why (`camSetupsLeftOut`, or that setup named on the step that
+  does the work); the plan says which setup is out and what it would have made. A setup left out without a reason is
+  put back, with a note on how to keep it out. A radial-hole clamping the plan left out goes next to its other radial
+  clamping (one per hole direction).
+- What the plan knew stays on a replaced step: fixture, coolant, finish, checks, the operator's instructions (CAM's
+  program notes are added), and the tool-master tools it chose for the same tools (same type; drills, taps, reamers and
+  end mills also the same size), so confirming does not add CAM's tools to the tool master again.
+- Values the engineer gives are kept (`fromInstructions`): setup and cycle time over the program's estimate; cutting
+  data goes into the program itself — CAM is run again with it (a lathe step's speed and feed; a VMC step's drill, tap
+  and mill speeds), a value no program takes is said and not used. "4th axis" or "side clampings" for a turned part's
+  radial holes (`radialHoles`) and another machine type of the same kind also make CAM run again; the AI's setup
+  numbers move onto that run by each setup's key (T1, T2, VA, VB, VR, C1 …, the end of its program number).
+- Each diameter, bore, hole and thread dimension moves to the setup whose program makes it, unless the plan gave it to a
+  non-CAM step (a ground size stays with the grinder) or the instructions placed it (`fixedDimensionRefs`).
+- "Plan again" sends the plan under review back with each step's CAM program and the values the engineer set; CAM is
+  made the way that plan has it (its machine types, its radial holes, its cutting data), and times or lathe cutting
+  data that differ from what CAM makes (edited in the review or on the saved routing) are kept as the engineer's.
+
+The saved program keeps its control (Fanuc, Siemens, Haas, Mitsubishi, Heidenhain ISO; Heidenhain ISO is saved as `.i`).
 
 On a 3-axis shop the sides of the part get their own clampings (`indexed.ts` → `reclampSetups`): a block's side holes
 and closed side pockets, one clamping per side (zero at the left front top corner, setup A's top to the back, holder
@@ -400,7 +420,10 @@ and closed side pockets, one clamping per side (zero at the left front top corne
 no 4th axis, one V-block clamping per angle (X0 end A, Y0 the axis, Z0 the top of the largest diameter). Holes at other
 angles need an angle plate or a 5-axis machine: counted, not made.
 
-"Generate NC code" on a machining step also takes the code from the model, made for that step's machine type. Without a
+"Generate NC code" and the setup plan of a machining step also take the setup from the model: the one whose program
+number the step carries (so a routing that left setups out or makes the radial holes the other way gets the right one;
+a step without one gets CAM's n-th setup of its kind), made for that step's machine type and with the step's own cutting
+data (its speed and feed, its tools' speeds) — change them on the step and generate again. Without a
 model the planner asks for one; "Plan without a model" gives the old AI estimate with no code. Not proven on a real
 routing against a shop's own: check the first plans against a proven job.
 

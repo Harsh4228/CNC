@@ -10,6 +10,9 @@ export const MACHINE_TYPES = [
   'DRILLING', 'TAPPING', 'GRINDING', 'EDM', 'WIRE_CUT', 'SAWING', 'WELDING', 'INSPECTION', 'OTHER',
 ] as const
 export const OPERATION_TYPES = ['MACHINING', 'INSPECTION', 'QUALITY_CHECK', 'EXTERNAL', 'DEBURRING', 'ASSEMBLY'] as const
+/** Values of a step the engineer's instructions give explicitly: they are kept instead of the program's */
+export const FROM_INSTRUCTIONS = ['SETUP_TIME', 'CYCLE_TIME', 'CUTTING_DATA'] as const
+export const RADIAL_METHODS = ['ROTARY', 'SIDE_CLAMPINGS'] as const
 export const TOOL_TYPES = [
   'TURNING_INSERT', 'GROOVING', 'THREADING', 'BORING_BAR', 'DRILL', 'CENTER_DRILL', 'REAMER', 'TAP', 'END_MILL',
   'FACE_MILL', 'BALL_NOSE', 'CHAMFER_MILL', 'SLOT_MILL', 'DEBURR', 'SAW_BLADE', 'GRINDING_WHEEL', 'OTHER',
@@ -56,6 +59,9 @@ const plannedOperationZ = z.object({
   tools: z.array(plannedToolZ),
   workInstructions: z.string(),
   reasoning: z.string(),
+  /** The CAM setup (number in MACHINING FROM THE 3D MODEL) this step runs; null when there is none or it runs none */
+  camSetup: z.number().int().nullable(),
+  fromInstructions: z.array(z.enum(FROM_INSTRUCTIONS)),
 })
 
 const processPlanZ = z.object({
@@ -63,6 +69,12 @@ const processPlanZ = z.object({
   rawMaterial: z.string(),
   operations: z.array(plannedOperationZ),
   assumptions: z.array(z.string()),
+  /** CAM setups the engineer's instructions take out of the plan, and why */
+  camSetupsLeftOut: z.array(z.object({ setup: z.number().int(), reason: z.string() })),
+  /** How the radial holes are made, when the engineer says so */
+  radialHoles: z.enum(RADIAL_METHODS).nullable(),
+  /** Dimension refs the engineer's instructions place on a particular step (never moved to another one) */
+  fixedDimensionRefs: z.array(z.string()),
 })
 
 export type PlannedOperation = z.infer<typeof plannedOperationZ>
@@ -107,8 +119,13 @@ const processPlanJsonSchema = (machineTypes: readonly string[]) => S.obj({
     })),
     workInstructions: S.str,
     reasoning: S.str,
+    camSetup: S.nint,
+    fromInstructions: S.arr(S.enum(FROM_INSTRUCTIONS)),
   })),
   assumptions: S.strArr,
+  camSetupsLeftOut: S.arr(S.obj({ setup: S.int, reason: S.str })),
+  radialHoles: { anyOf: [S.enum(RADIAL_METHODS), { type: 'null' }] },
+  fixedDimensionRefs: S.strArr,
 })
 
 const PLANNING_SYSTEM = `You are a senior CNC process-planning engineer. You turn a customer drawing into the routing a job shop will actually run: the sequence of operations (each one machine setup), what each achieves, how long it takes, and how it is checked.
@@ -136,7 +153,11 @@ Rules:
 - workInstructions: numbered step-by-step instructions an operator can follow at the machine: clamping/datum, sequence of cuts, in-process checks with the gauge to use, deburr and handling notes.
 - reasoning: one or two sentences on why this grouping and machine.
 - assumptions: anything you had to assume (stock size, batch size, missing tolerances).
-- When the engineer gives instructions, follow them: they know the shop, the customer and the vendors. When they list the steps (Op 1, Op 2 … or one step per line), the plan has EXACTLY those steps in that order — none dropped, merged or added; a step with no matching OPERATION MASTER entry gets existingOperationCode null and operationName as the engineer wrote it (a master entry is created). Where they disagree with the drawing, the drawing wins and you say so in assumptions. When an earlier plan is given, improve that plan: change what the instructions ask for and keep the rest unless it is wrong.`
+- When the engineer gives instructions, follow them: they know the shop, the customer and the vendors. They come before every default in these rules and before CAM's setups. When they list the steps (Op 1, Op 2 … or one step per line), the plan has EXACTLY those steps in that order — none dropped, merged or added; a step with no matching OPERATION MASTER entry gets existingOperationCode null and operationName as the engineer wrote it (a master entry is created). Where they disagree with the drawing, the drawing wins and you say so in assumptions. When an earlier plan is given, improve that plan: change what the instructions ask for and keep the rest unless it is wrong.
+- fromInstructions: the values of this step the engineer's instructions give explicitly — SETUP_TIME, CYCLE_TIME, CUTTING_DATA (cutting speed / feed of the step or of its tools) — and the step then carries exactly those values; also the values an EARLIER PLAN marks "set by the engineer" that you keep. [] otherwise.
+- fixedDimensionRefs: the dimension refs the engineer's instructions (or the earlier plan's "set by the engineer") put on a particular step; [] otherwise.
+- When the input has MACHINING FROM THE 3D MODEL, CAM has made numbered setups with their code. camSetup: on each in-house machining step, the number of the CAM setup it runs; each number on one step only; null on every other step and on a machining step that runs none of them (for example finish turning after heat treatment). Without instructions about the machining, plan one step per CAM setup in its order. With instructions, follow them: a step that runs a CAM setup on another machine type of the same kind (a turning center instead of a VTL) keeps that setup's number. A CAM setup whose work the instructions send elsewhere (outside to a vendor, a radial drill, a conventional machine, another step) is not planned as its own step: list it in camSetupsLeftOut with the reason in the engineer's words, and when one step of the plan does that work, also set camSetup on that step to its number. Leaving a CAM setup out without listing it puts it back. When the instructions want a different split of the machining than CAM's setups, map each step to the CAM setup closest to it and say the difference in assumptions. Without MACHINING FROM THE 3D MODEL: camSetup null, camSetupsLeftOut [].
+- radialHoles: ROTARY (4th axis) or SIDE_CLAMPINGS (one 3-axis clamping per hole direction) only when the engineer says how radial holes are made; null otherwise.`
 
 /** A reviewed, resolved drawing dimension as stored in drawing_dimensions. */
 export interface ProcessDimension {

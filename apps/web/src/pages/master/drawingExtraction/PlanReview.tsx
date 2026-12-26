@@ -40,7 +40,11 @@ export type PlanOp = {
   reasoning: string
   /** Code made by CAM from the 3D model: saved as this step's draft NC program when the routing is created */
   camProgram?: { ref: string; code: string; controller: 'FANUC' | 'SIEMENS' | 'HAAS' | 'MITSUBISHI' | 'HEIDENHAIN'; minutes: number }
+  /** Values the engineer gave (instructions or edits): kept over the program's, also when planned again */
+  fromInstructions?: Array<'SETUP_TIME' | 'CYCLE_TIME' | 'CUTTING_DATA'>
 }
+
+const KEPT_NAME = { SETUP_TIME: 'setup time', CYCLE_TIME: 'cycle time', CUTTING_DATA: 'cutting data' } as const
 export type Plan = {
   summary: string
   rawMaterial: string
@@ -114,6 +118,11 @@ export function PlanReview({ plan, onChange }: { plan: Plan; onChange: (ops: Pla
               <p className="px-2 pb-1 text-xs text-emerald-700">
                 Made from the 3D model: program {op.camProgram.ref} ({CONTROL_NAME[op.camProgram.controller]}, {op.camProgram.code.split('\n').length} lines),
                 program time {op.camProgram.minutes} min, read from the code. It is saved as a draft NC program when you confirm.
+              </p>
+            )}
+            {!!op.fromInstructions?.length && (
+              <p className="px-2 pb-1 text-xs text-muted-foreground">
+                As you gave it: {op.fromInstructions.map(f => KEPT_NAME[f]).join(', ')}.
               </p>
             )}
             <div className="flex flex-wrap items-center gap-1 px-2 pb-2">

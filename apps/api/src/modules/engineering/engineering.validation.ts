@@ -436,6 +436,11 @@ export const planProcessRequestSchema = z.object({
     cycleTimeMin: z.number().finite().min(0).nullable().optional(),
     balloons: z.array(z.string().max(30)).max(500).optional(),
     tools: z.array(z.string().max(300)).max(60).optional(),
+    // The CAM program the step runs, and the values the engineer gave (kept when planned again)
+    camProgramRef: z.string().trim().max(100).nullable().optional(),
+    fromInstructions: z.array(z.enum(['SETUP_TIME', 'CYCLE_TIME', 'CUTTING_DATA'])).max(3).optional(),
+    cuttingSpeedMmin: z.number().finite().min(0).max(100_000).nullable().optional(),
+    feedMmRev: z.number().finite().min(0).max(1000).nullable().optional(),
   })).max(60).optional(),
 })
 

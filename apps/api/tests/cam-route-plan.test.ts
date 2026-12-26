@@ -210,7 +210,7 @@ describe('what each lathe setup makes', () => {
 /* ── Joining the plan and CAM ─────────────────────────────────────────────────────────────────── */
 
 const camStep = (kind: 'LATHE' | 'VMC', name: string, makes: Partial<CamStep['makes']>, machineType = kind === 'LATHE' ? 'TURNING_CENTER' : 'VMC'): CamStep => ({
-  kind, name, machineType,
+  kind, key: name, radial: false, name, machineType,
   program: { ref: name, code: '%\nM30\n%', controller: 'FANUC', minutes: 4 },
   cycle: { programMin: 4, handlingMin: 0.5, totalMin: 4.5 },
   cutting: { vc: 180, feed: 0.28 }, tools: [], notes: [], setupTimeMin: 40,
@@ -218,7 +218,7 @@ const camStep = (kind: 'LATHE' | 'VMC', name: string, makes: Partial<CamStep['ma
   setup: {} as CamStep['setup'],
 })
 const camPlan = (steps: CamStep[], vmcType: string | null = 'VMC'): CamPlan => ({
-  revId: 'r', drawingNo: 'D-1', unitNote: '', steps, warnings: [], assumptions: [], types: { LATHE: 'TURNING_CENTER', VMC: vmcType },
+  revId: 'r', drawingNo: 'D-1', unitNote: '', steps, warnings: [], assumptions: [], types: { LATHE: 'TURNING_CENTER', VMC: vmcType }, radial: null,
 })
 const op = (sequence: number, operationName: string, machineType: string, dimensionIds: string[] = [], over: Partial<PlannedStep> = {}): PlannedStep => ({
   sequence, operationName, operationType: 'MACHINING', machineType, isExternal: false, dimensionIds,
@@ -299,11 +299,13 @@ describe('joining the AI plan with CAM\'s setups', () => {
     expect(makersOf(dim('x', 'RADIUS', '30'), cam.steps)).toEqual([0])
   })
 
-  test('the AI is told one step per setup, on its machine type, with what each makes', () => {
+  test('the AI is told the numbered setups, their programs and what each makes; the engineer\'s instructions come first', () => {
     const text = camSummaryText(cam)
-    expect(text).toContain('Plan exactly one step for each')
-    expect(text).toContain('- Setup 1: CNC turning – setup 1 (end A) on TURNING_CENTER')
+    expect(text).toContain('Without engineer instructions about the machining, plan one step per CAM setup')
+    expect(text).toContain('The engineer\'s instructions about setups, machines and outside work come first')
+    expect(text).toContain('- CAM setup 1 (program CNC turning – setup 1 (end A)): CNC turning – setup 1 (end A) on TURNING_CENTER')
     expect(text).toContain('turns Ø60, Ø100')
     expect(text).toContain('threads inside M8')
+    expect(text).not.toContain('RADIAL HOLES')
   })
 })

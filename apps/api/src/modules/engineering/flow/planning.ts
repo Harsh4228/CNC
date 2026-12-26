@@ -7,10 +7,13 @@ import { drawings, drawingRevisions, drawingExtractions, drawingDimensions, item
 import { AppError } from '@/middleware/errorHandler'
 import { isAiConfigured, isAiReadableDrawing, planProcess, generateNcCode, generateSetupPlan, ensureNcPlaceholders, type SetupPlan } from '@/services/ai.service'
 import { addNcVersion } from '../ncProgramVersions'
-import { camPlanForItem, camStepForOperation } from '@/modules/cam/cam.plan'
+import { camPlanForItem, camStepForOperation, type CamChoices } from '@/modules/cam/cam.plan'
 import { loadMachineKinds } from '@/modules/cam/routeShop.service'
-import { camKindFor, type CamKind } from '@/modules/cam/routeShop'
-import { camSummaryText, mergeCamSteps, type CamOperation } from './camMerge'
+import { camKindFor } from '@/modules/cam/routeShop'
+import {
+  camSummaryText, choicesDiffer, choicesFromOps, choicesFromPlan, markEngineerValues, mergeCamSteps, remapCamSetups,
+  type CamOperation, type FromInstruction,
+} from './camMerge'
 import { type MachineRow, assertPlanSource, balloonOrder, controllerFor, dimensionColumns, itemModelSummary, loadRevision, machineForAi, machineInfoColumns } from './shared'
 
 // ─── 2. PROCESS PLAN ───────────────────────────────────────────────────────
@@ -19,13 +22,23 @@ import { type MachineRow, assertPlanSource, balloonOrder, controllerFor, dimensi
 export interface PreviousStep {
   sequence: number; operationName: string; machineType?: string | null; isExternal?: boolean; vendorCode?: string | null
   setupTimeMin?: number | null; cycleTimeMin?: number | null; balloons?: string[]; tools?: string[]
+  /** The CAM program the step runs (its number ends with the setup's key: T1, VA, VR, C1 …) */
+  camProgramRef?: string | null
+  /** Values the engineer gave (instructions or edits): kept when planned again */
+  fromInstructions?: FromInstruction[]
+  cuttingSpeedMmin?: number | null; feedMmRev?: number | null
 }
+
+const VALUE_NAME: Record<FromInstruction, string> = { SETUP_TIME: 'setup time', CYCLE_TIME: 'cycle time', CUTTING_DATA: 'cutting data' }
 
 /** The earlier plan as the AI reads it */
 export const previousPlanText = (steps: PreviousStep[]) => [...steps].sort((a, b) => a.sequence - b.sequence).map(s => [
   `- Step ${s.sequence}: ${s.operationName}`,
   s.isExternal ? ` [OUTSIDE${s.vendorCode ? `, vendor ${s.vendorCode}` : ''}]` : s.machineType ? ` [${s.machineType}]` : '',
+  s.camProgramRef ? `; runs CAM program ${s.camProgramRef}` : '',
   s.setupTimeMin || s.cycleTimeMin ? `; setup ${s.setupTimeMin ?? 0} min, cycle ${s.cycleTimeMin ?? 0} min` : '',
+  s.cuttingSpeedMmin || s.feedMmRev ? `; cutting ${[s.cuttingSpeedMmin && `Vc ${s.cuttingSpeedMmin} m/min`, s.feedMmRev && `feed ${s.feedMmRev} mm/rev`].filter(Boolean).join(', ')}` : '',
+  s.fromInstructions?.length ? `; set by the engineer: ${s.fromInstructions.map(f => VALUE_NAME[f]).join(', ')}` : '',
   s.balloons?.length ? `; makes balloons ${s.balloons.join(', ')}` : '; no drawing dimensions',
   s.tools?.length ? `; tools: ${s.tools.join(' | ')}` : '',
 ].join('')).join('\n')
@@ -38,6 +51,7 @@ const savedRouting = async (itemId: string): Promise<PreviousStep[] | null> => {
   const steps = await db.select({
     id: routingOperations.id, sequence: routingOperations.sequence, name: operations.name, machineType: routingOperations.machineType,
     isExternal: routingOperations.isExternal, vendorCode: vendors.code, setup: routingOperations.setupTimeMin, cycle: routingOperations.cycleTimeMin,
+    programRef: routingOperations.ncProgramRef, vc: routingOperations.cuttingSpeedMmin, feed: routingOperations.feedMmRev,
   }).from(routingOperations)
     .leftJoin(operations, eq(routingOperations.operationId, operations.id))
     .leftJoin(vendors, eq(routingOperations.vendorId, vendors.id))
@@ -54,7 +68,7 @@ const savedRouting = async (itemId: string): Promise<PreviousStep[] | null> => {
   const num = (v: string | null) => (v == null ? null : Number(v))
   return steps.map(s => ({
     sequence: s.sequence, operationName: s.name ?? 'Step', machineType: s.machineType, isExternal: s.isExternal, vendorCode: s.vendorCode,
-    setupTimeMin: num(s.setup), cycleTimeMin: num(s.cycle),
+    setupTimeMin: num(s.setup), cycleTimeMin: num(s.cycle), camProgramRef: s.programRef, cuttingSpeedMmin: num(s.vc), feedMmRev: num(s.feed),
     balloons: dims.filter(d => d.op === s.id).map(d => (d.balloon ? `#${d.balloon}` : d.name)),
     tools: stepTools.filter(t => t.op === s.id).map(t => [t.pos, t.tool, t.insert && `+ ${t.insert}`, t.life && `(${t.life} pcs${t.insert ? '/edge' : ''})`].filter(Boolean).join(' ')),
   }))
@@ -79,13 +93,20 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
     db.select({ code: vendors.code, name: vendors.name, vendorType: vendors.vendorType })
       .from(vendors).where(eq(vendors.isActive, true)).orderBy(asc(vendors.code)),
   ])
-  // The machining steps come from the item's 3D model (CAM): its code, tools and times are the steps' own
-  let cam = rev.itemId ? await camPlanForItem(rev.itemId) : null
+  const kinds = rev.itemId ? await loadMachineKinds() : null
+  const kindOf = (type: string | null | undefined) => (kinds ? camKindFor(type, kinds.types, kinds.machines) : null)
+  // The plan being improved: the one under review, else the routing saved for the item
+  const earlier = opts.previousPlan?.length ? opts.previousPlan : rev.itemId ? await savedRouting(rev.itemId) : null
+  // The machining steps come from the item's 3D model (CAM): its code, tools and times are the steps' own. CAM is made the
+  // way the plan being improved has it (its machine types, its radial holes, the cutting data the engineer gave), so the
+  // AI sees the setups that plan runs.
+  const before: CamChoices = earlier ? { ...choicesFromPlan(earlier, kindOf), cuttingSource: 'as the engineer asked' } : {}
+  let cam = rev.itemId ? await camPlanForItem(rev.itemId, before) : null
   if (!cam && !opts.withoutModel) {
     throw new AppError('This item has no 3D model yet. Upload its 3D model (STEP, Parasolid, or the NX / SolidWorks / Solid Edge part file) in CAM, or under Engineering → Drawings, then plan again: the setups, code and times are made from the model.', 422)
   }
-  // The plan being improved: the one under review, else the routing saved for the item
-  const previous = opts.previousPlan?.length ? opts.previousPlan : rev.itemId ? await savedRouting(rev.itemId) : null
+  // Times and cutting data a person changed on that plan stay theirs
+  const previous = earlier && cam ? markEngineerValues(earlier, cam) : earlier
 
   const refs = dims.map((d, i) => ({ ref: `D${i + 1}`, dim: d }))
   const byRef = new Map(refs.map(r => [r.ref, r.dim]))
@@ -138,17 +159,21 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
   let planned: ((typeof ops)[number] | CamOperation)[] = ops
   let mergeNotes: string[] = []
   if (cam && rev.itemId) {
-    const kinds = await loadMachineKinds()
-    const kindOf = (type: string) => camKindFor(type, kinds.types, kinds.machines)
-    // The plan put CAM's setups on another machine type of the same kind (the engineer asked for it): the code and
-    // limits are made for that type
-    const chosen: Partial<Record<CamKind, string>> = {}
-    for (const k of ['LATHE', 'VMC'] as const) {
-      const first = ops.find(o => o.operationType === 'MACHINING' && !o.isExternal && kindOf(o.machineType) === k)
-      if (first && first.machineType !== cam.types[k]) chosen[k] = first.machineType
+    // What the plan asks of CAM (from the engineer's instructions): another machine type of the same kind, the radial
+    // holes the other way, the cutting data they gave. The code, limits and times are then made that way, and the
+    // AI's setup numbers are moved onto that run.
+    let mapped = ops
+    let leftOut = plan.camSetupsLeftOut
+    const want = choicesFromOps(ops, cam, kindOf, plan.radialHoles ?? before.radial ?? null)
+    if (choicesDiffer(cam, want, before)) {
+      const again = await camPlanForItem(rev.itemId, { types: { ...before.types, ...want.types }, radial: want.radial, cutting: want.cutting, cuttingSource: 'as the engineer asked' })
+      if (again) {
+        ;({ ops: mapped, leftOut } = remapCamSetups(ops, leftOut, cam, again))
+        cam = again
+      }
     }
-    if (Object.keys(chosen).length) cam = (await camPlanForItem(rev.itemId, { types: chosen })) ?? cam
-    const merged = mergeCamSteps(ops, cam, kindOf, dims)
+    const fixed = new Set(plan.fixedDimensionRefs.flatMap(r => { const d = byRef.get(r.trim().toUpperCase()); return d ? [d.id] : [] }))
+    const merged = mergeCamSteps(mapped, cam, kindOf, dims, { leftOut, fixed })
     planned = merged.operations
     mergeNotes = merged.notes
   }
@@ -156,9 +181,10 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
   const unassigned = refs.filter(r => !placed.has(r.dim.id))
   // The engineer listed the steps ("Op 1: …", "Step 2 – …"): say so when the plan has a different number
   const listed = (opts.instructions ?? '').split(/\r?\n/).filter(l => /^\s*[-*•]?\s*(op(eration)?|step|setup)\s*\.?\s*\d+\s*[:.)–-]/i.test(l)).length
-  const countWarning = listed && listed !== ops.length
-    ? [`You listed ${listed} steps; this plan has ${ops.length}. Check which one is ${ops.length < listed ? 'missing' : 'extra'} and tell the AI again, or fix it here.`]
+  const countWarning = listed && listed !== planned.length
+    ? [`You listed ${listed} steps; this plan has ${planned.length}. Check which one is ${planned.length < listed ? 'missing' : 'extra'} and tell the AI again, or fix it here.`]
     : []
+  const fromModel = planned.filter(o => 'camProgram' in o).length
 
   return {
     revisionId,
@@ -172,7 +198,7 @@ export const planProcessForRevision = async (revisionId: string, opts: { instruc
       ...countWarning,
       ...plan.assumptions,
       ...(cam ? [
-        `Machining setups, code and times are made from the 3D model (${cam.drawingNo}) by CAM: ${cam.steps.length} setup(s). Check each program against the drawing and prove it out before release.`,
+        `Machining setups, code and times are made from the 3D model (${cam.drawingNo}) by CAM: ${fromModel} of its ${cam.steps.length} setup(s) are in this plan. Check each program against the drawing and prove it out before release.`,
         ...mergeNotes,
         ...cam.assumptions,
         ...cam.warnings,
@@ -196,6 +222,7 @@ const camCodeForOperation = async (routingOperationId: string) => {
   const [op] = await db.select({
     id: routingOperations.id, routingId: routingOperations.routingId, sequence: routingOperations.sequence, machineType: routingOperations.machineType,
     isExternal: routingOperations.isExternal, operationType: operations.operationType, itemId: itemRoutings.itemId, itemCode: items.code,
+    programRef: routingOperations.ncProgramRef, vc: routingOperations.cuttingSpeedMmin, feed: routingOperations.feedMmRev,
   }).from(routingOperations)
     .innerJoin(itemRoutings, eq(routingOperations.routingId, itemRoutings.id))
     .innerJoin(items, eq(itemRoutings.itemId, items.id))
@@ -206,7 +233,10 @@ const camCodeForOperation = async (routingOperationId: string) => {
     .from(routingOperations).leftJoin(operations, eq(routingOperations.operationId, operations.id))
     .where(and(eq(routingOperations.routingId, op.routingId), eq(routingOperations.isExternal, false), eq(operations.operationType, 'MACHINING')))
     .orderBy(asc(routingOperations.sequence))
-  const made = await camStepForOperation({ id: op.id, machineType: op.machineType, machining: true, itemId: op.itemId, siblings })
+  const made = await camStepForOperation({
+    id: op.id, machineType: op.machineType, machining: true, itemId: op.itemId, siblings, programRef: op.programRef,
+    cutting: await stepCutting(op.id, op.vc, op.feed),
+  })
   if (!made) return null
   const { cam, step } = made
   return {
@@ -216,6 +246,15 @@ const camCodeForOperation = async (routingOperationId: string) => {
     warnings: ['Made by CAM from the 3D model. Simulate and prove it out before release.', ...cam.warnings],
     programRef: step.program.ref, machineId: null, machineName: null, operationId: routingOperationId, dimensionCount: 0,
   }
+}
+
+/** A routing step's own cutting data (speed, feed and its tools' speeds) — the CAM program is made with it */
+const stepCutting = async (routingOperationId: string, vc: string | null, feed: string | null) => {
+  const rows = await db.select({ toolType: tools.toolType, speed: operationTools.cuttingSpeedMmin })
+    .from(operationTools).innerJoin(tools, eq(operationTools.toolId, tools.id))
+    .where(eq(operationTools.routingOperationId, routingOperationId)).orderBy(asc(operationTools.toolPosition))
+  const n = (v: string | null) => (v == null ? null : Number(v))
+  return { cuttingSpeedMmin: n(vc), feedMmRev: n(feed), tools: rows.map(r => ({ toolType: String(r.toolType ?? ''), cuttingSpeedMmin: n(r.speed) })) }
 }
 
 export const generateNcCodeForOperation = async (routingOperationId: string, opts: { machineId?: string | null; controller?: string | null; programRef?: string | null; ncVersionId?: string | null }) => {
@@ -339,7 +378,7 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
       cuttingSpeedMmin: routingOperations.cuttingSpeedMmin, feedMmRev: routingOperations.feedMmRev,
       depthOfCutMm: routingOperations.depthOfCutMm, spindleRpm: routingOperations.spindleRpm,
       coolantType: routingOperations.coolantType, fixtureCode: routingOperations.fixtureCode,
-      workInstructions: routingOperations.workInstructions, notes: routingOperations.notes,
+      workInstructions: routingOperations.workInstructions, notes: routingOperations.notes, ncProgramRef: routingOperations.ncProgramRef,
       operationName: operations.name, operationType: operations.operationType,
       itemId: itemRoutings.itemId, itemName: items.name, itemCode: items.code, material: items.materialSpec,
     })
@@ -402,7 +441,10 @@ export const generateSetupPlanForOperation = async (routingOperationId: string, 
     .from(routingOperations).leftJoin(operations, eq(routingOperations.operationId, operations.id))
     .where(and(eq(routingOperations.routingId, op.routingId), eq(routingOperations.isExternal, false), eq(operations.operationType, 'MACHINING')))
     .orderBy(asc(routingOperations.sequence))
-  const made = await camStepForOperation({ id: op.id, machineType: op.machineType, machining: op.operationType === 'MACHINING', itemId: op.itemId, siblings })
+  const made = await camStepForOperation({
+    id: op.id, machineType: op.machineType, machining: op.operationType === 'MACHINING', itemId: op.itemId, siblings, programRef: op.ncProgramRef,
+    cutting: await stepCutting(op.id, op.cuttingSpeedMmin, op.feedMmRev),
+  })
   if (!made && !isAiConfigured()) throw new AppError('AI is not available for your company. Ask SpindleIQ support to switch it on.', 503)
 
   const aiPlan = made ? {

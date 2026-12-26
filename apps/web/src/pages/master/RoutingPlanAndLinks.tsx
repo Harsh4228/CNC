@@ -42,6 +42,9 @@ const asPreviousPlan = (plan: Plan): PreviousPlanStep[] => {
   return plan.operations.map(op => ({
     sequence: op.sequence, operationName: op.operationName, machineType: op.machineType, isExternal: op.isExternal,
     vendorCode: op.vendorCode ?? null, setupTimeMin: op.setupTimeMin, cycleTimeMin: op.cycleTimeMin,
+    // Which CAM setup the step runs and what the engineer set: changed times are found by the server, against the program
+    camProgramRef: op.camProgram?.ref ?? null, fromInstructions: op.fromInstructions ?? [],
+    cuttingSpeedMmin: op.cuttingSpeedMmin, feedMmRev: op.feedMmRev,
     balloons: op.dimensionIds.flatMap(id => {
       const d = dimById.get(id)
       return d ? [(d.balloonNo ? `#${d.balloonNo}` : d.dimensionName).slice(0, 30)] : []
@@ -56,6 +59,7 @@ const EXAMPLE = [
   '- Turning on CNC-02 (turning center), not on the VTL.',
   '- 1st setup: face, OD, bore and the 6-15/16-12 UN-2A thread. 2nd setup: the other side and 4-7/8-12 UN-2B.',
   '- VMC drilling and tapping in 2 setups (setup 1 and rotary setup 2) at VM Industries.',
+  '- Radial holes on the 4th axis. Turning setup time 45 min; turn at Vc 150 m/min, feed 0.25.',
   '- Use the holders and inserts from our tool master.',
 ].join('\n')
 

@@ -278,4 +278,7 @@ export interface ReadRequest {
 export type PreviousPlanStep = {
   sequence: number; operationName: string; machineType?: string | null; isExternal?: boolean; vendorCode?: string | null
   setupTimeMin?: number | null; cycleTimeMin?: number | null; balloons?: string[]; tools?: string[]
+  /** The CAM program the step runs, and the values the engineer gave: the server keeps them when planning again */
+  camProgramRef?: string | null; fromInstructions?: Array<'SETUP_TIME' | 'CYCLE_TIME' | 'CUTTING_DATA'>
+  cuttingSpeedMmin?: number | null; feedMmRev?: number | null
 }

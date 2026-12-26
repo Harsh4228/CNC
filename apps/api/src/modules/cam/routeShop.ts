@@ -159,6 +159,64 @@ export function cuttingFor(group: IsoGroup, library: LibraryCutting[] = []): Cut
   }
 }
 
+/* ── Cutting data a routing step gives ────────────────────────────────────────────────────────── */
+
+/** Cutting data that replaces the shop's: given by the engineer's instructions, or saved on the routing step */
+export interface CuttingOverride { turnVc?: number; roughFeed?: number; drillVc?: number; tapVc?: number; millVc?: number }
+
+const OVERRIDE: Record<keyof CuttingOverride, { label: string; unit: string; range: [number, number] }> = {
+  // The ranges the program settings take (cam.validation.ts)
+  turnVc: { label: 'turning speed', unit: 'm/min', range: [10, 1000] },
+  roughFeed: { label: 'rough turning feed', unit: 'mm/rev', range: [0.01, 2] },
+  drillVc: { label: 'drilling speed', unit: 'm/min', range: [5, 300] },
+  tapVc: { label: 'tapping speed', unit: 'm/min', range: [1, 50] },
+  millVc: { label: 'milling speed', unit: 'm/min', range: [10, 500] },
+}
+
+/**
+ * One routing step's cutting data as program settings. A lathe step: its cutting speed and feed. A VMC step: the speed
+ * of its drills, taps and end / face mills (a VMC step's own cutting speed is not used: it does not say which tool).
+ */
+export function cuttingOverrideFor(kind: CamKind, step: {
+  cuttingSpeedMmin?: number | null; feedMmRev?: number | null; tools?: readonly { toolType: string; cuttingSpeedMmin?: number | null }[]
+}): CuttingOverride {
+  const ok = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined)
+  const out: CuttingOverride = {}
+  const set = (k: keyof CuttingOverride, v: number | undefined) => { if (v !== undefined) out[k] = v }
+  if (kind === 'LATHE') {
+    set('turnVc', ok(step.cuttingSpeedMmin))
+    set('roughFeed', ok(step.feedMmRev))
+    return out
+  }
+  const first = (types: string[]) => ok(step.tools?.find(t => types.includes(t.toolType) && ok(t.cuttingSpeedMmin))?.cuttingSpeedMmin)
+  set('drillVc', first(['DRILL']))
+  set('tapVc', first(['TAP']))
+  set('millVc', first(['END_MILL', 'FACE_MILL']))
+  return out
+}
+
+/** The shop's cutting data with a step's own values in place; a value a program cannot take is said and not used */
+export function applyCuttingOverride(c: Cutting, o: CuttingOverride, source: string): { cutting: Cutting; notes: string[] } {
+  const cutting = { ...c }
+  const used: string[] = []
+  const notes: string[] = []
+  for (const k of Object.keys(OVERRIDE) as (keyof CuttingOverride)[]) {
+    const v = o[k]
+    if (v === undefined) continue
+    const { label, unit, range: [lo, hi] } = OVERRIDE[k]
+    if (v < lo || v > hi) {
+      notes.push(`The ${label} ${v} ${unit} ${source} is outside what a program takes (${lo}–${hi} ${unit}): the shop's ${c[k]} ${unit} is used.`)
+      continue
+    }
+    cutting[k] = k === 'roughFeed' ? round3(v) : Math.round(v * 10) / 10
+    if (cutting[k] !== c[k]) used.push(`${label} ${cutting[k]} ${unit}`)
+  }
+  // Finishing never feeds faster than roughing
+  cutting.finishFeed = Math.min(c.finishFeed, cutting.roughFeed)
+  if (used.length) notes.unshift(`${used.join(', ').replace(/^./, s => s.toUpperCase())} ${source}, instead of the shop's data.`)
+  return { cutting, notes }
+}
+
 /* ── Stock from the item ──────────────────────────────────────────────────────────────────────── */
 
 export interface ItemStock { shape: string | null; sizeMm: number | null; widthMm: number | null; lengthMm: number | null }
