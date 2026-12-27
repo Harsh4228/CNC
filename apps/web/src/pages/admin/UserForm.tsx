@@ -8,8 +8,8 @@ import { PhotoSection } from '@/components/master/CatalogForm'
 import { FormPage } from '@/components/shared/FormPage'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
+import { EmployeeIdField } from '@/components/shared/EmployeeIdField'
 import { UserAvatar } from '@/components/shared/UserAvatar'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
@@ -101,14 +101,8 @@ export default function UserForm() {
     resolver: zodResolver(schemaFor(!!id)),
   })
   const role = watch('role')
-  // The employee ID / username a new person gets, shown before saving (the server keeps it while it is free)
-  const [codeNo, setCodeNo] = useState(0)
-  const nextCode = useQuery({
-    queryKey: ['next-user-code', role, codeNo],
-    queryFn: () => adminApi.nextUserCode(role),
-    enabled: !id && !!role,
-    staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, retry: false,
-  })
+  // The employee ID / username: made from the role, can be typed over, checked for uniqueness
+  const [idState, setIdState] = useState({ code: '', ok: false })
   const shiftId = watch('shiftId')
 
   useEffect(() => {
@@ -134,8 +128,6 @@ export default function UserForm() {
   }
   const onError = (e: ApiError) => {
     toast({ title: 'Not saved', description: e?.response?.data?.message, variant: 'destructive' })
-    // The ID shown was taken meanwhile (or another clash): get a fresh one for the next try
-    if (e?.response?.status === 409) setCodeNo((n) => n + 1)
   }
   const createMutation = useMutation({
     mutationFn: adminApi.createUser,
@@ -160,7 +152,8 @@ export default function UserForm() {
       return
     }
     const secret = d.role === 'OPERATOR' ? { tabletPin: d.tabletPin } : { password: d.password }
-    createMutation.mutate({ newEmployee: personPayload(d), employeeCode: nextCode.data?.code, role: d.role, email: d.email || undefined, ...secret })
+    if (!idState.ok) { toast({ title: 'Fix the employee ID first', variant: 'destructive' }); return }
+    createMutation.mutate({ newEmployee: personPayload(d), employeeCode: idState.code, role: d.role, email: d.email || undefined, ...secret })
   }
 
   /** After a photo change: the list, and the top bar when it is your own account */
@@ -214,12 +207,7 @@ export default function UserForm() {
               </Select>
             </FormField>
             {!editUser && !!role && (
-              <FormField label="Employee ID / username" hint="Made for you from the role, never typed. It is also the sign-in name.">
-                <div className="flex gap-2">
-                  <Input aria-label="Employee ID / username" readOnly className="font-mono" value={nextCode.isFetching ? 'Making…' : nextCode.data?.code ?? (nextCode.isError ? 'Could not make one — press New ID' : '')} />
-                  <Button type="button" variant="outline" onClick={() => setCodeNo((n) => n + 1)} disabled={nextCode.isFetching}>New ID</Button>
-                </div>
-              </FormField>
+              <EmployeeIdField role={role} api={{ next: adminApi.nextUserCode, check: adminApi.checkUserCode }} onChange={(code, ok) => setIdState({ code, ok })} />
             )}
             {!editUser && role === 'OPERATOR' && (
               <FormField label="Tablet PIN" required hint="4 to 6 digits. Operators sign in on the tablet with this; they never use a password." error={errors.tabletPin?.message}>

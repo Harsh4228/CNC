@@ -8,7 +8,7 @@ import { employeeCols } from '@/modules/master/master.types'
 import { createEmployeeWithLogin, createEmployeeForLogin } from '@/modules/hr/employeeAccounts'
 import { hasPermission } from '@/modules/access/rolePermissions'
 import { redact } from '@/utils/visibility'
-import { assertEmployeeRole, generateEmployeeId } from '@/modules/hr/roles'
+import { assertEmployeeRole, generateEmployeeId, employeeIdProblem } from '@/modules/hr/roles'
 import { hashPassword, readableTempPassword } from '@/utils/password'
 import { success, paginated } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
@@ -35,6 +35,15 @@ const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.us
 
 /** Admin → User Management (also reached through /auth/users). */
 export const userController = {
+  /** Is a typed employee ID / username valid and free? (live check on the new-user form) */
+  checkCode: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const code = String(req.query.code ?? '').trim().toUpperCase()
+      const problem = await employeeIdProblem(db, code)
+      success(res, { available: !problem, message: problem })
+    } catch (err) { next(err) }
+  },
+
   /** The employee ID / username the next new person of this role would get (shown on the new-user form) */
   nextCode: async (req: Request, res: Response, next: NextFunction) => {
     try {

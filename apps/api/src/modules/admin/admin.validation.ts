@@ -5,7 +5,7 @@ import { listQueryWith, idParams, emptyObject } from '@/utils/validation'
 import { gstinProblem } from '@/utils/gstin'
 import { isTimeZone } from '@/services/companyClock'
 
-export { createUserSchema, nextCodeQuery, updateUserSchema, listUsersQuery } from '@/modules/auth/auth.validation'
+export { createUserSchema, nextCodeQuery, checkCodeQuery, updateUserSchema, listUsersQuery } from '@/modules/auth/auth.validation'
 
 export const userIdParams = idParams
 export const emptyQuery = emptyObject

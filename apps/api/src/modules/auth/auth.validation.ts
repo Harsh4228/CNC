@@ -83,6 +83,9 @@ export const setInitialPasswordSchema = z.object({ newPassword: password })
  * record is made with it). The username is the employee ID. Operators sign in on the tablet with a PIN, everyone
  * else with an initial password.
  */
+/** ?code= : is this employee ID / username free? */
+export const checkCodeQuery = z.object({ code: z.string().trim().min(1).max(20) })
+
 /** ?role= for the next free employee ID */
 export const nextCodeQuery = z.object({ role: z.string().trim().min(1).max(30) })
 

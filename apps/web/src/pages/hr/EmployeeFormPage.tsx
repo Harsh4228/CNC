@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/use-toast'
 import { hrApi, masterApi } from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import type { Employee } from '@/types'
+import { EmployeeIdField } from '@/components/shared/EmployeeIdField'
 import { PasswordInput } from '@/components/auth/PasswordInput'
 import { SearchPicker } from '@/components/production/board/pickers'
 import {
@@ -28,6 +29,7 @@ export default function EmployeeFormPage() {
   const { user } = useAuth()
   const roles = useRoleOptions()
   const [credentials, setCredentials] = useState<Credentials | null>(null)
+  const [idState, setIdState] = useState({ code: '', ok: false })
 
   const { data: editing, isLoading } = useQuery<Employee>({
     queryKey: ['hr-employee', id],
@@ -66,7 +68,10 @@ export default function EmployeeFormPage() {
 
   const mutation = useMutation({
     mutationFn: (d: EmployeeFormData) => {
-      if (!id) return hrApi.createEmployee(cleanEmployeePayload(d, { withPassword: true }))
+      if (!id) {
+        if (!idState.ok) throw new Error('Fix the employee ID first')
+        return hrApi.createEmployee({ ...cleanEmployeePayload(d, { withPassword: true }), employeeCode: idState.code })
+      }
       const payload = cleanEmployeePayload(d, { withPassword: false })
       // Only send the role when it changes (changing an Admin / HR role is Admin-only)
       if (!editing?.login || payload.role === editing.login.role) delete payload.role
@@ -88,7 +93,6 @@ export default function EmployeeFormPage() {
     onError: (error: unknown) => toast({ title: 'Error', description: apiMessage(error), variant: 'destructive' }),
   })
 
-  const selectedRole = roles.find((r) => r.role === watch('role'))
   // A non-admin can't pick Admin / HR, and can't change the role of an Admin / HR account
   const isAdmin = user?.role === 'ADMIN'
   const roleLocked = !!id && !!editing && (!editing.login || (!isAdmin && isPrivilegedRole(editing.login.role)))
@@ -101,7 +105,7 @@ export default function EmployeeFormPage() {
     <>
       <FormPage
         title={editing ? `Edit Employee — ${editing.code}` : 'Add Employee'}
-        description={editing ? undefined : 'The employee ID is generated from the role and is also the login username. Operators sign in on the tablet with a PIN; everyone else with a password they change at first login.'}
+        description={editing ? undefined : 'The employee ID is made from the role (you can type your own) and is also the login username. Operators sign in on the tablet with a PIN; everyone else with a password they change at first login.'}
         breadcrumbs={[{ label: 'HR' }, { label: 'Employees', href: '/hr/employees' }, { label: editing ? 'Edit' : 'New' }]}
         backTo={editing ? `/hr/employees/${id}` : '/hr/employees'}
         onSubmit={handleSubmit((d) => mutation.mutate(d))}
@@ -121,10 +125,11 @@ export default function EmployeeFormPage() {
                 </SelectContent>
               </Select>
             )} />
-            {!editing && selectedRole && (
-              <p className="mt-1 text-xs text-muted-foreground">Employee ID / username: <span className="font-mono">{selectedRole.prefix}</span> + 6 random digits</p>
-            )}
           </FormField>
+
+          {!editing && !!watch('role') && (
+            <EmployeeIdField role={watch('role')} api={{ next: hrApi.nextEmployeeCode, check: hrApi.checkEmployeeCode }} onChange={(code, ok) => setIdState({ code, ok })} />
+          )}
 
           {!editing && usesPin(watch('role')) ? (
             <FormField label="Tablet PIN" required hint="4 to 6 digits. Operators sign in on the tablet with this; they never use a password." error={errors.tabletPin?.message}>

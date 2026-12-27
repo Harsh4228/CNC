@@ -122,11 +122,11 @@ export const employeeController = {
   /** Employee + login in one transaction; the employee ID is generated from the role and is the username. */
   create: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { role: loginRole, password, tabletPin, ...fields } = req.body as CreateEmployee
+      const { role: loginRole, password, tabletPin, employeeCode, ...fields } = req.body as CreateEmployee
       await assertEmployeeRole(db, loginRole)
       assertMayManage(req, loginRole)
       const secrets = await loginSecrets(loginRole, password, tabletPin)
-      const { employeeId } = await db.transaction(tx => createEmployeeWithLogin(tx, fields, loginRole, secrets, { userId: req.user?.userId, ip: req.ip }))
+      const { employeeId } = await db.transaction(tx => createEmployeeWithLogin(tx, fields, loginRole, secrets, { userId: req.user?.userId, ip: req.ip }, employeeCode))
       const employee = await findEmployee(employeeId)
       success(res, redact(role(req), employee, employeeRules), `Employee created — username ${employee.code}`, 201)
     } catch (err) { next(err) }

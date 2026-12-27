@@ -24,7 +24,7 @@ import { validate } from '@/middleware/validate'
 import { success } from '@/utils/response'
 import { getStopReasons, saveStopReasons, saveStopReasonsSchema } from '@/modules/shopfloor/stopReasons'
 import {
-  createUserSchema, nextCodeQuery, updateUserSchema, listUsersQuery, userIdParams,
+  createUserSchema, nextCodeQuery, checkCodeQuery, updateUserSchema, listUsersQuery, userIdParams,
   auditLogsQuery, updateTenantSettingsSchema, updateModulesSchema, emptyQuery, emptyBody,
 } from './admin.validation'
 
@@ -38,6 +38,7 @@ const settings = requirePermission('admin.settings')
 // Users (alias to auth user management)
 router.get('/users', users, validate({ query: listUsersQuery }), userController.listUsers)
 router.get('/users/next-code', users, validate({ query: nextCodeQuery }), userController.nextCode)
+router.get('/users/check-code', users, validate({ query: checkCodeQuery }), userController.checkCode)
 router.post('/users', users, validate({ body: createUserSchema }), userController.createUser)
 router.get('/users/:id', users, validate({ params: userIdParams, query: emptyQuery }), userController.getUser)
 router.put('/users/:id', users, validate({ params: userIdParams, body: updateUserSchema }), userController.updateUser)

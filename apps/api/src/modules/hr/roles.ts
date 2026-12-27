@@ -35,17 +35,25 @@ const isIdFree = async (tx: Db, id: string) => {
 }
 
 /**
- * The ID shown on the new-user form is kept when it is still free (and made from this role's prefix); someone else
- * may have taken it meanwhile, then saving is refused with a clear message and the form asks for a fresh one.
+ * The ID on the form (made for you, or typed by hand) is used when it is valid and still free; someone may have taken
+ * it meanwhile, then saving is refused with a clear message.
  */
 export const claimEmployeeId = async (tx: Db, role: string, wanted?: string | null) => {
   if (!wanted) return generateEmployeeId(tx, role)
   const id = wanted.trim().toUpperCase()
   const [option] = await tx.select({ prefix: roles.idPrefix }).from(roles).where(eq(roles.code, role)).limit(1)
   if (!option || role === CUSTOMER_ROLE) throw new AppError(`Unknown role ${role}`, 422)
-  if (!new RegExp(`^${option.prefix}\\d{6}$`).test(id)) throw new AppError(`The ID must be ${option.prefix} followed by 6 digits`, 422)
-  if (!(await isIdFree(tx, id))) throw new AppError(`${id} is already used — press "New ID" to get a free one`, 409)
+  const problem = await employeeIdProblem(tx, id)
+  if (problem) throw new AppError(problem, problem.includes('already used') ? 409 : 422)
   return id
+}
+
+/** The ID can be typed by hand: letters, digits, - and _ (3–20, starts with a letter or digit), used by no employee and no login */
+export const EMPLOYEE_ID_RULE = /^[A-Z0-9][A-Z0-9_-]{2,19}$/
+export const employeeIdProblem = async (tx: Db, id: string): Promise<string | null> => {
+  if (!EMPLOYEE_ID_RULE.test(id)) return 'Use 3 to 20 letters, digits, - or _ (no spaces)'
+  if (!(await isIdFree(tx, id))) return `${id} is already used by another employee or login`
+  return null
 }
 
 /** New employee ID for the role, free as both employee code and username. */

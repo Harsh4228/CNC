@@ -47,3 +47,11 @@ describe('updateUserSchema', () => {
     }
   })
 })
+
+describe('employee ID typed by hand', () => {
+  it('3 to 20 letters, digits, - or _', async () => {
+    const { EMPLOYEE_ID_RULE } = await import('@/modules/hr/roles')
+    for (const ok of ['ADI253770', 'KARAN-01', 'A_1', 'EMP0001']) expect(EMPLOYEE_ID_RULE.test(ok)).toBe(true)
+    for (const bad of ['', 'AB', 'has space', '-lead', 'x'.repeat(21), 'rām01']) expect(EMPLOYEE_ID_RULE.test(bad)).toBe(false)
+  })
+})

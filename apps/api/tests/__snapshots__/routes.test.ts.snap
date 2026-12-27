@@ -13,6 +13,7 @@ exports[`routes of every module stay the same 1`] = `
   "admin/admin.routes.ts": [
     "GET /users  handlers=3",
     "GET /users/next-code  handlers=3",
+    "GET /users/check-code  handlers=3",
     "POST /users  handlers=3",
     "GET /users/:id  handlers=3",
     "PUT /users/:id  handlers=3",
@@ -428,6 +429,8 @@ exports[`routes of every module stay the same 1`] = `
     "GET /roles  handlers=3",
     "GET /employees  handlers=3",
     "POST /employees  handlers=3",
+    "GET /employees/next-code  handlers=3",
+    "GET /employees/check-code  handlers=3",
     "GET /employees/:id  handlers=3",
     "PUT /employees/:id  handlers=3",
     "POST /employees/:id/deactivate  handlers=3",
