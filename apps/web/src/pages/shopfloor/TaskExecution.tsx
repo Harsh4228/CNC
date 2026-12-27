@@ -933,9 +933,9 @@ function TaskScreen({ id }: { id: string }) {
           )}
 
           {/* Log a change: corner / insert / tool change come off the tool crib stock; fluid / oil is logged as a note */}
-          <div className="rounded-xl border border-border bg-card p-3">
+          <div className="flex flex-col rounded-xl border border-border bg-card p-3 lg:min-h-48 lg:flex-1">
             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Log a change</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid flex-1 grid-cols-2 auto-rows-fr gap-2">
               {([['CORNER', 'Corner change', 'Index to a new edge'], ['INSERT', 'Insert change', 'Insert and reason'], ['TOOL', 'Tool change', 'Which tool and why']] as const).map(([k, label, hint]) => (
                 <button key={k} type="button" disabled={!canAct || !task.machine} onClick={() => setToolChange(k)}
                   title={!task.machine ? 'The job is not on a machine yet' : undefined}
@@ -958,7 +958,7 @@ function TaskScreen({ id }: { id: string }) {
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Recent events</p>
                 <button type="button" aria-expanded={eventsOpen} onClick={() => setEventsOpen((v) => !v)}
-                  className="flex h-11 items-center gap-1 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted">
+                  className="flex h-11 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground">
                   {eventsOpen ? <><ChevronUp className="h-4 w-4" />Collapse</> : <><ChevronDown className="h-4 w-4" />Expand</>}
                 </button>
               </div>
@@ -980,7 +980,7 @@ function TaskScreen({ id }: { id: string }) {
         {/* ── Column C: stop the machine, break, hand over, urgent stop ── */}
         <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           <button type="button" aria-expanded={stopOpen} aria-label={stopOpen ? 'Collapse the stop panel' : 'Expand the stop panel'} onClick={() => setStopOpen((v) => !v)}
-            className="hidden h-12 items-center justify-center gap-1 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted lg:flex">
+            className="hidden h-11 items-center justify-end gap-1 rounded-lg px-3 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground lg:flex">
             {stopOpen ? <>Collapse<ChevronRight className="h-4 w-4" /></> : <ChevronLeft className="h-5 w-5" />}
           </button>
           {/* Folded: a narrow strip with Stop machine (opens the reasons), Break and Urgent stop */}
