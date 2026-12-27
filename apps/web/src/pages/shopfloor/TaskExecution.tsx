@@ -41,7 +41,7 @@ import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
 import { JobFacts } from '@/components/shopfloor/task/JobInfoPanel'
 import { TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
-  ACTIVITY_LABEL, SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, clock, errMsg, quickPiece, timerMutationKey, timerScope, type TaskLivePayload,
+  ACTIVITY_LABEL, SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, clock, errMsg, targetPiecesPerHour, quickPiece, timerMutationKey, timerScope, type TaskLivePayload,
 } from '@/components/shopfloor/task/taskUi'
 import { confirmAction } from '@/lib/confirmAction'
 
@@ -785,22 +785,22 @@ function TaskScreen({ id }: { id: string }) {
           <Maximize2 className="h-5 w-5" />
         </button>
         <span className="font-mono text-lg font-bold tabular-nums text-foreground">{format(new Date(), 'HH:mm')}</span>
+      </div>
+
+      {/* ── Row 2 · job facts always in sight: fixture, setup / cycle time, drawing, 3D, setup sheet ── */}
+      <div className="flex shrink-0 items-center gap-3 border-b border-border bg-muted/40 px-3 py-1.5">
+        <div className="min-w-0 flex-1">
+          {operation && <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact header />}
+        </div>
         {/* Finish the job — whenever the operator decides it is done */}
         {started && canAct && (
           <button type="button" disabled={!!woBlock} onClick={() => setFinishOpen(true)}
-            className={cn('flex h-12 shrink-0 items-center gap-2 rounded-lg px-5 text-base font-bold transition-colors disabled:opacity-50',
+            className={cn('flex h-11 shrink-0 items-center gap-2 rounded-lg px-5 text-base font-bold transition-colors disabled:opacity-50',
               remaining === 0 ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50')}>
             <CheckCircle2 className="h-5 w-5" />{t('task.finishJobShort')}
           </button>
         )}
       </div>
-
-      {/* ── Row 2 · job facts always in sight: fixture, setup / cycle time, drawing, 3D, setup sheet ── */}
-      {operation && (
-        <div className="shrink-0 border-b border-border bg-muted/40 px-3 py-1.5">
-          <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact header />
-        </div>
-      )}
 
       {staleStrip}
       {breakStrip}
@@ -812,8 +812,7 @@ function TaskScreen({ id }: { id: string }) {
         <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Count: big labelled numbers and the bar */}
           {(() => {
-            const cycMin = operation?.cycleTimeMin ? parseFloat(String(operation.cycleTimeMin)) : null
-            const pcHr = cycMin && cycMin > 0 ? Math.round(60 / cycMin) : null
+            const pcHr = targetPiecesPerHour(operation)
             const label = 'text-xs font-bold uppercase tracking-wide text-muted-foreground'
             const big = 'text-4xl font-black tabular-nums leading-none xl:text-5xl'
             return (
@@ -822,7 +821,7 @@ function TaskScreen({ id }: { id: string }) {
                   <div><p className={label}>Done</p><p className={big}>{counts.ok}<span className="text-lg font-semibold text-muted-foreground"> / {counts.planned}</span></p></div>
                   <div><p className={label}>Left to make</p><p className={cn(big, remaining === 0 && 'text-emerald-600')}>{remaining}</p></div>
                   <div><p className={label}>Rejected</p><p className={cn(big, counts.rejected > 0 && 'text-red-700')}>{counts.rejected}</p></div>
-                  <div><p className={label}>Target speed</p><p className={big}>{pcHr ?? '—'}<span className="text-base font-semibold text-muted-foreground"> pcs / h</span></p></div>
+                  <div><p className={label} title="Pieces per hour: cycle + load + unload + measuring time of one piece">Target speed</p><p className={big}>{pcHr ?? '—'}<span className="text-base font-semibold text-muted-foreground"> pcs / h</span></p></div>
                 </div>
                 <div className="mt-3 flex items-center gap-3">
                   <div className="h-4 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} /></div>
@@ -833,7 +832,7 @@ function TaskScreen({ id }: { id: string }) {
           })()}
 
           {/* Work timers: what the operator is doing now (Setup · Load · Cycle · Unload · QC · Tool), else idle */}
-          <div className="rounded-xl border border-border bg-card p-3">
+          <div className="rounded-xl border border-border bg-card p-4">
             <TaskTimers
               variant="strip"
               grid
@@ -941,7 +940,7 @@ function TaskScreen({ id }: { id: string }) {
           )}
 
           {/* Log a change: corner / insert / tool change come off the tool crib stock; fluid / oil is logged as a note */}
-          <div className="flex flex-col rounded-xl border border-border bg-card p-3 lg:min-h-48 lg:flex-1">
+          <div className="flex flex-col rounded-xl border border-border bg-card p-4 lg:min-h-48 lg:flex-1">
             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Log a change</p>
             <div className="grid flex-1 grid-cols-2 auto-rows-fr gap-2">
               {([['CORNER', 'Corner change', 'Index to a new edge'], ['INSERT', 'Insert change', 'Insert and reason'], ['TOOL', 'Tool change', 'Which tool and why']] as const).map(([k, label, hint]) => (
@@ -962,7 +961,7 @@ function TaskScreen({ id }: { id: string }) {
 
           {/* Recent events: the last timers booked on this job */}
           {data.timeline.recent.length > 0 && (
-            <div className="rounded-xl border border-border bg-card p-3">
+            <div className="rounded-xl border border-border bg-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Recent events</p>
                 <button type="button" aria-expanded={eventsOpen} onClick={() => setEventsOpen((v) => !v)}
@@ -987,13 +986,11 @@ function TaskScreen({ id }: { id: string }) {
 
         {/* ── Column C: stop the machine, break, hand over, urgent stop ── */}
         <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
-          <button type="button" aria-expanded={stopOpen} aria-label={stopOpen ? 'Collapse the stop panel' : 'Expand the stop panel'} onClick={() => setStopOpen((v) => !v)}
-            className="hidden h-11 items-center justify-end gap-1 rounded-lg px-3 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground lg:flex">
-            {stopOpen ? <>Collapse<ChevronRight className="h-4 w-4" /></> : <ChevronLeft className="h-5 w-5" />}
-          </button>
           {/* Folded: a narrow strip with Stop machine (opens the reasons), Break and Urgent stop */}
           {!stopOpen && (
             <div className="hidden min-h-0 flex-1 flex-col gap-2 lg:flex">
+              <button type="button" aria-expanded={false} aria-label="Expand the stop panel" onClick={() => setStopOpen(true)}
+                className="flex h-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"><ChevronLeft className="h-5 w-5" /></button>
               <button type="button" onClick={() => setStopOpen(true)}
                 className="flex flex-1 items-center justify-center rounded-xl border-2 border-red-300 bg-red-50 p-0 font-black uppercase tracking-wide text-red-800 hover:bg-red-100">
                 <span className="[writing-mode:vertical-rl]">{task.status === 'PAUSED' ? 'Machine stopped' : 'Stop machine'}</span>
@@ -1010,17 +1007,22 @@ function TaskScreen({ id }: { id: string }) {
           <div className={cn('flex min-w-0 flex-col gap-3 [&>*]:shrink-0', !stopOpen && 'lg:hidden')}>
           {/* Machine stop: one tap on the reason stops the clock; Start machine carries on */}
           {task.status === 'PAUSED' ? (
-            <div className="space-y-2 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-center">
-              <p className="text-lg font-bold text-amber-900">Machine stopped</p>
+            <div className="space-y-2 rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-center">
+              <div className="flex items-center justify-between gap-2"><p className="text-lg font-bold text-amber-900">Machine stopped</p><button type="button" aria-expanded={stopOpen} aria-label="Collapse the stop panel" onClick={() => setStopOpen(false)}
+                  className="-my-1 hidden h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground lg:flex">Collapse<ChevronRight className="h-4 w-4" /></button></div>
               <button type="button" disabled={!canAct || resumeMutation.isPending || !!woBlock} onClick={() => resumeMutation.mutate()}
                 className="flex h-16 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-xl font-black text-white hover:bg-emerald-700 disabled:opacity-50">
                 <Play className="h-6 w-6" />{resumeMutation.isPending ? t('common.resuming') : 'Start machine'}
               </button>
             </div>
           ) : (
-            <div className="rounded-xl border-2 border-red-200 bg-red-50 p-3">
-              <p className="text-lg font-black uppercase leading-tight text-red-800">Stop machine</p>
-              <p className="mb-2 text-xs font-medium text-red-800">Tap the reason. The clock stops at once.</p>
+            <div className="rounded-xl border-2 border-red-200 bg-red-50 p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div><p className="text-lg font-black uppercase leading-tight text-red-800">Stop machine</p>
+                <p className="mb-2 text-xs font-medium text-red-800">Tap the reason. The clock stops at once.</p></div>
+                <button type="button" aria-expanded={stopOpen} aria-label="Collapse the stop panel" onClick={() => setStopOpen(false)}
+                  className="-my-1 hidden h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground lg:flex">Collapse<ChevronRight className="h-4 w-4" /></button>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 {pauseReasons.map((r) => (
                   <button key={r.label} type="button" disabled={!canAct || !running || pauseMutation.isPending}

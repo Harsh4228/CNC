@@ -9,7 +9,7 @@ import OperatorQuality from '../src/pages/shopfloor/OperatorQuality'
 import OperatorMaintenance from '../src/pages/shopfloor/OperatorMaintenance'
 import OperatorHome from '../src/pages/shopfloor/OperatorHome'
 import OperatorMaterial from '../src/pages/shopfloor/OperatorMaterial'
-import { quickPiece, recordPiece } from '../src/components/shopfloor/task/taskUi'
+import { quickPiece, recordPiece, targetPiecesPerHour } from '../src/components/shopfloor/task/taskUi'
 import type { TaskPiece } from '../src/types/production'
 
 describe('main operator panel and controls', () => {
@@ -134,5 +134,17 @@ describe('main operator panel and controls', () => {
     expect(running).toContain('Running')
     expect(rejected).toContain('text-red-')
     expect(renderToStaticMarkup(<FirstOffBadge status="NOT_REQUIRED" />)).toBe('')
+  })
+})
+
+describe('operator target speed', () => {
+  test('counts cycle, load, unload and measuring time of one piece', () => {
+    expect(targetPiecesPerHour({ cycleTimeMin: '2', loadUnloadTimeMin: '1', unloadTimeMin: '1', measureTimeMin: '1' })).toBe(12)
+    expect(targetPiecesPerHour({ cycleTimeMin: '2', loadUnloadTimeMin: '1', unloadTimeMin: '1' })).toBe(15)
+    expect(targetPiecesPerHour({ cycleTimeMin: '2' })).toBe(30)
+  })
+  test('is empty without a cycle time', () => {
+    expect(targetPiecesPerHour({ loadUnloadTimeMin: '1' })).toBeNull()
+    expect(targetPiecesPerHour(null)).toBeNull()
   })
 })

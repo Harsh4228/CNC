@@ -45,6 +45,17 @@ export const clock = (sec: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
 }
 
+/**
+ * The operator's target: pieces per hour from the routing step. One piece takes its cycle, load, unload and
+ * measuring minutes (setup is once per job, not per piece). null when the step has no cycle time.
+ */
+export const targetPiecesPerHour = (op: { cycleTimeMin?: string | null; loadUnloadTimeMin?: string | null; unloadTimeMin?: string | null; measureTimeMin?: string | null } | null | undefined) => {
+  const n = (v?: string | null) => (v != null && Number(v) > 0 ? Number(v) : 0)
+  const cycle = n(op?.cycleTimeMin)
+  if (!cycle) return null
+  return Math.floor(60 / (cycle + n(op?.loadUnloadTimeMin) + n(op?.unloadTimeMin) + n(op?.measureTimeMin)))
+}
+
 export const minutes = (m: number | null | undefined) =>
   m === null || m === undefined ? '—' : m >= 60 ? `${(m / 60).toFixed(1)} h` : `${m.toFixed(m < 10 ? 1 : 0)} min`
 
