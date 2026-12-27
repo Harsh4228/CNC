@@ -741,7 +741,8 @@ function TaskScreen({ id }: { id: string }) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[hsl(var(--page))]">
       {/* ── Row 1 · the job: what is being made, where, and Finish job ── */}
-      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-card px-3 py-2">
+      <div className="shrink-0 border-b border-border bg-card">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
         <button className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label={t('task.backToWork')} onClick={() => navigate('/shopfloor')}>
           <ArrowLeft className="h-5 w-5" />
@@ -788,7 +789,8 @@ function TaskScreen({ id }: { id: string }) {
       </div>
 
       {/* ── Row 2 · job facts always in sight: fixture, setup / cycle time, drawing, 3D, setup sheet ── */}
-      <div className="flex shrink-0 items-center gap-3 border-b border-border bg-muted/40 px-3 py-1.5">
+      {/* Starts under the job number (back button 3rem + gap 1rem + padding 0.75rem) so both rows share one left edge */}
+      <div className="flex items-center gap-3 border-t border-border py-2 pl-[4.75rem] pr-3">
         <div className="min-w-0 flex-1">
           {operation && <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact header />}
         </div>
@@ -800,6 +802,7 @@ function TaskScreen({ id }: { id: string }) {
             <CheckCircle2 className="h-5 w-5" />{t('task.finishJobShort')}
           </button>
         )}
+      </div>
       </div>
 
       {staleStrip}
@@ -832,7 +835,7 @@ function TaskScreen({ id }: { id: string }) {
           })()}
 
           {/* Work timers: what the operator is doing now (Setup · Load · Cycle · Unload · QC · Tool), else idle */}
-          <div className="rounded-xl border border-border bg-card p-4">
+          <div className="flex flex-col rounded-xl border border-border bg-card p-4 lg:flex-[2_1_auto]">
             <TaskTimers
               variant="strip"
               grid
@@ -853,7 +856,7 @@ function TaskScreen({ id }: { id: string }) {
           </div>
 
           {/* Piece done (big) with Measure beside it; once every piece is done it says so (Finish job is in the top row) */}
-          <div className="grid min-h-28 grid-cols-[2fr_1fr] gap-3 lg:min-h-36 lg:flex-1">
+          <div className="grid min-h-28 grid-cols-[2fr_1fr] gap-3 lg:min-h-36 lg:flex-[3_1_0%]">
             {started && remaining === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl bg-emerald-600 px-4 py-3 text-center text-white">
                 <CheckCircle2 className="h-9 w-9" />
@@ -989,10 +992,10 @@ function TaskScreen({ id }: { id: string }) {
           {/* Folded: a narrow strip with Stop machine (opens the reasons), Break and Urgent stop */}
           {!stopOpen && (
             <div className="hidden min-h-0 flex-1 flex-col gap-2 lg:flex">
-              <button type="button" aria-expanded={false} aria-label="Expand the stop panel" onClick={() => setStopOpen(true)}
-                className="flex h-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"><ChevronLeft className="h-5 w-5" /></button>
               <button type="button" onClick={() => setStopOpen(true)}
-                className="flex flex-1 items-center justify-center rounded-xl border-2 border-red-300 bg-red-50 p-0 font-black uppercase tracking-wide text-red-800 hover:bg-red-100">
+                aria-expanded={false} aria-label="Expand the stop panel"
+                className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border-2 border-red-300 bg-red-50 p-0 font-black uppercase tracking-wide text-red-800 hover:bg-red-100">
+                <ChevronLeft className="h-5 w-5 shrink-0" />
                 <span className="[writing-mode:vertical-rl]">{task.status === 'PAUSED' ? 'Machine stopped' : 'Stop machine'}</span>
               </button>
               {more.filter((x) => x.key === 'break' || x.key === 'urgent').map((x) => (

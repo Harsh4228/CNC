@@ -207,7 +207,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
     const tone = over ? 'bg-red-600 animate-pulse' : runningBtn ? TIMER_TONE[runningBtn.color] : current ? TONE[current.activity] : started ? 'bg-slate-500' : 'bg-slate-300'
     return (
       <div style={grid ? { gridTemplateColumns: `minmax(7rem,1.1fr) repeat(${Math.ceil(buttons.length / 2)}, minmax(0,1fr))` } : undefined}
-        className={grid ? 'grid auto-rows-fr gap-2' : 'flex min-w-0 gap-1.5 lg:h-full lg:min-h-0 lg:flex-col'}>
+        className={grid ? 'grid flex-1 auto-rows-fr gap-2' : 'flex min-w-0 gap-1.5 lg:h-full lg:min-h-0 lg:flex-col'}>
         <Modal open={!!askLoad} onOpenChange={(o) => { if (!o) setAskLoad(null) }} title="Which piece are you loading?"
           description="Tap the piece number. Load, cycle, unload and checks are then booked on that piece.">
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -249,7 +249,7 @@ export function TaskTimers({ taskId, timeline, started, piece, canAct, canStop =
                   : isLoad(x) && started && loadPieces ? setAskLoad(x.label)
                   : block ? explain(block) : tap(x.category, x.perPiece ? piece : null, x.label))}
                 className={cn('relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1 py-1.5 text-xs font-semibold leading-tight transition-colors disabled:cursor-not-allowed',
-                  grid ? 'min-h-16 min-w-0' : 'h-14 min-w-[4.25rem] shrink-0 lg:h-auto lg:min-h-[3.5rem] lg:min-w-0 lg:flex-1 lg:basis-0',
+                  grid ? 'min-h-16 min-w-0 text-base' : 'h-14 min-w-[4.25rem] shrink-0 lg:h-auto lg:min-h-[3.5rem] lg:min-w-0 lg:flex-1 lg:basis-0',
                   running ? `${TIMER_TONE[x.color]} border-transparent text-white shadow-md` : 'border-border bg-card text-foreground hover:bg-muted',
                   (off || block) && !running && 'opacity-40')}>
                 <Icon className="h-4 w-4 shrink-0" /><span className="w-full truncate text-center">{x.label}</span>
