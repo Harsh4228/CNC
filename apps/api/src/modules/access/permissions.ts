@@ -169,6 +169,12 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    module: 'tags', label: 'Tags',
+    permissions: [
+      { key: 'tags.view', label: 'Lot and batch tags: pick an item, lot or batch and print its tags', defaults: [M, Q, SK] },
+    ],
+  },
+  {
     module: 'scrap', label: 'Scrap',
     permissions: [
       { key: 'scrap.view', label: 'Scrap screens (stock, per-order scrap, sales, ledger)', defaults: [M, SK, F] },

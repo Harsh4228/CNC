@@ -203,6 +203,10 @@ export const appRoutes: RouteObject[] = [
     { path: 'sales/complaints',        element: <ProtectedRoute module="sales/complaints">{lp(() => import('@/pages/sales/Complaints'))}</ProtectedRoute> },
 
     // ── Ballooning (its own module) ──
+    { path: 'tags',              element: <ProtectedRoute module="tags">{lp(() => import('@/pages/tags/Tags'))}</ProtectedRoute> },
+    { path: 'tags/items/:id',    element: <ProtectedRoute module="tags">{lp(() => import('@/pages/tags/TagItem'))}</ProtectedRoute> },
+    { path: 'tags/lots/:id',     element: <ProtectedRoute module="tags">{lp(() => import('@/pages/tags/TagLot'))}</ProtectedRoute> },
+    { path: 'tags/batches/:id',  element: <ProtectedRoute module="tags">{lp(() => import('@/pages/tags/TagBatch'))}</ProtectedRoute> },
     { path: 'ballooning',        element: <ProtectedRoute module="ballooning">{lp(() => import('@/pages/ballooning/Ballooning'))}</ProtectedRoute> },
     { path: 'ballooning/:revId', element: <ProtectedRoute module="ballooning">{lp(() => import('@/pages/ballooning/BallooningEditor'))}</ProtectedRoute> },
 

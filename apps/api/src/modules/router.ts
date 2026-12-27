@@ -7,6 +7,7 @@ import authRoutes from './auth/auth.routes'
 import masterRoutes from './master/master.routes'
 import engineeringRoutes from './engineering/engineering.routes'
 import ballooningRoutes from './ballooning/ballooning.routes'
+import tagsRoutes from './tags/tags.routes'
 import camRoutes from './cam/cam.routes'
 import camToolRoutes from './cam/camTools.routes'
 import camFixtureRoutes from './cam/camFixtures.routes'
@@ -80,6 +81,7 @@ router.use('/access', ...staff, accessRoutes)
 router.use('/master', ...staff, masterRoutes)
 router.use('/engineering', ...staff, engineeringRoutes)
 router.use('/ballooning', ...staff, ballooningRoutes)
+router.use('/tags', ...staff, tagsRoutes)
 router.use('/cam/tool-library', ...staff, camToolRoutes)
 router.use('/cam/fixtures', ...staff, camFixtureRoutes)
 router.use('/cam/machines', ...staff, camMachineRoutes)

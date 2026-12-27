@@ -21,6 +21,7 @@ const DESCRIPTIONS: Record<string, string> = {
   sales: 'RFQs, quotations, sales orders, customer complaints',
   chat_quotes: 'Quote requests from the CellMate chat app (2D drawing, 3D model) priced here, quotation PDF sent back to the chat. Paid per quote + AI used',
   engineering: 'Drawings, dimensions, process planning, NC programs',
+  tags: 'Lot and batch tags on A4: raw material, finish machining, in-process, OK, rework and rejection',
   ballooning: 'Upload a drawing, balloon every dimension, edit the numbers and download it',
   cam: 'Machining code from a STEP 3D model: turning and drilling, with tool path preview',
   procurement: 'Purchase requests, purchase orders, vendor follow-up',

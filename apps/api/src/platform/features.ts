@@ -54,6 +54,9 @@ export const FEATURES: FeatureDef[] = [
   // Ballooning
   f('ballooning', 'drawings', 'Ballooned drawings', ['/ballooning']),
 
+  // Tags
+  f('tags', 'tags', 'Lot and batch tags', ['/tags']),
+
   // CAM
   f('cam', 'models', 'Code from 3D models', ['/cam']),
   f('cam', 'tool-library', 'CAM tool library', ['/cam/tool-library']),

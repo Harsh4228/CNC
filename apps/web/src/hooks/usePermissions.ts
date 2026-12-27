@@ -31,6 +31,7 @@ const VIEW: Record<string, string | string[]> = {
   engineering: 'engineering.view',
   procurement: 'procurement.view',
   ballooning: 'ballooning.view',
+  tags: 'tags.view',
   cam: 'cam.view',
   stores: 'stores.view',
   /** The "Stores" menu group */
@@ -146,6 +147,7 @@ export const HOME_CANDIDATES: { path: string; module: string }[] = [
   { path: '/procurement/purchase-orders', module: 'procurement' },
   { path: '/engineering/drawings', module: 'engineering' },
   { path: '/ballooning', module: 'ballooning' },
+  { path: '/tags', module: 'tags' },
   { path: '/cam', module: 'cam' },
   { path: '/master/items', module: 'master/items' },
   { path: '/maintenance/tickets', module: 'maintenance' },

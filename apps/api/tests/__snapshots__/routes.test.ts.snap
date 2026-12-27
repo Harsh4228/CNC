@@ -1025,6 +1025,14 @@ exports[`routes of every module stay the same 1`] = `
     "GET /item-stock/work-orders/:id  handlers=3",
     "GET /item-ledger/customers/:id  handlers=3",
   ],
+  "tags/tags.routes.ts": [
+    "GET /letterhead  handlers=3",
+    "GET /items  handlers=3",
+    "GET /items/:id  handlers=3",
+    "GET /lots/:id  handlers=3",
+    "GET /batches  handlers=3",
+    "GET /batches/:id  handlers=3",
+  ],
   "toolroom/toolroom.routes.ts": [
     "GET /tools  handlers=3",
     "POST /tools/:id/issue  handlers=3",
