@@ -11,7 +11,8 @@ import { assignDimensions, dimensionSteps, type AssignMode } from '../dimensionA
 import { copyDimensions, copySources } from '../dimensionCopy'
 import { db } from '@/config/database'
 import { loadRevision } from '../flow/shared'
-import { drawingPageImage, moveBalloon, placeBalloons } from '../balloons/place'
+import { drawingPageImage, moveBalloon } from '../balloons/place'
+import { autoPlace } from '../balloons/auto'
 
 export const dimensionController = {
   /** Entered by a person → counts as verified. */
@@ -72,7 +73,7 @@ export const dimensionController = {
   autoBalloon: async (req: Request, res: Response, next: NextFunction) => {
     try {
       await loadRevision(req.params.revId)
-      const r = await db.transaction(tx => placeBalloons(tx, req.params.revId, { renumber: req.body.renumber, snapPrinted: true, circles: true }))
+      const r = await autoPlace(req.params.revId, req.body.renumber)
       success(res, r, `${r.placed} of ${r.total} balloons on the drawing`)
     } catch (err) { next(err) }
   },
