@@ -21,7 +21,7 @@ import { auditInTx, auditSafely } from '@/modules/auth/audit'
 import { hashPassword } from '@/utils/password'
 import { employeeRoles, assertEmployeeRole, isPrivileged, generateEmployeeId } from '../roles'
 import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin } from '../hr.validation'
-import { createEmployeeWithLogin, changeEmployeeCode } from '../employeeAccounts'
+import { createEmployeeWithLogin, changeEmployeeCode, syncLoginEmail } from '../employeeAccounts'
 import { assertUserSeat } from '@/platform/limits'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
@@ -148,6 +148,7 @@ export const employeeController = {
       await db.transaction(async (tx) => {
         if (newCode) await changeEmployeeCode(tx, id, newCode, { userId: req.user?.userId, ip: req.ip })
         if (Object.keys(fields).length) await tx.update(employees).set(fields).where(eq(employees.id, id))
+        if (login && fields.email !== undefined) await syncLoginEmail(tx, login.id, fields.email)
         if (login && (newRole || fields.isActive !== undefined)) {
           await tx.update(users)
             .set({ ...(newRole && { role: newRole }), ...(fields.isActive !== undefined && { isActive: fields.isActive }), updatedAt: new Date() })

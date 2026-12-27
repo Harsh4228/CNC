@@ -2,7 +2,7 @@
 // New user: employee + login at once (createEmployeeWithLogin). An older login that has no person yet gets one when
 // Admin → Users → Edit is saved (createEmployeeForLogin). Both keep users.employee_id and employees.user_id in step
 // through accounts.linkEmployee.
-import { and, eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import { employees, users } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { auditInTx } from '@/modules/auth/audit'
@@ -98,4 +98,14 @@ export const changeEmployeeCode = async (tx: Db, employeeId: string, wanted: str
     userId: actor.userId ?? null, action: 'EMPLOYEE_CODE_CHANGED', entityType: 'employee', entityId: employeeId, ipAddress: actor.ip ?? null,
     oldValues: { code: emp.code }, newValues: { code },
   })
+}
+
+/** The person has one e-mail: the login's e-mail (password reset, e-mail sign-in) follows the one on the employee record */
+export const syncLoginEmail = async (tx: Db, userId: string, email: string | null | undefined) => {
+  if (email === undefined) return
+  if (email) {
+    const [other] = await tx.select({ id: users.id }).from(users).where(and(eq(users.email, email), ne(users.id, userId))).limit(1)
+    if (other) throw new AppError('This e-mail is already used by another login', 409)
+  }
+  await tx.update(users).set({ email: email || null, updatedAt: new Date() }).where(eq(users.id, userId))
 }

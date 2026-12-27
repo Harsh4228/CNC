@@ -109,7 +109,7 @@ export default function UserForm() {
     if (!fetched) return
     const p = fetched.employee
     reset({
-      email: p?.email ?? '', role: fetched.role,
+      email: fetched.email ?? p?.email ?? '', role: fetched.role,
       ...(p ? {
         name: p.name ?? '', phone: p.phone ?? '', department: p.department ?? '', designation: p.designation ?? '',
         shiftId: p.shiftId ?? '', dateOfJoining: p.dateOfJoining ? String(p.dateOfJoining).slice(0, 10) : '',

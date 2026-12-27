@@ -5,7 +5,7 @@ import crypto from 'crypto'
 import { db } from '@/config/database'
 import { users, employees, userSessions, shifts } from '@/db/schema'
 import { employeeCols } from '@/modules/master/master.types'
-import { createEmployeeWithLogin, createEmployeeForLogin, changeEmployeeCode } from '@/modules/hr/employeeAccounts'
+import { createEmployeeWithLogin, createEmployeeForLogin, changeEmployeeCode, syncLoginEmail } from '@/modules/hr/employeeAccounts'
 import { hasPermission } from '@/modules/access/rolePermissions'
 import { redact } from '@/utils/visibility'
 import { assertEmployeeRole, generateEmployeeId, employeeIdProblem } from '@/modules/hr/roles'
@@ -174,6 +174,7 @@ export const userController = {
             }).where(eq(employees.id, empId))
           }
         }
+        if (rows[0] && employeeDetails) await syncLoginEmail(tx, id, employeeDetails.email)
         return rows
       })
 
