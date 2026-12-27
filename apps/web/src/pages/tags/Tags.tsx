@@ -35,7 +35,7 @@ export default function Tags() {
         const d = await tagsApi.batch(batchId)
         const tags = ALL_TAGS.map((k) => k === 'raw'
           ? rawTag(d.company, d.item, d.lot, d.batch)
-          : batchTags(k, d.company, d.item, d.batch, d.quality))
+          : batchTags(k, d.company, d.item, d.batch, d.quality, d.process, d.lot?.heatNo))
         return tagSheetsDocument(`Tags ${d.batch.woNo}`, tags)
       })
       if (!ok) toast({ title: 'Allow pop-ups to open the tags', variant: 'destructive' })

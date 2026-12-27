@@ -29,7 +29,7 @@ export default function TagItem() {
   const downloadRaw = async (lot: TagLotRow) => {
     try {
       const ok = await printInNewWindow(() => tagSheetsDocument(`Raw material tag ${lot.lotNo}`,
-        [rawTag(company, item, lot)]))
+        [rawTag(company, item, { lotNo: lot.lotNo, qtyReceived: lot.qtyReceived, heatNo: lot.supplierLotNo })]))
       if (!ok) toast({ title: 'Allow pop-ups to open the tag', variant: 'destructive' })
     } catch (e) { toast({ title: 'Could not make the tag', description: apiMessage(e), variant: 'destructive' }) }
   }

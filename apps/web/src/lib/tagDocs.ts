@@ -2,7 +2,7 @@
 // (form F QA 05): the hole circle, company logo, title and form number, the field rows, Inspected by / Approved by.
 // A tag is filled from the item, the lot and the batch; what is not known stays an empty box to write in by hand.
 import { esc } from '@/lib/qualityDocs'
-import type { TagCompany, TagItem, TagBatch, TagQuality } from '@/lib/api/tags'
+import type { TagCompany, TagItem, TagBatch, TagQuality, TagProcess } from '@/lib/api/tags'
 
 export type TagKey = 'raw' | 'finish' | 'inprocess' | 'ok' | 'rework' | 'rejection'
 
@@ -14,6 +14,9 @@ export interface TagValues {
   partCode?: string | null; customerPartNo?: string | null
   batchNo?: string | null; batchQty?: number | string | null; lotNo?: string | null; lotQty?: number | string | null
   rejectionReason?: string | null; reworkReason?: string | null; ncrNos?: string | null
+  /** Material heat / supplier lot, and where the batch is on the shop floor */
+  heatNo?: string | null; operation?: string | null; finishedQty?: number | string | null
+  machineName?: string | null; operatorName?: string | null; previousProcess?: string | null; nextProcess?: string | null
 }
 
 type Field = keyof TagValues | null
@@ -35,27 +38,31 @@ const BATCH: Cell[][] = [[['Batch No.', 'batchNo'], ['Batch Qty.', 'batchQty']]]
 export const TAG_TYPES: Record<TagKey, TagType> = {
   finish: {
     title: 'Finish Machining Parts', fill: '#00b050', ink: '#000000',
-    rows: [...BATCH, ...IDS, [['PO No.', 'poNo']], [['Order Qty.', 'orderQty']], [['Material Grade', 'materialGrade']], [['Material ID Size', 'idSize']], [['Parting TL Size', null]], [['Date', null]]],
+    rows: [
+      [['Product Name', 'productName']], ...BATCH, ...IDS, [['DRG NO.', 'drawingNo'], ['REV. NO.', 'revision']], [['PO No.', 'poNo'], ['Order Qty.', 'orderQty']],
+      [['Material Grade', 'materialGrade'], ['Heat No.', 'heatNo']], [['Material ID Size', 'idSize'], ['Parting TL Size', null]],
+      [['Operation', 'operation'], ['Finished Qty.', 'finishedQty']], [['Machine', 'machineName'], ['Operator', 'operatorName']], [['Date', null]],
+    ],
   },
   inprocess: {
     title: 'Inprocess Inspection Status', fill: '#ffffff', ink: '#000000',
     rows: [
       [['Product Name', 'productName']], ...BATCH, ...IDS, [['Material Grade', 'materialGrade'], ['Order Qty.', 'orderQty']], [['PO No.', 'poNo'], ['Total Qty.', 'totalQty']],
-      [['Previous Process', null], ['DRG NO.', 'drawingNo']], [['Next Process', null], ['REV. NO.', 'revision']], [['Date', null]],
+      [['Previous Process', 'previousProcess'], ['DRG NO.', 'drawingNo']], [['Next Process', 'nextProcess'], ['REV. NO.', 'revision']], [['Date', null]],
     ],
   },
   raw: {
     title: 'Raw Material & Casting OK Parts', fill: '#e36c09', ink: '#000000',
     rows: [
-      [['Lot No.', 'lotNo'], ['Lot Qty.', 'lotQty']], ...IDS, [['PO No.', 'poNo']], [['Order Qty.', 'orderQty']], [['Material Grade', 'materialGrade']],
-      [['Material ID Size', 'idSize']], [['Parting TL Size', null]], [['Date', null]],
+      [['Lot No.', 'lotNo'], ['Lot Qty.', 'lotQty']], ...IDS, [['PO No.', 'poNo'], ['Order Qty.', 'orderQty']], [['Material Grade', 'materialGrade'], ['Heat No.', 'heatNo']],
+      [['Material ID Size', 'idSize'], ['Parting TL Size', null]], [['Date', null]],
     ],
   },
   ok: {
     title: 'Ok Parts/Ready To Dispatch', fill: '#1f3864', ink: '#ffffff',
     rows: [
       [['Product Name', 'productName']], ...BATCH, ...IDS, [['Material Grade', 'materialGrade']], [['PO No.', 'poNo'], ['Total Qty.', 'totalQty']],
-      [['Rejection Reason', null]], [['Size', null]], [['Date', null]],
+      [['DRG NO.', 'drawingNo'], ['REV. NO.', 'revision']], [['Size', null]], [['Date', null]],
     ],
   },
   rework: {
@@ -142,17 +149,22 @@ export function tagValues(item: TagItem | null, o: { batch?: TagBatch | null; lo
 }
 
 /** The raw material tag of a lot (with the batch's PO and quantities when printed from a batch) */
-export function rawTag(company: TagCompany | null, item: TagItem, lot: { lotNo: string; qtyReceived: number } | null, batch?: TagBatch | null) {
+export function rawTag(company: TagCompany | null, item: TagItem, lot: { lotNo: string; qtyReceived: number; heatNo?: string | null } | null, batch?: TagBatch | null) {
   const v = tagValues(item, { batch, lot })
-  return tagHtml('raw', company, { ...v, totalQty: null, batchNo: null, batchQty: null })
+  return tagHtml('raw', company, { ...v, heatNo: lot?.heatNo ?? null, totalQty: null, batchNo: null, batchQty: null })
 }
 
 /**
  * The five tags of a batch. OK shows the good pieces; Rework and Rejection show their quantities and the reasons the
  * shop recorded (pieces, reject log, NCRs) and what customers sent back after dispatch.
  */
-export function batchTags(key: TagKey, company: TagCompany | null, item: TagItem, batch: TagBatch, quality?: TagQuality | null) {
-  const v = tagValues(item, { batch })
+export function batchTags(key: TagKey, company: TagCompany | null, item: TagItem, batch: TagBatch, quality?: TagQuality | null, process?: TagProcess | null, heatNo?: string | null) {
+  const v: TagValues = { ...tagValues(item, { batch }), heatNo: heatNo ?? null }
+  if (key === 'finish') {
+    v.operation = process?.operation ?? null; v.machineName = process?.machine ?? null; v.operatorName = process?.operator ?? null
+    v.finishedQty = process?.finishedQty || batch.qtyCompleted || null
+  }
+  if (key === 'inprocess') { v.previousProcess = process?.previous ?? null; v.nextProcess = process?.next ?? null }
   if (key === 'ok') v.totalQty = batch.qtyCompleted || batch.qty
   if (key === 'rework') {
     const back = (quality?.returns ?? []).filter(r => r.rework > 0)

@@ -14,6 +14,10 @@ export interface TagBatch {
   /** The quantity the customer's order line asks for */
   orderQty?: number
 }
+/** Where the batch is: the last operation done, and the one after it */
+export interface TagProcess {
+  operation: string | null; machine: string | null; operator: string | null; finishedQty: number | null; previous: string | null; next: string | null
+}
 /** What went wrong with a batch: from the shop floor, the NCRs and what customers sent back after dispatch */
 export interface TagQuality {
   rejection: { reason: string; qty: number }[]
@@ -35,6 +39,6 @@ export const tagsApi = {
   }> => api.get(`/tags/lots/${id}`).then((r) => r.data),
   batches: (search?: string): Promise<(TagBatch & { itemCode: string; itemName: string })[]> =>
     api.get('/tags/batches', { params: { search: search || undefined } }).then((r) => r.data),
-  batch: (id: string): Promise<{ company: TagCompany; item: TagItem; batch: TagBatch; lot: { id: string; lotNo: string; qtyReceived: number } | null; quality: TagQuality }> =>
+  batch: (id: string): Promise<{ company: TagCompany; item: TagItem; batch: TagBatch; lot: { id: string; lotNo: string; qtyReceived: number; heatNo: string | null } | null; quality: TagQuality; process: TagProcess }> =>
     api.get(`/tags/batches/${id}`).then((r) => r.data),
 }

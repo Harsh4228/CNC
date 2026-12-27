@@ -6,7 +6,7 @@ import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
   items, itemLots, itemIssues, itemReceipts, workOrders, salesOrders, soItems, vendors, drawings, drawingRevisions,
-  jobCards, pieceLogs, pieceRejectLog, rejectReasons, productionPieces, productionLots, ncr,
+  jobCards, operations, machines, employees, pieceLogs, pieceRejectLog, rejectReasons, productionPieces, productionLots, ncr,
   customerReturns, customerReturnItems, dispatchItems, finishedGoods,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
@@ -155,12 +155,33 @@ async function batchQuality(woId: string) {
   }
 }
 
+/**
+ * Where the batch is on the shop floor, from its job cards in routing order: the last operation with good pieces
+ * (what the finish tag says was done, on which machine, by whom, how many) and the one before / after it
+ * (the in-process tag's Previous and Next process).
+ */
+async function batchProcess(woId: string) {
+  const cards = await db.select({
+    sequence: jobCards.sequence, operation: operations.name, goodQty: jobCards.goodQty, status: jobCards.status,
+    machine: machines.name, operator: employees.name,
+  }).from(jobCards).innerJoin(operations, eq(jobCards.operationId, operations.id))
+    .leftJoin(machines, eq(jobCards.machineId, machines.id)).leftJoin(employees, eq(jobCards.operatorId, employees.id))
+    .where(eq(jobCards.woId, woId)).orderBy(asc(jobCards.sequence))
+  const doneAt = cards.reduce((at, c, i) => (Number(c.goodQty) > 0 || c.status === 'COMPLETED' ? i : at), -1)
+  const last = doneAt >= 0 ? cards[doneAt] : null
+  return {
+    operation: last?.operation ?? null, machine: last?.machine ?? null, operator: last?.operator ?? null,
+    finishedQty: last ? Number(last.goodQty) : null,
+    previous: last?.operation ?? null, next: cards[doneAt + 1]?.operation ?? null,
+  }
+}
+
 /** Everything the five batch tags show, and the raw material tag of the lot the batch drew from (the first one) */
 export async function batchTagData(woId: string) {
   const [wo] = await db.select({ ...batchColumns, orderQty: orderQtyOf, drawingRev: sql<string | null>`(select ${soItems.drawingRev} from ${soItems} where ${soItems.id} = ${workOrders.soItemId})`, itemId: workOrders.itemId })
     .from(workOrders).leftJoin(salesOrders, eq(workOrders.soId, salesOrders.id)).where(eq(workOrders.id, woId)).limit(1)
   if (!wo) throw new AppError('Batch not found', 404)
-  const [issued] = await db.select({ lotId: itemIssues.lotId, lotNo: itemLots.lotNo, qtyReceived: itemLots.qtyReceived })
+  const [issued] = await db.select({ lotId: itemIssues.lotId, lotNo: itemLots.lotNo, qtyReceived: itemLots.qtyReceived, heatNo: itemLots.supplierLotNo })
     .from(itemIssues).innerJoin(itemLots, eq(itemIssues.lotId, itemLots.id)).where(eq(itemIssues.woId, woId))
     .orderBy(asc(itemIssues.issuedAt)).limit(1)
   const { itemId, orderQty, drawingRev, ...batch } = wo
@@ -168,7 +189,8 @@ export async function batchTagData(woId: string) {
   return {
     company: await qualityLetterhead(), item: { ...item, revision: drawingRev || item.revision },
     batch: { ...batchOut(batch), orderQty: num(orderQty) ?? Number(batch.qty) },
-    lot: issued ? { id: issued.lotId, lotNo: issued.lotNo, qtyReceived: Number(issued.qtyReceived) } : null,
+    lot: issued ? { id: issued.lotId, lotNo: issued.lotNo, qtyReceived: Number(issued.qtyReceived), heatNo: issued.heatNo ?? null } : null,
     quality: await batchQuality(woId),
+    process: await batchProcess(woId),
   }
 }

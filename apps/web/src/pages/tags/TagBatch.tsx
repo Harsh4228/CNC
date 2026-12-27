@@ -20,9 +20,9 @@ export default function TagBatch() {
   if (error || !data) {
     return <div className="p-6 text-sm">Could not load the batch. <button type="button" className="text-primary underline" onClick={() => refetch()}>Try again</button></div>
   }
-  const { company, item, batch, lot, quality } = data
+  const { company, item, batch, lot, quality, process } = data
 
-  const html = (k: TagKey) => k === 'raw' ? rawTag(company, item, lot, batch) : batchTags(k, company, item, batch, quality)
+  const html = (k: TagKey) => k === 'raw' ? rawTag(company, item, lot, batch) : batchTags(k, company, item, batch, quality, process, lot?.heatNo)
   const download = async (keys: TagKey[], title: string) => {
     try {
       const ok = await printInNewWindow(() => tagSheetsDocument(title, keys.map(html)))

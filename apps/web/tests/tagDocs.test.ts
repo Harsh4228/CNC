@@ -11,6 +11,8 @@ const quality = {
   returns: [{ returnNo: 'CR-0002', customerRef: 'REJ-9', reason: 'Thread gauge fails', received: 6, scrap: 2, rework: 1 }],
 }
 
+const process = { operation: 'VMC finish', machine: 'VMC-02', operator: 'Ravi', finishedQty: 92, previous: 'VMC finish', next: 'Deburring' }
+
 describe('tags', () => {
   it('has the six tags of the shop sheet in its order', () => {
     expect(ALL_TAGS).toEqual(['finish', 'inprocess', 'raw', 'ok', 'rework', 'rejection'])
@@ -56,7 +58,10 @@ describe('tags', () => {
   })
 
   it('OK tag: good pieces; Rejection tag: reasons with quantities, NCR, and customer returns', () => {
-    expect(batchTags('ok', company, item, batch, quality)).toContain('>80<')
+    const ok = batchTags('ok', company, item, batch, quality)
+    expect(ok).toContain('>80<')
+    expect(ok).not.toContain('Rejection Reason')
+    expect(ok).toContain('DRG-9')
     const rej = batchTags('rejection', company, item, batch, quality)
     expect(rej).toContain('Oversize bore – 3')
     expect(rej).toContain('Blow hole – 2')
@@ -78,5 +83,17 @@ describe('tags', () => {
     const six = ALL_TAGS.map((k) => tagHtml(k, company))
     expect(tagSheetsDocument('x', six).match(/class="sheet"/g)?.length).toBe(1)
     expect(tagSheetsDocument('x', [...six, ...six.slice(0, 1)]).match(/class="sheet"/g)?.length).toBe(2)
+  })
+
+  it('finish tag: finished qty, operation, machine, operator, heat no; in-process: previous and next process', () => {
+    const f = batchTags('finish', company, item, batch, quality, process, 'HT-551')
+    for (const t of ['Finished Qty.', '>92<', 'VMC finish', 'VMC-02', 'Ravi', 'HT-551', 'DRG-9']) expect(f).toContain(t)
+    const ip = batchTags('inprocess', company, item, batch, quality, process)
+    expect(ip).toContain('Deburring')
+    expect(ip).toContain('Previous Process')
+  })
+
+  it('raw material tag shows the heat no of the lot', () => {
+    expect(rawTag(company, item, { lotNo: 'L1', qtyReceived: 5, heatNo: 'HT-9' })).toContain('HT-9')
   })
 })
