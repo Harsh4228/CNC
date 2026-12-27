@@ -41,7 +41,7 @@ import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
 import { JobFacts } from '@/components/shopfloor/task/JobInfoPanel'
 import { TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
-  SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, errMsg, quickPiece, timerMutationKey, timerScope, type TaskLivePayload,
+  ACTIVITY_LABEL, SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, clock, errMsg, quickPiece, timerMutationKey, timerScope, type TaskLivePayload,
 } from '@/components/shopfloor/task/taskUi'
 import { confirmAction } from '@/lib/confirmAction'
 
@@ -688,9 +688,6 @@ function TaskScreen({ id }: { id: string }) {
 
   // ── MAIN EXECUTION SCREEN (Screen 3) ──
 
-  // Progress dots (5 dots, each = 20%)
-  const filledDots = Math.min(5, Math.floor(pct / 20))
-
   // QC check needed
   const qcDue = firstOff.status === 'REQUESTED' || firstOff.status === 'PENDING'
 
@@ -739,63 +736,57 @@ function TaskScreen({ id }: { id: string }) {
   // The piece in the machine: the one the running timer is on, else the one picked on the screen
   const loadedPiece = pieces.find((p) => p.id === data.timeline.current?.pieceId) ?? (selPieces.length === 1 ? selPieces[0] : null)
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      {/* ── Thin top header strip ── */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2">
-        <button className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[hsl(var(--page))]">
+      {/* ── Row 1 · the job: what is being made, where, and Finish job ── */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-card px-3 py-2">
+        <button className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label={t('task.backToWork')} onClick={() => navigate('/shopfloor')}>
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-5 w-5" />
         </button>
-        {/* Machine and status are in the top header; this line says what is being made: drawing, lot, setup, piece */}
+        {/* Machine and status are in the top header (OperatorLayout); on a desktop without that slot they sit here */}
         {headerSlot && createPortal(
           <span className="flex min-w-0 items-center gap-2">
             {!tabletMachine && <span className="truncate font-mono text-sm font-semibold text-foreground">{machineText}</span>}
             {statusBadge}
           </span>, headerSlot)}
         {!headerSlot && <><span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>{statusBadge}</>}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
-          <ItemRefs item={{ ...data.item, drawingNo: data.item.drawingNo ?? operation?.drawingNo }} className="text-sm" />
-          {task.lotNo && <span><span className="text-2xs font-bold uppercase text-muted-foreground">Lot </span><b className="font-mono">{task.lotNo}</b></span>}
-          <span className="truncate"><span className="text-2xs font-bold uppercase text-muted-foreground">Setup </span><b>{t('common.op')} {task.sequence}{task.operationName ? ` · ${task.operationName}` : ''}</b></span>
-          {loadedPiece && <span className="rounded-md bg-primary/10 px-1.5 py-0.5"><span className="text-2xs font-bold uppercase text-primary">Piece </span><b className="font-mono text-primary">{loadedPiece.pieceNo}</b></span>}
+        <div className="min-w-0">
+          <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</p>
+          <p className="truncate text-base font-bold text-foreground">{task.taskNo} · {task.itemName ?? data.item.name}</p>
         </div>
-        {/* Progress dots */}
-        <div className="ml-1 hidden items-center gap-1 md:flex">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <span key={i} className={cn('h-1.5 w-1.5 rounded-full', i < filledDots ? 'bg-emerald-400' : 'bg-muted')} />
-          ))}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <ItemRefs item={{ ...data.item, drawingNo: data.item.drawingNo ?? operation?.drawingNo }} className="text-sm" />
+          {task.lotNo && <span className="border-l border-border pl-4"><span className="block text-2xs font-bold uppercase text-muted-foreground">Lot</span><b className="font-mono">{task.lotNo}</b></span>}
+          <span className="min-w-0 border-l border-border pl-4"><span className="block text-2xs font-bold uppercase text-muted-foreground">Setup</span><b className="block truncate">{t('common.op')} {task.sequence}{task.operationName ? ` · ${task.operationName}` : ''}</b></span>
+          {loadedPiece && <span className="rounded-md bg-primary/10 px-2 py-0.5"><span className="block text-2xs font-bold uppercase text-primary">On machine</span><b className="font-mono text-primary">Piece {loadedPiece.pieceNo}</b></span>}
         </div>
         <div className="flex-1" />
+        <button type="button" title={`${t('keys.title')} (?)`} aria-label={t('keys.title')} onClick={() => setKeysOpen(true)}
+          className="hidden h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:flex">
+          <Keyboard className="h-5 w-5" />
+        </button>
+        <button className="flex h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label={t('common.refresh')} title={t('common.refresh')} onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
+          <RotateCcw className="h-5 w-5" />
+        </button>
+        <button className="hidden h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
+          aria-label={t('task.fullScreen')} title={t('task.fullScreen')} onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
+          <Maximize2 className="h-5 w-5" />
+        </button>
+        <span className="font-mono text-lg font-bold tabular-nums text-foreground">{format(new Date(), 'HH:mm')}</span>
         {/* Finish the job — whenever the operator decides it is done */}
         {started && canAct && (
           <button type="button" disabled={!!woBlock} onClick={() => setFinishOpen(true)}
-            className={cn('flex h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors disabled:opacity-50',
-              remaining === 0 ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-emerald-600 text-emerald-700 hover:bg-emerald-50')}>
-            <CheckCircle2 className="h-4 w-4" />{t('task.finishJobShort')}
+            className={cn('flex h-12 shrink-0 items-center gap-2 rounded-lg px-5 text-base font-bold transition-colors disabled:opacity-50',
+              remaining === 0 ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50')}>
+            <CheckCircle2 className="h-5 w-5" />{t('task.finishJobShort')}
           </button>
         )}
-        {/* Right side icons */}
-        <button type="button" title={`${t('keys.title')} (?)`} aria-label={t('keys.title')} onClick={() => setKeysOpen(true)}
-          className="hidden h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:flex">
-          <Keyboard className="h-4 w-4" />
-        </button>
-        <button className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label={t('common.refresh')} title={t('common.refresh')} onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
-          <RotateCcw className="h-4 w-4" />
-        </button>
-        <button className="hidden h-11 w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
-          aria-label={t('task.fullScreen')} title={t('task.fullScreen')} onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
-          <Maximize2 className="h-4 w-4" />
-        </button>
-        <span className="font-mono text-xs text-muted-foreground">{format(new Date(), 'HH:mm')}</span>
-        <div className="hidden h-7 w-7 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground sm:flex">
-          {(user?.name ?? user?.email ?? 'U')[0].toUpperCase()}
-        </div>
       </div>
 
-      {/* Job facts always in sight: fixture, setup / cycle time, drawing, 3D, setup sheet */}
+      {/* ── Row 2 · job facts always in sight: fixture, setup / cycle time, drawing, 3D, setup sheet ── */}
       {operation && (
-        <div className="shrink-0 border-b border-border bg-card px-3 py-1">
+        <div className="shrink-0 border-b border-border bg-muted/40 px-3 py-1.5">
           <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact header />
         </div>
       )}
@@ -803,93 +794,82 @@ function TaskScreen({ id }: { id: string }) {
       {staleStrip}
       {breakStrip}
 
-      {/* ── Split panel ── */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        {/* ── LEFT PANEL: count, work timers, +1, first piece (first on a phone too) ── */}
-        <div className="order-1 flex w-full flex-col gap-2 bg-background px-3 py-3 lg:order-1 lg:w-[55%] lg:shrink-0 lg:overflow-y-auto lg:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
-          {/* Job label */}
-          <p className="truncate text-sm font-semibold text-foreground">
-            <span className="mr-1.5 text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</span>
-            {task.taskNo} · {task.itemName ?? data.item.name}{task.lotNo ? ` · ${t('task.lot', { lot: task.lotNo })}` : ''}
-          </p>
-
-          {/* 1 · Count: three labelled boxes of one size + the bar */}
+      {/* ── Body: three columns on a tablet / desktop (work · log a change · stop), one column on a phone ── */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(15rem,20rem)] lg:overflow-hidden">
+        {/* ── Column A: count, work timers, piece done + measure ── */}
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+          {/* Count: big labelled numbers and the bar */}
           {(() => {
             const cycMin = operation?.cycleTimeMin ? parseFloat(String(operation.cycleTimeMin)) : null
             const pcHr = cycMin && cycMin > 0 ? Math.round(60 / cycMin) : null
-            const box = 'flex flex-col items-center justify-center rounded-lg bg-background px-2 py-1.5'
+            const label = 'text-xs font-bold uppercase tracking-wide text-muted-foreground'
+            const big = 'text-4xl font-black tabular-nums leading-none xl:text-5xl'
             return (
-              <div className="rounded-xl border border-border bg-card p-1.5">
-                <div className="grid grid-cols-3 gap-1.5">
-                  <div className={box}>
-                    <span className="text-2xs font-bold uppercase text-muted-foreground">Done</span>
-                    <span className="text-xl font-black tabular-nums leading-tight">{counts.ok}<span className="text-sm font-semibold text-muted-foreground"> of {counts.planned}</span></span>
-                  </div>
-                  <div className={box}>
-                    <span className="text-2xs font-bold uppercase text-muted-foreground">Left to make</span>
-                    <span className={cn('text-xl font-black tabular-nums leading-tight', remaining === 0 && 'text-emerald-600')}>{remaining}</span>
-                  </div>
-                  <div className={box}>
-                    <span className="text-2xs font-bold uppercase text-muted-foreground">Target speed</span>
-                    <span className="text-xl font-black tabular-nums leading-tight">{pcHr ?? '—'}<span className="text-xs font-semibold text-muted-foreground"> pcs / hour</span></span>
-                  </div>
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+                  <div><p className={label}>Done</p><p className={big}>{counts.ok}<span className="text-lg font-semibold text-muted-foreground"> / {counts.planned}</span></p></div>
+                  <div><p className={label}>Left to make</p><p className={cn(big, remaining === 0 && 'text-emerald-600')}>{remaining}</p></div>
+                  <div><p className={label}>Rejected</p><p className={cn(big, counts.rejected > 0 && 'text-red-700')}>{counts.rejected}</p></div>
+                  <div><p className={label}>Target speed</p><p className={big}>{pcHr ?? '—'}<span className="text-base font-semibold text-muted-foreground"> pcs / h</span></p></div>
                 </div>
-                <div className="mt-1.5 flex items-center gap-2 px-1">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} /></div>
-                  <span className="text-xs font-bold tabular-nums text-muted-foreground">{pct}% done</span>
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="h-4 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} /></div>
+                  <span className="text-sm font-bold tabular-nums text-muted-foreground">{pct}% done</span>
                 </div>
               </div>
             )
           })()}
 
-          {/* 2 · Work timers: what the operator is doing now (Setup · Load · Cycle · Unload · QC · Tool), else idle */}
-          <div className="rounded-xl border border-border bg-muted/40 p-1.5">
-          <TaskTimers
-            variant="strip"
-            grid
-            timers={workTimers}
-            taskId={task.id}
-            timeline={data.timeline}
-            started={started}
-            piece={selPieces.length === 1 ? selPieces[0] : (pieces.find((p) => p.id === data.timeline.current?.pieceId) ?? quickPiece(pieces) ?? null)}
-            canAct={canAct}
-            canStop={mayAct && !closed}
-            hasMachine={!!task.machine || manual}
-            idleSince={task.startedAt}
-            loadPieces={pieces.filter((p) => SELECTABLE.includes(p.state) && !p.lockedReason)}
-            onPiecePicked={(p) => setSelected([p.id])}
-            onChanged={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
-            planned={plannedTimes(data.operation)}
-          />
+          {/* Work timers: what the operator is doing now (Setup · Load · Cycle · Unload · QC · Tool), else idle */}
+          <div className="rounded-xl border border-border bg-card p-3">
+            <TaskTimers
+              variant="strip"
+              grid
+              timers={workTimers}
+              taskId={task.id}
+              timeline={data.timeline}
+              started={started}
+              piece={selPieces.length === 1 ? selPieces[0] : (pieces.find((p) => p.id === data.timeline.current?.pieceId) ?? quickPiece(pieces) ?? null)}
+              canAct={canAct}
+              canStop={mayAct && !closed}
+              hasMachine={!!task.machine || manual}
+              idleSince={task.startedAt}
+              loadPieces={pieces.filter((p) => SELECTABLE.includes(p.state) && !p.lockedReason)}
+              onPiecePicked={(p) => setSelected([p.id])}
+              onChanged={() => void qc.invalidateQueries({ queryKey: ['task', id] })}
+              planned={plannedTimes(data.operation)}
+            />
           </div>
 
-          {/* 3 · +1 piece done, and Measure beside it */}
-          <div className="grid grid-cols-[2fr_1fr] gap-2">
-          {/* +1 Piece Done card — once every piece is done it says so (Finish job is in the top bar) */}
-          {started && remaining === 0 ? (
-            <div className="flex h-20 flex-col items-center justify-center rounded-2xl bg-emerald-600 px-4 py-1 text-center text-white">
-              <CheckCircle2 className="h-7 w-7" />
-              <p className="mt-1 text-lg font-black">{t('task.allDone', { n: counts.planned })}</p>
-              <p className="text-xs font-semibold opacity-90">{t('task.tapFinish')}</p>
-            </div>
-          ) : (
-          <button
-            type="button"
-            aria-busy={resultMutation.isPending}
-            disabled={!canAct || !started || okLocked || anyBusy}
-            onClick={quickPlusOne}
-            className="flex h-20 flex-col items-center justify-center rounded-2xl bg-primary px-4 py-1 text-center shadow transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]">
-            <p className="text-4xl font-black leading-none text-primary-foreground">+1</p>
-            <p aria-live="polite" className="mt-1 text-base font-semibold text-primary-foreground">{resultMutation.isPending ? t('common.saving') : t('task.pieceDone')}</p>
-            {okLocked && <p className="mt-1 flex items-center gap-1 text-xs text-primary-foreground"><Lock className="h-3 w-3" />{t('task.firstOffPending')}</p>}
-          </button>
-          )}
-          <button type="button" onClick={() => setMeasureOpen(true)}
-            className="flex h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-primary/30 bg-primary/5 px-2 text-center font-bold text-primary transition-colors hover:bg-primary/10">
-            <Ruler className="h-7 w-7" /><span className="text-sm leading-tight">{t('task.measure')}</span>
-          </button>
+          {/* Piece done (big) with Measure beside it; once every piece is done it says so (Finish job is in the top row) */}
+          <div className="grid min-h-28 grid-cols-[2fr_1fr] gap-3 lg:min-h-36 lg:flex-1">
+            {started && remaining === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl bg-emerald-600 px-4 py-3 text-center text-white">
+                <CheckCircle2 className="h-9 w-9" />
+                <p className="mt-1 text-xl font-black">{t('task.allDone', { n: counts.planned })}</p>
+                <p className="text-sm font-semibold opacity-90">{t('task.tapFinish')}</p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                aria-busy={resultMutation.isPending}
+                disabled={!canAct || !started || okLocked || anyBusy}
+                onClick={quickPlusOne}
+                className="flex flex-col items-center justify-center rounded-2xl bg-primary px-4 py-3 text-center shadow transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.99]">
+                <p className="text-6xl font-black leading-none text-primary-foreground xl:text-7xl">+1</p>
+                <p aria-live="polite" className="mt-2 text-xl font-bold text-primary-foreground">{resultMutation.isPending ? t('common.saving') : t('task.pieceDone')}</p>
+                {okLocked && <p className="mt-1 flex items-center gap-1 text-sm text-primary-foreground"><Lock className="h-4 w-4" />{t('task.firstOffPending')}</p>}
+              </button>
+            )}
+            <button type="button" onClick={() => setMeasureOpen(true)}
+              className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-primary/30 bg-primary/5 px-2 text-center font-bold text-primary transition-colors hover:bg-primary/10">
+              <Ruler className="h-9 w-9" /><span className="text-lg leading-tight">{t('task.measure')}</span>
+            </button>
           </div>
+        </div>
 
+        {/* ── Column B: notices, log a change (tools, fluid), recent events ── */}
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Notices */}
           {assignedToOther && (
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
@@ -910,109 +890,139 @@ function TaskScreen({ id }: { id: string }) {
             </div>
           )}
           {waitingForConnection && (
-            <div className="rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-800 border border-amber-200">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
               {t('task.waitingConnection')}
             </div>
           )}
 
-          {/* Trial batch / first-off, then the job's facts */}
-          <div className="space-y-2">
-            {data.trial && data.trial.status !== 'NOT_REQUIRED' ? (
-              <TrialBanner trial={data.trial} running={running} canAct={canAct} pending={sendTrialMutation.isPending} onSend={() => sendTrialMutation.mutate()} />
-            ) : (
-              <FirstOffBanner
-                firstOff={firstOff}
-                taskStatus={task.status}
-                selected={selPieces}
-                pieces={pieces}
-                canAct={canAct}
-                pending={firstOffMutation.isPending}
-                onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
-                onMeasure={(pieceId) => { setMeasurePiece(pieceId); setMeasureOpen(true) }}
-                onSelfApprove={can('shopfloor.approve_own_setup') ? (pieceId) => selfApproveMutation.mutate(pieceId) : undefined}
-                selfApproving={selfApproveMutation.isPending}
-              />
-            )}
-          </div>
-        </div>
-
-        {/* ── RIGHT PANEL (white/light, ~40%) ── */}
-        <div className="order-2 flex min-w-0 flex-col bg-card lg:order-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:border-l lg:border-border [&>*]:shrink-0">
-          {/* Tools on the machine: corner / insert / tool change — new inserts and tools come off the tool crib stock */}
-          <div className="grid grid-cols-3 border-b border-border">
-            {([['CORNER', 'Corner change'], ['INSERT', 'Insert change'], ['TOOL', 'Tool change']] as const).map(([k, label], i) => (
-              <button key={k} type="button" disabled={!canAct || !task.machine} onClick={() => setToolChange(k)}
-                title={!task.machine ? 'The job is not on a machine yet' : undefined}
-                className={cn('flex h-14 items-center justify-center gap-1.5 px-1 text-sm font-bold text-foreground hover:bg-accent/50 disabled:opacity-40', i < 2 && 'border-r border-border')}>
-                <Wrench className="h-4 w-4 shrink-0" />{label}
-              </button>
-            ))}
-          </div>
-
           {/* QC check alert */}
           {qcDue && (
-            <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-3 py-2">
+            <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
               <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
-              <div className="flex-1 min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="font-semibold text-amber-900">{t('task.qcDue')}</p>
                 {firstOff.at && <p className="text-xs text-amber-700">{t('task.lastOkAt', { time: format(new Date(firstOff.at), 'hh:mm aa') })}</p>}
               </div>
-              <button
-                type="button"
-                className="shrink-0 rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-amber-700"
+              <button type="button" className="shrink-0 rounded-lg bg-amber-600 px-3 py-2 text-sm font-bold text-white hover:bg-amber-700"
                 onClick={() => setMeasureOpen(true)}>
                 {t('task.measureBtn')} &gt;
               </button>
             </div>
           )}
 
-          <div className="grid grid-cols-1 border-b border-border">
-            <button type="button" onClick={() => setFluidOilOpen(true)}
-              className="flex h-12 items-center justify-center gap-2 text-sm font-bold text-muted-foreground hover:bg-accent/50">
-              <Droplets className="h-5 w-5 shrink-0" />{t('task.fluidOil')}
-            </button>
+          {/* Trial batch / first-off */}
+          {data.trial && data.trial.status !== 'NOT_REQUIRED' ? (
+            <TrialBanner trial={data.trial} running={running} canAct={canAct} pending={sendTrialMutation.isPending} onSend={() => sendTrialMutation.mutate()} />
+          ) : (
+            <FirstOffBanner
+              firstOff={firstOff}
+              taskStatus={task.status}
+              selected={selPieces}
+              pieces={pieces}
+              canAct={canAct}
+              pending={firstOffMutation.isPending}
+              onRequest={(pieceId) => firstOffMutation.mutate(pieceId)}
+              onMeasure={(pieceId) => { setMeasurePiece(pieceId); setMeasureOpen(true) }}
+              onSelfApprove={can('shopfloor.approve_own_setup') ? (pieceId) => selfApproveMutation.mutate(pieceId) : undefined}
+              selfApproving={selfApproveMutation.isPending}
+            />
+          )}
+
+          {/* Log a change: corner / insert / tool change come off the tool crib stock; fluid / oil is logged as a note */}
+          <div className="rounded-xl border border-border bg-card p-3">
+            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Log a change</p>
+            <div className="grid grid-cols-2 gap-2">
+              {([['CORNER', 'Corner change', 'Index to a new edge'], ['INSERT', 'Insert change', 'Insert and reason'], ['TOOL', 'Tool change', 'Which tool and why']] as const).map(([k, label, hint]) => (
+                <button key={k} type="button" disabled={!canAct || !task.machine} onClick={() => setToolChange(k)}
+                  title={!task.machine ? 'The job is not on a machine yet' : undefined}
+                  className="flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-border bg-card px-2 text-center font-bold text-foreground hover:bg-muted disabled:opacity-40">
+                  <span className="flex items-center gap-1.5 text-base"><Wrench className="h-4 w-4 shrink-0" />{label}</span>
+                  <span className="text-xs font-medium text-muted-foreground">{hint}</span>
+                </button>
+              ))}
+              <button type="button" onClick={() => setFluidOilOpen(true)}
+                className="flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-border bg-card px-2 text-center font-bold text-foreground hover:bg-muted">
+                <span className="flex items-center gap-1.5 text-base"><Droplets className="h-4 w-4 shrink-0" />{t('task.fluidOil')}</span>
+                <span className="text-xs font-medium text-muted-foreground">Top-up or change</span>
+              </button>
+            </div>
           </div>
 
+          {/* Recent events: the last timers booked on this job */}
+          {data.timeline.recent.length > 0 && (
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">Recent events</p>
+              <ul className="divide-y divide-border text-sm">
+                {data.timeline.recent.slice(0, 6).map((l) => (
+                  <li key={l.id} className="flex items-center justify-between gap-2 py-1.5">
+                    <span className="min-w-0 truncate">
+                      <span className="mr-2 font-mono text-xs text-muted-foreground">{format(new Date(l.startedAt), 'HH:mm')}</span>
+                      <span className={cn(l.running && 'font-semibold text-emerald-700')}>{ACTIVITY_LABEL[l.activity]}{l.serialNo ? ` · ${l.serialNo}` : ''}</span>
+                    </span>
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{l.running ? 'running' : clock(l.seconds)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        {/* ── Column C: stop the machine, break, hand over, urgent stop ── */}
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Machine stop: one tap on the reason stops the clock; Start machine carries on */}
-          <div className="min-h-0 space-y-2 p-2 lg:flex-1 lg:overflow-y-auto">
-            {task.status === 'PAUSED' ? (
-              <div className="space-y-2 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-center">
-                <p className="font-bold text-amber-900">Machine stopped</p>
-                <button type="button" disabled={!canAct || resumeMutation.isPending || !!woBlock} onClick={() => resumeMutation.mutate()}
-                  className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-lg font-black text-white hover:bg-emerald-700 disabled:opacity-50">
-                  <Play className="h-6 w-6" />{resumeMutation.isPending ? t('common.resuming') : 'Start machine'}
-                </button>
+          {task.status === 'PAUSED' ? (
+            <div className="space-y-2 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-center">
+              <p className="text-lg font-bold text-amber-900">Machine stopped</p>
+              <button type="button" disabled={!canAct || resumeMutation.isPending || !!woBlock} onClick={() => resumeMutation.mutate()}
+                className="flex h-16 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-xl font-black text-white hover:bg-emerald-700 disabled:opacity-50">
+                <Play className="h-6 w-6" />{resumeMutation.isPending ? t('common.resuming') : 'Start machine'}
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-xl border-2 border-red-200 bg-red-50 p-3">
+              <p className="text-lg font-black uppercase leading-tight text-red-800">Stop machine</p>
+              <p className="mb-2 text-xs font-medium text-red-800">Tap the reason. The clock stops at once.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {pauseReasons.map((r) => (
+                  <button key={r.label} type="button" disabled={!canAct || !running || pauseMutation.isPending}
+                    onClick={() => { setPausedHere(true); pauseMutation.mutate({ reason: r.category, notes: r.label }) }}
+                    className={cn('min-h-14 rounded-lg border px-1 text-sm font-bold leading-tight transition-colors disabled:opacity-40', reasonTone(r))}>
+                    {pauseMutation.isPending && pauseMutation.variables?.notes === r.label ? t('common.saving') : r.label}
+                  </button>
+                ))}
               </div>
-            ) : (
-              <div>
-                <p className="mb-1 text-2xs font-bold uppercase tracking-wide text-muted-foreground">Stop machine — tap why</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {pauseReasons.map((r) => (
-                    <button key={r.label} type="button" disabled={!canAct || !running || pauseMutation.isPending}
-                      onClick={() => { setPausedHere(true); pauseMutation.mutate({ reason: r.category, notes: r.label }) }}
-                      className={cn('h-11 rounded-lg border px-1 text-xs font-bold leading-tight transition-colors disabled:opacity-40',
-                        reasonTone(r))}>
-                      {pauseMutation.isPending && pauseMutation.variables?.notes === r.label ? t('common.saving') : r.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {more.filter((x) => x.key !== 'breakdown').length > 0 && (
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                {more.filter((x) => x.key !== 'breakdown').map((x) => {
-                  const Icon = x.icon
-                  return (
-                    <button key={x.key} type="button" disabled={x.disabled} onClick={x.onClick}
-                      className={cn('flex h-11 items-center justify-center gap-1.5 rounded-lg border px-1 text-xs font-bold disabled:opacity-40',
-                        x.tone === 'red' ? 'border-red-300 text-red-700 hover:bg-red-50' : x.tone === 'sky' ? 'border-sky-300 text-sky-800 hover:bg-sky-50' : 'border-border text-foreground hover:bg-muted')}>
-                      <Icon className="h-4 w-4 shrink-0" /><span className="truncate">{x.label}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+            </div>
+          )}
+
+          {/* Break, hand over, end shift, machine … (breakdown is one of the reasons above; urgent stop is last, in red) */}
+          {(() => {
+            const rest = more.filter((x) => x.key !== 'breakdown' && x.key !== 'urgent')
+            const urgent = more.find((x) => x.key === 'urgent')
+            const tone = (x: MoreAction) => x.tone === 'red' ? 'border-red-300 text-red-700 hover:bg-red-50' : x.tone === 'sky' ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100' : 'border-border bg-card text-foreground hover:bg-muted'
+            return (
+              <>
+                {rest.length > 0 && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {rest.map((x) => {
+                      const Icon = x.icon
+                      return (
+                        <button key={x.key} type="button" disabled={x.disabled} onClick={x.onClick} title={x.hint}
+                          className={cn('flex min-h-14 items-center justify-center gap-1.5 rounded-xl border-2 px-2 text-sm font-bold disabled:opacity-40', tone(x), x.tone === 'sky' && 'col-span-2 min-h-16 text-base')}>
+                          <Icon className="h-5 w-5 shrink-0" /><span className="truncate">{x.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {urgent && (
+                  <button type="button" disabled={urgent.disabled} onClick={urgent.onClick} title={urgent.hint}
+                    className="flex min-h-20 items-center justify-center gap-2 rounded-xl border-2 border-red-900 bg-red-700 px-2 text-xl font-black uppercase text-white hover:bg-red-800 disabled:opacity-40">
+                    <OctagonX className="h-6 w-6 shrink-0" />{urgent.label}
+                  </button>
+                )}
+              </>
+            )
+          })()}
 
           {/* Start task (if not started) */}
           {(task.status === 'OPEN' || task.status === 'ASSIGNED') && canAct && (
@@ -1020,7 +1030,7 @@ function TaskScreen({ id }: { id: string }) {
               type="button"
               disabled={!!woBlock || !!task.heldAt || startMutation.isPending}
               onClick={() => (task.machine || manual ? startMutation.mutate(undefined) : setMachineOpen(true))}
-              className="flex h-12 items-center justify-center gap-2 bg-emerald-600 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors border-t border-emerald-700">
+              className="flex min-h-16 items-center justify-center gap-2 rounded-xl bg-emerald-600 text-lg font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50">
               <Play className="h-5 w-5" />
               {startMutation.isPending ? t('common.starting') : task.heldAt ? `${t('home.onHold')}${task.holdReason ? ` — ${task.holdReason}` : ''}` : t('task.startTask')}
             </button>
