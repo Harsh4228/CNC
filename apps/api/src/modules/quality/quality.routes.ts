@@ -54,6 +54,9 @@ router.get('/capa/:id', requireInternal, validate({ params: idParams }), capa.ge
 router.put('/capa/:id', QA, validate({ params: idParams, body: updateCapaBody }), capa.update)
 router.post('/capa/:id/close', QA, validate({ params: idParams, body: closeCapaBody }), capa.close)
 
+// Company name and logo for the printed quality forms
+router.get('/letterhead', requireInternal, validate({ query: emptyObject }), settingApproval.letterhead)
+
 // Setting Approval Report (F-QA-11)
 router.get('/setting-approvals', requireInternal, validate({ query: listSettingApprovalsQuery }), settingApproval.list)
 router.get('/setting-approvals/prefill', requireInternal, validate({ query: settingApprovalPrefillQuery }), settingApproval.prefill)

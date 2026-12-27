@@ -14,6 +14,7 @@ import {
 } from '../quality.types'
 import { q, paging, whereAll, endOfDay, num, evaluateBounds, summarise, employeeIdOf } from '../quality.helpers'
 import { settingApprovalPrefill } from '../settingApprovalPrefill'
+import { qualityLetterhead } from '../letterhead'
 import { applySettingDecision, announceTaskDecision } from '@/modules/production/trialApproval'
 import { notifyLowTools } from '@/modules/shopfloor/shopfloorOps'
 
@@ -225,6 +226,13 @@ export const settingApprovalController = {
       const [{ total }] = await db.select({ total: count() }).from(settingApprovals).where(where)
 
       paginated(res, list, Number(total), page, pageSize)
+    } catch (err) { next(err) }
+  },
+
+  /** Company name and logo for the printed forms */
+  letterhead: async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      success(res, await qualityLetterhead())
     } catch (err) { next(err) }
   },
 

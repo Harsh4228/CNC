@@ -17,7 +17,7 @@ import { useTenantSettings } from '@/hooks/useTenantSettings'
 import { productionApi, qualityApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import {
-  coverPart, firstPieces, pieceWisePart, printInNewWindow, qualityDocument, settingApprovalPart, setupApprovalPart,
+  coverPart, firstPieces, pieceWisePart, printInNewWindow, qualityDocument, settingApprovalPart, setupApprovalPart, withLetterhead,
   type InspectionSheet, type PrintContext, type SettingApprovalDoc,
 } from '@/lib/qualityDocs'
 
@@ -77,10 +77,11 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
     }
     await tryPart(`Final inspection report — all dimensions, ${finalLabel}${tag}`, async () => pieceWisePart(await finalSheet(), ctx, blank))
     if (!blank) {
+      const savedCtx = withLetterhead(ctx, await qualityApi.getLetterhead())
       const list = await qualityApi.getSettingApprovals({ woId, pageSize: 100 }) as { items?: { id: string }[] }
       const saved = await Promise.all((list.items ?? []).map((x) => qualityApi.getSettingApproval(x.id) as Promise<SettingApprovalDoc>))
       for (const sa of saved.reverse()) {
-        parts.push(settingApprovalPart(sa, false, ctx))
+        parts.push(settingApprovalPart(sa, false, savedCtx))
         contents.push(`Saved setting approval report ${sa.approvalNo} — ${sa.machineCode ?? sa.machineName ?? ''} · ${sa.status.replace(/_/g, ' ').toLowerCase()}`)
       }
     }

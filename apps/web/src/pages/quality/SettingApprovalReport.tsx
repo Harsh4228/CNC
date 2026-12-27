@@ -22,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { formatDateTime } from '@/lib/utils'
-import { printInNewWindow, qualityDocument, settingApprovalPart, type PrintContext } from '@/lib/qualityDocs'
+import { printInNewWindow, qualityDocument, settingApprovalPart, withLetterhead, type PrintContext } from '@/lib/qualityDocs'
 import { useAuth } from '@/hooks/useAuth'
 import { useTenantSettings } from '@/hooks/useTenantSettings'
 
@@ -58,8 +58,11 @@ type SADetail = SAListItem & {
 
 /** Printable F-QA-11 sheet of a saved report, or (null) the blank form */
 async function printReport(sa: SADetail | null, ctx: PrintContext) {
-  const ok = await printInNewWindow(() => qualityDocument(sa ? `${sa.approvalNo} — Setting Approval` : 'F-QA-11 — blank form', [settingApprovalPart(sa, false, ctx)]))
-  if (!ok) toast({ title: 'Allow pop-ups to print', variant: 'destructive' })
+  const ok = await printInNewWindow(async () => qualityDocument(sa ? `${sa.approvalNo} — Setting Approval` : 'F-QA-11 — blank form', [
+    settingApprovalPart(sa, false, withLetterhead(ctx, await qualityApi.getLetterhead())),
+  ])).catch(() => null)
+  if (ok === null) toast({ title: 'Report not ready', description: 'Check the connection and print again.', variant: 'destructive' })
+  else if (!ok) toast({ title: 'Allow pop-ups to print', variant: 'destructive' })
 }
 
 export default function SettingApprovalReport() {

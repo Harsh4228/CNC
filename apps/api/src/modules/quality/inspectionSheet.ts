@@ -14,6 +14,7 @@ import {
 import { AppError } from '@/middleware/errorHandler'
 import { settingApprovalPrefill } from './settingApprovalPrefill'
 import { itemDrawingDimensions } from './itemDimensions'
+import { qualityLetterhead } from './letterhead'
 
 /** More pieces than this on one sheet is a mistake (a batch released in one lot holds at most 5000) */
 const MAX_SHEET_PIECES = 5000
@@ -96,13 +97,13 @@ export async function inspectionSheet(woId: string, setup: SetupRef, kind: Sheet
     : Array.from({ length: want }, (_, i) => ({ id: null, no: i + 1, serial: String(i + 1), status: null }))
 
   // ── Characteristics: the step's (setup reports) or every dimension of the drawing (final inspection) ──
-  type Char = { seqNo: number; balloon: string | null; characteristic: string; specification: string; upper: number | null; lower: number | null; instrument: string }
+  type Char = { seqNo: number; balloon: string | null; characteristic: string; specification: string; nominal: string; upper: number | null; lower: number | null; instrument: string }
   let chars: Char[]
   const warnings: string[] = []
   if (pre) {
     chars = pre.productParams.map(p => ({
       seqNo: p.seqNo, balloon: /^#(\S+)/.exec(p.productCharacteristic)?.[1] ?? null, characteristic: p.productCharacteristic,
-      specification: p.productSpecification, upper: p.toleranceUpperMm, lower: p.toleranceLowerMm, instrument: p.instrument,
+      specification: p.productSpecification, nominal: p.nominal, upper: p.toleranceUpperMm, lower: p.toleranceLowerMm, instrument: p.instrument,
     }))
     warnings.push(...pre.warnings)
   } else {
@@ -111,6 +112,7 @@ export async function inspectionSheet(woId: string, setup: SetupRef, kind: Sheet
       seqNo: i + 1, balloon: d.balloonNo,
       characteristic: `${d.balloonNo ? `#${d.balloonNo} ` : ''}${d.dimensionName}${d.featureDescription ? ` — ${d.featureDescription}` : ''}`,
       specification: [d.nominalValue, d.toleranceText].filter(Boolean).join(' ') || d.dimensionName,
+      nominal: d.nominalValue ?? '',
       upper: num(d.upperLimit), lower: num(d.lowerLimit),
       instrument: [d.measuringInstrument, d.gaugeCode ? `[${d.gaugeCode}]` : ''].filter(Boolean).join(' '),
     }))
@@ -140,11 +142,12 @@ export async function inspectionSheet(woId: string, setup: SetupRef, kind: Sheet
       const ng = r.result === 'NG' || (v != null && ((c.upper != null && v > c.upper) || (c.lower != null && v < c.lower)))
       return { value: v != null ? String(v) : r.measuredText ?? '', ng }
     })
-    return { seqNo: c.seqNo, characteristic: c.characteristic, specification: c.specification, upper: c.upper, lower: c.lower, instrument: c.instrument, values }
+    return { seqNo: c.seqNo, balloonNo: c.balloon, characteristic: c.characteristic, specification: c.specification, nominal: c.nominal, upper: c.upper, lower: c.lower, instrument: c.instrument, values }
   })
 
   return {
     kind,
+    company: await qualityLetterhead(),
     header: {
       woNo: wo.woNo, woDate: wo.createdAt, woQty: Number(wo.qty), lotNo: lots.map(l => l.lotNo).join(', ') || wo.lotNo || null, lotCount: lots.length, released: lots.length > 0,
       itemCode: wo.itemCode, itemName: wo.itemName, partNo: wo.partNo ?? '', material: wo.material ?? '', customer: wo.customer ?? '',

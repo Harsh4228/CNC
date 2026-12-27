@@ -55,6 +55,9 @@ export const qualityApi = {
   // Setting Approval Report (F-QA-11)
   getSettingApprovals: (params?: Record<string, unknown>) =>
     api.get('/quality/setting-approvals', { params }).then((r) => r.data),
+  /** Company name and logo for the printed quality forms (every staff member may read it) */
+  getLetterhead: (): Promise<{ name: string | null; logoUrl: string | null }> =>
+    api.get('/quality/letterhead').then((r) => r.data),
   /** A new report filled from a routing step (tooling, linked dimensions) or a job card */
   getSettingApprovalPrefill: (params: { routingOperationId?: string; jobCardId?: string }) =>
     api.get('/quality/setting-approvals/prefill', { params }).then((r) => r.data),

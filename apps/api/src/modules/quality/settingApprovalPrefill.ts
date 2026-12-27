@@ -101,6 +101,8 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
     seqNo: i + 1,
     productCharacteristic: cut(`${d.balloonNo ? `#${d.balloonNo} ` : ''}${d.dimensionName}${d.featureDescription ? ` — ${d.featureDescription}` : ''}`, 255),
     productSpecification: cut([d.nominalValue, d.toleranceText].filter(Boolean).join(' ') || d.dimensionName, 255),
+    /** The specification without its tolerance, for forms that print the limits in their own columns */
+    nominal: d.nominalValue ?? '',
     toleranceUpperMm: num(d.upperLimit),
     toleranceLowerMm: num(d.lowerLimit),
     instrument: cut([d.measuringInstrument, d.gaugeCode ? `[${d.gaugeCode}]` : ''].filter(Boolean).join(' '), 255),
@@ -122,6 +124,7 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
         seqNo: i + 1,
         productCharacteristic: cut(g.parameter, 255),
         productSpecification: cut([plain(g.nominalMm), plus != null || minus != null ? `+${Math.abs(plus ?? 0)}/-${Math.abs(minus ?? 0)}` : '', g.unit].filter(Boolean).join(' '), 255),
+        nominal: [plain(g.nominalMm), g.unit].filter(Boolean).join(' '),
         toleranceUpperMm: nominal != null && plus != null ? +(nominal + Math.abs(plus)).toFixed(4) : null,
         toleranceLowerMm: nominal != null && minus != null ? +(nominal - Math.abs(minus)).toFixed(4) : null,
         instrument: cut(g.gaugeCode ? `${g.gaugeName ?? ''} [${g.gaugeCode}]` : '', 255),
