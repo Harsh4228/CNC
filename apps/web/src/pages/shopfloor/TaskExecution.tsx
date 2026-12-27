@@ -9,7 +9,7 @@ import { format } from 'date-fns'
 import {
   AlertCircle, AlertOctagon, Keyboard, Ruler, ArrowLeft, ArrowRightLeft, CheckCircle2, Clipboard,
   Coffee, Cpu, Droplets, Lock, LogOut, OctagonX, Pause, Play, RotateCcw,
-  MoreHorizontal, Square, Truck, Wrench, Zap, Maximize2,
+  MoreHorizontal, Square, Truck, Wrench, Zap, Maximize2, ChevronLeft, ChevronRight, ChevronUp, ChevronDown,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/shared/Modal'
@@ -159,6 +159,9 @@ function TaskScreen({ id }: { id: string }) {
   const pauseReasons = usePauseReasons()
   const [fluidOilOpen, setFluidOilOpen] = useState(false)
   const [countChecked, setCountChecked] = useState(false)
+  // Collapsible panels of the job screen: the stop column folds to a narrow strip, recent events fold to one line
+  const [stopOpen, setStopOpen] = useState(true)
+  const [eventsOpen, setEventsOpen] = useState(true)
 
   const breakQuery = useQuery({ queryKey: ['my-break'], queryFn: () => shopfloorApi.getCurrentBreak(), refetchInterval: 30_000 })
   const onBreak = breakQuery.data ?? null
@@ -795,7 +798,8 @@ function TaskScreen({ id }: { id: string }) {
       {breakStrip}
 
       {/* ── Body: three columns on a tablet / desktop (work · log a change · stop), one column on a phone ── */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(15rem,20rem)] lg:overflow-hidden">
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:overflow-hidden',
+        stopOpen ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(15rem,20rem)]' : 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_6rem]')}>
         {/* ── Column A: count, work timers, piece done + measure ── */}
         <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Count: big labelled numbers and the bar */}
@@ -951,9 +955,15 @@ function TaskScreen({ id }: { id: string }) {
           {/* Recent events: the last timers booked on this job */}
           {data.timeline.recent.length > 0 && (
             <div className="rounded-xl border border-border bg-card p-3">
-              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">Recent events</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Recent events</p>
+                <button type="button" aria-expanded={eventsOpen} onClick={() => setEventsOpen((v) => !v)}
+                  className="flex h-11 items-center gap-1 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted">
+                  {eventsOpen ? <><ChevronUp className="h-4 w-4" />Collapse</> : <><ChevronDown className="h-4 w-4" />Expand</>}
+                </button>
+              </div>
               <ul className="divide-y divide-border text-sm">
-                {data.timeline.recent.slice(0, 6).map((l) => (
+                {data.timeline.recent.slice(0, eventsOpen ? 6 : 1).map((l) => (
                   <li key={l.id} className="flex items-center justify-between gap-2 py-1.5">
                     <span className="min-w-0 truncate">
                       <span className="mr-2 font-mono text-xs text-muted-foreground">{format(new Date(l.startedAt), 'HH:mm')}</span>
@@ -969,6 +979,27 @@ function TaskScreen({ id }: { id: string }) {
 
         {/* ── Column C: stop the machine, break, hand over, urgent stop ── */}
         <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+          <button type="button" aria-expanded={stopOpen} aria-label={stopOpen ? 'Collapse the stop panel' : 'Expand the stop panel'} onClick={() => setStopOpen((v) => !v)}
+            className="hidden h-12 items-center justify-center gap-1 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted lg:flex">
+            {stopOpen ? <>Collapse<ChevronRight className="h-4 w-4" /></> : <ChevronLeft className="h-5 w-5" />}
+          </button>
+          {/* Folded: a narrow strip with Stop machine (opens the reasons), Break and Urgent stop */}
+          {!stopOpen && (
+            <div className="hidden min-h-0 flex-1 flex-col gap-2 lg:flex">
+              <button type="button" onClick={() => setStopOpen(true)}
+                className="flex flex-1 items-center justify-center rounded-xl border-2 border-red-300 bg-red-50 p-0 font-black uppercase tracking-wide text-red-800 hover:bg-red-100">
+                <span className="[writing-mode:vertical-rl]">{task.status === 'PAUSED' ? 'Machine stopped' : 'Stop machine'}</span>
+              </button>
+              {more.filter((x) => x.key === 'break' || x.key === 'urgent').map((x) => (
+                <button key={x.key} type="button" disabled={x.disabled} onClick={x.onClick} title={x.hint} aria-label={x.label}
+                  className={cn('flex min-h-16 items-center justify-center rounded-xl border-2 px-1 text-xs font-bold disabled:opacity-40',
+                    x.key === 'urgent' ? 'border-red-900 bg-red-700 text-white hover:bg-red-800' : 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100')}>
+                  {x.key === 'urgent' ? 'URGENT STOP' : x.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className={cn('flex min-w-0 flex-col gap-3 [&>*]:shrink-0', !stopOpen && 'lg:hidden')}>
           {/* Machine stop: one tap on the reason stops the clock; Start machine carries on */}
           {task.status === 'PAUSED' ? (
             <div className="space-y-2 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-center">
@@ -1035,6 +1066,7 @@ function TaskScreen({ id }: { id: string }) {
               {startMutation.isPending ? t('common.starting') : task.heldAt ? `${t('home.onHold')}${task.holdReason ? ` — ${task.holdReason}` : ''}` : t('task.startTask')}
             </button>
           )}
+          </div>
         </div>
       </div>
 
