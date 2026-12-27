@@ -12,7 +12,7 @@ import type { TagLotRow } from '@/lib/api/tags'
 import { apiMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/utils'
 import { printInNewWindow } from '@/lib/qualityDocs'
-import { tagHtml, tagSheetsDocument, tagValues } from '@/lib/tagDocs'
+import { rawTag, tagSheetsDocument } from '@/lib/tagDocs'
 
 /** Tags → an item: all its lots. The raw material tag is downloaded here, per lot; a lot opens its batches. */
 export default function TagItem() {
@@ -26,10 +26,10 @@ export default function TagItem() {
   }
   const { company, item, lots } = data
 
-  const rawTag = async (lot: TagLotRow) => {
+  const downloadRaw = async (lot: TagLotRow) => {
     try {
       const ok = await printInNewWindow(() => tagSheetsDocument(`Raw material tag ${lot.lotNo}`,
-        [tagHtml('raw', company, { ...tagValues(item, { lotQty: lot.qtyReceived }), totalQty: null })]))
+        [rawTag(company, item, lot)]))
       if (!ok) toast({ title: 'Allow pop-ups to open the tag', variant: 'destructive' })
     } catch (e) { toast({ title: 'Could not make the tag', description: apiMessage(e), variant: 'destructive' }) }
   }
@@ -45,7 +45,7 @@ export default function TagItem() {
     {
       id: 'raw', header: 'Raw material tag', enableSorting: false, meta: { filterable: false },
       cell: ({ row }) => (
-        <Button type="button" variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); void rawTag(row.original) }}>
+        <Button type="button" variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); void downloadRaw(row.original) }}>
           <Download className="mr-1.5 h-4 w-4" />Download
         </Button>
       ),

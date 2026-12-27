@@ -13,7 +13,7 @@ import { toast } from '@/components/ui/use-toast'
 import { tagsApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { printInNewWindow } from '@/lib/qualityDocs'
-import { ALL_TAGS, batchTags, tagHtml, tagSheetsDocument, tagValues } from '@/lib/tagDocs'
+import { ALL_TAGS, batchTags, rawTag, tagHtml, tagSheetsDocument } from '@/lib/tagDocs'
 
 type ItemRow = { id: string; code: string; name: string; drawingNo: string | null; lotCount: number; qtyAvailable: number }
 
@@ -34,8 +34,8 @@ export default function Tags() {
         }
         const d = await tagsApi.batch(batchId)
         const tags = ALL_TAGS.map((k) => k === 'raw'
-          ? tagHtml('raw', d.company, { ...tagValues(d.item, { batch: d.batch }), orderQty: d.lot?.qtyReceived ?? null, totalQty: null })
-          : batchTags(k, d.company, d.item, d.batch))
+          ? rawTag(d.company, d.item, d.lot, d.batch)
+          : batchTags(k, d.company, d.item, d.batch, d.quality))
         return tagSheetsDocument(`Tags ${d.batch.woNo}`, tags)
       })
       if (!ok) toast({ title: 'Allow pop-ups to open the tags', variant: 'destructive' })

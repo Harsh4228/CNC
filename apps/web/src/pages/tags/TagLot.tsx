@@ -13,7 +13,7 @@ import type { TagBatch } from '@/lib/api/tags'
 import { apiMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/utils'
 import { printInNewWindow } from '@/lib/qualityDocs'
-import { tagHtml, tagSheetsDocument, tagValues } from '@/lib/tagDocs'
+import { rawTag, tagSheetsDocument } from '@/lib/tagDocs'
 
 type Row = TagBatch & { issuedQty: number }
 
@@ -29,10 +29,10 @@ export default function TagLot() {
   }
   const { company, item, lot, batches } = data
 
-  const rawTag = async () => {
+  const downloadRaw = async () => {
     try {
       const ok = await printInNewWindow(() => tagSheetsDocument(`Raw material tag ${lot.lotNo}`,
-        [tagHtml('raw', company, { ...tagValues(item, { lotQty: lot.qtyReceived }), totalQty: null })]))
+        [rawTag(company, item, lot)]))
       if (!ok) toast({ title: 'Allow pop-ups to open the tag', variant: 'destructive' })
     } catch (e) { toast({ title: 'Could not make the tag', description: apiMessage(e), variant: 'destructive' }) }
   }
@@ -54,7 +54,7 @@ export default function TagLot() {
         description={`${item.code} · ${item.name} — received ${formatDate(lot.receivedOn)} on challan ${lot.challanNo}, ${lot.qtyAvailable} of ${lot.qtyReceived} left. Open a batch for its other tags.`}
         breadcrumbs={[{ label: 'Tags', href: '/tags' }, { label: item.code, href: `/tags/items/${item.id}` }, { label: lot.lotNo }]}
         backHref={`/tags/items/${item.id}`}
-        actions={<Button type="button" onClick={rawTag}><Download className="mr-2 h-4 w-4" />Raw material tag</Button>} />
+        actions={<Button type="button" onClick={downloadRaw}><Download className="mr-2 h-4 w-4" />Raw material tag</Button>} />
       <DataTable<Row, unknown> columns={columns} data={batches} onRowClick={(r) => navigate(`/tags/batches/${r.id}`)}
         searchable searchPlaceholder="Search batch or PO…" emptyMessage="No batch has taken material from this lot yet." />
     </div>

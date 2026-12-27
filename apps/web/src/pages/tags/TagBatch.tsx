@@ -9,7 +9,7 @@ import { toast } from '@/components/ui/use-toast'
 import { tagsApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { printInNewWindow } from '@/lib/qualityDocs'
-import { ALL_TAGS, batchTags, tagHtml, tagSheetsDocument, tagValues, type TagKey } from '@/lib/tagDocs'
+import { ALL_TAGS, batchTags, rawTag, tagSheetsDocument, type TagKey } from '@/lib/tagDocs'
 
 /** Tags → a batch: its tags (in-process, finish machining, OK, rework, rejection and the raw material of its lot) */
 export default function TagBatch() {
@@ -20,11 +20,9 @@ export default function TagBatch() {
   if (error || !data) {
     return <div className="p-6 text-sm">Could not load the batch. <button type="button" className="text-primary underline" onClick={() => refetch()}>Try again</button></div>
   }
-  const { company, item, batch, lot } = data
+  const { company, item, batch, lot, quality } = data
 
-  const html = (k: TagKey) => k === 'raw'
-    ? tagHtml('raw', company, { ...tagValues(item, { batch }), orderQty: lot?.qtyReceived ?? null, totalQty: null })
-    : batchTags(k, company, item, batch)
+  const html = (k: TagKey) => k === 'raw' ? rawTag(company, item, lot, batch) : batchTags(k, company, item, batch, quality)
   const download = async (keys: TagKey[], title: string) => {
     try {
       const ok = await printInNewWindow(() => tagSheetsDocument(title, keys.map(html)))

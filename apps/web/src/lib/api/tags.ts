@@ -2,7 +2,7 @@ import api from './client'
 
 export interface TagCompany { name: string | null; logoUrl: string | null }
 export interface TagItem {
-  id: string; code: string; name: string; materialGrade: string | null; idSize: number | null
+  id: string; code: string; name: string; customerPartNo: string | null; materialGrade: string | null; idSize: number | null
   drawingNo: string | null; revision: string | null; customer: string | null
 }
 export interface TagLotRow {
@@ -11,6 +11,15 @@ export interface TagLotRow {
 }
 export interface TagBatch {
   id: string; woNo: string; qty: number; qtyCompleted: number; qtyRejected: number; status: string; dueDate: string | null; poNo: string | null
+  /** The quantity the customer's order line asks for */
+  orderQty?: number
+}
+/** What went wrong with a batch: from the shop floor, the NCRs and what customers sent back after dispatch */
+export interface TagQuality {
+  rejection: { reason: string; qty: number }[]
+  rework: { reason: string; qty: number }[]
+  ncrNos: string[]
+  returns: { returnNo: string; customerRef: string | null; reason: string | null; received: number; scrap: number; rework: number }[]
 }
 
 export const tagsApi = {
@@ -26,6 +35,6 @@ export const tagsApi = {
   }> => api.get(`/tags/lots/${id}`).then((r) => r.data),
   batches: (search?: string): Promise<(TagBatch & { itemCode: string; itemName: string })[]> =>
     api.get('/tags/batches', { params: { search: search || undefined } }).then((r) => r.data),
-  batch: (id: string): Promise<{ company: TagCompany; item: TagItem; batch: TagBatch; lot: { id: string; lotNo: string; qtyReceived: number } | null }> =>
+  batch: (id: string): Promise<{ company: TagCompany; item: TagItem; batch: TagBatch; lot: { id: string; lotNo: string; qtyReceived: number } | null; quality: TagQuality }> =>
     api.get(`/tags/batches/${id}`).then((r) => r.data),
 }
