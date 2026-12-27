@@ -800,6 +800,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /capa/:id  handlers=3",
     "PUT /capa/:id  handlers=3",
     "POST /capa/:id/close  handlers=3",
+    "GET /letterhead  handlers=3",
     "GET /setting-approvals  handlers=3",
     "GET /setting-approvals/prefill  handlers=3",
     "POST /setting-approvals  handlers=3",

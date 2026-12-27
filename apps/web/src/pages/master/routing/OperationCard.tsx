@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { WORK_KINDS, workTypeOf } from '@/lib/workType'
 import { qualityApi } from '@/lib/api'
-import { printInNewWindow, qualityDocument, settingApprovalPart, type PrintContext, type SettingApprovalDoc } from '@/lib/qualityDocs'
+import { printInNewWindow, qualityDocument, settingApprovalPart, withLetterhead, type PrintContext, type SettingApprovalDoc } from '@/lib/qualityDocs'
 import { useAuth } from '@/hooks/useAuth'
 import { useTenantSettings } from '@/hooks/useTenantSettings'
 import { StepNcPanel } from '@/components/engineering/StepNcPanel'
@@ -61,11 +61,12 @@ export function OperationCard({
   // Blank F-QA-11 of this step to fill in by hand: item, tooling and the linked dimensions with their limits
   const printBlank = () => {
     void printInNewWindow(async () => {
-      const p = await qualityApi.getSettingApprovalPrefill({ routingOperationId: op.id }) as {
+      const [prefill, head] = await Promise.all([qualityApi.getSettingApprovalPrefill({ routingOperationId: op.id }), qualityApi.getLetterhead()])
+      const p = prefill as {
         header: Partial<SettingApprovalDoc>; context: { step: string }; machineParams: any[]; productParams: any[]; warnings: string[]
       }
       const doc: SettingApprovalDoc = { ...p.header, approvalNo: '', status: '', machineParams: p.machineParams, productParams: p.productParams }
-      return qualityDocument(`${p.header.itemCode ?? itemCode} ${p.context.step} — setting approval (blank)`, [settingApprovalPart(doc, true, printCtx)])
+      return qualityDocument(`${p.header.itemCode ?? itemCode} ${p.context.step} — setting approval (blank)`, [settingApprovalPart(doc, true, withLetterhead(printCtx, head))])
     }).then((ok) => { if (!ok) toast({ title: 'Allow pop-ups to print', variant: 'destructive' }) })
       .catch((e) => toast({ title: 'Sheet not ready', description: e?.response?.data?.message, variant: 'destructive' }))
   }

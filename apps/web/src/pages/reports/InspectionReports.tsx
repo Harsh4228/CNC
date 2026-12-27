@@ -23,7 +23,7 @@ import {
 export type ReportKind = 'setting' | 'inprocess' | 'final'
 const META: Record<ReportKind, { title: string; form: string; description: string }> = {
   setting: { title: 'Setting approval report', form: 'F QA 11', description: 'The first trial pieces of a setup, with the machine settings' },
-  inprocess: { title: 'In-process inspection report', form: 'F QA 13', description: 'One setup — its dimensions × every piece, in blocks of 10' },
+  inprocess: { title: 'In-process inspection report', form: 'F QA 13', description: 'One setup — its dimensions × every piece, in blocks of 5' },
   final: { title: 'Final inspection report', form: '', description: 'Every dimension of the drawing × the pieces of the batch' },
 }
 
