@@ -12,7 +12,7 @@ import { linkEmployee } from '@/modules/auth/accounts'
 import { hashPassword } from '@/utils/password'
 import { assertUserSeat } from '@/platform/limits'
 import type { Db } from '@/modules/engineering/drawingLinks'
-import { generateEmployeeId } from './roles'
+import { claimEmployeeId, generateEmployeeId } from './roles'
 
 /** The person's details an employee record holds (HR → Employees form) */
 export interface EmployeeDetails {
@@ -33,9 +33,9 @@ interface Actor { userId?: string | null; ip?: string | null }
 interface Secrets { passwordHash: string; mustChangePassword: boolean; tabletPin?: string }
 
 /** New employee and their login: the employee ID (from the role's prefix) is also the username */
-export const createEmployeeWithLogin = async (tx: Db, details: EmployeeDetails, role: string, secrets: Secrets, actor: Actor) => {
+export const createEmployeeWithLogin = async (tx: Db, details: EmployeeDetails, role: string, secrets: Secrets, actor: Actor, wantedCode?: string | null) => {
   await assertUserSeat(tx)
-  const code = await generateEmployeeId(tx, role)
+  const code = await claimEmployeeId(tx, role, wantedCode)
   const [emp] = await tx.insert(employees)
     .values({ ...details, dateOfJoining: details.dateOfJoining ? new Date(details.dateOfJoining) : null, code, tabletPin: secrets.tabletPin ?? null })
     .returning({ id: employees.id })

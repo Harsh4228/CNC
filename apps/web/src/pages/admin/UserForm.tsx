@@ -9,6 +9,7 @@ import { FormPage } from '@/components/shared/FormPage'
 import { MachineLoader } from '@/components/shared/MachineLoader'
 import { FormField } from '@/components/shared/FormField'
 import { UserAvatar } from '@/components/shared/UserAvatar'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
@@ -60,7 +61,7 @@ const schemaFor = (editing: boolean) => z.object({
   }
 })
 type FormData = z.infer<ReturnType<typeof schemaFor>>
-type ApiError = { response?: { data?: { message?: string } } }
+type ApiError = { response?: { status?: number; data?: { message?: string } } }
 interface EmployeeOption { id: string; code: string; name: string; hasLogin?: boolean }
 interface ShiftOption { id: string; name: string }
 interface PersonDetails {
@@ -110,6 +111,14 @@ export default function UserForm() {
   const mode = watch('mode')
   const employeeId = watch('employeeId')
   const role = watch('role')
+  // The employee ID / username a new person gets, shown before saving (the server keeps it while it is free)
+  const [codeNo, setCodeNo] = useState(0)
+  const nextCode = useQuery({
+    queryKey: ['next-user-code', role, codeNo],
+    queryFn: () => adminApi.nextUserCode(role),
+    enabled: !id && mode === 'new' && !!role,
+    staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, retry: false,
+  })
   const shiftId = watch('shiftId')
 
   useEffect(() => {
@@ -132,7 +141,11 @@ export default function UserForm() {
     toast({ title })
     navigate('/admin/users')
   }
-  const onError = (e: ApiError) => toast({ title: 'Not saved', description: e?.response?.data?.message, variant: 'destructive' })
+  const onError = (e: ApiError) => {
+    toast({ title: 'Not saved', description: e?.response?.data?.message, variant: 'destructive' })
+    // The ID shown was taken meanwhile (or another clash): get a fresh one for the next try
+    if (e?.response?.status === 409) setCodeNo((n) => n + 1)
+  }
   const createMutation = useMutation({
     mutationFn: adminApi.createUser,
     onSuccess: (u: { username?: string | null }) => saved(`Login created — username ${u?.username ?? ''}. ${role === 'OPERATOR' ? 'They sign in on the tablet with their PIN.' : 'They choose their own password at the first sign-in.'}`),
@@ -161,7 +174,7 @@ export default function UserForm() {
     }
     const secret = d.role === 'OPERATOR' ? { tabletPin: d.tabletPin } : { password: d.password }
     createMutation.mutate(d.mode === 'new'
-      ? { newEmployee: { ...personPayload(d), email: blank(d.email) }, role: d.role, email: d.email || undefined, ...secret }
+      ? { newEmployee: { ...personPayload(d), email: blank(d.email) }, employeeCode: nextCode.data?.code, role: d.role, email: d.email || undefined, ...secret }
       : { employeeId: linked(d.employeeId)!, role: d.role, email: d.email || undefined, ...secret })
   }
   // A login for an existing employee: only those who have none yet; editing: those plus the one already linked
@@ -243,6 +256,14 @@ export default function UserForm() {
                 </SelectContent>
               </Select>
             </FormField>
+            {!editUser && mode === 'new' && !!role && (
+              <FormField label="Employee ID / username" hint="Made for you from the role, never typed. It is also the sign-in name.">
+                <div className="flex gap-2">
+                  <Input aria-label="Employee ID / username" readOnly className="font-mono" value={nextCode.isFetching ? 'Making…' : nextCode.data?.code ?? (nextCode.isError ? 'Could not make one — press New ID' : '')} />
+                  <Button type="button" variant="outline" onClick={() => setCodeNo((n) => n + 1)} disabled={nextCode.isFetching}>New ID</Button>
+                </div>
+              </FormField>
+            )}
             {!editUser && role === 'OPERATOR' && (
               <FormField label="Tablet PIN" required hint="4 to 6 digits. Operators sign in on the tablet with this; they never use a password." error={errors.tabletPin?.message}>
                 <PasswordInput {...register('tabletPin')} noun="PIN" inputMode="numeric" maxLength={6} autoComplete="off" placeholder="e.g. 4821" />

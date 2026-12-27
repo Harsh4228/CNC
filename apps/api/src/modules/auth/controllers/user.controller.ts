@@ -6,7 +6,7 @@ import { db } from '@/config/database'
 import { users, employees, userSessions, shifts } from '@/db/schema'
 import { employeeCols } from '@/modules/master/master.types'
 import { createEmployeeWithLogin } from '@/modules/hr/employeeAccounts'
-import { assertEmployeeRole } from '@/modules/hr/roles'
+import { assertEmployeeRole, generateEmployeeId } from '@/modules/hr/roles'
 import { hashPassword, readableTempPassword } from '@/utils/password'
 import { success, paginated } from '@/utils/response'
 import { AppError } from '@/middleware/errorHandler'
@@ -25,6 +25,16 @@ const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.us
 
 /** Admin → User Management (also reached through /auth/users). */
 export const userController = {
+  /** The employee ID / username the next new person of this role would get (shown on the new-user form) */
+  nextCode: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const role = String(req.query.role ?? '')
+      await assertMayManageAccount(accountActor(req), undefined, role)
+      await assertEmployeeRole(db, role)
+      success(res, { code: await generateEmployeeId(db, role) })
+    } catch (err) { next(err) }
+  },
+
   /** Admin → User Management (email logins, e.g. office staff). The password is initial: changed at first login. */
   /**
    * A login for an employee HR already added who has none yet, or for a new person (their employee record is made
@@ -46,7 +56,7 @@ export const userController = {
       if (input.newEmployee) {
         await assertEmployeeRole(db, input.role)
         const created = await db.transaction(async (tx) => {
-          const r = await createEmployeeWithLogin(tx, input.newEmployee!, input.role, secrets, { userId: actor.userId, ip: actor.ip })
+          const r = await createEmployeeWithLogin(tx, input.newEmployee!, input.role, secrets, { userId: actor.userId, ip: actor.ip }, input.employeeCode)
           if (input.email) await tx.update(users).set({ email: input.email }).where(eq(users.id, r.userId))
           return r
         })

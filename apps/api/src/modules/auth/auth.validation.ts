@@ -83,11 +83,16 @@ export const setInitialPasswordSchema = z.object({ newPassword: password })
  * record is made with it). The username is the employee ID. Operators sign in on the tablet with a PIN, everyone
  * else with an initial password.
  */
+/** ?role= for the next free employee ID */
+export const nextCodeQuery = z.object({ role: z.string().trim().min(1).max(30) })
+
 export const createUserSchema = z.object({
   /** An employee HR already added who has no login yet … */
   employeeId: z.string().uuid('Pick the employee this login is for').optional(),
   /** … or a new person: their employee record is made with the login (as HR → Add Employee does) */
   newEmployee: z.object(employeeWorkFields).optional(),
+  /** The employee ID / username the form showed (new person only); kept when still free */
+  employeeCode: z.string().trim().max(20).optional(),
   role,
   email: z.preprocess(v => (typeof v === 'string' && !v.trim() ? undefined : v), email.optional()),
   password: password.optional(),
