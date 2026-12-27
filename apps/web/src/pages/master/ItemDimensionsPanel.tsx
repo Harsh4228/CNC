@@ -8,6 +8,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { DraggableFab } from '@/components/shared/DraggableFab'
 import { AlertTriangle, CheckCircle, Circle, FileSpreadsheet, Plus, RefreshCw, Save, ShieldCheck, Star, Trash2, Undo2, FileText, Ruler, CircleDot, PanelRightOpen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -303,16 +304,16 @@ export function ItemDimensionsPanel({ itemId, onGoToDrawings }: { itemId: string
           }}
           onSelect={id => { setPicked(id); document.getElementById(`dim-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} />
       )}
-      {/* One round button at the bottom right: the drawing beside the table, at the row picked (click a row first) */}
+      {/* One round button, drag it anywhere (starts bottom right): the drawing beside the table, at the row picked (click a row first) */}
       {fileUrl && sorted.length > 0 && (
-        <button type="button"
+        <DraggableFab storageKey="fab:item-drawing"
           onClick={() => setBeside(b => !b)}
           aria-pressed={beside}
           aria-label={beside ? 'Close the drawing window' : picked ? 'Open the drawing beside, at the picked dimension' : 'Open the drawing beside the table'}
           title={beside ? 'Close the drawing window' : picked ? `Open the drawing beside, at balloon ${sorted.find(x => x.id === picked)?.balloonNo ?? ''}` : 'Open the drawing beside the table (click a row first to go to its balloon)'}
-          className={`fixed bottom-6 right-6 z-20 grid h-12 w-12 place-items-center rounded-full shadow-lg ring-1 ring-black/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${beside ? 'bg-foreground text-background hover:bg-foreground/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}>
+          className={`transition-colors motion-reduce:transition-none ${beside ? 'bg-foreground text-background hover:bg-foreground/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}>
           {beside ? <X className="h-5 w-5" aria-hidden /> : <PanelRightOpen className="h-5 w-5" aria-hidden />}
-        </button>
+        </DraggableFab>
       )}
       {/* The one drawing window beside the table (closing it allows the next one) */}
       {beside && fileUrl && (
