@@ -68,8 +68,8 @@ export function SearchPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" role="combobox" disabled={disabled}
-          className={cn('h-10 w-full justify-between px-3 font-normal border-input bg-card hover:border-muted-foreground/60 hover:bg-card data-[state=open]:border-primary', !selected && 'text-muted-foreground', className)}>
-          <span className="min-w-0 truncate">{selected ? `${selected.label}${selected.sub ? ` · ${selected.sub}` : ''}` : (value === '' && clearLabel) ? clearLabel : placeholder}</span>
+          className={cn('h-auto min-h-10 w-full justify-between whitespace-normal px-3 py-1.5 text-left font-normal border-input bg-card hover:border-muted-foreground/60 hover:bg-card data-[state=open]:border-primary', !selected && 'text-muted-foreground', className)}>
+          <span className="min-w-0 break-words">{selected ? `${selected.label}${selected.sub ? ` · ${selected.sub}` : ''}` : (value === '' && clearLabel) ? clearLabel : placeholder}</span>
           <span className="ml-2 flex shrink-0 items-center gap-1">
             {value && !disabled && clearLabel === undefined && (
               <X className="h-3.5 w-3.5 opacity-50 hover:opacity-100" onClick={(e) => { e.stopPropagation(); onChange('') }} />
@@ -78,7 +78,7 @@ export function SearchPicker({
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0" align="start">
+      <PopoverContent className="w-max min-w-[max(280px,var(--radix-popover-trigger-width))] max-w-[min(36rem,calc(100vw-2rem))] p-0" align="start">
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
           <Input placeholder={pc.placeholder('Search…')} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={pc.onKeyDown}
@@ -103,8 +103,8 @@ export function SearchPicker({
                 value === o.value ? 'border-l-primary bg-primary/10' : o.tone === 'good' ? 'border-l-green-500 bg-green-50/70 hover:bg-green-100/70' : 'border-l-transparent')}>
               <Check className={cn('h-4 w-4 shrink-0 text-primary', value === o.value ? 'opacity-100' : 'opacity-0')} />
               <div className="min-w-0">
-                <p className={cn('truncate font-medium', value === o.value ? 'text-primary' : o.tone === 'good' && 'text-green-800')}>{o.label}</p>
-                {o.sub && <p className={cn('truncate text-xs', o.tone === 'good' && value !== o.value ? 'text-green-700' : 'text-muted-foreground')}>{o.sub}</p>}
+                <p className={cn('break-words font-medium', value === o.value ? 'text-primary' : o.tone === 'good' && 'text-green-800')}>{o.label}</p>
+                {o.sub && <p className={cn('break-words text-xs', o.tone === 'good' && value !== o.value ? 'text-green-700' : 'text-muted-foreground')}>{o.sub}</p>}
               </div>
             </button>
           ))}
