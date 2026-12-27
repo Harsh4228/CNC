@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
+import { requirePasswordConfirmation } from '@/middleware/confirmPassword'
 import {
   idParams, employeeIdParams, productivityQuery, incentiveListQuery, calculateIncentivesSchema, emptyBody,
   trainingListQuery, createTrainingSchema, updateTrainingSchema,
@@ -34,14 +35,13 @@ const hrAdmin = requirePermission('hr.employees')
 router.get('/roles', requirePermission('hr.view', 'hr.employees'), validate({ query: emptyBody }), employee.roles)
 router.get('/employees', hrStaff, validate({ query: employeeListQuery }), employee.list)
 router.post('/employees', hrAdmin, validate({ body: createEmployeeSchema }), employee.create)
-// A login made in Admin → User Management without an employee: HR adds the person's details to it
 router.get('/employees/next-code', hrAdmin, validate({ query: nextCodeQuery }), userController.nextCode)
 router.get('/employees/check-code', hrAdmin, validate({ query: checkCodeQuery }), userController.checkCode)
 router.get('/employees/:id', hrStaff, validate({ params: idParams }), employee.get)
 router.put('/employees/:id', hrAdmin, validate({ params: idParams, body: updateEmployeeSchema }), employee.update)
 router.post('/employees/:id/deactivate', hrAdmin, validate({ params: idParams, body: emptyBody }), employee.deactivate)
 // Soft delete (history kept) and restore
-router.post('/employees/:id/delete', hrAdmin, validate({ params: idParams, body: emptyBody }), employee.softDelete)
+router.post('/employees/:id/delete', hrAdmin, requirePasswordConfirmation, validate({ params: idParams, body: emptyBody }), employee.softDelete)
 router.post('/employees/:id/restore', hrAdmin, validate({ params: idParams, body: emptyBody }), employee.restore)
 router.post('/employees/:id/login', hrAdmin, validate({ params: idParams, body: createEmployeeLoginSchema }), employee.createLogin)
 router.post('/employees/:id/set-password', hrAdmin, validate({ params: idParams, body: setEmployeePasswordSchema }), employee.setPassword)

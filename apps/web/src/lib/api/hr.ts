@@ -1,5 +1,5 @@
 // API calls: HR, attendance and salary. Import from '@/lib/api', not from this file.
-import api from './client'
+import api, { confirmWith } from './client'
 
 // ─── HR ───────────────────────────────────────────────────────────────────────
 
@@ -20,7 +20,7 @@ export const hrApi = {
   updateEmployee: (id: string, data: unknown) =>
     api.put(`/hr/employees/${id}`, data).then((r) => r.data),
   /** Soft delete (hidden, login blocked, history kept) and restore */
-  deleteEmployee: (id: string) => api.post(`/hr/employees/${id}/delete`, {}).then((r) => r.data),
+  deleteEmployee: (id: string, password: string) => api.post(`/hr/employees/${id}/delete`, {}, confirmWith(password)).then((r) => r.data),
   restoreEmployee: (id: string) => api.post(`/hr/employees/${id}/restore`, {}).then((r) => r.data),
   deactivateEmployee: (id: string) =>
     api.post(`/hr/employees/${id}/deactivate`).then((r) => r.data),

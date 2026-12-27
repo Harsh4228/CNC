@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { Check, Copy, KeyRound, MoreHorizontal, Plus, ShieldOff, UserCheck, UserX } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -32,6 +33,8 @@ const displayName = (u: User) => u.name || u.username || u.email || 'Unnamed'
 const usesPin = (u: User) => u.role === 'OPERATOR'
 
 export default function UserManagement() {
+  // Permanent delete (login + person) — Admin only, asks the signed-in user's password
+  const del = usePermanentDelete<User>('users', { name: (u) => `${u.username ?? u.email}${u.name ? ` – ${u.name}` : ''}` })
   const tableQuery = useTableQuery('pages-admin-user-management')
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -182,9 +185,12 @@ export default function UserManagement() {
         isLoading={isLoading}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: data.totalPages } : undefined}
         {...tableQuery.tableProps}
+        {...del.tableProps}
+        toolbar={del.button}
         searchable
         searchPlaceholder="Search name, username or email..."
       />
+      {del.dialog}
 
       <ConfirmDialog
         open={!!confirm}

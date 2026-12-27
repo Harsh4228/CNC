@@ -153,6 +153,24 @@ export const ENTITIES = {
       return []
     },
   },
+  /** A login and the person behind it (Admin → Users): the same as deleting that employee. Sessions go with the login;
+   *  attendance, salary, production and quality records keep the person: those stop the delete. */
+  users: {
+    label: 'User', table: users, idCol: users.id, nameCols: { username: users.username, email: users.email },
+    cleanup: async (tx, id) => {
+      const [u] = await tx.select({ employeeId: users.employeeId }).from(users).where(eq(users.id, id)).limit(1)
+      if (u?.employeeId) {
+        const empId = u.employeeId
+        await tx.delete(employeeCertifications).where(eq(employeeCertifications.employeeId, empId))
+        await tx.delete(employeePay).where(eq(employeePay.employeeId, empId))
+        await tx.delete(trainingRecords).where(eq(trainingRecords.employeeId, empId))
+        await tx.update(employees).set({ userId: null }).where(eq(employees.id, empId))
+        await tx.update(users).set({ employeeId: null }).where(eq(users.id, id))
+        await tx.delete(employees).where(eq(employees.id, empId))
+      }
+      return []
+    },
+  },
 } satisfies Record<string, Entity>
 
 export type EntityKey = keyof typeof ENTITIES
@@ -268,6 +286,7 @@ export const permanentDeleteController = {
       }
       const entity: Entity = ENTITIES[key]
       const userId = req.user!.userId
+      if (key === 'users' && ids.includes(userId)) throw new AppError('You cannot delete yourself — unselect your own account', 400)
       if (key === 'employees') {
         const [me] = await db.select({ employeeId: users.employeeId }).from(users).where(eq(users.id, userId)).limit(1)
         if (me?.employeeId && ids.includes(me.employeeId)) throw new AppError('You cannot delete yourself — unselect your own employee', 400)

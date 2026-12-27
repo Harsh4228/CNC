@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { ArchiveRestore, Plus, Trash2 } from 'lucide-react'
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { PasswordConfirmDialog } from '@/components/shared/PasswordConfirmDialog'
 import { toast } from '@/components/ui/use-toast'
 import { errorText } from '@/lib/errors'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -39,9 +39,9 @@ export default function Employees() {
   })
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['hr-employees'] }) }
   const remove = useMutation({
-    mutationFn: async (rows: Employee[]) => { for (const r of rows) await hrApi.deleteEmployee(r.id); return rows.length },
+    mutationFn: async ({ rows, password }: { rows: Employee[]; password: string }) => { for (const r of rows) await hrApi.deleteEmployee(r.id, password); return rows.length },
     onSuccess: (n) => { setConfirmDelete(false); setSelected([]); refresh(); toast({ title: n === 1 ? 'Employee deleted' : `${n} employees deleted`, description: 'Their history stays. Restore from Show deleted.' }) },
-    onError: (e) => { refresh(); toast({ title: 'Not deleted', description: errorText(e), variant: 'destructive' }) },
+    onError: () => { refresh() }, // the password box shows the reason
   })
   const restore = useMutation({
     mutationFn: (r: Employee) => hrApi.restoreEmployee(r.id),
@@ -111,10 +111,10 @@ export default function Employees() {
         emptyMessage={showDeleted ? 'No deleted employees.' : 'No employees yet. Use Add Employee to create the first one.'}
         onRowClick={(row) => navigate(`/hr/employees/${row.id}`)}
         enableRowSelection={editable && !showDeleted} onSelectionChange={setSelected} toolbar={toolbar} />
-      <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} isLoading={remove.isPending}
+      <PasswordConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete}
         title={selected.length === 1 ? `Delete ${selected[0].name}?` : `Delete ${selected.length} employees?`}
         description="They are hidden from lists and pickers and cannot sign in. Their attendance, salary and job history stay. Restore any time from Show deleted."
-        confirmLabel="Delete" onConfirm={() => remove.mutate(selected)} />
+        confirmLabel="Delete" onConfirm={(password) => remove.mutateAsync({ rows: selected, password })} />
     </div>
   )
 }
