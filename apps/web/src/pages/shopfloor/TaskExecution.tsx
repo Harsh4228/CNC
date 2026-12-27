@@ -812,10 +812,10 @@ function TaskScreen({ id }: { id: string }) {
       {/* ── Body: three columns on a tablet / desktop (work · log a change · stop), one column on a phone ── */}
       <div className={cn('grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:overflow-hidden',
         // Two rows shared by all columns: the cards of different columns start and end on the same lines
-        'lg:grid-rows-[minmax(0,1fr)_auto]',
+        'lg:grid-rows-[auto_minmax(0,1fr)]',
         stopOpen ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(15rem,20rem)]' : 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_6rem]')}>
         {/* ── Column A, row 1: count and work timers ── */}
-        <div className="order-1 flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+        <div className="order-1 flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-1 lg:min-h-0 [&>*]:shrink-0">
           {/* Count: big labelled numbers and the bar */}
           {(() => {
             const pcHr = targetPiecesPerHour(operation)
@@ -886,7 +886,7 @@ function TaskScreen({ id }: { id: string }) {
           </div>
 
         {/* ── Column B, row 1: notices and log a change ── */}
-        <div className="order-3 flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+        <div className="order-3 flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-start-1 lg:min-h-0 [&>*]:shrink-0">
           {/* Notices */}
           {assignedToOther && (
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
@@ -968,7 +968,7 @@ function TaskScreen({ id }: { id: string }) {
 
         {/* ── Column B, row 2: recent events (the last timers booked on this job) ── */}
           {data.timeline.recent.length > 0 && (
-            <div className="order-4 min-w-0 rounded-xl border border-border bg-card p-4 lg:col-start-2 lg:row-start-2">
+            <div className="order-4 min-h-0 min-w-0 overflow-hidden rounded-xl border border-border bg-card p-4 lg:col-start-2 lg:row-start-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Recent events</p>
                 <button type="button" aria-expanded={eventsOpen} onClick={() => setEventsOpen((v) => !v)}
@@ -991,7 +991,7 @@ function TaskScreen({ id }: { id: string }) {
           )}
 
         {/* ── Column C (both rows): stop the machine, break, hand over, urgent stop ── */}
-        <div className="order-5 flex min-w-0 flex-col gap-3 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+        <div className="order-5 flex min-w-0 flex-col gap-3 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:min-h-0 [&>*]:shrink-0">
           {/* Folded: a narrow strip with Stop machine (opens the reasons), Break and Urgent stop */}
           {!stopOpen && (
             <div className="hidden min-h-0 flex-1 flex-col gap-2 lg:flex">
