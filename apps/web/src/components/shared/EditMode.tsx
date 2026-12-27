@@ -21,9 +21,6 @@ import { useIsActiveTab, tabNavigation } from './tabsCore'
 // State + style constants live in editModeContext.ts (re-exported here for existing imports)
 export { useEditMode, useEditSection, EDITABLE, CHANGED, EDIT_ACTION } from './editModeContext'
 
-/** Quiet time after the last tap / key before changed sections save by themselves */
-const AUTOSAVE_IDLE_MS = 4000
-
 const SECTION_LABEL: Record<string, string> = { details: 'Details', dimensions: 'Dimensions', bom: 'BOM', routing: 'Routing' }
 const label = (s: string) => SECTION_LABEL[s] ?? s
 const errMsg = (e: unknown) => errorText(e)
@@ -81,9 +78,11 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
     return ok
   }
 
-  // Automatic save: a few seconds after the last tap or key, every changed section saves by itself, so a forgotten
-  // Save or a reload never loses work. Quiet: no toast; a section that cannot save yet (a required field is still
-  // empty) stays unsaved and the Save button shows it. An approved routing is left out (autoSave: false).
+  // Automatic save: when the person finishes a piece of work — opens another tab or step, or leaves the window —
+  // every changed section saves by itself, so a forgotten Save or a reload never loses work. It never runs on a
+  // timer while someone is still typing (that saved half-finished entries). Quiet: no toast; a section that cannot
+  // save yet (a required field is still empty) stays unsaved and the Save button shows it. An approved routing
+  // is left out (autoSave: false).
   const runAuto = async () => {
     if (busy.current) return
     const sections = Object.keys(dirtyRef.current).filter(s => dirtyRef.current[s] && handles.current.get(s)?.autoSave !== false)
@@ -101,17 +100,14 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
   runAutoRef.current = runAuto
   useEffect(() => {
     if (!editing) return
-    let timer: number | undefined
-    const bump = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void runAutoRef.current(), AUTOSAVE_IDLE_MS) }
     const leave = () => { if (document.visibilityState === 'hidden') void runAutoRef.current() }
-    const events = ['input', 'change', 'click', 'keydown'] as const
-    events.forEach(e => document.addEventListener(e, bump, true))
+    // A tab was pressed: what was typed before is finished (a moment later, so the field's last value is in)
+    const tabPressed = (e: Event) => { if ((e.target as Element | null)?.closest?.('[role="tab"]')) window.setTimeout(() => void runAutoRef.current(), 300) }
     document.addEventListener('visibilitychange', leave)
-    bump()
+    document.addEventListener('click', tabPressed, true)
     return () => {
-      window.clearTimeout(timer)
-      events.forEach(e => document.removeEventListener(e, bump, true))
       document.removeEventListener('visibilitychange', leave)
+      document.removeEventListener('click', tabPressed, true)
     }
   }, [editing])
 
@@ -134,6 +130,7 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
     saveAll,
     saving,
     autoState,
+    saveNow: () => { window.setTimeout(() => void runAutoRef.current(), 300) },
   }
 
   const close = (cancelled: boolean) => {

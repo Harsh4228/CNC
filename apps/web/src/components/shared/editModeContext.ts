@@ -30,12 +30,14 @@ export interface EditModeValue {
   saving: boolean
   /** State of the automatic save (shown beside Save) */
   autoState: 'idle' | 'saving' | 'saved' | 'failed'
+  /** A section calls this when the person finishes a piece of work (moves to another step / tab): saves what changed */
+  saveNow: () => void
 }
 
 /** Outside a provider (other pages) everything stays editable and each section saves itself, as before. */
 export const EditModeContext = createContext<EditModeValue>({
   editing: true, scoped: false, requestEdit: () => {}, stopEdit: () => {}, setDirty: () => {},
-  registerSection: () => {}, dirtyCount: 0, saveAll: async () => true, saving: false, autoState: 'idle',
+  registerSection: () => {}, dirtyCount: 0, saveAll: async () => true, saving: false, autoState: 'idle', saveNow: () => {},
 })
 
 export const useEditMode = () => useContext(EditModeContext)

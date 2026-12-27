@@ -103,7 +103,7 @@ export function SearchPicker({ value, options, placeholder, clearLabel, emptyTex
           aria-expanded={open}
           aria-label={ariaLabel}
           disabled={disabled}
-          className={cn('h-9 w-full justify-between px-3 text-left text-sm font-normal', invalid && 'border-destructive', className)}
+          className={cn('h-auto min-h-9 w-full justify-between whitespace-normal px-3 py-1 text-left text-sm font-normal', invalid && 'border-destructive', className)}
           onKeyDown={(e) => {
             // Typing on the closed field opens it with that text; ↓ / Enter / Space open it
             if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
@@ -113,11 +113,11 @@ export function SearchPicker({ value, options, placeholder, clearLabel, emptyTex
             }
           }}
         >
-          <span className="truncate">{selected?.label ?? (value ? '…' : placeholder)}</span>
+          <span className="min-w-0 break-words">{selected?.label ?? (value ? '…' : placeholder)}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-0" onKeyDown={onListKey}>
+      <PopoverContent align="start" className="w-max min-w-[max(18rem,var(--radix-popover-trigger-width))] max-w-[min(36rem,calc(100vw-2rem))] p-0" onKeyDown={onListKey}>
         <div className="relative border-b p-2">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -146,8 +146,8 @@ export function SearchPicker({ value, options, placeholder, clearLabel, emptyTex
               {o.clear
                 ? <span className="flex items-center gap-2 text-sm font-medium"><X className="h-3.5 w-3.5" />{o.label}</span>
                 : <>
-                    <span className="block truncate text-sm">{o.label}</span>
-                    {o.sub && <span className="block truncate text-xs text-muted-foreground">{o.sub}</span>}
+                    <span className="block break-words text-sm">{o.label}</span>
+                    {o.sub && <span className="block break-words text-xs text-muted-foreground">{o.sub}</span>}
                   </>}
             </button>
           ))}

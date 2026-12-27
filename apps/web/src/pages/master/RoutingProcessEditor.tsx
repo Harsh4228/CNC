@@ -49,7 +49,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   // The company's machine types (Master → Machines → Machine types)
   const { types: machineTypes } = useMachineTypes()
   const qc = useQueryClient()
-  const { scoped, requestEdit } = useEditMode()
+  const { scoped, requestEdit, saveNow } = useEditMode()
   const routingId: string = routing.id
   // The part's first photo in the "Part overview" box, so the setter sees what is being made
   const partPhoto = useItemPhotos(routing.itemId ?? undefined).photos[0]
@@ -304,6 +304,12 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const discard = () => { setOps(fromRouting(routing)); setDirty(false); clearDraft() }
   // Item page: saved / discarded with the page's Save (outside it, the bar below does it)
   useEditSection('routing', dirty && !readOnly, { save: () => saveMutation.mutateAsync(), discard, autoSave: !routing.approvedAt })
+  // Moving to another step or another tab of the step means the previous one is finished: save it now
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return }
+    if (dirty && !readOnly) saveNow()
+  }, [selected, tab]) // eslint-disable-line react-hooks/exhaustive-deps
   // Approved routing: keep the unsaved edits on this device while they exist
   useEffect(() => {
     if (!routing.approvedAt || readOnly || !dirty) return
