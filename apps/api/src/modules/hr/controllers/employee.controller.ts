@@ -21,7 +21,7 @@ import { auditInTx, auditSafely } from '@/modules/auth/audit'
 import { hashPassword } from '@/utils/password'
 import { employeeRoles, assertEmployeeRole, isPrivileged, generateEmployeeId } from '../roles'
 import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin } from '../hr.validation'
-import { createEmployeeWithLogin } from '../employeeAccounts'
+import { createEmployeeWithLogin, changeEmployeeCode } from '../employeeAccounts'
 import { assertUserSeat } from '@/platform/limits'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
@@ -136,16 +136,17 @@ export const employeeController = {
   update: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id
-      const { role: newRole, ...fields } = req.body as UpdateEmployee
+      const { role: newRole, code: newCode, ...fields } = req.body as UpdateEmployee
       const login = await findLogin(id)
       if (newRole) await assertEmployeeRole(db, newRole)
-      if (newRole || fields.isActive !== undefined) assertMayManage(req, login?.role, newRole)
+      if (newRole || newCode || fields.isActive !== undefined) assertMayManage(req, login?.role, newRole)
       if (newRole && !login) throw new AppError('This employee has no login yet — create one first', 422)
       if (login && login.id === req.user?.userId && (fields.isActive === false || (newRole && newRole !== login.role))) {
         throw new AppError('You cannot change your own role or deactivate yourself', 400)
       }
 
       await db.transaction(async (tx) => {
+        if (newCode) await changeEmployeeCode(tx, id, newCode, { userId: req.user?.userId, ip: req.ip })
         if (Object.keys(fields).length) await tx.update(employees).set(fields).where(eq(employees.id, id))
         if (login && (newRole || fields.isActive !== undefined)) {
           await tx.update(users)

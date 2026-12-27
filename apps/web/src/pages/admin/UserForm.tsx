@@ -148,7 +148,8 @@ export default function UserForm() {
   })
   const onSubmit = (d: FormData) => {
     if (editUser) {
-      updateMutation.mutate({ id: editUser.id, data: { role: d.role, employee: personPayload(d) } })
+      if (person && !idState.ok) { toast({ title: 'Fix the employee ID first', variant: 'destructive' }); return }
+      updateMutation.mutate({ id: editUser.id, data: { role: d.role, employee: { ...personPayload(d), ...(person && idState.code !== person.code ? { code: idState.code } : {}) } } })
       return
     }
     const secret = d.role === 'OPERATOR' ? { tabletPin: d.tabletPin } : { password: d.password }
@@ -206,6 +207,9 @@ export default function UserForm() {
                 </SelectContent>
               </Select>
             </FormField>
+            {!!editUser && !!person && (
+              <EmployeeIdField role={role} current={{ code: person.code, employeeId: person.id }} api={{ next: adminApi.nextUserCode, check: adminApi.checkUserCode }} onChange={(code, ok) => setIdState({ code, ok })} />
+            )}
             {!editUser && !!role && (
               <EmployeeIdField role={role} api={{ next: adminApi.nextUserCode, check: adminApi.checkUserCode }} onChange={(code, ok) => setIdState({ code, ok })} />
             )}

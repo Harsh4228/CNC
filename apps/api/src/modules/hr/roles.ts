@@ -27,11 +27,11 @@ export const assertEmployeeRole = async (tx: Db, role: string) => {
 export const isPrivileged = (role: string | null | undefined) => isPrivilegedRole(role)
 
 /** Free as both employee code and username? */
-const isIdFree = async (tx: Db, id: string) => {
+const isIdFree = async (tx: Db, id: string, exceptEmployeeId?: string) => {
   const [taken] = await tx.select({ id: employees.id }).from(employees).where(eq(employees.code, id)).limit(1)
-  if (taken) return false
-  const [takenLogin] = await tx.select({ id: users.id }).from(users).where(eq(users.username, id)).limit(1)
-  return !takenLogin
+  if (taken && taken.id !== exceptEmployeeId) return false
+  const [takenLogin] = await tx.select({ id: users.id, employeeId: users.employeeId }).from(users).where(eq(users.username, id)).limit(1)
+  return !takenLogin || (!!exceptEmployeeId && takenLogin.employeeId === exceptEmployeeId)
 }
 
 /**
@@ -50,9 +50,9 @@ export const claimEmployeeId = async (tx: Db, role: string, wanted?: string | nu
 
 /** The ID can be typed by hand: letters, digits, - and _ (3–20, starts with a letter or digit), used by no employee and no login */
 export const EMPLOYEE_ID_RULE = /^[A-Z0-9][A-Z0-9_-]{2,19}$/
-export const employeeIdProblem = async (tx: Db, id: string): Promise<string | null> => {
+export const employeeIdProblem = async (tx: Db, id: string, exceptEmployeeId?: string): Promise<string | null> => {
   if (!EMPLOYEE_ID_RULE.test(id)) return 'Use 3 to 20 letters, digits, - or _ (no spaces)'
-  if (!(await isIdFree(tx, id))) return `${id} is already used by another employee or login`
+  if (!(await isIdFree(tx, id, exceptEmployeeId))) return `${id} is already used by another employee or login`
   return null
 }
 

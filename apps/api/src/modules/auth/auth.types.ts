@@ -25,7 +25,7 @@ export interface CreateUserInput {
 export interface UpdateUserInput {
   role?: Role
   isActive?: boolean
-  employee?: Partial<EmployeeDetails>
+  employee?: Partial<EmployeeDetails> & { code?: string }
 }
 
 export interface ListUsersParams {

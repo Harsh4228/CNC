@@ -72,7 +72,9 @@ export default function EmployeeFormPage() {
         if (!idState.ok) throw new Error('Fix the employee ID first')
         return hrApi.createEmployee({ ...cleanEmployeePayload(d, { withPassword: true }), employeeCode: idState.code })
       }
+      if (editing && !idState.ok) throw new Error('Fix the employee ID first')
       const payload = cleanEmployeePayload(d, { withPassword: false })
+      if (editing && idState.code !== editing.code) payload.code = idState.code
       // Only send the role when it changes (changing an Admin / HR role is Admin-only)
       if (!editing?.login || payload.role === editing.login.role) delete payload.role
       return hrApi.updateEmployee(id, payload)
@@ -127,6 +129,9 @@ export default function EmployeeFormPage() {
             )} />
           </FormField>
 
+          {!!editing && (
+            <EmployeeIdField role={editing.login?.role ?? ''} current={{ code: editing.code, employeeId: editing.id }} api={{ next: hrApi.nextEmployeeCode, check: hrApi.checkEmployeeCode }} onChange={(code, ok) => setIdState({ code, ok })} />
+          )}
           {!editing && !!watch('role') && (
             <EmployeeIdField role={watch('role')} api={{ next: hrApi.nextEmployeeCode, check: hrApi.checkEmployeeCode }} onChange={(code, ok) => setIdState({ code, ok })} />
           )}

@@ -5,7 +5,7 @@ import crypto from 'crypto'
 import { db } from '@/config/database'
 import { users, employees, userSessions, shifts } from '@/db/schema'
 import { employeeCols } from '@/modules/master/master.types'
-import { createEmployeeWithLogin, createEmployeeForLogin } from '@/modules/hr/employeeAccounts'
+import { createEmployeeWithLogin, createEmployeeForLogin, changeEmployeeCode } from '@/modules/hr/employeeAccounts'
 import { hasPermission } from '@/modules/access/rolePermissions'
 import { redact } from '@/utils/visibility'
 import { assertEmployeeRole, generateEmployeeId, employeeIdProblem } from '@/modules/hr/roles'
@@ -39,7 +39,7 @@ export const userController = {
   checkCode: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const code = String(req.query.code ?? '').trim().toUpperCase()
-      const problem = await employeeIdProblem(db, code)
+      const problem = await employeeIdProblem(db, code, req.query.employeeId ? String(req.query.employeeId) : undefined)
       success(res, { available: !problem, message: problem })
     } catch (err) { next(err) }
   },
@@ -166,7 +166,8 @@ export const userController = {
             if (!name || !phone) throw new AppError('This login has no person yet: enter the name and mobile number', 422)
             await createEmployeeForLogin(tx, id, { ...rest, name, phone }, undefined, { userId: actor.userId, ip: actor.ip })
           } else {
-            const { dateOfJoining, ...details } = employeeDetails
+            const { dateOfJoining, code, ...details } = employeeDetails
+            if (code) await changeEmployeeCode(tx, empId, code, { userId: actor.userId, ip: actor.ip })
             await tx.update(employees).set({
               ...details,
               ...(dateOfJoining !== undefined ? { dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : null } : {}),

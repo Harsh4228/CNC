@@ -84,7 +84,7 @@ export const setInitialPasswordSchema = z.object({ newPassword: password })
  * else with an initial password.
  */
 /** ?code= : is this employee ID / username free? */
-export const checkCodeQuery = z.object({ code: z.string().trim().min(1).max(20) })
+export const checkCodeQuery = z.object({ code: z.string().trim().min(1).max(20), employeeId: z.string().uuid().optional() })
 
 /** ?role= for the next free employee ID */
 export const nextCodeQuery = z.object({ role: z.string().trim().min(1).max(30) })
@@ -111,7 +111,7 @@ export const updateUserSchema = z.object({
   role: role.optional(),
   isActive: bool.optional(),
   /** The person's details — every field HR → Employees has (Aadhaar, bank, IFSC need hr.pii) */
-  employee: z.object(employeeFields).partial().optional(),
+  employee: z.object({ ...employeeFields, code: z.string().trim().max(20) }).partial().optional(),
 })
 
 export const listUsersQuery = listQueryWith({ role: role.optional() })

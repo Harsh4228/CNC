@@ -10,7 +10,7 @@ import { linkEmployee } from '@/modules/auth/accounts'
 import { hashPassword } from '@/utils/password'
 import { assertUserSeat } from '@/platform/limits'
 import type { Db } from '@/modules/engineering/drawingLinks'
-import { claimEmployeeId, generateEmployeeId } from './roles'
+import { claimEmployeeId, generateEmployeeId, employeeIdProblem } from './roles'
 
 /** The person's details an employee record holds (HR → Employees form) */
 export interface EmployeeDetails {
@@ -82,4 +82,20 @@ export const createEmployeeForLogin = async (tx: Db, userId: string, details: Em
     newValues: { code, role: login.role, loginUserId: login.id },
   })
   return { employeeId: emp.id, code }
+}
+
+/** Changes the employee ID: the employee code and the login username move together; it must be free everywhere */
+export const changeEmployeeCode = async (tx: Db, employeeId: string, wanted: string, actor: Actor) => {
+  const code = wanted.trim().toUpperCase()
+  const [emp] = await tx.select({ code: employees.code }).from(employees).where(eq(employees.id, employeeId)).for('update').limit(1)
+  if (!emp) throw new AppError('Employee not found', 404)
+  if (emp.code === code) return
+  const problem = await employeeIdProblem(tx, code, employeeId)
+  if (problem) throw new AppError(problem, problem.includes('already used') ? 409 : 422)
+  await tx.update(employees).set({ code }).where(eq(employees.id, employeeId))
+  await tx.update(users).set({ username: code, updatedAt: new Date() }).where(eq(users.employeeId, employeeId))
+  await auditInTx(tx, {
+    userId: actor.userId ?? null, action: 'EMPLOYEE_CODE_CHANGED', entityType: 'employee', entityId: employeeId, ipAddress: actor.ip ?? null,
+    oldValues: { code: emp.code }, newValues: { code },
+  })
 }

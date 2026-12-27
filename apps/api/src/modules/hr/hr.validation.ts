@@ -114,7 +114,7 @@ const secretFitsRole = (v: { role: string; password?: string; tabletPin?: string
 /** The employee ID / username: made from the role, or typed by hand (checked free). */
 export const createEmployeeSchema = z.object({ ...employeeFields, employeeCode: z.string().trim().max(20).optional(), role: loginRole, ...loginSecret }).superRefine(secretFitsRole)
 export const updateEmployeeSchema = z.object(employeeFields).partial()
-  .extend({ role: loginRole.optional(), isActive: z.boolean().optional() })
+  .extend({ code: z.string().trim().max(20).optional(), role: loginRole.optional(), isActive: z.boolean().optional() })
 export const createEmployeeLoginSchema = z.object({ role: loginRole, ...loginSecret }).superRefine(secretFitsRole)
 /** HR → Add Employee → From an existing login: the person's details for a login made in Admin (operators: a PIN) */
 export const setEmployeePasswordSchema = z.object({ password: newPasswordRule })
