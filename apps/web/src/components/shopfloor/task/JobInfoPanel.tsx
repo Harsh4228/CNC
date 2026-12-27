@@ -3,6 +3,7 @@ import { frequencyText } from '@/lib/checkFrequency'
 import { ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { cn, getFileUrl } from '@/lib/utils'
 import { formatStepTime } from '@/lib/stepTime'
+import { HEADER_GRID } from './taskUi'
 import type { TaskDetail } from '@/types/production'
 
 type Operation = NonNullable<TaskDetail['operation']>
@@ -40,7 +41,7 @@ const factsOf = (o: Operation, drawingNo: string | null) => {
 /** On a phone only the first facts show (drawing, NC program, fixture, setup) until "Show all" is pressed */
 const PHONE_FACTS = 4
 
-export function JobFacts({ operation, drawingNo, compact, header }: { operation: Operation | null; drawingNo: string | null; compact?: boolean; header?: boolean }) {
+export function JobFacts({ operation, drawingNo, compact, header, trailing }: { operation: Operation | null; drawingNo: string | null; compact?: boolean; header?: boolean; trailing?: React.ReactNode }) {
   const [all, setAll] = useState(false)
   if (!operation) return null
   const o = operation
@@ -49,7 +50,7 @@ export function JobFacts({ operation, drawingNo, compact, header }: { operation:
   const files = ([['Drawing', o.drawingFile ?? o.partDrawingFile], ['3D model', o.partModelFile], ['Setup sheet', o.setupSheetFile], ['Fixture photo', o.fixturePhotoFile]] as const)
     .map(([label, path]) => [label, getFileUrl(path)] as const)
     .filter((f): f is readonly [typeof f[0], string] => !!f[1])
-  if (!shown.length && !files.length) return null
+  if (!shown.length && !files.length && !trailing) return null
   // A new NC program on its first run: the setter proves it out (dry run, single block) and the first-off proves it
   const proveOut = o.ncVersionStatus === 'DRAFT' && (
     <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
@@ -63,26 +64,30 @@ export function JobFacts({ operation, drawingNo, compact, header }: { operation:
     return (
       <div className="space-y-1.5">
       {proveOut}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+      <div className={cn('flex flex-wrap items-center gap-x-6 gap-y-2', header && HEADER_GRID)}>
         {/* The fixture is an instruction: it gets its own highlighted box, then the times as label-over-value columns */}
-        {fixture && (
-          <div className="flex min-w-0 max-w-xl items-center gap-3 rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-1.5 text-amber-900">
-            <span className="shrink-0 text-2xs font-bold uppercase tracking-wide">Fixture</span>
-            <span className="min-w-0 break-words text-sm font-semibold" title={fixture[1]}>{fixture[1]}</span>
+        <div className={cn('min-w-0', header && 'lg:pl-16 lg:pr-5')}>
+          {fixture && (
+            <div className="flex min-w-0 items-center gap-3 rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-1.5 text-amber-900">
+              <span className="shrink-0 text-2xs font-bold uppercase tracking-wide">Fixture</span>
+              <span className="min-w-0 break-words text-sm font-semibold" title={fixture[1]}>{fixture[1]}</span>
+            </div>
+          )}
+        </div>
+        {Array.from({ length: header ? 5 : 4 }, (_, i) => others[i] ?? null).map((f, i) => f ? (
+          <div key={f[0]} title={String(f[1])} className="min-w-0 border-l border-border pl-5">
+            <p className="truncate text-2xs font-bold uppercase tracking-wide text-muted-foreground">{f[0]}</p>
+            <p className="truncate font-mono text-lg font-bold leading-tight">{f[1]}</p>
           </div>
-        )}
-        {others.slice(0, 4).map(([label, value]) => (
-          <div key={label} title={String(value)} className="min-w-0 border-l border-border pl-5 first:border-l-0 first:pl-0">
-            <p className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-            <p className="truncate font-mono text-lg font-bold leading-tight">{value}</p>
-          </div>
-        ))}
-        <div className="flex-1" />
-        {files.map(([label, url]) => (
-          <a key={label} href={url} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-lg border-2 border-border bg-card px-4 text-sm font-bold text-foreground hover:bg-muted">
-            <FileText className="h-4 w-4" />{label}
-          </a>
-        ))}
+        ) : <div key={`empty-${i}`} className="border-l border-border pl-5"><p className="text-2xs text-transparent" aria-hidden>.</p><p className="font-mono text-lg font-bold leading-tight text-muted-foreground">—</p></div>)}
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {files.map(([label, url]) => (
+            <a key={label} href={url} target="_blank" rel="noreferrer" className="inline-flex h-14 items-center gap-2 rounded-lg border-2 border-border bg-card px-4 text-base font-bold text-foreground hover:bg-muted">
+              <FileText className="h-5 w-5" />{label}
+            </a>
+          ))}
+          {trailing}
+        </div>
       </div>
       </div>
     )

@@ -179,3 +179,6 @@ export const ACTIVITY_LABEL: Record<ActivityType, string> = {
   SETUP: 'Setup', FIRST_PIECE: 'First-off', LOADING: 'Loading', CYCLE: 'Cycle', UNLOADING: 'Unloading',
   INSPECTION: 'Inspection', DEBURRING: 'Deburring', TOOL_CHANGE: 'Tool change', WAITING: 'Waiting', OTHER: 'Other',
 }
+
+/** The job screen's two header rows (job · facts) share these columns, so their labels and dividers line up */
+export const HEADER_GRID = 'lg:grid lg:grid-cols-[minmax(0,2.4fr)_repeat(5,minmax(0,1fr))_19rem] lg:items-center lg:gap-x-0'

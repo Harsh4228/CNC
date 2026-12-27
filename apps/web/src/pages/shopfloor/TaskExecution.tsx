@@ -41,7 +41,7 @@ import { FinishTaskDialog } from '@/components/shopfloor/task/FinishTaskDialog'
 import { JobFacts } from '@/components/shopfloor/task/JobInfoPanel'
 import { TaskStatusBadge } from '@/components/shopfloor/task/TaskBadges'
 import {
-  ACTIVITY_LABEL, SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, clock, errMsg, targetPiecesPerHour, quickPiece, timerMutationKey, timerScope, type TaskLivePayload,
+  ACTIVITY_LABEL, HEADER_GRID, SELECTABLE, STARTABLE, TASK_LIVE_EVENTS, clock, errMsg, targetPiecesPerHour, quickPiece, timerMutationKey, timerScope, type TaskLivePayload,
 } from '@/components/shopfloor/task/taskUi'
 import { confirmAction } from '@/lib/confirmAction'
 
@@ -738,71 +738,72 @@ function TaskScreen({ id }: { id: string }) {
   )
   // The piece in the machine: the one the running timer is on, else the one picked on the screen
   const loadedPiece = pieces.find((p) => p.id === data.timeline.current?.pieceId) ?? (selPieces.length === 1 ? selPieces[0] : null)
+  // Finish the job — whenever the operator decides it is done
+  const finishButton = started && canAct ? (
+    <button type="button" disabled={!!woBlock} onClick={() => setFinishOpen(true)}
+      className={cn('flex h-14 shrink-0 items-center gap-2 rounded-lg px-5 text-base font-bold transition-colors disabled:opacity-50',
+        remaining === 0 ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50')}>
+      <CheckCircle2 className="h-5 w-5" />{t('task.finishJobShort')}
+    </button>
+  ) : null
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[hsl(var(--page))]">
-      {/* ── Row 1 · the job: what is being made, where, and Finish job ── */}
+      {/* ── Two header rows on one set of columns (HEADER_GRID): the job, then its facts ── */}
       <div className="shrink-0 border-b border-border bg-card">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
-        <button className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label={t('task.backToWork')} onClick={() => navigate('/shopfloor')}>
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        {/* Machine and status are in the top header (OperatorLayout); on a desktop without that slot they sit here */}
-        {headerSlot && createPortal(
-          <span className="flex min-w-0 items-center gap-2">
-            {!tabletMachine && <span className="truncate font-mono text-sm font-semibold text-foreground">{machineText}</span>}
-            {statusBadge}
-          </span>, headerSlot)}
-        {!headerSlot && <><span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>{statusBadge}</>}
-        <div className="min-w-0">
-          <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</p>
-          <p className="truncate text-xl font-extrabold leading-tight text-foreground">{task.taskNo} · {task.itemName ?? data.item.name}</p>
-        </div>
-        {/* Part · customer part · drawing · lot · setup: label over value, one column each */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
-          {([
-            ...itemRefParts({ ...data.item, drawingNo: data.item.drawingNo ?? operation?.drawingNo }).map(([l, v]) => [l === 'Cust' ? 'Customer' : l === 'Drg' ? 'Drawing' : l, v] as [string, string]),
-            ...(task.lotNo ? [['Lot', task.lotNo] as [string, string]] : []),
-            ['Setup', `${t('common.op')} ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}`] as [string, string],
-          ]).map(([label, value]) => (
-            <div key={label} className="min-w-0 border-l border-border pl-5">
-              <p className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
-              <p className="truncate font-mono text-lg font-bold leading-tight" title={value}>{value}</p>
+        <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2', HEADER_GRID)}>
+          <div className="flex min-w-0 items-center gap-4 lg:pr-5">
+            <button className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label={t('task.backToWork')} onClick={() => navigate('/shopfloor')}>
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            {/* Machine and status are in the top header (OperatorLayout); on a desktop without that slot they sit here */}
+            {headerSlot && createPortal(
+              <span className="flex min-w-0 items-center gap-2">
+                {!tabletMachine && <span className="truncate font-mono text-sm font-semibold text-foreground">{machineText}</span>}
+                {statusBadge}
+              </span>, headerSlot)}
+            {!headerSlot && <><span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>{statusBadge}</>}
+            <div className="min-w-0">
+              <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</p>
+              <p className="truncate text-xl font-extrabold leading-tight text-foreground" title={`${task.taskNo} · ${task.itemName ?? data.item.name}`}>{task.taskNo} · {task.itemName ?? data.item.name}</p>
             </div>
-          ))}
-          {loadedPiece && <div className="rounded-lg bg-primary/10 px-3 py-1"><p className="text-2xs font-bold uppercase tracking-wide text-primary">On machine</p><p className="font-mono text-lg font-bold leading-tight text-primary">Piece {loadedPiece.pieceNo}</p></div>}
+          </div>
+          {/* Part · customer part · drawing · lot · setup: label over value, one column each (a missing one shows a dash) */}
+          {(() => {
+            const refs = Object.fromEntries(itemRefParts({ ...data.item, drawingNo: data.item.drawingNo ?? operation?.drawingNo }))
+            const cols: [string, string | null][] = [
+              ['Part', refs.Part ?? null], ['Customer', refs.Cust ?? null], ['Drawing', refs.Drg ?? refs.Rev ?? null], ['Lot', task.lotNo ?? null],
+              ['Setup', `${t('common.op')} ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}`],
+            ]
+            return cols.map(([label, value]) => (
+              <div key={label} className="min-w-0 border-l border-border pl-5">
+                <p className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+                <p className={cn('truncate font-mono text-lg font-bold leading-tight', !value && 'text-muted-foreground')} title={value ?? undefined}>{value ?? '—'}</p>
+              </div>
+            ))
+          })()}
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {loadedPiece && <span className="mr-auto rounded-lg bg-primary/10 px-3 py-1 font-mono text-base font-bold text-primary">Piece {loadedPiece.pieceNo}</span>}
+            <button type="button" title={`${t('keys.title')} (?)`} aria-label={t('keys.title')} onClick={() => setKeysOpen(true)}
+              className="hidden h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:flex">
+              <Keyboard className="h-5 w-5" />
+            </button>
+            <button className="flex h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label={t('common.refresh')} title={t('common.refresh')} onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
+              <RotateCcw className="h-5 w-5" />
+            </button>
+            <button className="hidden h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
+              aria-label={t('task.fullScreen')} title={t('task.fullScreen')} onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
+              <Maximize2 className="h-5 w-5" />
+            </button>
+            <span className="min-w-14 text-right font-mono text-lg font-bold tabular-nums text-foreground">{format(new Date(), 'HH:mm')}</span>
+          </div>
         </div>
-        <div className="flex-1" />
-        <button type="button" title={`${t('keys.title')} (?)`} aria-label={t('keys.title')} onClick={() => setKeysOpen(true)}
-          className="hidden h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:flex">
-          <Keyboard className="h-5 w-5" />
-        </button>
-        <button className="flex h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label={t('common.refresh')} title={t('common.refresh')} onClick={() => void qc.invalidateQueries({ queryKey: ['task', id] })}>
-          <RotateCcw className="h-5 w-5" />
-        </button>
-        <button className="hidden h-12 w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground sm:flex"
-          aria-label={t('task.fullScreen')} title={t('task.fullScreen')} onClick={() => { try { void document.documentElement.requestFullscreen() } catch { /* ignore */ } }}>
-          <Maximize2 className="h-5 w-5" />
-        </button>
-        <span className="font-mono text-lg font-bold tabular-nums text-foreground">{format(new Date(), 'HH:mm')}</span>
-      </div>
-
-      {/* ── Row 2 · job facts always in sight: fixture, setup / cycle time, drawing, 3D, setup sheet ── */}
-      {/* Starts under the job number (back button 3rem + gap 1rem + padding 0.75rem) so both rows share one left edge */}
-      <div className="flex items-center gap-3 border-t border-border py-2 pl-[4.75rem] pr-3">
-        <div className="min-w-0 flex-1">
-          {operation && <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact header />}
+        <div className="border-t border-border px-3 py-2">
+          {operation ? (
+            <JobFacts operation={operation} drawingNo={data.item.drawingNo} compact header trailing={finishButton} />
+          ) : <div className="flex justify-end">{finishButton}</div>}
         </div>
-        {/* Finish the job — whenever the operator decides it is done */}
-        {started && canAct && (
-          <button type="button" disabled={!!woBlock} onClick={() => setFinishOpen(true)}
-            className={cn('flex h-11 shrink-0 items-center gap-2 rounded-lg px-5 text-base font-bold transition-colors disabled:opacity-50',
-              remaining === 0 ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50')}>
-            <CheckCircle2 className="h-5 w-5" />{t('task.finishJobShort')}
-          </button>
-        )}
-      </div>
       </div>
 
       {staleStrip}
@@ -810,9 +811,11 @@ function TaskScreen({ id }: { id: string }) {
 
       {/* ── Body: three columns on a tablet / desktop (work · log a change · stop), one column on a phone ── */}
       <div className={cn('grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:overflow-hidden',
+        // Two rows shared by all columns: the cards of different columns start and end on the same lines
+        'lg:grid-rows-[minmax(0,1fr)_auto]',
         stopOpen ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(15rem,20rem)]' : 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_6rem]')}>
-        {/* ── Column A: count, work timers, piece done + measure ── */}
-        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+        {/* ── Column A, row 1: count and work timers ── */}
+        <div className="order-1 flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Count: big labelled numbers and the bar */}
           {(() => {
             const pcHr = targetPiecesPerHour(operation)
@@ -835,7 +838,7 @@ function TaskScreen({ id }: { id: string }) {
           })()}
 
           {/* Work timers: what the operator is doing now (Setup · Load · Cycle · Unload · QC · Tool), else idle */}
-          <div className="flex flex-col rounded-xl border border-border bg-card p-4 lg:flex-[2_1_auto]">
+          <div className="flex flex-col rounded-xl border border-border bg-card p-4 lg:flex-1">
             <TaskTimers
               variant="strip"
               grid
@@ -854,9 +857,10 @@ function TaskScreen({ id }: { id: string }) {
               planned={plannedTimes(data.operation)}
             />
           </div>
+        </div>
 
-          {/* Piece done (big) with Measure beside it; once every piece is done it says so (Finish job is in the top row) */}
-          <div className="grid min-h-28 grid-cols-[2fr_1fr] gap-3 lg:min-h-36 lg:flex-[3_1_0%]">
+        {/* ── Column A, row 2: piece done (big) with Measure beside it; once every piece is done it says so (Finish job is in the header) ── */}
+          <div className="order-2 grid min-h-40 grid-cols-[2fr_1fr] gap-3 lg:col-start-1 lg:row-start-2">
             {started && remaining === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl bg-emerald-600 px-4 py-3 text-center text-white">
                 <CheckCircle2 className="h-9 w-9" />
@@ -880,10 +884,9 @@ function TaskScreen({ id }: { id: string }) {
               <Ruler className="h-9 w-9" /><span className="text-lg leading-tight">{t('task.measure')}</span>
             </button>
           </div>
-        </div>
 
-        {/* ── Column B: notices, log a change (tools, fluid), recent events ── */}
-        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+        {/* ── Column B, row 1: notices and log a change ── */}
+        <div className="order-3 flex min-w-0 flex-col gap-3 lg:col-start-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Notices */}
           {assignedToOther && (
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
@@ -961,10 +964,11 @@ function TaskScreen({ id }: { id: string }) {
               </button>
             </div>
           </div>
+        </div>
 
-          {/* Recent events: the last timers booked on this job */}
+        {/* ── Column B, row 2: recent events (the last timers booked on this job) ── */}
           {data.timeline.recent.length > 0 && (
-            <div className="rounded-xl border border-border bg-card p-4">
+            <div className="order-4 min-w-0 rounded-xl border border-border bg-card p-4 lg:col-start-2 lg:row-start-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Recent events</p>
                 <button type="button" aria-expanded={eventsOpen} onClick={() => setEventsOpen((v) => !v)}
@@ -973,7 +977,7 @@ function TaskScreen({ id }: { id: string }) {
                 </button>
               </div>
               <ul className="divide-y divide-border text-sm">
-                {data.timeline.recent.slice(0, eventsOpen ? 6 : 1).map((l) => (
+                {data.timeline.recent.slice(0, eventsOpen ? 5 : 1).map((l) => (
                   <li key={l.id} className="flex items-center justify-between gap-2 py-1.5">
                     <span className="min-w-0 truncate">
                       <span className="mr-2 font-mono text-xs text-muted-foreground">{format(new Date(l.startedAt), 'HH:mm')}</span>
@@ -985,10 +989,9 @@ function TaskScreen({ id }: { id: string }) {
               </ul>
             </div>
           )}
-        </div>
 
-        {/* ── Column C: stop the machine, break, hand over, urgent stop ── */}
-        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+        {/* ── Column C (both rows): stop the machine, break, hand over, urgent stop ── */}
+        <div className="order-5 flex min-w-0 flex-col gap-3 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
           {/* Folded: a narrow strip with Stop machine (opens the reasons), Break and Urgent stop */}
           {!stopOpen && (
             <div className="hidden min-h-0 flex-1 flex-col gap-2 lg:flex">
