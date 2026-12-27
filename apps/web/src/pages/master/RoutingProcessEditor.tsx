@@ -49,7 +49,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   // The company's machine types (Master → Machines → Machine types)
   const { types: machineTypes } = useMachineTypes()
   const qc = useQueryClient()
-  const { scoped, requestEdit, saveNow } = useEditMode()
+  const { scoped } = useEditMode()
   const routingId: string = routing.id
   // The part's first photo in the "Part overview" box, so the setter sees what is being made
   const partPhoto = useItemPhotos(routing.itemId ?? undefined).photos[0]
@@ -80,22 +80,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
 
   const [ops, setOps] = useState<EditableOp[]>(() => fromRouting(routing))
   const [dirty, setDirty] = useState(false)
-  // Edits typed while a save is on its way must stay unsaved: remember which edits that save carried
-  const opsRef = useRef(ops)
-  opsRef.current = ops
-  const savedOps = useRef<EditableOp[] | null>(null)
-  // An approved routing is never saved by itself (saving makes it a Draft): its unsaved edits wait in this
-  // device's storage, so a reload or a closed tab does not lose them. Cleared on save / discard.
-  const draftKey = `routing-draft:${routingId}`
-  const baseOf = String(routing.updatedAt ?? routing.version ?? '')
-  const readDraft = (): EditableOp[] | null => {
-    try {
-      const d = JSON.parse(localStorage.getItem(draftKey) ?? 'null')
-      return d && d.base === baseOf && Array.isArray(d.ops) ? d.ops : null
-    } catch { return null }
-  }
-  const [hasDraft, setHasDraft] = useState(() => !!readDraft())
-  const clearDraft = () => { try { localStorage.removeItem(draftKey) } catch { /* not kept */ } setHasDraft(false) }
   const [selected, setSelected] = useState(0)
   const [tab, setTab] = useState('timing')
   const [dragFrom, setDragFrom] = useState<number | null>(null)
@@ -114,10 +98,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
     if (!dirty) { setOps(fromRouting(routing)); return }
     const prevOps: any[] = before?.operations ?? []
     const nextOps: any[] = routing?.operations ?? []
-    const fresh = nextOps.filter(n => !prevOps.some(p => p.id === n.id))
-    setOps(local => local.map(o0 => {
-      let o = o0
-      if (!o.id) { const m = fresh.find(n => n.operationId === o.operationId && !local.some(l => l.id === n.id)); if (m) o = { ...o, id: m.id } }
+    setOps(local => local.map(o => {
       const p = o.id ? prevOps.find(x => x.id === o.id) : null
       const n = o.id ? nextOps.find(x => x.id === o.id) : null
       if (!p || !n) return o
@@ -143,7 +124,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
 
   const saveMutation = useMutation({
     mutationFn: () => {
-      savedOps.current = ops
       const missing = ops.findIndex(op => !op.operationId)
       if (missing >= 0) throw new Error(`Operation ${missing + 1}: choose the operation`)
       const problem = toolProblem(ops)
@@ -225,8 +205,7 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
       }))
     },
     onSuccess: () => {
-      // Edits made while this save was on its way stay unsaved (the next save sends them)
-      if (opsRef.current === savedOps.current) { setDirty(false); clearDraft() }
+      setDirty(false)
       refresh()
       // On the item page the top Save reports it
       if (!scoped) toast({ title: 'Routing saved', description: routing.approvedAt ? 'It is a Draft again. Approve it when ready.' : undefined })
@@ -301,26 +280,9 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   const updateGauge = (o: number, g: number, field: string, value: any) =>
     change(prev => prev.map((op, i) => (i !== o ? op : { ...op, gauges: op.gauges.map((x, j) => (j === g ? { ...x, [field]: value } : x)) })))
   const removeGauge = (o: number, g: number) => change(prev => prev.map((op, i) => (i !== o ? op : { ...op, gauges: op.gauges.filter((_, j) => j !== g) })))
-  const discard = () => { setOps(fromRouting(routing)); setDirty(false); clearDraft() }
+  const discard = () => { setOps(fromRouting(routing)); setDirty(false) }
   // Item page: saved / discarded with the page's Save (outside it, the bar below does it)
-  useEditSection('routing', dirty && !readOnly, { save: () => saveMutation.mutateAsync(), discard, autoSave: !routing.approvedAt })
-  // Moving to another step or another tab of the step means the previous one is finished: save it now
-  const firstView = useRef(true)
-  useEffect(() => {
-    if (firstView.current) { firstView.current = false; return }
-    if (dirty && !readOnly) saveNow()
-  }, [selected, tab]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Approved routing: keep the unsaved edits on this device while they exist
-  useEffect(() => {
-    if (!routing.approvedAt || readOnly || !dirty) return
-    try { localStorage.setItem(draftKey, JSON.stringify({ base: baseOf, ops })); setHasDraft(true) } catch { /* not kept */ }
-  }, [ops, dirty, readOnly]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Edit mode opened again after a reload: bring the kept edits back
-  useEffect(() => {
-    if (readOnly || dirty || !routing.approvedAt) return
-    const d = readDraft()
-    if (d) { setOps(d); setDirty(true); toast({ title: 'Your unsaved routing changes were restored', description: 'Press Save to keep them, or Discard to drop them.' }) }
-  }, [readOnly]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEditSection('routing', dirty && !readOnly, { save: () => saveMutation.mutateAsync(), discard })
 
   const ed = readOnly ? '' : EDITABLE
   const nameOf = (op: EditableOp) => (allOperations as any[]).find((o: any) => o.id === op.operationId)?.name ?? op.operation?.name
@@ -363,12 +325,6 @@ export function RoutingProcessEditor({ routing, readOnly, onSaved, onDirtyChange
   return (
     <Card>
       <CardContent className="space-y-3 p-3 sm:p-4">
-        {readOnly && hasDraft && routing.approvedAt && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            <span>You have unsaved routing changes from before the page was closed or reloaded.</span>
-            <Button type="button" size="sm" variant="outline" onClick={requestEdit}>Edit and restore them</Button>
-          </div>
-        )}
         {routing.approvedAt && !readOnly && (
           <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">This routing is approved. Saving changes or changing a file puts it back to Draft, so it needs approving again.</p>
         )}

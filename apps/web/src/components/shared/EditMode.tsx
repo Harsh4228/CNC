@@ -32,8 +32,6 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
   const [dirty, setDirtyMap] = useState<Record<string, boolean>>({})
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
-  const [autoState, setAutoState] = useState<EditModeValue['autoState']>('idle')
-  const busy = useRef(false)
   const handles = useRef(new Map<string, SectionHandle>())
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
@@ -60,7 +58,6 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
   const saveAll = async () => {
     const sections = Object.keys(dirtyRef.current).filter(s => dirtyRef.current[s])
     if (!sections.length) return true
-    busy.current = true
     setSaving(true)
     let ok = true
     try {
@@ -72,44 +69,10 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
           toast({ title: `Could not save ${label(s)}`, description: errMsg(e), variant: 'destructive' })
         }
       }
-    } finally { setSaving(false); busy.current = false }
-    if (ok) { setAutoState('idle') }
+    } finally { setSaving(false) }
     if (ok) toast({ title: sections.length > 1 ? `Saved (${sections.map(label).join(', ')})` : `${label(sections[0])} saved` })
     return ok
   }
-
-  // Automatic save: when the person finishes a piece of work — opens another tab or step, or leaves the window —
-  // every changed section saves by itself, so a forgotten Save or a reload never loses work. It never runs on a
-  // timer while someone is still typing (that saved half-finished entries). Quiet: no toast; a section that cannot
-  // save yet (a required field is still empty) stays unsaved and the Save button shows it. An approved routing
-  // is left out (autoSave: false).
-  const runAuto = async () => {
-    if (busy.current) return
-    const sections = Object.keys(dirtyRef.current).filter(s => dirtyRef.current[s] && handles.current.get(s)?.autoSave !== false)
-    if (!sections.length) return
-    busy.current = true
-    setAutoState('saving')
-    let ok = true
-    for (const s of sections) {
-      try { await handles.current.get(s)?.save(true) } catch { ok = false }
-    }
-    busy.current = false
-    setAutoState(ok ? 'saved' : 'failed')
-  }
-  const runAutoRef = useRef(runAuto)
-  runAutoRef.current = runAuto
-  useEffect(() => {
-    if (!editing) return
-    const leave = () => { if (document.visibilityState === 'hidden') void runAutoRef.current() }
-    // A tab was pressed: what was typed before is finished (a moment later, so the field's last value is in)
-    const tabPressed = (e: Event) => { if ((e.target as Element | null)?.closest?.('[role="tab"]')) window.setTimeout(() => void runAutoRef.current(), 300) }
-    document.addEventListener('visibilitychange', leave)
-    document.addEventListener('click', tabPressed, true)
-    return () => {
-      document.removeEventListener('visibilitychange', leave)
-      document.removeEventListener('click', tabPressed, true)
-    }
-  }, [editing])
 
   const discardAll = () => {
     for (const s of Object.keys(dirtyRef.current)) if (dirtyRef.current[s]) handles.current.get(s)?.discard()
@@ -129,8 +92,6 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
     dirtyCount: dirtySections.length,
     saveAll,
     saving,
-    autoState,
-    saveNow: () => { window.setTimeout(() => void runAutoRef.current(), 300) },
   }
 
   const close = (cancelled: boolean) => {
@@ -167,19 +128,12 @@ export function EditModeProvider({ children, initialEditing = false }: { childre
 
 /** Edit ↔ View and Save, for the item page's sticky top bar. */
 export function EditModeActions() {
-  const { editing, requestEdit, stopEdit, dirtyCount, saveAll, saving, autoState } = useEditMode()
+  const { editing, requestEdit, stopEdit, dirtyCount, saveAll, saving } = useEditMode()
   if (!editing) {
     return <Button onClick={requestEdit}><Pencil className="mr-2 h-4 w-4" />Edit</Button>
   }
   return (
     <>
-      {autoState === 'saved' && !dirtyCount && (
-        <span className="text-xs font-medium text-muted-foreground" role="status">Saved automatically</span>
-      )}
-      {autoState === 'saving' && <span className="text-xs font-medium text-muted-foreground" role="status">Saving…</span>}
-      {autoState === 'failed' && !!dirtyCount && (
-        <span className="text-xs font-medium text-red-700" role="status">Could not save by itself — check the fields, then press Save</span>
-      )}
       {dirtyCount || saving ? (
         <Button onClick={() => saveAll()} disabled={saving} title="Save every changed tab">
           <Save className="mr-2 h-4 w-4" />{saving ? 'Saving…' : `Save (${dirtyCount})`}

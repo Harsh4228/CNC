@@ -119,12 +119,12 @@ function ItemDetailPage() {
   })
 
   useEditSection('details', detailsDirty, {
-    save: (auto) => new Promise<void>((resolve, reject) => {
+    save: () => new Promise<void>((resolve, reject) => {
       handleItem(
         async d => {
           try { await updateItemMutation.mutateAsync(d); resetItem(d); resolve() } catch (e) { reject(e) }
         },
-        () => { if (!auto) setTab('details'); reject(new Error('Check the highlighted fields on the Details tab')) },
+        () => { setTab('details'); reject(new Error('Check the highlighted fields on the Details tab')) },
       )()
     }),
     discard: () => { if (item) resetItem(itemValues(item)) },
