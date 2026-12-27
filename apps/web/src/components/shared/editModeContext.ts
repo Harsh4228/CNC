@@ -5,8 +5,11 @@ import { createContext, useContext, useEffect, useRef } from 'react'
 
 /** How the page saves / throws away one section's unsaved changes (top Save, unsaved-changes dialog). */
 export interface SectionHandle {
-  save: () => Promise<unknown>
+  /** auto: the page saves by itself after a pause — a section must then not move the person (no jumping to a tab) */
+  save: (auto?: boolean) => Promise<unknown>
   discard: () => void
+  /** false: never saved by the page by itself (an approved routing: saving puts it back to Draft); default true */
+  autoSave?: boolean
 }
 
 export interface EditModeValue {
@@ -25,12 +28,14 @@ export interface EditModeValue {
   /** Saves every section with unsaved changes; false if one failed */
   saveAll: () => Promise<boolean>
   saving: boolean
+  /** State of the automatic save (shown beside Save) */
+  autoState: 'idle' | 'saving' | 'saved' | 'failed'
 }
 
 /** Outside a provider (other pages) everything stays editable and each section saves itself, as before. */
 export const EditModeContext = createContext<EditModeValue>({
   editing: true, scoped: false, requestEdit: () => {}, stopEdit: () => {}, setDirty: () => {},
-  registerSection: () => {}, dirtyCount: 0, saveAll: async () => true, saving: false,
+  registerSection: () => {}, dirtyCount: 0, saveAll: async () => true, saving: false, autoState: 'idle',
 })
 
 export const useEditMode = () => useContext(EditModeContext)
@@ -56,7 +61,7 @@ export function useEditSection(section: string, dirty: boolean, handle: SectionH
   const ref = useRef(handle)
   ref.current = handle
   useEffect(() => {
-    registerSection(section, { save: () => ref.current.save(), discard: () => ref.current.discard() })
+    registerSection(section, { save: (auto) => ref.current.save(auto), discard: () => ref.current.discard(), get autoSave() { return ref.current.autoSave } })
     return () => { registerSection(section, null); setDirty(section, false) }
   }, [section]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setDirty(section, dirty) }, [section, dirty]) // eslint-disable-line react-hooks/exhaustive-deps
