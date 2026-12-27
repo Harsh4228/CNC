@@ -1,6 +1,6 @@
 import api from './client'
 
-export interface TagCompany { name: string | null; logoUrl: string | null }
+export interface TagCompany { name: string | null; logoUrl: string | null; formNo?: string }
 export interface TagItem {
   id: string; code: string; name: string; customerPartNo: string | null; materialGrade: string | null; idSize: number | null
   drawingNo: string | null; revision: string | null; customer: string | null
@@ -27,6 +27,8 @@ export interface TagQuality {
 }
 
 export const tagsApi = {
+  settings: (): Promise<{ formNo: string }> => api.get('/tags/settings').then((r) => r.data),
+  saveSettings: (formNo: string): Promise<{ formNo: string }> => api.put('/tags/settings', { formNo }).then((r) => r.data),
   letterhead: (): Promise<TagCompany> => api.get('/tags/letterhead').then((r) => r.data),
   items: (search?: string): Promise<{ id: string; code: string; name: string; drawingNo: string | null; lotCount: number; qtyAvailable: number }[]> =>
     api.get('/tags/items', { params: { search: search || undefined } }).then((r) => r.data),

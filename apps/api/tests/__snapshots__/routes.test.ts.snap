@@ -1027,6 +1027,8 @@ exports[`routes of every module stay the same 1`] = `
   ],
   "tags/tags.routes.ts": [
     "GET /letterhead  handlers=3",
+    "GET /settings  handlers=3",
+    "PUT /settings  handlers=3",
     "GET /items  handlers=3",
     "GET /items/:id  handlers=3",
     "GET /lots/:id  handlers=3",

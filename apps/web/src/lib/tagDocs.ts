@@ -96,8 +96,8 @@ export function tagHtml(key: TagKey, company: TagCompany | null | undefined, v: 
   const rows = t.rows.map(cells => `<tr>${cells.map(([label, f, tall]) =>
     `<th>${esc(label)} :</th><td${cells.length === 1 ? ' colspan="3"' : ''}${tall ? ' class="tall"' : ''}>${f ? show(v[f]) : ''}</td>`).join('')}</tr>`).join('')
   return `<div class="tag" style="background:${t.fill};color:${t.ink}">
-    <table class="hd"><tr><td class="hole"><i></i></td><td class="logo">${logo}</td><td class="ttl"><b>${esc(t.title)}</b><span>${esc(FORM_NO)}</span></td></tr></table>
-    <table class="rows">${rows}<tr class="sign"><th colspan="2">Inspected by :</th><th colspan="2">Approved by :</th></tr></table></div>`
+    <table class="hd"><tr><td class="hole"><i></i></td><td class="logo">${logo}</td><td class="ttl"><b>${esc(t.title)}</b><span>${esc(company?.formNo || FORM_NO)}</span></td></tr></table>
+    <table class="rows"><colgroup><col style="width:26%"><col style="width:24%"><col style="width:26%"><col style="width:24%"></colgroup>${rows}<tr class="sign"><th colspan="2">Inspected by :</th><th colspan="2">Approved by :</th></tr></table></div>`
 }
 
 const CSS = `
@@ -116,8 +116,9 @@ body{margin:0;font-family:'Times New Roman',serif;font-size:11px}
 .hole i{display:inline-block;width:6mm;height:6mm;border:2px solid #000;border-radius:50%;background:#fff}
 .logo{width:20mm;background:#fff;text-align:center}.logo img{max-width:19mm;max-height:11mm}.logo b{font-size:8px;color:#000}
 .tag td.ttl{text-align:center}.tag td.logo,.tag td.hole{text-align:center}.ttl b{display:block;font-size:11px}.ttl span{display:block;font-size:10px;font-weight:bold;border-top:1px solid #000;margin-top:2px;padding-top:2px}
-.rows{flex:1}
-.rows th{width:27mm;white-space:nowrap;font-size:10px}
+.rows{flex:1;table-layout:fixed}
+.rows th{white-space:nowrap;font-size:10px;overflow:hidden}
+.rows td{overflow:hidden;word-break:break-word}
 .rows tr.sign th{height:7mm;width:50%}
 .rows tr{vertical-align:middle}
 @media screen{body{background:#eee;padding:12px}.sheet{background:#fff;margin:0 auto 14px;width:210mm;min-height:297mm;padding:8mm 8mm}}`

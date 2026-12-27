@@ -172,6 +172,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     module: 'tags', label: 'Tags',
     permissions: [
       { key: 'tags.view', label: 'Lot and batch tags: pick an item, lot or batch and print its tags', defaults: [M, Q, SK] },
+      { key: 'tags.manage', label: 'Change the form number printed on every tag', defaults: [M] },
     ],
   },
   {

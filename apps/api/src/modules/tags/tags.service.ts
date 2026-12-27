@@ -10,7 +10,7 @@ import {
   customerReturns, customerReturnItems, dispatchItems, finishedGoods,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { qualityLetterhead } from '@/modules/quality/letterhead'
+import { tagLetterhead } from './tagSettings'
 
 const LIMIT = 200
 const num = (v: string | null | undefined) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
@@ -58,7 +58,7 @@ export async function itemLotsOf(itemId: string) {
   }).from(itemLots).innerJoin(itemReceipts, eq(itemLots.receiptId, itemReceipts.id))
     .where(eq(itemLots.itemId, itemId)).orderBy(desc(itemReceipts.challanDate), desc(itemLots.lotNo)).limit(LIMIT)
   return {
-    company: await qualityLetterhead(), item,
+    company: await tagLetterhead(), item,
     lots: lots.map(l => ({ ...l, qtyReceived: Number(l.qtyReceived), qtyAvailable: Number(l.qtyAvailable) })),
   }
 }
@@ -84,7 +84,7 @@ export async function lotWithBatches(lotId: string) {
     .leftJoin(salesOrders, eq(workOrders.soId, salesOrders.id))
     .where(eq(itemIssues.lotId, lotId)).groupBy(workOrders.id, salesOrders.customerPoNo).orderBy(desc(workOrders.createdAt)).limit(LIMIT)
   return {
-    company: await qualityLetterhead(), item: await itemFacts(lot.itemId),
+    company: await tagLetterhead(), item: await itemFacts(lot.itemId),
     lot: { ...lot, qtyReceived: Number(lot.qtyReceived), qtyAvailable: Number(lot.qtyAvailable) },
     batches: batches.map(b => ({ ...batchOut(b), issuedQty: Number(b.issuedQty) })),
   }
@@ -187,7 +187,7 @@ export async function batchTagData(woId: string) {
   const { itemId, orderQty, drawingRev, ...batch } = wo
   const item = await itemFacts(itemId)
   return {
-    company: await qualityLetterhead(), item: { ...item, revision: drawingRev || item.revision },
+    company: await tagLetterhead(), item: { ...item, revision: drawingRev || item.revision },
     batch: { ...batchOut(batch), orderQty: num(orderQty) ?? Number(batch.qty) },
     lot: issued ? { id: issued.lotId, lotNo: issued.lotNo, qtyReceived: Number(issued.qtyReceived), heatNo: issued.heatNo ?? null } : null,
     quality: await batchQuality(woId),

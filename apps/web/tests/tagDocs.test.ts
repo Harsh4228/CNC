@@ -96,4 +96,17 @@ describe('tags', () => {
   it('raw material tag shows the heat no of the lot', () => {
     expect(rawTag(company, item, { lotNo: 'L1', qtyReceived: 5, heatNo: 'HT-9' })).toContain('HT-9')
   })
+
+  it('prints the company\'s form number on every tag, the standard one when none is set', () => {
+    for (const k of ALL_TAGS) {
+      expect(tagHtml(k, { ...company, formNo: 'F QA 05 (01/02.06.2026)' })).toContain('F QA 05 (01/02.06.2026)')
+      expect(tagHtml(k, company)).toContain('F QA 05 (00/10.03.2025)')
+    }
+  })
+
+  it('blank tags keep a fixed column layout so empty boxes stay wide', () => {
+    const h = tagHtml('finish', company)
+    expect(h).toContain('<colgroup>')
+    expect(tagSheetsDocument('x', [h])).toContain('table-layout:fixed')
+  })
 })
