@@ -24,17 +24,14 @@ const NOT_LINKED = '__none'
 const mobileOk = (v: string) => /^(\+91|0)?[6-9]\d{9}$/.test(v.replace(/[\s-]/g, ''))
 
 /**
- * Every login belongs to a person (employee). A new login is for a NEW PERSON (their employee record is made with
- * it, as HR → Add Employee does) or for an EXISTING EMPLOYEE HR already added who has no login. The username is the
- * employee ID. Operators get a tablet PIN, everyone else a first password. Editing shows and saves the person's
- * work details as well (name, mobile, department…); HR's private fields stay in HR.
+ * One form for the whole person, the same fields as HR → Employees: sign-in (role, first password / PIN), the person
+ * (name, mobile, department…) and, for those who may see personal data (hr.pii), Aadhaar / bank / IFSC. A new user
+ * is the person and the login created together; the username is the employee ID, made from the role.
  */
-const schemaFor = (editing: boolean) => z.object({
-  mode: z.enum(['new', 'existing']),
+const schema = z.object({
   email: z.union([z.literal(''), z.string().trim().email('Valid email required')]).optional(),
   // Built-in or custom role (Admin → Roles & Permissions)
   role: z.string().min(1, 'Pick a role'),
-  employeeId: z.string().optional(),
   password: z.string().optional(),
   tabletPin: z.string().optional(),
   // The person
@@ -44,16 +41,16 @@ const schemaFor = (editing: boolean) => z.object({
   designation: z.string().optional(),
   shiftId: z.string().optional(),
   dateOfJoining: z.string().optional(),
+  biometricId: z.string().trim().max(30).optional(),
+  // Personal data (hr.pii)
+  aadharNo: z.string().trim().regex(/^(\d{4} ?\d{4} ?\d{4})?$/, 'Aadhaar must be 12 digits').optional(),
+  bankAccount: z.string().optional(),
+  ifsc: z.string().trim().toUpperCase().regex(/^([A-Z]{4}0[A-Z0-9]{6})?$/, 'Invalid IFSC').optional(),
 }).superRefine((d, ctx) => {
-  const person = !editing ? d.mode === 'new' : false
-  if (person || (editing && d.name !== undefined && d.employeeId && d.employeeId !== NOT_LINKED)) {
-    if (!d.name?.trim()) ctx.addIssue({ code: 'custom', path: ['name'], message: 'Name is required' })
-    if (!mobileOk(d.phone ?? '')) ctx.addIssue({ code: 'custom', path: ['phone'], message: 'Enter a valid 10-digit mobile number' })
-  }
-  if (editing) return
-  if (d.mode === 'existing' && (!d.employeeId || d.employeeId === NOT_LINKED)) {
-    ctx.addIssue({ code: 'custom', path: ['employeeId'], message: 'Pick the employee this login is for' })
-  }
+  if (!d.name?.trim()) ctx.addIssue({ code: 'custom', path: ['name'], message: 'Name is required' })
+  if (!mobileOk(d.phone ?? '')) ctx.addIssue({ code: 'custom', path: ['phone'], message: 'Enter a valid 10-digit mobile number' })
+})
+const schemaFor = (editing: boolean) => editing ? schema : schema.superRefine((d, ctx) => {
   if (d.role === 'OPERATOR') {
     if (!/^\d{4,6}$/.test(d.tabletPin ?? '')) ctx.addIssue({ code: 'custom', path: ['tabletPin'], message: 'Operators sign in with a tablet PIN: 4 to 6 digits' })
   } else if ((d.password ?? '').length < 8) {
@@ -62,11 +59,11 @@ const schemaFor = (editing: boolean) => z.object({
 })
 type FormData = z.infer<ReturnType<typeof schemaFor>>
 type ApiError = { response?: { status?: number; data?: { message?: string } } }
-interface EmployeeOption { id: string; code: string; name: string; hasLogin?: boolean }
 interface ShiftOption { id: string; name: string }
 interface PersonDetails {
   id: string; code: string; name: string; phone: string | null; department: string | null; designation: string | null
   shiftId: string | null; shiftName?: string | null; dateOfJoining: string | null; email: string | null; isActive: boolean
+  biometricId?: string | null; aadharNo?: string | null; bankAccount?: string | null; ifsc?: string | null
 }
 type FullUser = User & { employee?: PersonDetails | null }
 
@@ -79,14 +76,10 @@ export default function UserForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   // Roles from Admin → Roles & Permissions; only an Admin may give a privileged one (the API checks it too)
-  const { isAdmin } = usePermissions()
+  const { isAdmin, can } = usePermissions()
+  const canPii = can('hr.pii')
   const { data: allRoles = [] } = useQuery<RoleInfo[]>({ queryKey: ['access-roles'], queryFn: accessApi.roles })
   const roleChoices = allRoles.filter((r) => isAdmin || !r.privileged)
-  const { data: employees = [] } = useQuery({
-    queryKey: ['employees-active'],
-    queryFn: () => masterApi.getEmployees({ pageSize: 500, isActive: true }),
-    select: (d: { items?: EmployeeOption[] }) => d?.items ?? [],
-  })
   const { data: shiftsData } = useQuery({ queryKey: ['shifts'], queryFn: masterApi.getShifts })
   const shifts: ShiftOption[] = Array.isArray(shiftsData) ? shiftsData : (shiftsData as { items?: ShiftOption[] } | undefined)?.items ?? []
 
@@ -106,17 +99,14 @@ export default function UserForm() {
 
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schemaFor(!!id)),
-    defaultValues: { mode: 'new', employeeId: NOT_LINKED },
   })
-  const mode = watch('mode')
-  const employeeId = watch('employeeId')
   const role = watch('role')
   // The employee ID / username a new person gets, shown before saving (the server keeps it while it is free)
   const [codeNo, setCodeNo] = useState(0)
   const nextCode = useQuery({
     queryKey: ['next-user-code', role, codeNo],
     queryFn: () => adminApi.nextUserCode(role),
-    enabled: !id && mode === 'new' && !!role,
+    enabled: !id && !!role,
     staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, retry: false,
   })
   const shiftId = watch('shiftId')
@@ -125,10 +115,11 @@ export default function UserForm() {
     if (!fetched) return
     const p = fetched.employee
     reset({
-      mode: 'existing', email: p?.email ?? '', role: fetched.role, employeeId: fetched.employeeId || NOT_LINKED,
+      email: p?.email ?? '', role: fetched.role,
       ...(p ? {
         name: p.name ?? '', phone: p.phone ?? '', department: p.department ?? '', designation: p.designation ?? '',
         shiftId: p.shiftId ?? '', dateOfJoining: p.dateOfJoining ? String(p.dateOfJoining).slice(0, 10) : '',
+        biometricId: p.biometricId ?? '', aadharNo: p.aadharNo ?? '', bankAccount: p.bankAccount ?? '', ifsc: p.ifsc ?? '',
       } : {}),
     })
   }, [fetched, reset])
@@ -157,29 +148,20 @@ export default function UserForm() {
     onError,
   })
 
-  const linked = (v?: string) => (v && v !== NOT_LINKED ? v : null)
   const personPayload = (d: FormData) => ({
     name: d.name?.trim() ?? '', phone: d.phone ?? '', department: blank(d.department), designation: blank(d.designation),
-    shiftId: blank(d.shiftId), dateOfJoining: blank(d.dateOfJoining),
+    shiftId: blank(d.shiftId), dateOfJoining: blank(d.dateOfJoining), email: blank(d.email), biometricId: blank(d.biometricId),
+    // Personal data only goes with the form when this user may see it (the server checks it too)
+    ...(canPii ? { aadharNo: blank(d.aadharNo), bankAccount: blank(d.bankAccount), ifsc: blank(d.ifsc) } : {}),
   })
-  // The person's details are saved only for the employee already linked (after a re-link, edit them next time)
-  const sameEmployee = !!editUser && linked(employeeId) !== null && linked(employeeId) === (editUser.employeeId ?? null)
   const onSubmit = (d: FormData) => {
     if (editUser) {
-      updateMutation.mutate({
-        id: editUser.id,
-        data: { role: d.role, employeeId: linked(d.employeeId), ...(sameEmployee && person ? { employee: { ...personPayload(d), email: blank(d.email) } } : {}) },
-      })
+      updateMutation.mutate({ id: editUser.id, data: { role: d.role, employee: personPayload(d) } })
       return
     }
     const secret = d.role === 'OPERATOR' ? { tabletPin: d.tabletPin } : { password: d.password }
-    createMutation.mutate(d.mode === 'new'
-      ? { newEmployee: { ...personPayload(d), email: blank(d.email) }, employeeCode: nextCode.data?.code, role: d.role, email: d.email || undefined, ...secret }
-      : { employeeId: linked(d.employeeId)!, role: d.role, email: d.email || undefined, ...secret })
+    createMutation.mutate({ newEmployee: personPayload(d), employeeCode: nextCode.data?.code, role: d.role, email: d.email || undefined, ...secret })
   }
-  // A login for an existing employee: only those who have none yet; editing: those plus the one already linked
-  const employeeChoices = employees.filter(e => !e.hasLogin || e.id === editUser?.employeeId)
-  const chosen = employees.find(e => e.id === employeeId)
 
   /** After a photo change: the list, and the top bar when it is your own account */
   const photoChanged = (value: string | null) => {
@@ -195,7 +177,6 @@ export default function UserForm() {
   if (id && !editUser) return <div className="p-6 text-sm text-muted-foreground">User not found.</div>
 
   const name = editUser ? person?.name || editUser.name || editUser.username || editUser.email || 'User' : ''
-  const showPerson = editUser ? (sameEmployee && !!person) : mode === 'new'
 
   return (
     <FormPage
@@ -219,35 +200,11 @@ export default function UserForm() {
           </div>
         )}
 
-        {!editUser && (
-          <div role="radiogroup" aria-label="Who is this login for" className="flex flex-wrap gap-2">
-            {([['new', 'New person'], ['existing', 'Existing employee (no login yet)']] as const).map(([m, label]) => (
-              <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setValue('mode', m, { shouldValidate: false })}
-                className={`rounded-md border px-3 py-1.5 text-sm ${mode === m ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* Login */}
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">Login</h3>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {(editUser || mode === 'existing') && (
-              <FormField label="Employee" required={!editUser}
-                hint={editUser ? 'One login per employee' : chosen ? `Username will be ${chosen.code}` : 'Employees HR added who have no login yet'}
-                error={errors.employeeId?.message}>
-                <Select value={employeeId || NOT_LINKED} onValueChange={(v) => { if (v) setValue('employeeId', v, { shouldValidate: true }) }}>
-                  <SelectTrigger aria-label="Employee"><SelectValue placeholder={editUser ? 'Not linked' : 'Select employee…'} /></SelectTrigger>
-                  <SelectContent>
-                    {editUser && <SelectItem value={NOT_LINKED}>Not linked</SelectItem>}
-                    {employeeChoices.map((e) => <SelectItem key={e.id} value={e.id}>{e.code} · {e.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </FormField>
-            )}
-            <FormField label="Role" required hint={!editUser && mode === 'new' ? 'The employee ID / username is made from the role' : undefined} error={errors.role?.message}>
+            <FormField label="Role" required hint={!editUser ? 'The employee ID / username is made from the role' : undefined} error={errors.role?.message}>
               {/* Radix Select reports "" while its options are still loading: ignored, or the saved role would be wiped */}
               <Select value={role || undefined} onValueChange={(v) => { if (v) setValue('role', v as UserRole, { shouldValidate: true }) }}>
                 <SelectTrigger aria-label="Role"><SelectValue placeholder="Select role" /></SelectTrigger>
@@ -256,7 +213,7 @@ export default function UserForm() {
                 </SelectContent>
               </Select>
             </FormField>
-            {!editUser && mode === 'new' && !!role && (
+            {!editUser && !!role && (
               <FormField label="Employee ID / username" hint="Made for you from the role, never typed. It is also the sign-in name.">
                 <div className="flex gap-2">
                   <Input aria-label="Employee ID / username" readOnly className="font-mono" value={nextCode.isFetching ? 'Making…' : nextCode.data?.code ?? (nextCode.isError ? 'Could not make one — press New ID' : '')} />
@@ -278,41 +235,42 @@ export default function UserForm() {
         </section>
 
         {/* The person */}
-        {showPerson ? (
-          <section className="space-y-3">
-            <h3 className="text-sm font-semibold">Person</h3>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <FormField label="Full Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
-              <FormField label="Mobile No." required error={errors.phone?.message}><Input {...register('phone')} inputMode="tel" placeholder="98765 43210" /></FormField>
-              <FormField label="Department"><Input {...register('department')} placeholder="Production" /></FormField>
-              <FormField label="Designation"><Input {...register('designation')} placeholder="CNC Operator" /></FormField>
-              <FormField label="Shift">
-                <Select value={shiftId || NOT_LINKED} onValueChange={(v) => setValue('shiftId', v === NOT_LINKED ? '' : v)}>
-                  <SelectTrigger aria-label="Shift"><SelectValue placeholder="No shift" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NOT_LINKED}>No shift</SelectItem>
-                    {shifts.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </FormField>
-              <FormField label="Date of Joining"><DateInput {...register('dateOfJoining')} /></FormField>
-              <FormField label="Email" hint={editUser ? 'The person’s e-mail (HR record)' : 'Optional: for password reset e-mails. They sign in with the username.'} error={errors.email?.message}>
-                <Input {...register('email')} type="email" />
-              </FormField>
-            </div>
-            <p className="text-xs text-muted-foreground">Aadhaar, bank account and salary details are kept in HR → Employees.</p>
-          </section>
-        ) : !editUser ? (
-          <FormField label="Email" hint="Optional: for password reset e-mails. They sign in with the username." error={errors.email?.message}>
-            <Input {...register('email')} type="email" />
-          </FormField>
-        ) : editUser.employeeId && !sameEmployee ? (
-          <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">Save to change the linked employee; then open the user again to edit the person&apos;s details.</p>
-        ) : !editUser.employeeId ? (
-          <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            This login has no employee. Pick the employee above, or add the person in HR → Employees → Add Employee → &quot;For an existing login&quot;.
-          </p>
-        ) : null}
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold">Person</h3>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FormField label="Full Name" required error={errors.name?.message}><Input {...register('name')} /></FormField>
+            <FormField label="Mobile No." required error={errors.phone?.message}><Input {...register('phone')} inputMode="tel" placeholder="98765 43210" /></FormField>
+            <FormField label="Department"><Input {...register('department')} placeholder="Production" /></FormField>
+            <FormField label="Designation"><Input {...register('designation')} placeholder="CNC Operator" /></FormField>
+            <FormField label="Shift">
+              <Select value={shiftId || NOT_LINKED} onValueChange={(v) => setValue('shiftId', v === NOT_LINKED ? '' : v)}>
+                <SelectTrigger aria-label="Shift"><SelectValue placeholder="No shift" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NOT_LINKED}>No shift</SelectItem>
+                  {shifts.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField label="Date of Joining"><DateInput {...register('dateOfJoining')} /></FormField>
+            <FormField label="Email" hint="Optional: for password reset e-mails. They sign in with the username." error={errors.email?.message}>
+              <Input {...register('email')} type="email" />
+            </FormField>
+            <FormField label="Biometric ID" hint="The number on the attendance machine, if not the employee ID" error={errors.biometricId?.message}>
+              <Input {...register('biometricId')} maxLength={30} />
+            </FormField>
+            {canPii && <>
+              <FormField label="Aadhaar No." error={errors.aadharNo?.message}><Input {...register('aadharNo')} placeholder="1234 5678 9012" /></FormField>
+              <FormField label="Bank Account" error={errors.bankAccount?.message}><Input {...register('bankAccount')} /></FormField>
+              <FormField label="IFSC" error={errors.ifsc?.message}><Input {...register('ifsc')} placeholder="SBIN0001234" /></FormField>
+            </>}
+          </div>
+          {!canPii && <p className="text-xs text-muted-foreground">Aadhaar, bank account and IFSC are shown only to those who may see personal data.</p>}
+          {editUser && !editUser.employeeId && (
+            <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              This is an older login without a person. Fill in the name and mobile number and press Save: the person is created and joined to it.
+            </p>
+          )}
+        </section>
 
         {editUser
           ? <PhotoSection

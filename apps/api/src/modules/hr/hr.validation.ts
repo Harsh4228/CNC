@@ -117,7 +117,6 @@ export const updateEmployeeSchema = z.object(employeeFields).partial()
   .extend({ role: loginRole.optional(), isActive: z.boolean().optional() })
 export const createEmployeeLoginSchema = z.object({ role: loginRole, ...loginSecret }).superRefine(secretFitsRole)
 /** HR → Add Employee → From an existing login: the person's details for a login made in Admin (operators: a PIN) */
-export const createEmployeeFromLoginSchema = z.object({ ...employeeFields, userId: z.string({ required_error: 'Pick the login' }).uuid('Pick the login'), tabletPin: loginSecret.tabletPin })
 export const setEmployeePasswordSchema = z.object({ password: newPasswordRule })
 
 export const createCertificationSchema = z.object({
@@ -131,7 +130,6 @@ export const createCertificationSchema = z.object({
 export type CreateEmployee = z.infer<typeof createEmployeeSchema>
 export type UpdateEmployee = z.infer<typeof updateEmployeeSchema>
 export type CreateEmployeeLogin = z.infer<typeof createEmployeeLoginSchema>
-export type CreateEmployeeFromLogin = z.infer<typeof createEmployeeFromLoginSchema>
 
 // ── Attendance ───────────────────────────────────────────────────────────────
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-23')

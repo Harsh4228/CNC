@@ -4,7 +4,7 @@ import { validate } from '@/middleware/validate'
 import {
   idParams, employeeIdParams, productivityQuery, incentiveListQuery, calculateIncentivesSchema, emptyBody,
   trainingListQuery, createTrainingSchema, updateTrainingSchema,
-  employeeListQuery, createEmployeeSchema, createEmployeeFromLoginSchema, updateEmployeeSchema, createEmployeeLoginSchema, setEmployeePasswordSchema,
+  employeeListQuery, createEmployeeSchema, updateEmployeeSchema, createEmployeeLoginSchema, setEmployeePasswordSchema,
   createCertificationSchema, certParams, attendanceDayQuery, attendanceMonthQuery, attendanceEmployeeMonthQuery, saveAttendanceSchema, attendanceImportQuery,
   savePaySchema, salaryRunBody, salaryLineBody, salaryLineParams, payEmployeeParams,
 } from './hr.validation'
@@ -33,8 +33,6 @@ router.get('/roles', requirePermission('hr.view', 'hr.employees'), validate({ qu
 router.get('/employees', hrStaff, validate({ query: employeeListQuery }), employee.list)
 router.post('/employees', hrAdmin, validate({ body: createEmployeeSchema }), employee.create)
 // A login made in Admin → User Management without an employee: HR adds the person's details to it
-router.get('/logins-without-employee', hrAdmin, validate({ query: emptyBody }), employee.loginsWithoutEmployee)
-router.post('/employees/from-login', hrAdmin, validate({ body: createEmployeeFromLoginSchema }), employee.createFromLogin)
 router.get('/employees/:id', hrStaff, validate({ params: idParams }), employee.get)
 router.put('/employees/:id', hrAdmin, validate({ params: idParams, body: updateEmployeeSchema }), employee.update)
 router.post('/employees/:id/deactivate', hrAdmin, validate({ params: idParams, body: emptyBody }), employee.deactivate)

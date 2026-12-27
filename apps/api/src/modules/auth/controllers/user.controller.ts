@@ -5,7 +5,9 @@ import crypto from 'crypto'
 import { db } from '@/config/database'
 import { users, employees, userSessions, shifts } from '@/db/schema'
 import { employeeCols } from '@/modules/master/master.types'
-import { createEmployeeWithLogin } from '@/modules/hr/employeeAccounts'
+import { createEmployeeWithLogin, createEmployeeForLogin } from '@/modules/hr/employeeAccounts'
+import { hasPermission } from '@/modules/access/rolePermissions'
+import { redact } from '@/utils/visibility'
 import { assertEmployeeRole, generateEmployeeId } from '@/modules/hr/roles'
 import { hashPassword, readableTempPassword } from '@/utils/password'
 import { success, paginated } from '@/utils/response'
@@ -20,6 +22,14 @@ import { assertUserSeat } from '@/platform/limits'
 
 /** The user's latest sign-in (web or tablet); the outer row written out in full so it cannot bind to the subquery's table */
 const lastLoginAt = sql<string | null>`(select max(${userSessions.createdAt}) from ${userSessions} where ${userSessions.userId} = "users"."id")`
+
+/** Aadhaar, bank account and IFSC are personal data: only a role with hr.pii may set them, here as in HR → Employees */
+const assertMayEditPrivate = (actor: { role?: string }, details: object) => {
+  const d = details as Record<string, unknown>
+  if (['aadharNo', 'bankAccount', 'ifsc'].some(k => d[k] !== undefined && d[k] !== null) && !hasPermission(actor.role, 'hr.pii')) {
+    throw new AppError('Aadhaar, bank account and IFSC can be changed only by someone who may see personal data (HR)', 403)
+  }
+}
 
 const accountActor = (req: Request) => ({ userId: req.user!.userId, role: req.user!.role, ip: req.ip ?? null })
 
@@ -52,46 +62,16 @@ export const userController = {
       }
       const secrets = await loginSecrets(input.role, input.password, input.tabletPin)
 
-      // New person: employee + login together
-      if (input.newEmployee) {
-        await assertEmployeeRole(db, input.role)
-        const created = await db.transaction(async (tx) => {
-          const r = await createEmployeeWithLogin(tx, input.newEmployee!, input.role, secrets, { userId: actor.userId, ip: actor.ip }, input.employeeCode)
-          if (input.email) await tx.update(users).set({ email: input.email }).where(eq(users.id, r.userId))
-          return r
-        })
-        const user = await findUserById(created.userId)
-        success(res, user, `Employee and login created — username ${created.code}`, 201)
-        return
-      }
-
-      const [emp] = await db.select({ id: employees.id, code: employees.code, isActive: employees.isActive })
-        .from(employees).where(eq(employees.id, input.employeeId!)).limit(1)
-      if (!emp) throw new AppError('Employee not found', 404)
-      if (!emp.isActive) throw new AppError('This employee is inactive — activate them in HR → Employees first', 422)
-      await assertEmployeeFree(emp.id)
-      const username = emp.code.trim().toUpperCase()
-      const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1)
-      if (taken) throw new AppError(`Username ${username} is already used by another login`, 409)
-
-      const user = await db.transaction(async (tx) => {
-        await assertUserSeat(tx)
-        const [created] = await tx.insert(users)
-          .values({
-            username, email: input.email ?? null, passwordHash: secrets.passwordHash, mustChangePassword: secrets.mustChangePassword,
-            role: input.role, employeeId: emp.id,
-          })
-          .returning(safeUserColumns)
-        await linkEmployee(tx, created.id, emp.id)
-        if (secrets.tabletPin) await tx.update(employees).set({ tabletPin: secrets.tabletPin }).where(eq(employees.id, emp.id))
-        return created
+      // The person and the login together (the same as HR → Add Employee)
+      assertMayEditPrivate(actor, input.newEmployee)
+      await assertEmployeeRole(db, input.role)
+      const created = await db.transaction(async (tx) => {
+        const r = await createEmployeeWithLogin(tx, input.newEmployee, input.role, secrets, { userId: actor.userId, ip: actor.ip }, input.employeeCode)
+        if (input.email) await tx.update(users).set({ email: input.email }).where(eq(users.id, r.userId))
+        return r
       })
-
-      await auditSafely({
-        userId: actor.userId, action: 'USER_CREATED', entityType: 'user', entityId: user.id, ipAddress: actor.ip,
-        newValues: { username, email: user.email, role: user.role, employeeId: emp.id },
-      })
-      success(res, user, `Login created — username ${username}`, 201)
+      const user = await findUserById(created.userId)
+      success(res, user, `Employee and login created — username ${created.code}`, 201)
     } catch (err) { next(err) }
   },
 
@@ -139,10 +119,10 @@ export const userController = {
       if (!user) throw new AppError('User not found', 404)
       // The person behind the login, in full (Admin → User Management → Edit shows and edits it)
       const [employee] = user.employeeId
-        ? await db.select({ ...employeeCols, shiftName: shifts.name }).from(employees)
+        ? await db.select({ ...employeeCols, aadharNo: employees.aadharNo, bankAccount: employees.bankAccount, ifsc: employees.ifsc, shiftName: shifts.name }).from(employees)
           .leftJoin(shifts, eq(employees.shiftId, shifts.id)).where(eq(employees.id, user.employeeId)).limit(1)
         : []
-      success(res, { ...user, employee: employee ?? null })
+      success(res, { ...user, employee: employee ? redact(req.user?.role, employee, { pii: ['aadharNo', 'bankAccount', 'ifsc'] }) : null })
     } catch (err) { next(err) }
   },
 
@@ -156,7 +136,7 @@ export const userController = {
         throw new AppError('You cannot change your own role or deactivate your own account', 400)
       }
       await assertMayManageAccount(actor, id, data.role)
-      if (data.employeeId) await assertEmployeeFree(data.employeeId, id)
+      if (employeeDetails) assertMayEditPrivate(actor, employeeDetails)
       const [before] = await db.select({ role: users.role, employeeId: users.employeeId, isActive: users.isActive })
         .from(users).where(eq(users.id, id)).limit(1)
       // Re-activating a login takes a place of the plan's user limit
@@ -168,17 +148,21 @@ export const userController = {
           .set({ ...data, updatedAt: new Date() })
           .where(eq(users.id, id))
           .returning(safeUserColumns)
-        // Linking / unlinking an employee: both rows change together (the tablet signs in through employees.user_id)
-        if (rows[0] && data.employeeId !== undefined) await linkEmployee(tx, id, data.employeeId ?? null)
-        // The person's details (name, mobile, department…) on the linked employee
+        // The person's details — every field HR → Employees has
         if (rows[0] && employeeDetails && Object.keys(employeeDetails).length) {
-          const empId = data.employeeId !== undefined ? data.employeeId : before?.employeeId
-          if (!empId) throw new AppError('This login has no employee — link one before editing the person’s details', 422)
-          const { dateOfJoining, ...details } = employeeDetails
-          await tx.update(employees).set({
-            ...details,
-            ...(dateOfJoining !== undefined ? { dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : null } : {}),
-          }).where(eq(employees.id, empId))
+          const empId = before?.employeeId
+          if (!empId) {
+            // An older login made without a person: Save completes it (name and mobile are needed)
+            const { name, phone, ...rest } = employeeDetails
+            if (!name || !phone) throw new AppError('This login has no person yet: enter the name and mobile number', 422)
+            await createEmployeeForLogin(tx, id, { ...rest, name, phone }, undefined, { userId: actor.userId, ip: actor.ip })
+          } else {
+            const { dateOfJoining, ...details } = employeeDetails
+            await tx.update(employees).set({
+              ...details,
+              ...(dateOfJoining !== undefined ? { dateOfJoining: dateOfJoining ? new Date(dateOfJoining) : null } : {}),
+            }).where(eq(employees.id, empId))
+          }
         }
         return rows
       })

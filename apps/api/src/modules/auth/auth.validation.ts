@@ -2,7 +2,7 @@
 // Wire with validate() / validateQuery() / validateParams() from @/middleware/validate
 import { z } from 'zod'
 import { optUuid, bool, listQueryWith, idParams } from '@/utils/validation'
-import { employeeWorkFields } from '@/modules/hr/employeeFields'
+import { employeeFields } from '@/modules/hr/employeeFields'
 
 import { passwordProblem, PASSWORD_MIN, PASSWORD_MAX_BYTES } from '@/utils/passwordPolicy'
 export { PASSWORD_MIN, PASSWORD_MAX_BYTES }
@@ -87,10 +87,8 @@ export const setInitialPasswordSchema = z.object({ newPassword: password })
 export const nextCodeQuery = z.object({ role: z.string().trim().min(1).max(30) })
 
 export const createUserSchema = z.object({
-  /** An employee HR already added who has no login yet … */
-  employeeId: z.string().uuid('Pick the employee this login is for').optional(),
-  /** … or a new person: their employee record is made with the login (as HR → Add Employee does) */
-  newEmployee: z.object(employeeWorkFields).optional(),
+  /** The person: their employee record is made with the login (the same as HR → Add Employee) */
+  newEmployee: z.object(employeeFields),
   /** The employee ID / username the form showed (new person only); kept when still free */
   employeeCode: z.string().trim().max(20).optional(),
   role,
@@ -98,8 +96,6 @@ export const createUserSchema = z.object({
   password: password.optional(),
   tabletPin: z.string().regex(/^\d{4,6}$/, 'Use 4 to 6 digits').optional(),
 }).superRefine((v, ctx) => {
-  if (!v.employeeId && !v.newEmployee) ctx.addIssue({ code: 'custom', path: ['employeeId'], message: 'Pick the employee this login is for, or enter a new person' })
-  if (v.employeeId && v.newEmployee) ctx.addIssue({ code: 'custom', path: ['employeeId'], message: 'Either an existing employee or a new person, not both' })
   if (v.role === 'OPERATOR') {
     if (!v.tabletPin) ctx.addIssue({ code: 'custom', path: ['tabletPin'], message: 'Operators sign in with a tablet PIN: enter 4 to 6 digits' })
   } else if (!v.password) {
@@ -110,10 +106,9 @@ export const createUserSchema = z.object({
 // Only these fields may be changed through user update — never email or passwordHash.
 export const updateUserSchema = z.object({
   role: role.optional(),
-  employeeId: optUuid.optional(),
   isActive: bool.optional(),
-  /** The linked employee's details (name, mobile, department…), edited from Admin → User Management as well */
-  employee: z.object(employeeWorkFields).partial().optional(),
+  /** The person's details — every field HR → Employees has (Aadhaar, bank, IFSC need hr.pii) */
+  employee: z.object(employeeFields).partial().optional(),
 })
 
 export const listUsersQuery = listQueryWith({ role: role.optional() })

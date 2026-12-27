@@ -11,8 +11,7 @@ export interface LoginInput {
 
 /** A login for an existing employee (Admin → User Management → New user) */
 export interface CreateUserInput {
-  employeeId?: string
-  newEmployee?: EmployeeDetails
+  newEmployee: EmployeeDetails
   /** The employee ID the new-user form showed (new person only) */
   employeeCode?: string
   role: Role
@@ -25,7 +24,6 @@ export interface CreateUserInput {
 
 export interface UpdateUserInput {
   role?: Role
-  employeeId?: string | null
   isActive?: boolean
   employee?: Partial<EmployeeDetails>
 }

@@ -1,10 +1,8 @@
-// A person and their login, created together from either side:
-//   - HR → Employees → Add Employee, or Admin → User Management → New user → "New person": employee + login at once
-//     (createEmployeeWithLogin);
-//   - HR → Add Employee → "From an existing login": a login Admin made without an employee gets its employee
-//     record (createEmployeeForLogin).
-// Both keep the link on both rows (users.employee_id and employees.user_id) through accounts.linkEmployee.
-import { and, eq, isNull, ne } from 'drizzle-orm'
+// A person and their login, created together from either side — HR → Employees → Add Employee, or Admin → Users →
+// New user: employee + login at once (createEmployeeWithLogin). An older login that has no person yet gets one when
+// Admin → Users → Edit is saved (createEmployeeForLogin). Both keep users.employee_id and employees.user_id in step
+// through accounts.linkEmployee.
+import { and, eq } from 'drizzle-orm'
 import { employees, users } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { auditInTx } from '@/modules/auth/audit'
@@ -85,11 +83,3 @@ export const createEmployeeForLogin = async (tx: Db, userId: string, details: Em
   })
   return { employeeId: emp.id, code }
 }
-
-/** Active logins without an employee (HR → Add Employee → "From an existing login") */
-export const loginsWithoutEmployee = (tx: Db) =>
-  tx.select({ id: users.id, username: users.username, email: users.email, role: users.role })
-    .from(users)
-    .where(and(isNull(users.employeeId), eq(users.isActive, true), ne(users.role, 'CUSTOMER')))
-    .orderBy(users.createdAt)
-    .limit(500)

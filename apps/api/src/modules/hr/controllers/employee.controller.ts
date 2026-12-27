@@ -20,8 +20,8 @@ import { revokeUserSessions, forgetUser } from '@/modules/auth/session'
 import { auditInTx, auditSafely } from '@/modules/auth/audit'
 import { hashPassword } from '@/utils/password'
 import { employeeRoles, assertEmployeeRole, isPrivileged, generateEmployeeId } from '../roles'
-import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin, CreateEmployeeFromLogin } from '../hr.validation'
-import { createEmployeeWithLogin, createEmployeeForLogin, loginsWithoutEmployee } from '../employeeAccounts'
+import type { CreateEmployee, UpdateEmployee, CreateEmployeeLogin } from '../hr.validation'
+import { createEmployeeWithLogin } from '../employeeAccounts'
 import { assertUserSeat } from '@/platform/limits'
 
 // ── Field visibility per role (see utils/visibility) ─────────────────────────
@@ -129,24 +129,6 @@ export const employeeController = {
       const { employeeId } = await db.transaction(tx => createEmployeeWithLogin(tx, fields, loginRole, secrets, { userId: req.user?.userId, ip: req.ip }))
       const employee = await findEmployee(employeeId)
       success(res, redact(role(req), employee, employeeRules), `Employee created — username ${employee.code}`, 201)
-    } catch (err) { next(err) }
-  },
-
-  /** GET /hr/logins-without-employee — logins made in Admin that have no employee yet (Add Employee → From an existing login) */
-  loginsWithoutEmployee: async (_req: Request, res: Response, next: NextFunction) => {
-    try { success(res, await loginsWithoutEmployee(db)) } catch (err) { next(err) }
-  },
-
-  /** POST /hr/employees/from-login — the employee record of a login made in Admin; the login keeps working */
-  createFromLogin: async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { userId, tabletPin, ...fields } = req.body as CreateEmployeeFromLogin
-      const [login] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
-      if (!login) throw new AppError('Login not found', 404)
-      assertMayManage(req, login.role)
-      const { employeeId } = await db.transaction(tx => createEmployeeForLogin(tx, userId, fields, tabletPin, { userId: req.user?.userId, ip: req.ip }))
-      const employee = await findEmployee(employeeId)
-      success(res, redact(role(req), employee, employeeRules), `Employee created — ${employee.code}, linked to the existing login`, 201)
     } catch (err) { next(err) }
   },
 
