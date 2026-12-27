@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ItemRefs } from '@/components/shared/ItemRefs'
+import { itemRefParts } from '@/components/shared/ItemRefs'
 import { useHotkeys } from '@/hooks/useHotkeys'
 import { useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
@@ -755,13 +755,21 @@ function TaskScreen({ id }: { id: string }) {
         {!headerSlot && <><span className="font-mono text-sm font-semibold text-foreground">{machineText}</span>{statusBadge}</>}
         <div className="min-w-0">
           <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{t('task.job')}</p>
-          <p className="truncate text-base font-bold text-foreground">{task.taskNo} · {task.itemName ?? data.item.name}</p>
+          <p className="truncate text-xl font-extrabold leading-tight text-foreground">{task.taskNo} · {task.itemName ?? data.item.name}</p>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <ItemRefs item={{ ...data.item, drawingNo: data.item.drawingNo ?? operation?.drawingNo }} className="text-sm" />
-          {task.lotNo && <span className="border-l border-border pl-4"><span className="block text-2xs font-bold uppercase text-muted-foreground">Lot</span><b className="font-mono">{task.lotNo}</b></span>}
-          <span className="min-w-0 border-l border-border pl-4"><span className="block text-2xs font-bold uppercase text-muted-foreground">Setup</span><b className="block truncate">{t('common.op')} {task.sequence}{task.operationName ? ` · ${task.operationName}` : ''}</b></span>
-          {loadedPiece && <span className="rounded-md bg-primary/10 px-2 py-0.5"><span className="block text-2xs font-bold uppercase text-primary">On machine</span><b className="font-mono text-primary">Piece {loadedPiece.pieceNo}</b></span>}
+        {/* Part · customer part · drawing · lot · setup: label over value, one column each */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
+          {([
+            ...itemRefParts({ ...data.item, drawingNo: data.item.drawingNo ?? operation?.drawingNo }).map(([l, v]) => [l === 'Cust' ? 'Customer' : l === 'Drg' ? 'Drawing' : l, v] as [string, string]),
+            ...(task.lotNo ? [['Lot', task.lotNo] as [string, string]] : []),
+            ['Setup', `${t('common.op')} ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}`] as [string, string],
+          ]).map(([label, value]) => (
+            <div key={label} className="min-w-0 border-l border-border pl-5">
+              <p className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+              <p className="truncate font-mono text-lg font-bold leading-tight" title={value}>{value}</p>
+            </div>
+          ))}
+          {loadedPiece && <div className="rounded-lg bg-primary/10 px-3 py-1"><p className="text-2xs font-bold uppercase tracking-wide text-primary">On machine</p><p className="font-mono text-lg font-bold leading-tight text-primary">Piece {loadedPiece.pieceNo}</p></div>}
         </div>
         <div className="flex-1" />
         <button type="button" title={`${t('keys.title')} (?)`} aria-label={t('keys.title')} onClick={() => setKeysOpen(true)}

@@ -58,18 +58,29 @@ export function JobFacts({ operation, drawingNo, compact, header }: { operation:
   )
   // Task screen: one row of small chips (the main facts + files), so the screen fits without scrolling
   if (compact) {
+    const fixture = shown.find(([label]) => label === 'Fixture')
+    const others = shown.filter(([label]) => label !== 'Fixture')
     return (
       <div className="space-y-1.5">
       {proveOut}
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        {shown.slice(0, 4).map(([label, value]) => (
-          <span key={label} title={String(value)} className={cn('inline-flex max-w-[22rem] items-baseline gap-1 rounded-md border px-2 py-1', header && 'py-0.5', label === 'Drawing no.' ? 'border-blue-200 bg-blue-50' : 'bg-muted/50')}>
-            <span className="shrink-0 text-muted-foreground">{label}</span><b className="truncate font-mono">{value}</b>
-          </span>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        {/* The fixture is an instruction: it gets its own highlighted box, then the times as label-over-value columns */}
+        {fixture && (
+          <div className="flex min-w-0 max-w-xl items-center gap-3 rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-1.5 text-amber-900">
+            <span className="shrink-0 text-2xs font-bold uppercase tracking-wide">Fixture</span>
+            <span className="min-w-0 break-words text-sm font-semibold" title={fixture[1]}>{fixture[1]}</span>
+          </div>
+        )}
+        {others.slice(0, 4).map(([label, value]) => (
+          <div key={label} title={String(value)} className="min-w-0 border-l border-border pl-5 first:border-l-0 first:pl-0">
+            <p className="text-2xs font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+            <p className="truncate font-mono text-lg font-bold leading-tight">{value}</p>
+          </div>
         ))}
+        <div className="flex-1" />
         {files.map(([label, url]) => (
-          <a key={label} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2 py-1 font-medium text-primary hover:bg-primary/10">
-            <FileText className="h-3.5 w-3.5" />{label}
+          <a key={label} href={url} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-lg border-2 border-border bg-card px-4 text-sm font-bold text-foreground hover:bg-muted">
+            <FileText className="h-4 w-4" />{label}
           </a>
         ))}
       </div>
