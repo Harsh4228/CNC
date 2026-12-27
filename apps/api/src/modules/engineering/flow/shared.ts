@@ -21,6 +21,7 @@ import { and, desc, eq, lte, ne, notInArray } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawings, drawingRevisions, drawingExtractions, drawingExtractionRuns, drawingDimensions, items, machines, gauges } from '@/db/schema'
 import { hintsFrom, placeBalloons } from '../balloons/place'
+import { locateCallouts } from '../balloons/locate'
 import { pipelineEnabled, runDrawingPipeline, type PipelineRun } from '@/services/drawingPipeline/pipeline'
 import { pipelineConfigured } from '@/services/llm/config'
 import { AppError } from '@/middleware/errorHandler'
@@ -237,9 +238,12 @@ export async function readDrawing(filePath: string, support?: string | null, gui
     if (v2) {
       // The v2 prompts take one hint block: the casting / 3D model data and the engineer's request ride after the text layer
       const run = await runDrawingPipeline({ filePath, textLayer: [textLayer, supportBlock(support).trim(), guidance.trim()].filter(Boolean).join('\n\n') || null })
+      await locateCallouts(filePath, run.legacy.dimensions)
       return { result: run.legacy, method: 'AI', run, expectedBalloons }
     }
     const result = await extractDrawing({ filePath, textLayer: textLayer?.slice(0, 40_000), support, guidance })
+    // Where each dimension is printed: found in the text, or read off a gridded zoom — not estimated from the whole page
+    await locateCallouts(filePath, result.dimensions)
     return { result, method: 'AI', expectedBalloons }
   }
 

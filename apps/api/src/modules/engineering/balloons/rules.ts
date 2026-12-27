@@ -122,15 +122,24 @@ const numbersIn = (s: string) => (clean(s).match(/\d*\.?\d+/g) ?? []).map(Number
  * The text item that is this dimension's callout: the printed callout itself, else the item showing its value.
  * near (the reader's estimate) picks between several; used items are not given twice.
  */
-export const findCallout = (
-  items: TextItem[], dim: { dimensionName: string; nominalValue?: string | null; toleranceText?: string | null; tableColumn?: string | null },
-  near: Point | null, used: Set<TextItem>,
-): TextItem | null => {
+type CalloutDim = { dimensionName: string; nominalValue?: string | null; toleranceText?: string | null; tableColumn?: string | null }
+
+/** A match this good or better is the callout itself (its own text, or its value alone); below it is a weak guess. */
+export const SURE_CALLOUT = 50
+
+export const findCallout = (items: TextItem[], dim: CalloutDim, near: Point | null, used: Set<TextItem>): TextItem | null =>
+  findCalloutScored(items, dim, near, used)?.item ?? null
+
+/** findCallout with how sure the match is (100 = the printed callout itself, below SURE_CALLOUT = a weak guess) */
+export const findCalloutScored = (
+  items: TextItem[], dim: CalloutDim, near: Point | null, used: Set<TextItem>,
+): { item: TextItem; score: number } | null => {
   const name = clean(dim.dimensionName)
   const column = dim.tableColumn ? clean(dim.tableColumn) : null
   const value = dim.nominalValue ? numbersIn(dim.nominalValue)[0] : undefined
   let best: TextItem | null = null
   let bestScore = 0
+  let strength = 0
   for (const item of items) {
     if (used.has(item)) continue
     const t = clean(item.text)
@@ -144,8 +153,9 @@ export const findCallout = (
       if (dim.toleranceText && t.includes(clean(dim.toleranceText))) score += 15
     } else if (name.length >= 3 && t.includes(name)) score = 50
     if (!score) continue
+    const match = score
     if (near) score -= item.page !== near.page ? 30 : Math.min(40, Math.hypot(item.x - near.x, item.y - near.y) * 100)
-    if (score > bestScore) { best = item; bestScore = score }
+    if (score > bestScore) { best = item; bestScore = score; strength = match }
   }
-  return best
+  return best ? { item: best, score: strength } : null
 }

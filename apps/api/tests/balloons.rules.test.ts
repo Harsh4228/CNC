@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { balloonSpot, calloutBeside, findCallout, inBalloonOrder, numberBalloons, printedBalloons, renumberAround, type TextItem } from '@/modules/engineering/balloons/rules'
+import { balloonSpot, calloutBeside, findCallout, findCalloutScored, SURE_CALLOUT, inBalloonOrder, numberBalloons, printedBalloons, renumberAround, type TextItem } from '@/modules/engineering/balloons/rules'
 
 const at = (x: number, y: number, page = 1) => ({ page, x, y })
 
@@ -84,5 +84,19 @@ describe('a drawing that is already ballooned', () => {
     const callouts = [t('6.75', 0.47, 0.237, 17), t('6.62', 0.6, 0.237, 17), t('.62', 0.5, 0.456, 17)]
     expect(calloutBeside(callouts, t('3', 0.457, 0.224), { dimensionName: 'Ø6.75', nominalValue: '6.75' }, new Set())!.text).toBe('6.75')
     expect(calloutBeside(callouts, t('9', 0.2, 0.8), { dimensionName: 'X' }, new Set())).toBeNull()
+  })
+})
+
+describe('how sure a callout match is', () => {
+  const at = (text: string, x: number, y: number): TextItem => ({ page: 1, text, x, y })
+  test('the printed callout is sure; a number inside a long note is not', () => {
+    const sure = findCalloutScored([at('Ø25 h6', 0.3, 0.3)], { dimensionName: 'Ø25 h6', nominalValue: '25' }, null, new Set())
+    expect(sure!.score).toBeGreaterThanOrEqual(SURE_CALLOUT)
+    const weak = findCalloutScored([at('MATERIAL 25 CRMO4 HEAT TREATED', 0.5, 0.9)], { dimensionName: 'Ø25 h6', nominalValue: '25' }, null, new Set())
+    expect(weak!.score).toBeLessThan(SURE_CALLOUT)
+  })
+  test('distance from the reader\'s estimate does not make a weak match look sure', () => {
+    const far = findCalloutScored([at('Ø25 h6', 0.9, 0.9)], { dimensionName: 'Ø25 h6' }, { page: 1, x: 0.1, y: 0.1 }, new Set())
+    expect(far!.score).toBe(100)
   })
 })

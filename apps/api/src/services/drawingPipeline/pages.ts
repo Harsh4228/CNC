@@ -38,7 +38,7 @@ const pdfjsUrl = () => import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs')
 
 // @napi-rs/canvas is installed as pdfjs' own dependency — load it from there (no extra package)
 let canvasLib: any = null
-function canvas() {
+export function canvas() {
   if (canvasLib) return canvasLib
   try {
     const entry = pdfjsUrl()

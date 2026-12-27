@@ -8,7 +8,7 @@ import { db } from '@/config/database'
 import { drawingDimensions, drawingRevisions } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { loadDrawingPages } from '@/services/drawingPipeline/pages'
-import { balloonSpot, calloutBeside, findCallout, numberBalloons, printedBalloons, renumberAround, type Point, type TextItem } from './rules'
+import { balloonSpot, calloutBeside, findCalloutScored, SURE_CALLOUT, numberBalloons, printedBalloons, renumberAround, type Point, type TextItem } from './rules'
 
 /** A balloon laid on a printed one is made this small (percent): just enough to cover it */
 const PRINTED_SIZE = 50
@@ -45,7 +45,7 @@ export const hintsFrom = (dims: { dimensionName: string; calloutAt?: string | nu
 }
 
 /** Every piece of text of a PDF drawing with its place on the page. Images and scans have none. */
-async function textItems(filePath: string): Promise<TextItem[]> {
+export async function textItems(filePath: string): Promise<TextItem[]> {
   if (path.extname(filePath).toLowerCase() !== '.pdf') return []
   try {
     const lib = await import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -145,9 +145,11 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
       let anchor: Point | null = balloonPage && anchorX && anchorY ? { page: balloonPage, x: Number(anchorX), y: Number(anchorY) } : null
       if (!anchor) {
         const hint = hints.get(nameKey(r.dimensionName))?.shift() ?? null
-        const found = findCallout(items, r, hint, used)
-        if (found) used.add(found)
-        anchor = found ?? hint
+        const found = findCalloutScored(items, r, hint, used)
+        // A weak text match must not beat a located position (the drawing's own text is exact only when it is the callout)
+        const sure = found && (found.score >= SURE_CALLOUT || !hint) ? found.item : null
+        if (sure) used.add(sure)
+        anchor = sure ?? hint
       }
       if (anchor) {
         balloonPage = anchor.page
