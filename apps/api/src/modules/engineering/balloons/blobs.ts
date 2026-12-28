@@ -128,6 +128,7 @@ export async function detectTextBlobs(filePath: string): Promise<TextItem[]> {
           x: (b.x0 + b.x1 + 1) / 2 / W, y: (b.y0 + b.y1 + 1) / 2 / H,
           h: Math.min(b.x1 - b.x0 + 1, b.y1 - b.y0 + 1) * pts,
           bhf: (b.y1 - b.y0 + 1) / H,
+          bwf: (b.x1 - b.x0 + 1) / W,
         })
       }
     }

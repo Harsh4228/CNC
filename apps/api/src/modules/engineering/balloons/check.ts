@@ -14,6 +14,7 @@ import { loadDrawingPages } from '@/services/drawingPipeline/pages'
 import { findCalloutScored, printedBalloons, SURE_CALLOUT, type TextItem } from './rules'
 import { textItems } from './place'
 import { label, makeTiles, PARALLEL, type PageMark, type Tile } from './locate'
+import { sheetMarks } from './items'
 
 export interface WrongPlace { id: string; page: number; x: number | null; y: number | null }
 export interface PlaceCheck { checked: number; ok: number; wrong: WrongPlace[]; notChecked: number }
@@ -47,24 +48,36 @@ export async function checkPlaces(revisionId: string): Promise<PlaceCheck> {
   const marks = new Set(printedBalloons(all).values())
   const items = all.filter(i => !marks.has(i) && i.x > 0.035 && i.x < 0.965 && i.y > 0.035 && i.y < 0.965)
   const none = new Set<TextItem>()
-  const toAsk: typeof rows = []
-  for (const r of rows) {
-    if (items.length) {
-      const close = findCalloutScored(items.filter(i => i.page === r.page && dist(i, r) < NEAR), r, r, none)
-      if (close && close.score >= SURE_CALLOUT) { out.ok++; out.checked++; continue }
-      const far = findCalloutScored(items, r, r, none)
-      // Printed once on the sheet and not here: the place is wrong, and the text says where it should be
-      if (far && far.score >= SURE_CALLOUT && far.ties === 1) {
-        out.wrong.push({ id: r.id, page: far.item.page, x: far.item.x, y: far.item.y }); out.checked++; continue
+  // Right (its own text is at its place) or wrong with an exact suggestion (the same text is printed once, elsewhere)
+  const byText = (pool: TextItem[], list: typeof rows) => {
+    const left: typeof rows = []
+    for (const r of list) {
+      if (pool.length) {
+        const close = findCalloutScored(pool.filter(i => i.page === r.page && dist(i, r) < NEAR), r, r, none)
+        if (close && close.score >= SURE_CALLOUT) { out.ok++; out.checked++; continue }
+        const far = findCalloutScored(pool, r, r, none)
+        if (far && far.score >= SURE_CALLOUT && far.ties === 1) {
+          out.wrong.push({ id: r.id, page: far.item.page, x: far.item.x, y: far.item.y }); out.checked++; continue
+        }
       }
+      left.push(r)
     }
-    toAsk.push(r)
+    return left
   }
+  let toAsk = byText(items, rows)
   if (!toAsk.length) return out
   if (!isAiConfigured()) { out.notChecked = toAsk.length; return out }
 
-  // 2. The picture
   const doc = await loadDrawingPages(rev.filePath, { dpi: 150, maxPages: 4 })
+  // No text layer for these: the marks found on the picture and read (kept from Auto balloon) say the same
+  const covered = (b: TextItem) => items.some(t => t.page === b.page && dist(t, b) < 0.006)
+  const readMarks = (await sheetMarks(rev.filePath, async () => doc)).filter(m => m.text.trim() && !covered(m))
+  if (readMarks.length) {
+    toAsk = byText([...items, ...readMarks], toAsk)
+    if (!toAsk.length) return out
+  }
+
+  // 2. The picture
   const claimed: PageMark[] = toAsk.map((r, i) => ({ id: i + 1, page: r.page, x: r.x, y: r.y }))
   const tiles = await makeTiles(doc, claimed)
   if (tiles.length > MAX_TILES) { out.notChecked = toAsk.length; return out }

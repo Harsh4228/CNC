@@ -152,7 +152,7 @@ export default function BallooningEditor() {
       // What was used to find the places: the drawing's own text (exact), text picked on the picture, or the grid
       toast({
         title: `${r.placed} of ${r.total} balloons on the drawing`,
-        description: l ? `Text in the file: ${l.textPieces} pieces, marks on the picture: ${l.marks}. Placed from the text ${l.exact}, by tag ${l.tagged}, from the grid ${l.ai}; not found ${l.missing} (place those by hand).` : undefined,
+        description: l ? `Text in the file: ${l.textPieces} pieces. Marks on the picture: ${l.marks}, read: ${l.read}. Placed by their text ${l.exact}, by tag ${l.tagged}, from the grid ${l.ai}; not found ${l.missing}.` : undefined,
       })
     },
     onError: (e) => toast({ title: 'Not ballooned', description: apiMessage(e), variant: 'destructive' }),

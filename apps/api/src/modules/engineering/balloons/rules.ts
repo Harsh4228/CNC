@@ -116,7 +116,7 @@ export const calloutBeside = (
 export interface TextItem {
   page: number; text: string; x: number; y: number; h?: number
   /** A piece found on the picture, not in the text layer (its letters are not read), and its height as a share of the page's */
-  blob?: boolean; bhf?: number
+  blob?: boolean; bhf?: number; bwf?: number
 }
 
 const clean = (s: string) => s.toUpperCase().replace(/[⌀∅Φ]/g, 'Ø').replace(/\s+/g, '').replace(/,/g, '.')

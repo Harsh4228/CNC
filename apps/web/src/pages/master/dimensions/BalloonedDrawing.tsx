@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, CircleDot, Download, FileText, ListOrdered, PanelRightOpen, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
-import { BALLOON_COLOR, BALLOON_SIZE, clampZoom, leaderEnd, MARK_SIZE, markFrom, movedWith, panTo } from '@/lib/ballooning'
+import { BALLOON_COLOR, BALLOON_SIZE, besideClick, clampZoom, leaderEnd, MARK_SIZE, markFrom, movedWith, panTo } from '@/lib/ballooning'
 import { DrawingPicture, FloatingDrawing, errMsg, type Dim } from './dimensionParts'
 import { confirmAction } from '@/lib/confirmAction'
 
@@ -74,7 +74,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   locate?: number
   onMove: (id: string, spot: PageSpot) => void | Promise<unknown>
   /** The place of a dimension dragged; its circle comes along. Left out: the mark cannot be moved */
-  onMoveMark?: (id: string, place: { anchorX: number; anchorY: number; x: number; y: number }) => void
+  onMoveMark?: (id: string, place: { anchorX: number; anchorY: number; x: number; y: number; page?: number }) => void
   /** The mark stretched by its corner to fit the value */
   onSizeMark?: (id: string, size: { markW: number; markH: number }) => void
   /** A new balloon at a clicked place */
@@ -111,6 +111,8 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   /** A dimension without a balloon, waiting for a click on the drawing */
   const [placing, setPlacing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  /** A balloon whose dimension is to be pointed out on the drawing by one click ("Place by hand") */
+  const [relocating, setRelocating] = useState<string | null>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   /** Still to be brought into view (its page may have to load first) */
@@ -235,6 +237,13 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   }
 
   const flagOf = (d: Dim) => flags?.[d.id] ?? null
+  /** One click on the dimension: its place and its circle move there (the circle keeps its distance) */
+  const relocateTo = (id: string, to: Spot) => {
+    const d = dims.find(x => x.id === id)
+    if (!d) return
+    const from = spotOf(d, 'anchor'); const circle = spotOf(d, 'balloon')
+    onMoveMark?.(id, { anchorX: to.x, anchorY: to.y, page, ...(circle && from ? movedWith(circle, from, to) : besideClick(to.x, to.y, d.balloonSize ?? BALLOON_SIZE)) })
+  }
   const flagged = dims.filter(d => flagOf(d) && d.balloonX != null).length
   const unplaced = dims.filter(d => d.balloonX == null)
   const pageCount = picture?.pageCount ?? 1
@@ -283,6 +292,12 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
           {showBalloons && pageCount > 1 && Array.from({ length: pageCount }, (_, i) => i + 1).map(n => (
             <Button key={n} size="sm" variant={n === page ? 'secondary' : 'ghost'} className="h-6 px-2 text-xs" onClick={() => setPage(n)}>Page {n}</Button>
           ))}
+          {onMoveMark && editing && showBalloons && target && target.balloonX != null && (
+            <Button size="sm" variant={relocating ? 'default' : 'outline'} className="h-6 text-xs" title="Then click the dimension on the drawing: the balloon and its place go there"
+              onClick={() => { setRelocating(r => r ? null : target.id); setAdding(false); setPlacing(null) }}>
+              {relocating ? 'Click the dimension… (cancel)' : `Place ${target.balloonNo ?? 'it'} by hand`}
+            </Button>
+          )}
           {onAdd && editing && showBalloons && (
             <Button size="sm" variant={adding ? 'default' : 'outline'} className="h-6 text-xs" onClick={() => { setAdding(v => !v); setPlacing(null) }}>
               <Plus className="mr-1 h-3 w-3" />{adding ? 'Click on the drawing…' : 'Add balloon'}
@@ -344,11 +359,12 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
           {isLoading && <p className="py-10 text-center text-xs text-muted-foreground">Loading the drawing…</p>}
           {error != null && <p className="py-10 text-center text-xs text-red-700">{errMsg(error)}</p>}
           {image && (
-            <div ref={sheet} className={`relative mx-auto select-none ${placing || adding ? 'cursor-crosshair' : ''}`} style={{ width: `${zoom * 100}%`, containerType: 'inline-size' }}
+            <div ref={sheet} className={`relative mx-auto select-none ${placing || adding || relocating ? 'cursor-crosshair' : ''}`} style={{ width: `${zoom * 100}%`, containerType: 'inline-size' }}
               onClick={e => {
                 // Putting a balloon down is not a click "elsewhere": the new one stays picked
-                if (placing || adding) e.stopPropagation()
-                if (placing) { void move(placing, spotAt(e)); setPlacing(null) }
+                if (placing || adding || relocating) e.stopPropagation()
+                if (relocating) { relocateTo(relocating, spotAt(e)); setRelocating(null) }
+                else if (placing) { void move(placing, spotAt(e)); setPlacing(null) }
                 else if (adding) { onAdd?.({ page, ...spotAt(e) }); setAdding(false) }
               }}>
               <img src={image.url} alt={`Drawing page ${page}`} className="block w-full" draggable={false} onLoad={e => { setShown(image.url); setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1.414) }} />
@@ -364,7 +380,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
               {/* Where the picked dimension is written */}
               {target && targetPage === page && anchorAt(target) && (
                 <span aria-hidden title={onMoveMark && editing ? 'Drag to move where this dimension is' : undefined}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-[3px] border-amber-500 bg-amber-300/25 ${onMoveMark && editing && !placing && !adding ? 'cursor-move' : 'pointer-events-none'}`}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-[3px] border-amber-500 bg-amber-300/25 ${onMoveMark && editing && !placing && !adding && !relocating ? 'cursor-move' : 'pointer-events-none'}`}
                   style={{
                     left: `${anchorAt(target)!.x * 100}%`, top: `${anchorAt(target)!.y * 100}%`,
                     width: `${Number(shaped(target).markW ?? MARK_SIZE) * 100}cqw`, height: `${Number(shaped(target).markH ?? MARK_SIZE) * 100}cqw`,
@@ -393,7 +409,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                     if (drag?.mark && from && circle) onMoveMark?.(target.id, { anchorX: to.x, anchorY: to.y, ...movedWith(circle, from, to) })
                     setDrag(null)
                   }}>
-                  {onSizeMark && editing && !placing && !adding && (
+                  {onSizeMark && editing && !placing && !adding && !relocating && (
                     <span title="Drag to fit the mark round the value"
                       className="absolute -bottom-1.5 -right-1.5 z-20 h-3 w-3 cursor-nwse-resize rounded-sm border-2 border-amber-600 bg-white"
                       onPointerDown={e => { e.stopPropagation(); pan.current = null; e.currentTarget.setPointerCapture(e.pointerId) }}
@@ -425,7 +441,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                       height: `max(4px, ${2.4 * scaleOf(d)}cqw)`, minWidth: `max(4px, ${2.4 * scaleOf(d)}cqw)`, fontSize: `max(2px, ${1.25 * scaleOf(d)}cqw)`,
                       borderWidth: scaleOf(d) < 0.75 ? 1 : 2,
                     }}
-                    className={`absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-solid font-bold leading-none ${on ? 'z-10 scale-125 ring-2 ring-amber-400' : ''} ${placing || adding ? 'pointer-events-none' : editing ? 'cursor-move' : 'cursor-pointer'}`}
+                    className={`absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-solid font-bold leading-none ${on ? 'z-10 scale-125 ring-2 ring-amber-400' : ''} ${placing || adding || relocating ? 'pointer-events-none' : editing ? 'cursor-move' : 'cursor-pointer'}`}
                     onClick={e => { e.stopPropagation(); onSelect(d.id) }}
                     onPointerDown={e => { if (editing && !placing && !adding) { e.currentTarget.setPointerCapture(e.pointerId) } }}
                     onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDrag({ id: d.id, spot: spotAt(e) }) }}
@@ -448,6 +464,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                         {editing && (
                           <div className="mt-1.5 flex gap-1">
                             {flag.x != null && <Button size="sm" className="h-6 text-xs" onClick={() => onAcceptFlag?.(d.id)}>Move there</Button>}
+                            {onMoveMark && <Button size="sm" variant={flag.x != null ? 'outline' : 'default'} className="h-6 text-xs" onClick={() => { setRelocating(d.id); onDismissFlag?.(d.id) }}>Place by hand</Button>}
                             <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => onDismissFlag?.(d.id)}>Keep here</Button>
                           </div>
                         )}
