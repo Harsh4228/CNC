@@ -4,7 +4,7 @@
 import { asc, eq } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { drawingDimensions, drawingRevisions } from '@/db/schema'
-import { locateCallouts } from './locate'
+import { locateCallouts, type LocateResult } from './locate'
 import { hintsFrom, placeBalloons } from './place'
 
 export async function autoPlace(revisionId: string, renumber: boolean) {
@@ -15,9 +15,12 @@ export async function autoPlace(revisionId: string, renumber: boolean) {
   }).from(drawingDimensions).where(eq(drawingDimensions.revisionId, revisionId)).orderBy(asc(drawingDimensions.createdAt))
   const open = rows.filter(r => !r.balloonPage || !r.anchorX).map(r => ({ ...r, calloutAt: null as string | null }))
   let hints: ReturnType<typeof hintsFrom> | undefined
+  let located: LocateResult | null = null
   if (open.length && rev?.filePath) {
-    await locateCallouts(rev.filePath, open)
+    located = await locateCallouts(rev.filePath, open)
+    console.log(`[balloons] located ${open.length} dimensions:`, JSON.stringify(located))
     hints = hintsFrom(open)
   }
-  return db.transaction(tx => placeBalloons(tx, revisionId, { renumber, snapPrinted: true, circles: true, hints }))
+  const placed = await db.transaction(tx => placeBalloons(tx, revisionId, { renumber, snapPrinted: true, circles: true, hints }))
+  return { ...placed, located }
 }

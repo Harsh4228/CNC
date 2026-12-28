@@ -12,6 +12,8 @@ import { balloonSpot, calloutBeside, findCalloutScored, SURE_CALLOUT, numberBall
 
 /** A balloon laid on a printed one is made this small (percent): just enough to cover it */
 const PRINTED_SIZE = 50
+/** A circle put beside a dimension is made this size (percent): small enough not to cover the value it points at */
+const AUTO_SIZE = 60
 
 type Q = Pick<typeof db, 'select' | 'update'>
 
@@ -44,6 +46,36 @@ export const hintsFrom = (dims: { dimensionName: string; calloutAt?: string | nu
   return out
 }
 
+/** One printed run while it is being put together: start and end of its baseline in page units (scale 1) */
+interface Run { text: string; sx: number; sy: number; ex: number; ey: number; h: number }
+
+/**
+ * CAD programs often print one dimension as several pieces ("Ø", "432.8", "±0.25"; or every character on its own).
+ * Pieces that follow each other on one line, in one direction, with no real gap, are joined back into one callout.
+ */
+export function joinRuns(runs: Run[]): Run[] {
+  const out: Run[] = []
+  for (const c of runs) {
+    const p = out.at(-1)
+    if (p) {
+      const pl = Math.hypot(p.ex - p.sx, p.ey - p.sy) || 1
+      const cl = Math.hypot(c.ex - c.sx, c.ey - c.sy) || 1
+      const pd = { x: (p.ex - p.sx) / pl, y: (p.ey - p.sy) / pl }
+      const cd = { x: (c.ex - c.sx) / cl, y: (c.ey - c.sy) / cl }
+      const h = Math.max(p.h, c.h, 1)
+      const along = (c.sx - p.ex) * pd.x + (c.sy - p.ey) * pd.y
+      const across = Math.abs((c.sx - p.ex) * pd.y - (c.sy - p.ey) * pd.x)
+      if (pd.x * cd.x + pd.y * cd.y > 0.98 && across < 0.35 * h && along > -0.25 * h && along < 0.45 * h) {
+        p.text += (along > 0.2 * h ? ' ' : '') + c.text
+        p.ex = c.ex; p.ey = c.ey; p.h = h
+        continue
+      }
+    }
+    out.push({ ...c })
+  }
+  return out
+}
+
 /** Every piece of text of a PDF drawing with its place on the page. Images and scans have none. */
 export async function textItems(filePath: string): Promise<TextItem[]> {
   if (path.extname(filePath).toLowerCase() !== '.pdf') return []
@@ -57,15 +89,22 @@ export async function textItems(filePath: string): Promise<TextItem[]> {
       for (let n = 1; n <= Math.min(pdf.numPages, 8); n++) {
         const page = await pdf.getPage(n)
         const vp = page.getViewport({ scale: 1 })
+        const runs: Run[] = []
         for (const it of (await page.getTextContent()).items as { str?: string; transform: number[]; width: number; height: number }[]) {
           if (!it.str?.trim()) continue
           const [a, b, , , e, f] = it.transform
           const len = Math.hypot(a, b) || 1
-          // Middle of the run: half its width along the text direction, half its height up
-          const cx = e + (a / len) * (it.width / 2) - (b / len) * (it.height / 2)
-          const cy = f + (b / len) * (it.width / 2) + (a / len) * (it.height / 2)
-          const [x, y] = vp.convertToViewportPoint(cx, cy)
-          items.push({ page: n, text: it.str, x: x / vp.width, y: y / vp.height, h: it.height })
+          // The baseline from its start to its end, in page units
+          const [sx, sy] = vp.convertToViewportPoint(e, f)
+          const [ex, ey] = vp.convertToViewportPoint(e + (a / len) * it.width, f + (b / len) * it.width)
+          runs.push({ text: it.str.trim(), sx, sy, ex, ey, h: it.height })
+        }
+        for (const r of joinRuns(runs)) {
+          const l = Math.hypot(r.ex - r.sx, r.ey - r.sy) || 1
+          // The middle of the run: half its length along the text, half its height up
+          const mx = (r.sx + r.ex) / 2 + ((r.ey - r.sy) / l) * (r.h / 2)
+          const my = (r.sy + r.ey) / 2 - ((r.ex - r.sx) / l) * (r.h / 2)
+          items.push({ page: n, text: r.text, x: mx / vp.width, y: my / vp.height, h: r.h })
         }
       }
     } finally {
@@ -158,6 +197,7 @@ export async function placeBalloons(q: Q, revisionId: string, opts: PlaceOptions
           const spot = balloonSpot(anchor, spots)
           spots.push(spot)
           balloonX = frac(spot.x); balloonY = frac(spot.y)
+          balloonSize ??= AUTO_SIZE
         }
       }
     }

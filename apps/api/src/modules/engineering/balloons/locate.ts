@@ -20,7 +20,7 @@ const TILE = 1568            // px of a tile (the most the AI reads without shri
 const OVERLAP = 0.12
 const DPI = 150
 const MAX_TILES = 30         // an A0 sheet at 150 dpi is 12 tiles; every tile is read, none is skipped
-const PARALLEL = 3
+export const PARALLEL = 3
 const PER_CALL = 120         // dimensions asked about in one call
 
 const pct = (v: number) => (v * 100).toFixed(2)
@@ -33,7 +33,7 @@ const SYSTEM = `You locate printed dimension callouts on an engineering drawing 
 For each listed dimension, decide whether its callout text is printed in this tile. If it is, give x and y: the CENTRE of that printed text, in percent of this image, read against the grid lines (one decimal is fine).
 Rules: return only dimensions whose text you can actually see in this tile, whole and not cut by the tile's edge. Never guess a position, never place a dimension you cannot see — leave it out. The same text can be printed more than once on a drawing: give the occurrence that matches the value and tolerance listed. Ignore the grid itself and its labels.`
 
-interface Tile { page: number; x: number; y: number; w: number; h: number; pageW: number; pageH: number; image: ContentBlock }
+export interface Tile { page: number; x: number; y: number; w: number; h: number; pageW: number; pageH: number; image: ContentBlock }
 
 function drawGrid(ctx: any, w: number, h: number) {
   ctx.save()
@@ -57,7 +57,49 @@ function drawGrid(ctx: any, w: number, h: number) {
 
 const along = (len: number, t: number) => (len <= t ? 1 : Math.ceil((len - t) / (t * (1 - OVERLAP))) + 1)
 
-export async function makeTiles(doc: DrawingPages): Promise<Tile[]> {
+export interface PageMark { id: number; page: number; x: number; y: number }
+
+/** A small ring and a number on the tile where a dimension is claimed to be (the check pass asks if it is true) */
+function drawMarks(ctx: any, tile: { page: number; x: number; y: number; w: number; h: number; pageW: number; pageH: number }, marks: PageMark[]) {
+  ctx.save()
+  ctx.lineWidth = 3
+  ctx.font = 'bold 26px sans-serif'
+  for (const m of marks) {
+    if (m.page !== tile.page) continue
+    const px = m.x * tile.pageW - tile.x; const py = m.y * tile.pageH - tile.y
+    if (px < 0 || py < 0 || px > tile.w || py > tile.h) continue
+    ctx.strokeStyle = '#d0009a'; ctx.fillStyle = '#d0009a'
+    ctx.beginPath(); ctx.arc(px, py, 15, 0, 2 * Math.PI); ctx.stroke()
+    ctx.lineWidth = 5; ctx.strokeStyle = '#ffffff'; ctx.strokeText(String(m.id), px + 17, py - 15)
+    ctx.lineWidth = 3; ctx.fillText(String(m.id), px + 17, py - 15)
+  }
+  ctx.restore()
+}
+
+/** A piece of the drawing's own text, numbered, to be tagged on the picture */
+export interface TextTag { id: number; page: number; x: number; y: number; h: number }
+
+/** A small yellow number just above each piece of text, so the AI can name the text it means instead of estimating where it is */
+function drawTags(ctx: any, tile: { page: number; x: number; y: number; w: number; h: number; pageW: number; pageH: number; pxPerPt: number }, tags: TextTag[]) {
+  ctx.save()
+  ctx.font = 'bold 15px sans-serif'
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'center'
+  for (const t of tags) {
+    if (t.page !== tile.page) continue
+    const px = t.x * tile.pageW - tile.x
+    const py = t.y * tile.pageH - tile.y - Math.max(10, t.h * tile.pxPerPt * 0.95)
+    if (px < 0 || py < 0 || px > tile.w || py > tile.h) continue
+    const label = String(t.id)
+    const w = ctx.measureText(label).width + 6
+    ctx.fillStyle = 'rgba(255,235,0,0.92)'; ctx.fillRect(px - w / 2, py - 9, w, 18)
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(px - w / 2, py - 9, w, 18)
+    ctx.fillStyle = '#000'; ctx.fillText(label, px, py + 1)
+  }
+  ctx.restore()
+}
+
+export async function makeTiles(doc: DrawingPages, marks: PageMark[] = [], tags: TextTag[] = []): Promise<Tile[]> {
   const lib = canvas()
   const tiles: Tile[] = []
   for (const p of doc.pages) {
@@ -72,6 +114,8 @@ export async function makeTiles(doc: DrawingPages): Promise<Tile[]> {
         const ctx = cv.getContext('2d')
         ctx.drawImage(img, x, y, tw, th, 0, 0, tw, th)
         drawGrid(ctx, tw, th)
+        if (marks.length) drawMarks(ctx, { page: p.page, x, y, w: tw, h: th, pageW: p.width, pageH: p.height }, marks)
+        if (tags.length) drawTags(ctx, { page: p.page, x, y, w: tw, h: th, pageW: p.width, pageH: p.height, pxPerPt: (p.dpi ?? DPI) / 72 }, tags)
         const data = (cv.toBuffer('image/jpeg', 88) as Buffer).toString('base64')
         tiles.push({ page: p.page, x, y, w: tw, h: th, pageW: p.width, pageH: p.height, image: { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } } })
       }
@@ -80,7 +124,7 @@ export async function makeTiles(doc: DrawingPages): Promise<Tile[]> {
   return tiles
 }
 
-const label = (d: Located) => [d.dimensionName, d.tableColumn && `(column ${d.tableColumn})`, d.nominalValue && `value ${d.nominalValue}`, d.toleranceText && `tol ${d.toleranceText}`].filter(Boolean).join(' ')
+export const label = (d: Located) => [d.dimensionName, d.tableColumn && `(column ${d.tableColumn})`, d.nominalValue && `value ${d.nominalValue}`, d.toleranceText && `tol ${d.toleranceText}`].filter(Boolean).join(' ')
 
 /** Asks about one tile; returns id → position in page fractions. */
 async function askTile(tile: Tile, ask: { id: number; text: string }[]) {
@@ -102,12 +146,36 @@ async function askTile(tile: Tile, ask: { id: number; text: string }[]) {
   return out
 }
 
+const tagAnswerZ = z.object({ found: z.array(z.object({ id: z.number().int(), tag: z.number().int() })) })
+const tagAnswerSchema = S.obj({ found: S.arr(S.obj({ id: S.int, tag: S.int })) })
+const TAG_SYSTEM = `You match dimensions to the printed text of an engineering drawing, for a quality balloon tool. You get one zoomed part ("tile") of a drawing. Small yellow numbered tags sit just above the pieces of the drawing's own text: a tag's number names that piece of text.
+For each listed dimension, name the tag of the text that IS that dimension's callout (its value, e.g. the "25" or "Ø25 h6" or "R2" itself, not a note and not another dimension). When the same value is printed several times, choose the one that belongs to this feature: use the view it is in, the other numbers around it, the tolerance listed.
+Only name tags you can see in this tile, for text that really is that dimension. If you are not sure, or it is not in this tile, leave it out. Never invent a tag number.`
+
+/** Asks about one tile with the text tagged; returns dimension id → tag number */
+async function askTags(tile: Tile, ask: { id: number; text: string }[]) {
+  const out = new Map<number, number>()
+  for (let i = 0; i < ask.length; i += PER_CALL) {
+    const batch = ask.slice(i, i + PER_CALL)
+    const answer = await callJson({
+      task: 'balloon tags', system: TAG_SYSTEM,
+      content: [tile.image, { type: 'text', text: `Dimensions to find (id: callout):\n${batch.map(a => `${a.id}: ${a.text}`).join('\n')}` }],
+      jsonSchema: tagAnswerSchema, zod: tagAnswerZ, maxTokens: 8000, effort: 'medium',
+    })
+    const ids = new Set(batch.map(a => a.id))
+    for (const f of answer.found) if (ids.has(f.id)) out.set(f.id, f.tag)
+  }
+  return out
+}
+
 /**
  * Writes `calloutAt` on every dimension it can place. Never throws: a drawing that cannot be located is still read,
  * its balloons then go where the reader's own estimate says (or are put on by hand).
  */
-export async function locateCallouts(filePath: string, dims: Located[]): Promise<{ exact: number; ai: number; missing: number }> {
-  const result = { exact: 0, ai: 0, missing: 0 }
+export interface LocateResult { textPieces: number; exact: number; tagged: number; ai: number; missing: number }
+
+export async function locateCallouts(filePath: string, dims: Located[]): Promise<LocateResult> {
+  const result: LocateResult = { textPieces: 0, exact: 0, tagged: 0, ai: 0, missing: 0 }
   if (!dims.length) return result
   try {
     // 1. The text layer
@@ -115,6 +183,7 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
     const marks = new Set(printedBalloons(all).values())
     // Not the sheet's border (zone letters and numbers) and not the balloons already printed on it
     const items = all.filter(i => !marks.has(i) && i.x > 0.035 && i.x < 0.965 && i.y > 0.035 && i.y < 0.965)
+    result.textPieces = items.length
     const used = new Set<TextItem>()
     const open: number[] = []
     dims.forEach((d, i) => {
@@ -130,15 +199,48 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
     if (!open.length) return result
     if (!isAiConfigured()) { result.missing = open.length; return result }
 
-    // 2. The rest: zoomed tiles with a ruler grid
     const doc = await loadDrawingPages(filePath, { dpi: DPI, maxPages: 4 })
+
+    // 2. The drawing has text: tag every piece with a number on the picture; the AI names the piece it means.
+    //    The place is then the text's own — exact — and the choice between repeated values is made by looking.
+    let rest = open
+    if (items.length >= 30) {
+      const tagged = items.map((it, k) => ({ it, id: k + 1 })).filter(t => /\d/.test(t.it.text))
+      const tags: TextTag[] = tagged.map(t => ({ id: t.id, page: t.it.page, x: t.it.x, y: t.it.y, h: t.it.h ?? 8 }))
+      const tagTiles = await makeTiles(doc, [], tags)
+      if (tagTiles.length <= MAX_TILES) {
+        const ask = open.map(i => ({ id: i, text: label(dims[i]) }))
+        const picks = new Map<number, number>()
+        for (let i = 0; i < tagTiles.length; i += PARALLEL) {
+          const answers = await Promise.all(tagTiles.slice(i, i + PARALLEL).map(t => askTags(t, ask).catch((err: unknown) => {
+            console.warn('[balloons] tag tile failed:', (err as Error)?.message)
+            return new Map<number, number>()
+          })))
+          for (const m of answers) for (const [id, tag] of m) if (!picks.has(id)) picks.set(id, tag)
+        }
+        const byId = new Map(tagged.map(t => [t.id, t.it]))
+        rest = []
+        for (const i of open) {
+          const item = byId.get(picks.get(i) ?? -1)
+          // Only a piece of text that really shows this dimension's value or callout; one text is given once
+          if (item && !used.has(item) && findCalloutScored([item], dims[i], null, new Set())) {
+            used.add(item)
+            dims[i].calloutAt = spot(item.page, item.x, item.y)
+            result.tagged++
+          } else rest.push(i)
+        }
+      }
+      if (!rest.length) return result
+    }
+
+    // 3. Whatever is left (no text layer, or text that does not show it): zoomed tiles with a ruler grid
     const tiles = await makeTiles(doc)
     if (tiles.length > MAX_TILES) {
       console.warn(`[balloons] ${tiles.length} tiles is too many to read; locating from the text layer only`)
-      result.missing = open.length
+      result.missing = rest.length
       return result
     }
-    const ask = open.map(i => ({ id: i, text: label(dims[i]) }))
+    const ask = rest.map(i => ({ id: i, text: label(dims[i]) }))
     const best = new Map<number, { page: number; x: number; y: number; centre: number }>()
     for (let i = 0; i < tiles.length; i += PARALLEL) {
       const group = tiles.slice(i, i + PARALLEL)
@@ -154,7 +256,7 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
         }
       })
     }
-    for (const i of open) {
+    for (const i of rest) {
       const b = best.get(i)
       if (!b) { result.missing++; continue }
       // The AI says roughly where; the drawing's own text, if the callout is printed as text close by, says exactly where
@@ -166,7 +268,7 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
     }
   } catch (err) {
     console.warn('[balloons] locating callouts failed:', (err as Error)?.message)
-    result.missing = dims.length - result.exact - result.ai
+    result.missing = dims.length - result.exact - result.tagged - result.ai
   }
   return result
 }

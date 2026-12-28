@@ -5,7 +5,7 @@
  * one, "Download" for the ballooned drawing to send to the customer or print for inspection. What a change does is
  * the screen's business: the Dimensions tab saves at once, the Ballooning screen keeps it until Save.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, CircleDot, Download, FileText, ListOrdered, PanelRightOpen, Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -60,7 +60,13 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not make the picture')), 'image/png'))
 }
 
-export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onMoveMark, onSizeMark, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom, startHidden, fileUrl, onOpenBeside, besideOpen, canRenumber }: {
+/** A balloon the check found at the wrong spot: where its dimension really is (null = not found), shown in this colour */
+export interface PlaceFlag { page: number; x: number | null; y: number | null }
+const FLAG_COLOR = '#ea580c'
+
+export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onMoveMark, onSizeMark, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom, startHidden, fileUrl, onOpenBeside, besideOpen, canRenumber, flags, onAcceptFlag, onDismissFlag }: {
+  /** Balloons that look wrong (by dimension id): drawn in another colour; click one to move it to the suggested place */
+  flags?: Record<string, PlaceFlag>; onAcceptFlag?: (id: string) => void; onDismissFlag?: (id: string) => void
   /** Which drawing (cache key of its page pictures) and how to get one */
   pageKey: string; loadPage: (page: number) => Promise<{ blob: Blob; pageCount: number }>
   dims: Dim[]; editing: boolean; selected: string | null; onSelect: (id: string) => void
@@ -228,6 +234,8 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
     return markFrom((e.clientX - box.left - middle.x * box.width) / box.width, (e.clientY - box.top - middle.y * box.height) / box.width)
   }
 
+  const flagOf = (d: Dim) => flags?.[d.id] ?? null
+  const flagged = dims.filter(d => flagOf(d) && d.balloonX != null).length
   const unplaced = dims.filter(d => d.balloonX == null)
   const pageCount = picture?.pageCount ?? 1
   const spotAt = (e: React.PointerEvent | React.MouseEvent): Spot => {
@@ -258,6 +266,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
             ? <><FileText className="h-3.5 w-3.5" />Drawing</>
             : <><CircleDot className="h-3.5 w-3.5 text-red-600" />Ballooned drawing</>}
           <span className="font-normal"><CircleDot className="mr-0.5 inline h-3 w-3 text-red-600" aria-hidden />{dims.length - unplaced.length}/{dims.length} balloons on the drawing</span>
+          {flagged > 0 && <span role="status" className="font-medium" style={{ color: FLAG_COLOR }}>{flagged} look{flagged === 1 ? 's' : ''} wrong (orange)</span>}
           {target && !targetPage && <span role="status" className="font-medium text-amber-700">{target.dimensionName || 'This dimension'} is not on the drawing yet</span>}
         </span>
         <div className="flex flex-wrap items-center gap-1">
@@ -349,7 +358,7 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                   const anchor = anchorAt(d)
                   const end = at && anchor ? leaderEnd(at, anchor, aspect, boxOf(shaped(d))) : null
                   if (d.balloonPage !== page || !at || !end) return null
-                  return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={end.x * 100} y2={end.y * 100} stroke={colorOf(d)} strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
+                  return <line key={d.id} x1={at.x * 100} y1={at.y * 100} x2={end.x * 100} y2={end.y * 100} stroke={flagOf(d) ? FLAG_COLOR : colorOf(d)} strokeWidth={selected === d.id ? 3 : 1.5} vectorEffect="non-scaling-stroke" />
                 })}
               </svg>
               {/* Where the picked dimension is written */}
@@ -404,12 +413,15 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                 const at = balloonAt(d)
                 if (d.balloonPage !== page || !at) return null
                 const on = selected === d.id
+                const flag = flagOf(d)
+                const color = flag ? FLAG_COLOR : colorOf(d)
                 return (
-                  <button key={d.id} type="button" title={`${d.balloonNo ?? ''}. ${d.dimensionName}`}
+                  <Fragment key={d.id}>
+                  <button type="button" title={`${d.balloonNo ?? ''}. ${d.dimensionName}`}
                     // Sized as a share of the drawing, so the screen shows what the download will look like
                     style={{
-                      left: `${at.x * 100}%`, top: `${at.y * 100}%`, borderColor: colorOf(d),
-                      color: on ? '#fff' : colorOf(d), backgroundColor: on ? colorOf(d) : '#fff',
+                      left: `${at.x * 100}%`, top: `${at.y * 100}%`, borderColor: color, borderStyle: flag ? 'dashed' : 'solid',
+                      color: on ? '#fff' : color, backgroundColor: on ? color : '#fff',
                       height: `max(4px, ${2.4 * scaleOf(d)}cqw)`, minWidth: `max(4px, ${2.4 * scaleOf(d)}cqw)`, fontSize: `max(2px, ${1.25 * scaleOf(d)}cqw)`,
                       borderWidth: scaleOf(d) < 0.75 ? 1 : 2,
                     }}
@@ -420,6 +432,29 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                     onPointerUp={e => { if (drag?.id === d.id && e.currentTarget.hasPointerCapture(e.pointerId)) void move(d.id, spotAt(e)) }}>
                     {d.balloonNo}
                   </button>
+                  {flag && on && (
+                    <>
+                      {flag.x != null && flag.y != null && flag.page === page && (
+                        <span aria-hidden className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-dashed bg-orange-300/20"
+                          style={{ left: `${flag.x * 100}%`, top: `${flag.y * 100}%`, width: `${MARK_SIZE * 100}cqw`, height: `${MARK_SIZE * 100}cqw`, borderColor: FLAG_COLOR }} />
+                      )}
+                      <div role="dialog" aria-label="This balloon looks wrong" data-keeps-pick onClick={e => e.stopPropagation()} onPointerDown={e => { e.stopPropagation(); pan.current = null }}
+                        className="absolute z-30 w-56 cursor-default rounded-md border bg-background p-2 text-xs shadow-lg"
+                        style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%`, transform: 'translate(14px, 14px)', borderColor: FLAG_COLOR }}>
+                        <p className="font-medium" style={{ color: FLAG_COLOR }}>Looks wrong</p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          {flag.x != null ? 'The dimension is printed somewhere else. The dashed ring is where.' : 'The check could not find where this dimension is printed. Move it by hand.'}
+                        </p>
+                        {editing && (
+                          <div className="mt-1.5 flex gap-1">
+                            {flag.x != null && <Button size="sm" className="h-6 text-xs" onClick={() => onAcceptFlag?.(d.id)}>Move there</Button>}
+                            <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => onDismissFlag?.(d.id)}>Keep here</Button>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                  </Fragment>
                 )
               })}
             </div>

@@ -92,6 +92,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /revisions/:revId/page.png  handlers=3",
     "GET /revisions/:revId/dimensions.xlsx  handlers=3",
     "POST /revisions/:revId/read  handlers=5",
+    "POST /revisions/:revId/check  handlers=5",
     "GET /jobs/:jobId  handlers=3",
     "POST /revisions/:revId/auto  handlers=4",
   ],

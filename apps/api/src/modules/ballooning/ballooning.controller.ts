@@ -5,6 +5,8 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { drawings } from '@/db/schema'
 import { tableQueryFor } from '@/utils/tableQuery'
+import { startAiJob } from '@/services/aiJobs'
+import { checkPlaces } from '../engineering/balloons/check'
 import { assertOpen, listColumns, listDrawings, openDrawing, saveDrawing } from './ballooning.service'
 
 /** Files a page picture can be made of. */
@@ -23,6 +25,11 @@ export const ballooningController = {
 
   save: async (req: Request, res: Response, next: NextFunction) => {
     try { success(res, await saveDrawing(req.params.revId, req.body, req.user!.userId), 'Saved') } catch (err) { next(err) }
+  },
+
+  /** Second look at the places of the balloons (AI job): which point at the wrong spot, and where they should be */
+  check: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, startAiJob('balloon-check', req.user!.userId, () => checkPlaces(req.params.revId)), 'Checking started', 202) } catch (err) { next(err) }
   },
 
   /** Before an upload is stored as a drawing: only drawings that can be shown and ballooned. */

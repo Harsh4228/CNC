@@ -1,4 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, writeFileSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { joinRuns, textItems } from '@/modules/engineering/balloons/place'
 import { balloonSpot, calloutBeside, findCallout, findCalloutScored, SURE_CALLOUT, inBalloonOrder, numberBalloons, printedBalloons, renumberAround, type TextItem } from '@/modules/engineering/balloons/rules'
 
 const at = (x: number, y: number, page = 1) => ({ page, x, y })
@@ -106,5 +110,47 @@ describe('how sure a callout match is', () => {
     used.add(items[0])
     expect(findCalloutScored(items, { dimensionName: '6', nominalValue: '6' }, null, used)!.ties).toBe(3)
     expect(findCalloutScored(items, { dimensionName: 'Ø25 h6', nominalValue: '25' }, null, new Set())!.ties).toBe(1)
+  })
+})
+
+describe('pieces of one printed callout are joined', () => {
+  const run = (text: string, sx: number, ex: number, sy = 100) => ({ text, sx, sy, ex, ey: sy, h: 10 })
+  test('Ø + 432.8 + ±0.25 on one line become one callout', () => {
+    const joined = joinRuns([run('Ø', 100, 106), run('432.8', 107, 137), run('±0.25', 141, 171)])
+    expect(joined).toHaveLength(1)
+    expect(joined[0].text).toBe('Ø432.8 ±0.25')
+  })
+  test('texts far apart, on other lines or in another direction stay separate', () => {
+    expect(joinRuns([run('6', 100, 106), run('8', 200, 206)])).toHaveLength(2)
+    expect(joinRuns([run('6', 100, 106), run('8', 107, 113, 140)])).toHaveLength(2)
+    expect(joinRuns([run('6', 100, 106), { text: '8', sx: 107, sy: 100, ex: 107, ey: 94, h: 10 }])).toHaveLength(2)
+  })
+})
+
+describe('the text layer of a real PDF', () => {
+  test('gives each callout its exact place, also when split in pieces or turned', async () => {
+    const content = `BT /F1 12 Tf 100 300 Td (25 h6) Tj ET
+BT /F1 12 Tf 300 200 Td (1) Tj 7 0 Td (8) Tj 7 0 Td (.8) Tj ET
+BT /F1 12 Tf 0 1 -1 0 500 100 Tm (VERT 40) Tj ET`
+    const objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ]
+    let pdf = '%PDF-1.4\n'
+    const off: number[] = []
+    objs.forEach((o, i) => { off.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n` })
+    const xref = pdf.length
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${off.map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
+    const dir = mkdtempSync(join(tmpdir(), 'balloons-'))
+    try {
+      writeFileSync(join(dir, 't.pdf'), pdf)
+      const items = await textItems(join(dir, 't.pdf'))
+      const at = (t: string) => items.find(i => i.text === t)!
+      expect(items.map(i => i.text).sort()).toEqual(['18.8', '25 h6', 'VERT 40'])
+      expect(at('25 h6').x).toBeCloseTo(0.19, 1); expect(at('25 h6').y).toBeCloseTo(0.235, 2)
+      expect(at('18.8').x).toBeCloseTo(0.52, 1); expect(at('18.8').y).toBeCloseTo(0.485, 2)
+      expect(at('VERT 40').x).toBeCloseTo(0.823, 2); expect(at('VERT 40').y).toBeCloseTo(0.69, 1)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })

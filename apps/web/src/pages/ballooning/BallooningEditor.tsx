@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Plus, Save, Sparkles, Trash2, Undo2 } from 'lucide-react'
+import { Download, Plus, Save, ScanSearch, Sparkles, Trash2, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -19,11 +19,11 @@ import { tabNavigation, useIsActiveTab } from '@/components/shared/tabsCore'
 import { useAuth } from '@/hooks/useAuth'
 import { useDropPick } from '@/hooks/useDropPick'
 import { usePermissions } from '@/hooks/usePermissions'
-import { ballooningApi, runAiJob, type BalloonDimension, type BalloonSave } from '@/lib/api'
-import { besideClick, byNumber, commonStyle, fromControl, moveNumber, nextNumber, removeRow, resized } from '@/lib/ballooning'
+import { ballooningApi, runAiJob, type BalloonDimension, type BalloonSave, type PlaceCheck } from '@/lib/api'
+import { besideClick, byNumber, commonStyle, fromControl, movedWith, moveNumber, nextNumber, removeRow, resized } from '@/lib/ballooning'
 import { apiMessage } from '@/lib/errors'
 import { BalloonStyleBar } from './BalloonStyleBar'
-import { BalloonedDrawing } from '@/pages/master/dimensions/BalloonedDrawing'
+import { BalloonedDrawing, type PlaceFlag } from '@/pages/master/dimensions/BalloonedDrawing'
 import { DIMENSION_TYPES } from '@/pages/master/dimensions/dimensionParts'
 import { confirmAction } from '@/lib/confirmAction'
 
@@ -52,6 +52,9 @@ export default function BallooningEditor() {
   const [locate, setLocate] = useState(0)
   useDropPick(picked, () => setPicked(null))
   const [elapsed, setElapsed] = useState(0)
+  /** Balloons the check found at the wrong spot (by dimension id); gone once moved, kept or the drawing is read again */
+  const [flags, setFlags] = useState<Record<string, PlaceFlag>>({})
+  const unflag = (key: string) => setFlags(f => { if (!(key in f)) return f; const { [key]: _gone, ...rest } = f; return rest })
   const newKey = useRef(0)
 
   const queryKey = ['ballooning', revId]
@@ -110,6 +113,7 @@ export default function BallooningEditor() {
   const read = useMutation({
     mutationFn: () => { setElapsed(0); return runAiJob(() => ballooningApi.read(revId), setElapsed, '/ballooning/jobs') },
     onSuccess: async () => {
+      setFlags({})
       refresh()
       // A reading can finish with nothing found: say that, not "ballooned"
       const found = (await ballooningApi.open(revId).catch(() => null))?.dimensions.length
@@ -119,9 +123,38 @@ export default function BallooningEditor() {
     },
     onError: (e) => toast({ title: 'Reading failed', description: apiMessage(e), variant: 'destructive' }),
   })
+  const check = useMutation({
+    mutationFn: () => { setElapsed(0); return runAiJob<PlaceCheck>(() => ballooningApi.check(revId), setElapsed, '/ballooning/jobs') },
+    onSuccess: (r) => {
+      setFlags(Object.fromEntries(r.wrong.map(w => [w.id, { page: w.page, x: w.x, y: w.y }])))
+      toast(r.wrong.length
+        ? { title: `${r.wrong.length} of ${r.checked} balloons look wrong`, description: 'They are orange. Click one to move it to the suggested place, or keep it.' }
+        : { title: r.checked ? `All ${r.checked} balloons are on their dimensions` : 'Nothing to check', description: r.notChecked ? `${r.notChecked} could not be checked.` : undefined })
+    },
+    onError: (e) => toast({ title: 'Not checked', description: apiMessage(e), variant: 'destructive' }),
+  })
+  /** Take a flagged balloon to the place the check suggested: its dimension's place and its circle move together */
+  const acceptFlag = (key: string) => {
+    const f = flags[key]
+    const row = rows.find(r => r.key === key)
+    if (!f || f.x == null || f.y == null || !row) return
+    const circle = row.x != null && row.y != null ? { x: row.x, y: row.y } : null
+    const from = row.anchorX != null && row.anchorY != null ? { x: row.anchorX, y: row.anchorY } : null
+    const to = { x: f.x, y: f.y }
+    setRow(key, { page: f.page, anchorX: to.x, anchorY: to.y, ...(circle && from ? movedWith(circle, from, to) : besideClick(to.x, to.y, row.balloonSize ?? 100)) })
+    unflag(key)
+  }
   const auto = useMutation({
     mutationFn: (renumber: boolean) => ballooningApi.auto(revId, renumber),
-    onSuccess: (r) => { refresh(); toast({ title: `${r.placed} of ${r.total} balloons on the drawing` }) },
+    onSuccess: (r) => {
+      refresh()
+      const l = r.located
+      // What was used to find the places: the drawing's own text (exact), text picked on the picture, or the grid
+      toast({
+        title: `${r.placed} of ${r.total} balloons on the drawing`,
+        description: l ? `Drawing text: ${l.textPieces} pieces. Places found — from text ${l.exact}, from tagged text ${l.tagged}, from the picture ${l.ai}, not found ${l.missing}.` : undefined,
+      })
+    },
     onError: (e) => toast({ title: 'Not ballooned', description: apiMessage(e), variant: 'destructive' }),
   })
 
@@ -163,7 +196,7 @@ export default function BallooningEditor() {
 
   const { drawing } = data
   const hasAi = user?.company?.modules.includes('ai') ?? false
-  const busy = read.isPending || save.isPending
+  const busy = read.isPending || save.isPending || check.isPending
 
   const download = async () => {
     try {
@@ -196,6 +229,12 @@ export default function BallooningEditor() {
                 <Sparkles className="mr-2 h-4 w-4" />{rows.length ? 'Read again with AI' : 'Read drawing with AI'}
               </Button>
             )}
+            {editable && hasAi && rows.some(r => r.anchorX != null) && (
+              <Button variant="outline" disabled={busy || dirty} title={dirty ? 'Save or discard your changes first' : 'The AI looks again at where every balloon points; the ones on the wrong spot turn orange'}
+                onClick={() => check.mutate()}>
+                <ScanSearch className="mr-2 h-4 w-4" />{check.isPending ? 'Checking…' : 'Check places'}
+              </Button>
+            )}
             <Button variant="outline" disabled={!rows.length || dirty} title={dirty ? 'Save first' : 'The list of dimensions in Excel'} onClick={download}>
               <Download className="mr-2 h-4 w-4" />Excel
             </Button>
@@ -210,6 +249,7 @@ export default function BallooningEditor() {
       />
       {drawing.approvedAt && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><Badge variant="success" className="mr-2">Approved</Badge>This drawing is approved, so it can only be viewed and downloaded here.</p>}
       {read.isPending && <AiProgress label="Reading the drawing and placing the balloons…" elapsedSec={elapsed} />}
+      {check.isPending && <AiProgress label="Checking where each balloon points…" elapsedSec={elapsed} />}
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_32rem]">
         <div className="min-w-0 space-y-2">
@@ -222,9 +262,10 @@ export default function BallooningEditor() {
             dims={rows.map(r => ({ id: r.key, balloonNo: r.balloonNo, dimensionName: r.dimensionName, balloonPage: r.page, balloonX: r.x, balloonY: r.y, anchorX: r.anchorX, anchorY: r.anchorY, balloonColor: r.balloonColor, balloonSize: r.balloonSize, markW: r.markW, markH: r.markH }))}
             editing={editable && !read.isPending} selected={picked} locate={locate} onSelect={pick} fileName={drawing.drawingNo} busy={auto.isPending}
             // A first click for a balloon not yet on the drawing is on its dimension; a drag moves only the circle
-            onMove={(key, spot) => setRow(key, rows.find(r => r.key === key)?.x != null ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y, rows.find(r => r.key === key)?.balloonSize ?? 100) })}
+            flags={flags} onAcceptFlag={acceptFlag} onDismissFlag={unflag}
+            onMove={(key, spot) => { unflag(key); setRow(key, rows.find(r => r.key === key)?.x != null ? { page: spot.page, x: spot.x, y: spot.y } : { page: spot.page, ...besideClick(spot.x, spot.y, rows.find(r => r.key === key)?.balloonSize ?? 100) }) }}
             onAdd={addRow}
-            onMoveMark={(key, place) => setRow(key, place)}
+            onMoveMark={(key, place) => { unflag(key); setRow(key, place) }}
             onSizeMark={(key, size) => setRow(key, size)}
             onAuto={editable && !dirty ? () => auto.mutate(false) : undefined}
             onRenumber={editable && !dirty ? () => auto.mutate(true) : undefined}

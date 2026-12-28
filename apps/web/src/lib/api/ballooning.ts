@@ -15,6 +15,9 @@ export interface BalloonDrawing {
   drawing: { revId: string; revision: string; approvedAt: string | null; drawingId: string; drawingNo: string; title: string | null; itemCode: string | null; itemId?: string | null }
   dimensions: BalloonDimension[]
 }
+/** A balloon that points at the wrong spot, and where its dimension really is (null = not found) */
+export interface WrongPlace { id: string; page: number; x: number | null; y: number | null }
+export interface PlaceCheck { checked: number; ok: number; wrong: WrongPlace[]; notChecked: number }
 export interface BalloonSave {
   rows: {
     id?: string; balloonNo: string | null; page: number | null; x: number | null; y: number | null; dimensionName: string; dimensionType: string
@@ -38,7 +41,10 @@ export const ballooningApi = {
   /** AI reads the drawing and balloons every dimension */
   read: (revId: string) =>
     api.post(`/ballooning/revisions/${revId}/read`, {}, NO_RETRY).then((r) => r.data as AiJobStart),
-  auto: (revId: string, renumber = false): Promise<{ total: number; placed: number }> =>
+  /** Second AI look at where each balloon points (job) */
+  check: (revId: string) =>
+    api.post(`/ballooning/revisions/${revId}/check`, {}, NO_RETRY).then((r) => r.data as AiJobStart),
+  auto: (revId: string, renumber = false): Promise<{ total: number; placed: number; located?: { textPieces: number; exact: number; tagged: number; ai: number; missing: number } | null }> =>
     api.post(`/ballooning/revisions/${revId}/auto`, { renumber }).then((r) => r.data),
   page: (revId: string, page: number) =>
     api.get(`/ballooning/revisions/${revId}/page.png`, { params: { page }, responseType: 'blob' })
