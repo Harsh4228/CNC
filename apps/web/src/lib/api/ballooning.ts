@@ -47,7 +47,7 @@ export const ballooningApi = {
   /** Second AI look at where each balloon points (job) */
   check: (revId: string) =>
     api.post(`/ballooning/revisions/${revId}/check`, {}, NO_RETRY).then((r) => r.data as AiJobStart),
-  auto: (revId: string, renumber = false): Promise<{ total: number; placed: number; located?: { textPieces: number; exact: number; tagged: number; ai: number; missing: number } | null }> =>
+  auto: (revId: string, renumber = false): Promise<{ total: number; placed: number; located?: { textPieces: number; marks: number; exact: number; tagged: number; ai: number; missing: number } | null }> =>
     api.post(`/ballooning/revisions/${revId}/auto`, { renumber }).then((r) => r.data),
   page: (revId: string, page: number) =>
     api.get(`/ballooning/revisions/${revId}/page.png`, { params: { page }, responseType: 'blob' })

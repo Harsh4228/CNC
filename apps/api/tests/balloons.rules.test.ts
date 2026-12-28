@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { detectRuns } from '@/modules/engineering/balloons/blobs'
 import { joinRuns, textItems } from '@/modules/engineering/balloons/place'
 import { balloonSpot, calloutBeside, findCallout, findCalloutScored, SURE_CALLOUT, inBalloonOrder, numberBalloons, printedBalloons, renumberAround, type TextItem } from '@/modules/engineering/balloons/rules'
 
@@ -152,5 +153,31 @@ BT /F1 12 Tf 0 1 -1 0 500 100 Tm (VERT 40) Tj ET`
       expect(at('18.8').x).toBeCloseTo(0.52, 1); expect(at('18.8').y).toBeCloseTo(0.485, 2)
       expect(at('VERT 40').x).toBeCloseTo(0.823, 2); expect(at('VERT 40').y).toBeCloseTo(0.69, 1)
     } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('text-like marks found on a picture (no text layer)', () => {
+  const W = 800; const H = 600
+  const paint = (draw: (rect: (x: number, y: number, w: number, h: number) => void) => void) => {
+    const grey = new Uint8Array(W * H).fill(255)
+    draw((x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) grey[j * W + i] = 0 })
+    return detectRuns(grey, W, H)
+  }
+  test('glyphs in a row, in a column, and apart make separate runs; lines and the frame are not text', () => {
+    const runs = paint(rect => {
+      for (let k = 0; k < 4; k++) rect(100 + k * 9, 100, 6, 10)       // a horizontal word
+      for (let k = 0; k < 4; k++) rect(300, 100 + k * 9, 10, 6)       // a vertical one
+      for (let k = 0; k < 3; k++) rect(500 + k * 9, 400, 6, 10)       // a third one, far from both
+      rect(50, 250, 600, 1)                                           // a long dimension line
+      rect(20, 20, 760, 1); rect(20, 580, 760, 1); rect(20, 20, 1, 560); rect(779, 20, 1, 560)   // the frame
+    })
+    expect(runs).toHaveLength(3)
+    const near = (x: number, y: number) => runs.some(r => r.x0 <= x && r.x1 >= x && r.y0 <= y && r.y1 >= y)
+    expect(near(115, 105)).toBe(true)
+    expect(near(305, 115)).toBe(true)
+    expect(near(510, 405)).toBe(true)
+  })
+  test('a lone speck is dirt, not text', () => {
+    expect(paint(rect => rect(200, 200, 2, 2))).toHaveLength(0)
   })
 })

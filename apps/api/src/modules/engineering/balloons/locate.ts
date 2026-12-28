@@ -13,6 +13,7 @@ import { isAiConfigured, callJson, S, type ContentBlock } from '@/services/ai/co
 import { canvas, loadDrawingPages, type DrawingPages } from '@/services/drawingPipeline/pages'
 import { findCalloutScored, printedBalloons, SURE_CALLOUT, type Point, type TextItem } from './rules'
 import { parseSpot, textItems } from './place'
+import { detectTextBlobs } from './blobs'
 
 interface Located { dimensionName: string; nominalValue?: string | null; toleranceText?: string | null; tableColumn?: string | null; calloutAt?: string | null }
 
@@ -77,7 +78,7 @@ function drawMarks(ctx: any, tile: { page: number; x: number; y: number; w: numb
 }
 
 /** A piece of the drawing's own text, numbered, to be tagged on the picture */
-export interface TextTag { id: number; page: number; x: number; y: number; h: number }
+export interface TextTag { id: number; page: number; x: number; y: number; h: number; bhf?: number }
 
 /** A small yellow number just above each piece of text, so the AI can name the text it means instead of estimating where it is */
 function drawTags(ctx: any, tile: { page: number; x: number; y: number; w: number; h: number; pageW: number; pageH: number; pxPerPt: number }, tags: TextTag[]) {
@@ -88,7 +89,9 @@ function drawTags(ctx: any, tile: { page: number; x: number; y: number; w: numbe
   for (const t of tags) {
     if (t.page !== tile.page) continue
     const px = t.x * tile.pageW - tile.x
-    const py = t.y * tile.pageH - tile.y - Math.max(10, t.h * tile.pxPerPt * 0.95)
+    // Just above the piece: from its own height when known (a mark found on the picture), else from its text size
+    const above = t.bhf != null ? (t.bhf * tile.pageH) / 2 + 12 : Math.max(10, t.h * tile.pxPerPt * 0.95)
+    const py = t.y * tile.pageH - tile.y - above
     if (px < 0 || py < 0 || px > tile.w || py > tile.h) continue
     const label = String(t.id)
     const w = ctx.measureText(label).width + 6
@@ -113,7 +116,8 @@ export async function makeTiles(doc: DrawingPages, marks: PageMark[] = [], tags:
         const cv = lib.createCanvas(tw, th)
         const ctx = cv.getContext('2d')
         ctx.drawImage(img, x, y, tw, th, 0, 0, tw, th)
-        drawGrid(ctx, tw, th)
+        // The ruler is for reading a position off; with numbered tags nothing is read off, so the picture stays clean
+        if (!tags.length) drawGrid(ctx, tw, th)
         if (marks.length) drawMarks(ctx, { page: p.page, x, y, w: tw, h: th, pageW: p.width, pageH: p.height }, marks)
         if (tags.length) drawTags(ctx, { page: p.page, x, y, w: tw, h: th, pageW: p.width, pageH: p.height, pxPerPt: (p.dpi ?? DPI) / 72 }, tags)
         const data = (cv.toBuffer('image/jpeg', 88) as Buffer).toString('base64')
@@ -172,10 +176,10 @@ async function askTags(tile: Tile, ask: { id: number; text: string }[]) {
  * Writes `calloutAt` on every dimension it can place. Never throws: a drawing that cannot be located is still read,
  * its balloons then go where the reader's own estimate says (or are put on by hand).
  */
-export interface LocateResult { textPieces: number; exact: number; tagged: number; ai: number; missing: number }
+export interface LocateResult { textPieces: number; marks: number; exact: number; tagged: number; ai: number; missing: number }
 
 export async function locateCallouts(filePath: string, dims: Located[]): Promise<LocateResult> {
-  const result: LocateResult = { textPieces: 0, exact: 0, tagged: 0, ai: 0, missing: 0 }
+  const result: LocateResult = { textPieces: 0, marks: 0, exact: 0, tagged: 0, ai: 0, missing: 0 }
   if (!dims.length) return result
   try {
     // 1. The text layer
@@ -201,12 +205,17 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
 
     const doc = await loadDrawingPages(filePath, { dpi: DPI, maxPages: 4 })
 
-    // 2. The drawing has text: tag every piece with a number on the picture; the AI names the piece it means.
-    //    The place is then the text's own — exact — and the choice between repeated values is made by looking.
+    // 2. Tag every piece of printed text on the picture with a number; the AI names the tag of the dimension it means.
+    //    The place is then that piece's own — exact — and the choice between repeated values is made by looking.
+    //    Pieces come from the text layer when there is one (digits only) and, for what the text layer does not show
+    //    (outlined letters, scans, photos), from the picture itself: marks of text size, joined into runs.
+    const covered = (b: TextItem) => items.some(t => t.page === b.page && Math.hypot(t.x - b.x, (t.y - b.y) * 0.7) < 0.006)
+    const marksFound = (await detectTextBlobs(filePath)).filter(b => !covered(b))
+    result.marks = marksFound.length
+    const candidates: { id: number; it: TextItem }[] = [...items.filter(it => /\d/.test(it.text)), ...marksFound].map((it, k) => ({ it, id: k + 1 }))
     let rest = open
-    if (items.length >= 30) {
-      const tagged = items.map((it, k) => ({ it, id: k + 1 })).filter(t => /\d/.test(t.it.text))
-      const tags: TextTag[] = tagged.map(t => ({ id: t.id, page: t.it.page, x: t.it.x, y: t.it.y, h: t.it.h ?? 8 }))
+    if (candidates.length >= 5) {
+      const tags: TextTag[] = candidates.map(t => ({ id: t.id, page: t.it.page, x: t.it.x, y: t.it.y, h: t.it.h ?? 8, bhf: t.it.bhf }))
       const tagTiles = await makeTiles(doc, [], tags)
       if (tagTiles.length <= MAX_TILES) {
         const ask = open.map(i => ({ id: i, text: label(dims[i]) }))
@@ -218,22 +227,24 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
           })))
           for (const m of answers) for (const [id, tag] of m) if (!picks.has(id)) picks.set(id, tag)
         }
-        const byId = new Map(tagged.map(t => [t.id, t.it]))
+        const byId = new Map(candidates.map(t => [t.id, t.it]))
         rest = []
         for (const i of open) {
           const item = byId.get(picks.get(i) ?? -1)
-          // Only a piece of text that really shows this dimension's value or callout; one text is given once
-          if (item && !used.has(item) && findCalloutScored([item], dims[i], null, new Set())) {
+          // A piece is given once; a piece of text must really show this dimension (a mark found on the picture has no text to check)
+          if (item && !used.has(item) && (item.blob || findCalloutScored([item], dims[i], null, new Set()))) {
             used.add(item)
             dims[i].calloutAt = spot(item.page, item.x, item.y)
             result.tagged++
           } else rest.push(i)
         }
       }
-      if (!rest.length) return result
+      // What is still not found stays "not on the drawing" for the person to place: a guessed spot is worse than none
+      result.missing = rest.length
+      return result
     }
 
-    // 3. Whatever is left (no text layer, or text that does not show it): zoomed tiles with a ruler grid
+    // 3. Last resort, only when no text-like marks could be found at all: zoomed tiles with a ruler grid
     const tiles = await makeTiles(doc)
     if (tiles.length > MAX_TILES) {
       console.warn(`[balloons] ${tiles.length} tiles is too many to read; locating from the text layer only`)
