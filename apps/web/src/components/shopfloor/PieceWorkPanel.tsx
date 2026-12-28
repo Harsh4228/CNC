@@ -174,11 +174,11 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
   const lotMutation = useMutation({
     mutationFn: () => productionApi.createLot(woId, { qty: Number(lotQty), materialLotId: materialLotId === 'none' ? null : materialLotId }),
     onSuccess: (lot: any) => {
-      toast({ title: `Lot ${lot?.lotNo} created`, description: `Pieces 1 to ${lot?.qty} are ready.` })
+      toast({ title: `Batch ${lot?.lotNo}: pieces numbered`, description: `Pieces 1 to ${lot?.qty} are ready.` })
       setLotOpen(false)
       refresh()
     },
-    onError: (e) => toast({ title: 'Cannot create the lot', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: 'Could not number the pieces', description: errMsg(e), variant: 'destructive' }),
   })
 
   const counts = all.reduce<Record<string, number>>((acc, p) => { acc[p.state] = (acc[p.state] ?? 0) + 1; return acc }, {})
@@ -186,18 +186,18 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
   const s = timeline?.summary
   const [showTimeline, setShowTimeline] = useState(false)
 
-  // ── Lots not known yet: never offer "Create lot" then (it would make a duplicate lot) ──
+  // ── Lots not known yet: never offer "Number the pieces" then (it would make a duplicate lot) ──
   if (!data) {
     return piecesFailed ? (
       <div className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-5 text-center text-red-800">
-        <p className="font-semibold">Could not load the lots and pieces</p>
+        <p className="font-semibold">Could not load the pieces</p>
         <p className="text-sm">Check the connection and try again.</p>
         <Button variant="outline" className="h-12 px-6" disabled={piecesFetching} onClick={() => refetchPieces()}>
           <RefreshCw className="mr-2 h-4 w-4" />{piecesFetching ? 'Loading…' : 'Try again'}
         </Button>
       </div>
     ) : (
-      <div className="rounded-xl border bg-card p-5 text-center text-muted-foreground">Loading lots and pieces…</div>
+      <div className="rounded-xl border bg-card p-5 text-center text-muted-foreground">Loading pieces…</div>
     )
   }
 
@@ -206,11 +206,11 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
     return (
       <div className="rounded-xl border-2 border-dashed border-border bg-card p-5 text-center space-y-3">
         <Layers className="mx-auto h-8 w-8 text-muted-foreground" />
-        <p className="font-semibold">No lot for this batch yet</p>
-        <p className="text-sm text-muted-foreground">Create a lot to number the pieces 1, 2, 3… Each piece is then traced by its lot and piece number, with its times and inspection results.</p>
+        <p className="font-semibold">The pieces of this batch have no numbers yet</p>
+        <p className="text-sm text-muted-foreground">Number the pieces 1, 2, 3… Each piece is then traced by its batch and piece number, with its times and inspection results.</p>
         {jobStatus !== 'COMPLETED' && (
           <Button size="lg" className="h-14 px-8 text-lg" onClick={() => { setLotQty(String(Math.max(woQty - inLots, 1))); setMaterialLotId('none'); setLotOpen(true) }}>
-            <Plus className="mr-2 h-5 w-5" />Create lot
+            <Plus className="mr-2 h-5 w-5" />Number the pieces
           </Button>
         )}
         {lotModal()}
@@ -237,7 +237,7 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
               <div>
                 <p className="text-xs uppercase tracking-widest text-muted-foreground">Piece</p>
                 <p className="text-4xl font-bold leading-tight tabular-nums">{selected.pieceNo}
-                  <span className="ml-2 align-middle text-base font-normal text-muted-foreground">of lot {lotNoOf(selected.lotId)}</span>
+                  <span className="ml-2 align-middle text-base font-normal text-muted-foreground">of batch {lotNoOf(selected.lotId)}</span>
                 </p>
                 <p className="font-mono text-sm text-muted-foreground">{selected.serialNo}{selected.state === 'REWORK' ? ' · rework' : ''}</p>
               </div>
@@ -361,10 +361,10 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
       {/* ── Lot progress ── */}
       <div className="rounded-xl border bg-card p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-2 font-semibold"><Layers className="h-5 w-5" />Lot progress at this operation</p>
+          <p className="flex items-center gap-2 font-semibold"><Layers className="h-5 w-5" />Progress at this operation</p>
           {jobStatus !== 'COMPLETED' && inLots < woQty && (
             <Button variant="outline" className="h-12" onClick={() => { setLotQty(String(Math.max(woQty - inLots, 1))); setMaterialLotId('none'); setLotOpen(true) }}>
-              <Plus className="mr-1 h-4 w-4" />New lot
+              <Plus className="mr-1 h-4 w-4" />Number more pieces
             </Button>
           )}
         </div>
@@ -485,13 +485,13 @@ export function PieceWorkPanel({ jobCardId, woId, jobStatus, machineName, woQty,
 
   function lotModal() {
     return (
-      <Modal open={lotOpen} onOpenChange={setLotOpen} title="New production lot" size="sm"
+      <Modal open={lotOpen} onOpenChange={setLotOpen} title="Number the pieces" size="sm"
         footer={<>
           <Button variant="outline" onClick={() => setLotOpen(false)}>Cancel</Button>
-          <Button disabled={!Number(lotQty) || lotMutation.isPending} onClick={() => lotMutation.mutate()}>Create lot</Button>
+          <Button disabled={!Number(lotQty) || lotMutation.isPending} onClick={() => lotMutation.mutate()}>Number the pieces</Button>
         </>}>
         <div className="space-y-4 text-left">
-          <FormField label="Number of pieces" hint={`${Math.max(woQty - inLots, 0)} pieces of this batch are not in a lot yet`}>
+          <FormField label="Number of pieces" hint={`${Math.max(woQty - inLots, 0)} pieces of this batch are not numbered yet`}>
             <Input type="number" inputMode="numeric" enterKeyHint="done" min={1} value={lotQty} onChange={(e) => setLotQty(e.target.value)} className="h-12 text-lg" />
           </FormField>
           <FormField label="Made from material lot / heat" hint="For traceability back to the material certificate">

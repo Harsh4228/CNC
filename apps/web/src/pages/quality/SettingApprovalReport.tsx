@@ -229,7 +229,7 @@ export default function SettingApprovalReport() {
                   {[
                     ['Item Code', viewItem.itemCode], ['Item Name', viewItem.itemName],
                     ['Part No', viewItem.partNo], ['Material', viewItem.material],
-                    ['Heat No', viewItem.heatNo], ['Lot No', viewItem.lotNo],
+                    ['Heat No', viewItem.heatNo], ['Batch No', viewItem.lotNo],
                     ['Date', viewItem.date?.split('T')[0]],
                     ['Inspector Approved', viewItem.inspectorApprovedAt ? formatDateTime(viewItem.inspectorApprovedAt) : '-'],
                     ['Inspector Approved By', viewItem.inspectorApprovedAt ? viewItem.inspectorName || 'Not recorded' : '-'],

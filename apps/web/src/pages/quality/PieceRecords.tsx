@@ -28,7 +28,7 @@ const statusVariant = (s: string | null) =>
   s === 'OK' ? 'success' : s === 'REJECTED' || s === 'NG' ? 'error' : s === 'REWORK' ? 'warning' : s === 'IN_PROCESS' ? 'info' : 'outline'
 
 /**
- * Quality → Piece Records. Every piece has a serial (lot no. + piece no.). Find one to see its whole life —
+ * Quality → Piece Records. Every piece has a serial (batch no. + piece no.). Find one to see its whole life —
  * material lot, every operation with operator, machine and times, and its measurements — or upload an
  * inspection report for a lot: rows are matched to pieces, columns to the drawing's balloon numbers.
  */
@@ -80,7 +80,7 @@ function FindPiece() {
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (term.trim()) open(term.trim().toUpperCase()) }}>
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9 font-mono" placeholder="Serial number, e.g. PL-26-00007-009" value={term} onChange={(e) => setTerm(e.target.value)} />
+              <Input className="pl-9 font-mono" placeholder="Serial number, e.g. PI1729-12-20-009" value={term} onChange={(e) => setTerm(e.target.value)} />
             </div>
             <Button type="submit">Find</Button>
           </form>
@@ -128,7 +128,6 @@ function PieceView({ h }: { h: PieceHistory }) {
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
-            <Info label="Lot" value={<span className="font-mono">{p.lotNo}</span>} />
             <Info label="Piece" value={`${p.pieceNo} of ${p.lotQty}`} />
             <Info label="Batch" value={p.woId
               ? <Link to={`/production/work-orders/${p.woId}`} className="font-mono text-primary hover:underline">{p.woNo}</Link>
@@ -298,24 +297,24 @@ function UploadReport() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base"><FileSpreadsheet className="h-5 w-5" />Inspection report</CardTitle>
           <CardDescription>
-            One row per piece (lot no. + piece no., or the serial), one column per characteristic. Column headers that start with the
+            One row per piece (batch no. + piece no., or the serial), one column per characteristic. Column headers that start with the
             drawing's balloon number (e.g. "3 | Ø25 OD") are matched to that dimension and judged against its limits.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <FormField label="Lot">
-            <Input placeholder="Search lot, batch or item…" value={lotSearch} onChange={(e) => setLotSearch(e.target.value)} className="mb-2" />
+          <FormField label="Batch">
+            <Input placeholder="Search batch or item…" value={lotSearch} onChange={(e) => setLotSearch(e.target.value)} className="mb-2" />
             <Select value={lotId} onValueChange={setLotId}>
-              <SelectTrigger><SelectValue placeholder="Pick the lot" /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder="Pick the batch" /></SelectTrigger>
               <SelectContent>
                 {lots.map((l) => (
-                  <SelectItem key={l.id} value={l.id}><span className="font-mono">{l.lotNo}</span> · {l.itemCode} · {l.qty} pcs · {l.woNo}</SelectItem>
+                  <SelectItem key={l.id} value={l.id}><span className="font-mono">{l.lotNo}</span> · {l.itemCode} · {l.qty} pcs{l.lotNo !== l.woNo ? ` · batch ${l.woNo}` : ''}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </FormField>
           <Button variant="outline" disabled={!lotId} onClick={download}>
-            <Download className="mr-2 h-4 w-4" />Download template for this lot
+            <Download className="mr-2 h-4 w-4" />Download template for this batch
           </Button>
           <div className="grid gap-3 sm:grid-cols-2">
             <FormField label="Operation (optional)" hint="Links the results to the operation and creates an inspection record">

@@ -5,7 +5,7 @@
 //   sales order in one step (quantity and rate per item, the customer's challans as the reference). Its batches
 //   are linked to it, and the normal dispatch note → invoice → e-way bill flow follows.
 // - Billing pieces returned part-way (return challan): one invoice for the work done, a rate per stage. The work
-//   order's own order line is used when there is one; otherwise a job-batch is made for the bill only (the
+//   order's own order line is used when there is one; otherwise a job-work order is made for the bill only (the
 //   pieces already left on the return challan, so its quantity counts as delivered).
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
@@ -127,7 +127,7 @@ export const billReturnTx = async (tx: Db, returnId: string, input: BillInput, u
     })
     if (!billed.length) throw new AppError('Give a rate for at least one line', 422)
 
-    // The order the bill goes on: the batch's own line, else a job-batch for this bill (already delivered)
+    // The order the bill goes on: the batch's own line, else a job-work order for this bill (already delivered)
     let soId = r.soId
     let soItemId = r.soItemId
     if (!soId) {

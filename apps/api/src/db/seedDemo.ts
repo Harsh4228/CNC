@@ -23,7 +23,7 @@ import { withSsl }  from '../config/dbSsl'
 import bcrypt       from 'bcryptjs'
 import { and, asc, eq, inArray, notInArray, isNull } from 'drizzle-orm'
 import * as schema  from './schema'
-import { generateNumber } from '../utils/numberSequence'
+import { generateNumber, nextBatchNumber, partCodeOf } from '../utils/numberSequence'
 
 const DATABASE_URL = process.env.DATABASE_URL
 if (!DATABASE_URL) { console.error('ERROR: DATABASE_URL not set'); process.exit(1) }
@@ -79,10 +79,9 @@ async function releaseWO(woId: string, woNo: string, qty: number, routingId: str
     jcRows.push({ id: jc.id, sequence: s.sequence, isExternal: s.isExternal ?? false, vendorId: s.vendorId ?? null, operationType: s.operationType ?? null })
   }
 
-  // 2. production lot
-  const lotNo = await generateNumber('PRODUCTION_LOT', db)
+  // 2. production lot: its pieces carry the batch's own number
   const [lot] = await db.insert(schema.productionLots).values({
-    lotNo, woId, qty, status: 'OPEN', createdBy: adminUserId,
+    lotNo: woNo, woId, qty, status: 'OPEN', createdBy: adminUserId,
   }).returning({ id: schema.productionLots.id, lotNo: schema.productionLots.lotNo })
 
   // 3. pieces
@@ -328,7 +327,7 @@ async function seedDemo() {
 
     const itemsWithOpenWo = new Set(existingOpenWos.map(w => w.itemId))
 
-    // Also check WO-26-00009 (PLANNED) — issue stock + release it if it needs it
+    // Also check the PLANNED ones — issue stock + release it if it needs it
     const plannedWos = await db
       .select({ id: schema.workOrders.id, woNo: schema.workOrders.woNo, itemId: schema.workOrders.itemId, qty: schema.workOrders.qty })
       .from(schema.workOrders)
@@ -388,9 +387,9 @@ async function seedDemo() {
       if (Number(lotInfo.qty) < QTY_PER_WO) { log(`  ⚠ ${itm.code} — insufficient stock.`); continue }
 
       const dueDate = new Date(Date.now() + 10 * 86_400_000)
-      const woNo = await generateNumber('WORK_ORDER', db)
+      const batchNo = await nextBatchNumber(db, await partCodeOf(db, itm.id), QTY_PER_WO)
       const [wo] = await db.insert(schema.workOrders).values({
-        woNo, itemId: itm.id, qty: String(QTY_PER_WO),
+        woNo: batchNo, lotNo: batchNo, itemId: itm.id, qty: String(QTY_PER_WO),
         priority: 'HIGH', status: 'PLANNED',
         dueDate, createdBy: adminUser.id,
       }).returning({ id: schema.workOrders.id, woNo: schema.workOrders.woNo })

@@ -124,7 +124,7 @@ export default function OrderProgress() {
       />
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <KPICard title="Total Active WOs" value={summary.totalActive || 0} icon={Package} color="blue" />
+        <KPICard title="Total Active Batches" value={summary.totalActive || 0} icon={Package} color="blue" />
         <KPICard title="On Track" value={summary.onTrack || 0} icon={CheckCircle} color="green" />
         <KPICard title="At Risk" value={summary.atRisk || 0} icon={Clock} color="yellow" />
         <KPICard title="High Risk / Late" value={summary.highRisk || 0} icon={AlertTriangle} color="red" />

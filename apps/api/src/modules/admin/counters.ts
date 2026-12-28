@@ -12,7 +12,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { auditSafely } from '@/modules/auth/audit'
 import { NUMBERED_DOCUMENTS } from '@/services/companySettings'
-import { DEFAULT_SEQUENCES } from '@/utils/sequenceDefaults'
+import { DEFAULT_SEQUENCES, RETIRED_SEQUENCES } from '@/utils/sequenceDefaults'
 import { BATCH_KEY, formatCounter } from '@/utils/numberSequence'
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -37,6 +37,9 @@ export const describeCounter = (key: string) => {
   if (base.startsWith('MATERIAL_')) return { group: 'Master codes' as const, label: `Material code (${base.slice(9)})`, period: null }
   return { group: 'Master codes' as const, label: LABELS[base] ?? base, period: null }
 }
+
+/** A counter that gives out no numbers any more (this year's row too: WORK_ORDER@2026) */
+export const isRetiredCounter = (key: string) => (RETIRED_SEQUENCES as readonly string[]).includes(key.split('@')[0])
 
 /** Every unique single text column of the company database (document numbers, lot numbers, codes) */
 const numberColumns = async (tx: Tx) => {
@@ -78,7 +81,7 @@ export const setCounterSchema = z.object({
 export const countersController = {
   list: async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      const rows = await db.select().from(numberSequences).orderBy(asc(numberSequences.entityType))
+      const rows = (await db.select().from(numberSequences).orderBy(asc(numberSequences.entityType))).filter(r => !isRetiredCounter(r.entityType))
       const out = await Promise.all(rows.map(async (r) => ({
         key: r.entityType, ...describeCounter(r.entityType), lastNumber: r.lastNumber,
         last: r.lastNumber > 0 ? await formatCounter(r, r.lastNumber) : null,

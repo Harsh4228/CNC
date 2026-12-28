@@ -113,7 +113,7 @@ export function AddOperationDialog({ woId, open, after, operations, onClose }: {
       operationId, afterJobCardId: position === 'start' ? null : position, workType: kind, vendorId: kind === 'OUTSIDE' ? vendorId || null : null,
     }),
     onSuccess: (r: { name?: string }) => {
-      toast({ title: `${r?.name ?? 'Operation'} added`, description: 'Every piece still in the order goes through it.' })
+      toast({ title: `${r?.name ?? 'Operation'} added`, description: 'Every piece still in the batch goes through it.' })
       refresh()
       onClose()
     },

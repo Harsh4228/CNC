@@ -147,7 +147,7 @@ export default function ManagementDashboard() {
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">
           <Stat to="/production/work-orders" label="Active batches" value={data.activeWorkOrders} icon={Factory}
             sub={data.atRiskWorkOrders ? `${data.atRiskWorkOrders} due within 2 days` : 'released / in progress'} />
-          <Stat to="/production/work-orders" label="Overdue orders" value={data.overdueWorkOrders} icon={CalendarClock}
+          <Stat to="/production/work-orders" label="Overdue batches" value={data.overdueWorkOrders} icon={CalendarClock}
             tone={data.overdueWorkOrders ? 'bad' : 'good'} sub={data.overdueWorkOrders ? 'past the due date' : 'none overdue'} />
           <Stat to="/production/live" label="Machines running" value={`${ms?.running ?? 0} / ${ms?.total ?? 0}`} icon={Cpu}
             tone={down ? 'bad' : 'default'} sub={`${ms?.idle ?? 0} idle${down ? ` · ${down} down` : ''}`} />
@@ -189,11 +189,11 @@ export default function ManagementDashboard() {
         <Card className="xl:col-span-3">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold"><Clock className="h-4 w-4 text-red-500" />Delivery risk <span className="font-normal text-muted-foreground">· due within 5 days</span></CardTitle>
-            <Link to="/production/work-orders" className="flex items-center text-xs text-primary hover:underline">All orders <ChevronRight className="h-3.5 w-3.5" /></Link>
+            <Link to="/production/work-orders" className="flex items-center text-xs text-primary hover:underline">All batches <ChevronRight className="h-3.5 w-3.5" /></Link>
           </CardHeader>
           <CardContent className="space-y-1.5">
             {riskLoading ? <MachineLoader label="Loading..." size="sm" /> : !risk.length ? (
-              <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-4 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-5 w-5" />No order is due in the next 5 days.</p>
+              <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-4 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-5 w-5" />No batch is due in the next 5 days.</p>
             ) : risk.slice(0, 7).map((o) => (
               <Link key={o.id} to={`/production/work-orders/${o.id}`} className="group grid grid-cols-[6.5rem_minmax(0,1fr)_5.5rem] items-center gap-3 rounded-lg border px-3 py-2 transition-colors hover:border-primary/40 hover:bg-muted/40 sm:grid-cols-[7rem_minmax(0,1fr)_8rem_5.5rem]">
                 <span className="font-mono text-xs font-semibold">{o.woNo}</span>

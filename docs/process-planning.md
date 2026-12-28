@@ -1,6 +1,6 @@
 # Process planning: controlling documents and customer queries
 
-How a part goes from the customer's drawing to a work order the shop can run. This page covers the rules added on
+How a part goes from the customer's drawing to a batch the shop can run. This page covers the rules added on
 top of the drawing → routing → NC program flow: **customer queries**, **work instructions** and the **release gate**.
 
 ## Customer queries (drawing revision)
@@ -29,7 +29,7 @@ special machines and manual benches.
 - Status: **Draft → Reviewed → Released**. Editing is allowed on a draft only. *Mark reviewed* and *Release* need
   `engineering.approve`. Releasing a version supersedes the previous released one.
 - A released version is never changed: *Edit as new version* copies it into a new draft (one open draft at a time).
-- Releasing a work order puts the step's released version on its job card (`job_cards.work_instruction_version_id`).
+- Releasing a batch puts the step's released version on its job card (`job_cards.work_instruction_version_id`).
 
 API: `GET|POST /engineering/routing-operations/:opId/work-instruction`, `PUT /engineering/work-instructions/:id/versions/:vId`,
 `POST …/versions/:vId/review | back-to-draft | release`, `POST /engineering/work-instructions/:id/new-version`.
@@ -40,7 +40,7 @@ Code: `apps/api/src/modules/engineering/workInstructions.ts`.
 Admin → Settings → *NC programs and work instructions* → **Every machining step needs a released program or work
 instruction** (off by default; setting `RELEASE_NEEDS_CONTROL_DOC`).
 
-When on, releasing a work order is refused while a machining step has none of:
+When on, releasing a batch is refused while a machining step has none of:
 
 - a released NC program (current version), or a draft sent for prove-out;
 - a released work instruction.

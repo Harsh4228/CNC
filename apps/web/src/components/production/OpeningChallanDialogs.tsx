@@ -31,7 +31,7 @@ export function OpeningChallanDialog({ open, onClose }: { open: boolean; onClose
   const ready = f.vendorId && f.itemId && f.challanNo.trim() && Number(f.qty) > 0
   return (
     <Modal open={open} onOpenChange={(o) => { if (!o) close() }} size="lg" title="Add a challan by hand"
-      description="For goods already at a vendor when you started using SpindleIQ, or sent outside a batch. Work-order challans are made automatically."
+      description="For goods already at a vendor when you started using SpindleIQ, or sent outside a batch. Challans of a batch are made automatically."
       footer={<><Button variant="outline" onClick={close}>Cancel</Button><Button onClick={() => save.mutate()} disabled={!ready || save.isPending}>{save.isPending ? 'Saving…' : 'Save challan'}</Button></>}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField label="Vendor (job worker)" required className="sm:col-span-2"><VendorCombobox value={f.vendorId} addNew onChange={(id) => setF(x => ({ ...x, vendorId: id }))} /></FormField>

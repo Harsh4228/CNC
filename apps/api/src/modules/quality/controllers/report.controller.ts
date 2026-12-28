@@ -43,7 +43,7 @@ const findTrace = async ({ search, type }: TraceabilityParams) => {
       .limit(1)
 
     const children = wo ? [{
-      type: 'work_order',
+      type: 'batch',
       id: wo.id,
       title: wo.woNo,
       subtitle: `Status: ${wo.status}`,
@@ -96,7 +96,7 @@ const findTrace = async ({ search, type }: TraceabilityParams) => {
         subtitle: so.customerName ?? '',
         details: { Status: so.status, Customer: so.customerName ?? '' },
         children: wos.map(wo => ({
-          type: 'work_order',
+          type: 'batch',
           id: wo.id,
           title: wo.woNo,
           subtitle: `Status: ${wo.status}`,

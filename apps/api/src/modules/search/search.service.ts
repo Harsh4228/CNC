@@ -141,21 +141,22 @@ export const SOURCES: Source[] = [
   },
   {
     kind: 'Batch', permissions: ['production.view'],
-    query: (p, n) => sql`select w.id, w.wo_no as title, concat_ws(' · ', i.code, i.name, 'Lot ' || nullif(w.lot_no, '')) as subtitle,
+    query: (p, n) => sql`select w.id, w.wo_no as title, concat_ws(' · ', i.code, i.name) as subtitle,
         w.status, '/production/work-orders/' || w.id as href
       from work_orders w left join items i on i.id = w.item_id
       where ${like(p, sql`w.wo_no`, sql`w.lot_no`, sql`i.code`)} order by w.wo_no desc limit ${n}`,
   },
   {
+    // Pieces added to a batch later under their own number (the batch's own number is found as the Batch above)
     kind: 'Lot', permissions: ['production.view'],
     query: (p, n) => sql`select l.id, l.lot_no as title, concat_ws(' · ', w.wo_no, i.code) as subtitle, l.status,
         coalesce('/production/work-orders/' || l.wo_id, '/quality/pieces?q=' || l.lot_no) as href
       from production_lots l left join work_orders w on w.id = l.wo_id left join items i on i.id = w.item_id
-      where ${like(p, sql`l.lot_no`)} order by l.lot_no desc limit ${n}`,
+      where l.lot_no is distinct from w.wo_no and ${like(p, sql`l.lot_no`)} order by l.lot_no desc limit ${n}`,
   },
   {
     kind: 'Piece', permissions: ['quality.view', 'production.view'],
-    query: (p, n) => sql`select pc.id, pc.serial_no as title, concat_ws(' · ', 'Lot ' || l.lot_no, 'Piece ' || pc.piece_no) as subtitle,
+    query: (p, n) => sql`select pc.id, pc.serial_no as title, concat_ws(' · ', 'Batch ' || l.lot_no, 'Piece ' || pc.piece_no) as subtitle,
         null as status, ${list('/quality/pieces', sql`pc.serial_no`)} as href
       from production_pieces pc left join production_lots l on l.id = pc.lot_id
       where ${like(p, sql`pc.serial_no`)} order by pc.serial_no limit ${n}`,

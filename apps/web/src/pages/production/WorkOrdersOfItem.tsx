@@ -57,7 +57,7 @@ export default function WorkOrdersOfItem() {
     mutationFn: (id: string) => productionApi.releaseWorkOrder(id),
     onSuccess: (r) => {
       refresh()
-      toast({ title: `${r?.workOrder?.woNo ?? 'Batch'} released`, description: `${r?.tasks?.length ?? 0} tasks created (one per operation, all ${r?.lot?.qty ?? ''} pcs in lot ${r?.lot?.lotNo ?? ''}).` })
+      toast({ title: `${r?.workOrder?.woNo ?? 'Batch'} released`, description: `${r?.tasks?.length ?? 0} tasks created (one per operation, for all ${r?.lot?.qty ?? ''} pcs).` })
       setReleasing(null)
     },
     onError: (e) => toast({ title: 'Could not release the batch', description: errMsg(e), variant: 'destructive' }),
@@ -76,10 +76,10 @@ export default function WorkOrdersOfItem() {
         breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' }, { label: item?.code ?? 'Item' }]}
         backHref="/production/work-orders"
         actions={canEdit ? (
-          // New WO: the work order as before. New batch: this item, made from one of its stock lots
+          // Plan batch: planned first, material issued later. New batch: this item, made from one of its stock lots
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={() => navigate(`/production/work-orders/new?mode=stock&itemId=${itemId}`)}><PackageOpen className="mr-2 h-4 w-4" />New batch</Button>
-            <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />New WO</Button>
+            <Button onClick={() => navigate('/production/work-orders/new')}><Plus className="mr-2 h-4 w-4" />Plan batch</Button>
           </div>
         ) : undefined}
       />

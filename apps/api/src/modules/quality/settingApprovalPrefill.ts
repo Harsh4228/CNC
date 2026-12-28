@@ -171,7 +171,7 @@ export async function settingApprovalPrefill(params: { routingOperationId?: stri
       machineType: step.machineType,
       machine: jc?.machineId ? `${jc.machineCode ?? ''} ${jc.machineName ?? ''}`.trim() : null,
       operator: jc?.operatorName ?? null,
-      jobCard: jc ? `${jc.jcNo} (WO ${jc.woNo})` : null,
+      jobCard: jc ? `${jc.jcNo} (batch ${jc.woNo})` : null,
       source,
     },
     machineParams,

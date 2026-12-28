@@ -22,7 +22,7 @@ import { workOrderTimeAnalysis } from '@/modules/shopfloor/pieceTracking'
 import { TERMINAL_TASK } from '../../taskRules'
 import { MAX_LOT_PIECES, announce, lockWorkOrder, closeTaskActivity, refreshMachine, recomputeWorkOrder, createLotTasks, type TaskOp } from '../../taskEngine'
 import { jcProgress, where } from '../../production.helpers'
-import { CLOSED_WO, stepKind } from './shared'
+import { CLOSED_WO, renumberBatch, stepKind } from './shared'
 import { readHandlers } from './reads'
 import { editHandlers } from './edit'
 
@@ -196,8 +196,10 @@ const lifecycleHandlers = {
           }
         }
 
-        // 1 lot = the whole batch, pieces 1…qty. Batch number: <customer part code>-<count of that part's batches>-<qty>
+        // 1 lot = the whole batch, pieces 1…qty, numbered with the batch no. A batch planned before batch numbers has none:
+        // it gets one now, as its own number too, so batch, pieces and tasks never carry two different numbers
         const lotNo = wo.lotNo ?? await nextBatchNumber(tx, await partCodeOf(tx, wo.itemId), qty)
+        if (wo.woNo !== lotNo || wo.lotNo !== lotNo) await renumberBatch(tx, wo.id, lotNo)
         // The bar's lot goes with the pieces: its heat number traces them (several lots: the first one issued)
         const [barLot] = await tx.select({ id: materialIssues.materialLotId }).from(materialIssues)
           .where(eq(materialIssues.woId, wo.id)).orderBy(asc(materialIssues.issuedAt)).limit(1)
@@ -218,7 +220,7 @@ const lifecycleHandlers = {
         await syncSalesOrderStatus(tx, woSo?.soId)
 
         return {
-          workOrder: { id: wo.id, woNo: wo.woNo, status: 'RELEASED' as const },
+          workOrder: { id: wo.id, woNo: lotNo, status: 'RELEASED' as const },
           jobCards: createdJobCards,
           lot,
           tasks,

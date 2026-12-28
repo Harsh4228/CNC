@@ -411,7 +411,7 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
     }),
     onSuccess: (wo: { id: string; woNo: string; lotNo?: string | null }) => {
       for (const k of ['item-lots', 'item-stock-ledger', 'work-orders', 'next-batch-no']) qc.invalidateQueries({ queryKey: [k] })
-      toast({ title: `Batch ${wo.lotNo ?? lotNo.trim()} made (${wo.woNo})`, description: `${n} pcs taken from ${lot!.lotNo}. Release it to start production.` })
+      toast({ title: `Batch ${wo.woNo} made`, description: `${n} pcs taken from ${lot!.lotNo}. Release it to start production.` })
       onClose()
       navigate(`/production/work-orders/${wo.id}`)
     },
@@ -422,7 +422,7 @@ function MakeWorkOrderDialog({ lot, onClose }: { lot: Lot | null; onClose: () =>
     <Modal
       open={!!lot}
       onOpenChange={(o) => { if (!o) onClose() }}
-      title="Make batch (batch)"
+      title="Make batch"
       description={lot ? `${lot.itemCode} · ${lot.itemName} · from stock lot ${lot.lotNo} (${formatQty(lot.qtyAvailable, lot.unit)} available)` : ''}
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>

@@ -1,4 +1,4 @@
-// Stores → Stock → an item → Batches: every batch (batch and its production lots) of one item with everything
+// Stores → Stock → an item → Batches: every batch (with its pieces) of one item with everything
 // about it in one answer — the incoming lots it was made from (owner, their challan, heat no.), the pieces (OK,
 // rejected for material / in machining, open, returned), each operation (where it ran, OK / rejected), job-work
 // challans to vendors, finished goods, the dispatch notes and invoices it went out on, and the return challans.
