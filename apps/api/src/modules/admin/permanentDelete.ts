@@ -98,6 +98,19 @@ export const ENTITIES = {
       return []
     },
   },
+  /** A drawing of the Ballooning module (one that belongs to no item): its revisions, files, dimensions and balloons.
+   *  An item's drawing is deleted from the item. */
+  ballooning: {
+    label: 'Ballooning drawing', table: drawings, idCol: drawings.id, nameCols: { code: drawings.drawingNo, name: drawings.title },
+    cleanup: async (tx, id) => {
+      const [d] = await tx.select({ itemId: drawings.itemId }).from(drawings).where(eq(drawings.id, id)).limit(1)
+      if (d?.itemId) throw new AppError('This drawing belongs to an item — delete it from the item', 409)
+      const revs = await tx.select({ f: drawingRevisions.filePath, m: drawingRevisions.modelFilePath }).from(drawingRevisions).where(eq(drawingRevisions.drawingId, id))
+      await tx.update(drawingRevisions).set({ castingRevisionId: null }).where(eq(drawingRevisions.drawingId, id))
+      await tx.delete(drawingRevisions).where(eq(drawingRevisions.drawingId, id))
+      return revs.flatMap(r => [r.f, r.m].filter((x): x is string => !!x))
+    },
+  },
   items: { label: 'Item', table: items, idCol: items.id, nameCols: { code: items.code, name: items.name }, cleanup: itemCleanup },
   materials: { label: 'Material', table: materials, idCol: materials.id, nameCols: { code: materials.code, name: materials.name } },
   // A tool / insert goes with its own history (stock movements, issues, changes at the machines, wear logs);
@@ -310,6 +323,8 @@ export const permanentDeleteController = {
           })
           deleted.push({ id, name })
         } catch (err) {
+          // A rule of the record itself (for example a drawing that belongs to an item): kept, with its reason
+          if (err instanceof AppError) { blocked.push({ id, name, reason: err.message }); continue }
           const table = fkTable(err)
           if (!table) throw err
           blocked.push({ id, name, reason: `still used by ${USED_BY[table] ?? table.replace(/_/g, ' ')}` })

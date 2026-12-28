@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/use-toast'
 import { DataTable } from '@/components/shared/DataTable'
+import { usePermanentDelete } from '@/components/shared/PermanentDelete'
 import { FormField } from '@/components/shared/FormField'
 import { Modal } from '@/components/shared/Modal'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -27,6 +28,8 @@ export default function Ballooning() {
   const canEdit = usePermissions().can('ballooning.edit')
   const tableQuery = useTableQuery('pages-ballooning')
   const [uploading, setUploading] = useState(false)
+  // Admin only, with their password: the drawing, its file, dimensions and balloons go for good
+  const del = usePermanentDelete<BalloonDrawingRow>('ballooning', { name: r => `${r.drawingNo}${r.title ? ` – ${r.title}` : ''}` })
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['ballooning-list', ...tableQuery.queryKey],
     queryFn: () => ballooningApi.list(tableQuery.params),
@@ -59,11 +62,14 @@ export default function Ballooning() {
         onExport={() => tableQuery.exportAll<BalloonDrawingRow>(params => ballooningApi.list(params))}
         pagination={data ? { page: data.page, limit: data.pageSize, total: data.total, totalPages: Math.ceil(data.total / data.pageSize) } : undefined}
         {...tableQuery.tableProps}
+        {...del.tableProps}
+        toolbar={del.button}
         searchable searchPlaceholder="Search by drawing no or title..."
         onRowClick={r => navigate(`/ballooning/${r.revId}`)}
         emptyMessage="No drawings yet. Upload the first one with the button above."
       />
       {uploading && <UploadDialog onClose={() => setUploading(false)} />}
+      {del.dialog}
     </div>
   )
 }

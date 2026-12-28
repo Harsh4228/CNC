@@ -9,6 +9,7 @@ import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { startAiJob } from '@/services/aiJobs'
 import { syncItemPrimary } from '../drawingLinks'
+import { adoptAsDrawing, adoptAsRevision } from '../balloonedDrawing'
 import { newItemCode } from '@/modules/master/itemCode'
 import { prepareNewItem } from '@/modules/master/itemRules'
 import {
@@ -142,6 +143,41 @@ export const extractionController = {
         return { item, drawingId: drawing.id, revisionId: revision.id }
       })
       success(res, created, 'Item created from drawing', 201)
+    } catch (err) { next(err) }
+  },
+
+  /** A new item that takes over a drawing from the Ballooning module (file, dimensions and balloons stay as they are). */
+  createItemFromBallooned: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = req.body as { item: CreateItemFromDrawingData['item']; revisionId: string; drawingNo?: string | null; revision?: string | null }
+      const { handlingCharge } = await prepareNewItem(data.item)
+      const created = await db.transaction(async tx => {
+        const { bom: _bom, code: typedCode, ...itemFields } = data.item
+        const code = await newItemCode(data.item.itemType, typedCode, tx)
+        const [item] = await tx.insert(items).values({ ...itemFields, code, handlingCharge }).returning({ id: items.id, code: items.code, name: items.name })
+        const taken = await adoptAsDrawing(tx, req.user!.userId, req.ip ?? null, { revisionId: data.revisionId, itemId: item.id, drawingNo: data.drawingNo, revision: data.revision })
+        return { item, drawingId: taken.drawingId, revisionId: taken.revisionId }
+      })
+      success(res, created, 'Item created from the ballooned drawing', 201)
+    } catch (err) { next(err) }
+  },
+
+  /** An existing item takes over a ballooned drawing: a new revision of its drawing, or a drawing of its own. */
+  adoptBallooned: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const b = req.body as { revisionId: string; itemId: string; drawingId?: string; revision?: string | null; changeNotes?: string | null }
+      const userId = req.user!.userId
+      const out = await db.transaction(async tx => {
+        const [item] = await tx.select({ id: items.id }).from(items).where(eq(items.id, b.itemId)).limit(1)
+        if (!item) throw new AppError('Item not found', 404)
+        if (b.drawingId) {
+          const [d] = await tx.select({ itemId: drawings.itemId }).from(drawings).where(eq(drawings.id, b.drawingId)).limit(1)
+          if (d && d.itemId !== b.itemId) throw new AppError('That drawing does not belong to the selected item', 422)
+          return adoptAsRevision(tx, userId, req.ip ?? null, { revisionId: b.revisionId, drawingId: b.drawingId, revision: b.revision ?? '', changeNotes: b.changeNotes })
+        }
+        return adoptAsDrawing(tx, userId, req.ip ?? null, { revisionId: b.revisionId, itemId: b.itemId, revision: b.revision })
+      })
+      success(res, out, b.drawingId ? 'Ballooned drawing added as a new revision' : 'Ballooned drawing added to the item', 201)
     } catch (err) { next(err) }
   },
 

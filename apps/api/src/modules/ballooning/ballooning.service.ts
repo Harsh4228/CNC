@@ -3,7 +3,7 @@
 // This module never changes an approved drawing: that stays with Engineering.
 import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { db, inTransaction } from '@/config/database'
-import { drawingDimensions, drawingRevisions, drawings, items } from '@/db/schema'
+import { drawingDimensions, drawingExtractions, drawingRevisions, drawings, items } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { createDimension, updateDimension } from '../engineering/engineeringFlow'
 import { dimensionColumns, balloonOrder } from '../engineering/flow/shared'
@@ -27,7 +27,7 @@ export async function listDrawings({ search, page = 1, pageSize = 20 }: { search
   ))
   const current = and(eq(drawingRevisions.drawingId, drawings.id), eq(drawingRevisions.isCurrent, true), isNotNull(drawingRevisions.filePath))
   const rows = await db.select({
-    drawingId: drawings.id, drawingNo: drawings.drawingNo, title: drawings.title, itemCode: items.code, itemName: items.name,
+    id: drawings.id, drawingId: drawings.id, drawingNo: drawings.drawingNo, title: drawings.title, itemCode: items.code, itemName: items.name,
     revId: drawingRevisions.id, revision: drawingRevisions.revision, approvedAt: drawingRevisions.approvedAt, createdAt: drawingRevisions.createdAt,
     balloons: sql<number>`(select count(*)::int from drawing_dimensions d where d.revision_id = ${drawingRevisions.id} and d.balloon_page is not null)`,
     dimensions: sql<number>`(select count(*)::int from drawing_dimensions d where d.revision_id = ${drawingRevisions.id})`,
@@ -59,7 +59,13 @@ export async function assertOpen(revId: string) {
 export async function openDrawing(revId: string) {
   const drawing = await findRevision(revId)
   const dimensions = await db.select(dimensionColumns).from(drawingDimensions).where(eq(drawingDimensions.revisionId, revId))
-  return { drawing, dimensions: dimensions.sort(balloonOrder) }
+  // What the reading found on the title block: lets an item made from this drawing start with its name, material…
+  const [x] = await db.select({
+    title: drawingExtractions.drawingTitle, drawingNo: drawingExtractions.drawingNo, material: drawingExtractions.material,
+    company: drawingExtractions.company, partType: drawingExtractions.partType, description: drawingExtractions.partDescription,
+    issueNo: drawingExtractions.issueNo,
+  }).from(drawingExtractions).where(eq(drawingExtractions.revisionId, revId)).limit(1)
+  return { drawing, dimensions: dimensions.sort(balloonOrder), reading: x ?? null }
 }
 
 const VALUES = ['dimensionName', 'dimensionType', 'nominalValue', 'tolerancePlus', 'toleranceMinus'] as const

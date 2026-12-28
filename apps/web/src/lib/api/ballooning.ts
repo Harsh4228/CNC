@@ -2,7 +2,8 @@
 import api, { NO_RETRY, type AiJobStart } from './client'
 
 export interface BalloonDrawingRow {
-  drawingId: string; drawingNo: string; title: string | null; itemCode: string | null; itemName: string | null
+  /** = drawingId (the record permanent delete works on) */
+  id: string; drawingId: string; drawingNo: string; title: string | null; itemCode: string | null; itemName: string | null
   revId: string; revision: string; approvedAt: string | null; createdAt: string; balloons: number; dimensions: number
 }
 export interface BalloonDimension {
@@ -14,6 +15,8 @@ export interface BalloonDimension {
 export interface BalloonDrawing {
   drawing: { revId: string; revision: string; approvedAt: string | null; drawingId: string; drawingNo: string; title: string | null; itemCode: string | null; itemId?: string | null }
   dimensions: BalloonDimension[]
+  /** What the AI read from the title block (null = never read): used to start an item made from this drawing */
+  reading: { title: string | null; drawingNo: string | null; material: string | null; company: string | null; partType: string | null; description: string | null; issueNo: string | null } | null
 }
 /** A balloon that points at the wrong spot, and where its dimension really is (null = not found) */
 export interface WrongPlace { id: string; page: number; x: number | null; y: number | null }

@@ -5,7 +5,7 @@ import { modelUploadToast } from '@/lib/modelFiles'
 import { useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { masterApi } from '@/lib/api'
-import { FileUp, Upload } from 'lucide-react'
+import { CircleDot, FileUp, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/use-toast'
 import { engineeringApi, runAiJob } from '@/lib/api'
 import { errMsg } from './helpers'
 import { FileViewer, ViewChosenFile } from '@/components/shared/FileViewer'
+import { BalloonedChip, BalloonedDrawingPicker, useCanUseBallooned, type BalloonedPick } from '@/components/shared/BalloonedDrawingPicker'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -24,6 +25,8 @@ export type UploadForm = {
   castingFile: FileList | null; castingNo: string; castingRevision: string
   /** Finish revision's casting: SAME as before, CHANGED (new casting revision), NONE (bar stock), ADD (first casting drawing) */
   castingMode: 'SAME' | 'CHANGED' | 'NONE' | 'ADD'
+  /** A ballooned drawing used instead of a file (its revision id) */
+  balloonedRevId?: string | null
 }
 
 /** The item's casting / forging drawing, if it has one (a finish revision can bring its new revision too) */
@@ -67,26 +70,41 @@ function useUploadAndExtract(itemId: string | null, target: { drawingId?: string
 
   const mutation = useMutation({
     mutationFn: async (form: UploadForm) => {
+      const ballooned = !!form.balloonedRevId
       const file = form.file?.[0]
-      if (!file) throw new Error('Choose the drawing file')
+      if (!file && !ballooned) throw new Error('Choose the drawing file')
       setPhase('uploading')
-      const fd = new FormData()
-      if (itemId) fd.append('itemId', itemId)
-      fd.append('revision', form.revision)
-      if (form.changeNotes) fd.append('changeNotes', form.changeNotes)
-      if (target.drawingId) {
-        fd.append('isRevision', 'true')
-        fd.append('drawingId', target.drawingId)
+      let uploaded: any
+      let revisionId: string | undefined
+      if (ballooned && itemId) {
+        // From the Ballooning module: the file, dimensions and balloons move over as they are
+        const taken = await engineeringApi.adoptBallooned({
+          revisionId: form.balloonedRevId!, itemId, ...(target.drawingId ? { drawingId: target.drawingId } : {}),
+          revision: form.revision.trim(), ...(form.changeNotes ? { changeNotes: form.changeNotes } : {}),
+        })
+        uploaded = { id: taken.drawingId, revisions: [] }
+        revisionId = taken.revisionId
+        qc.invalidateQueries({ queryKey: ['ballooning-list'] })
+        qc.invalidateQueries({ queryKey: ['ballooned-picker'] })
       } else {
-        if (!form.drawingNo?.trim()) throw new Error('Enter the drawing no')
-        fd.append('drawingNo', form.drawingNo.trim())
-        if (form.title) fd.append('title', form.title)
-        if (target.drawingType) fd.append('drawingType', target.drawingType)
+        const fd = new FormData()
+        if (itemId) fd.append('itemId', itemId)
+        fd.append('revision', form.revision)
+        if (form.changeNotes) fd.append('changeNotes', form.changeNotes)
+        if (target.drawingId) {
+          fd.append('isRevision', 'true')
+          fd.append('drawingId', target.drawingId)
+        } else {
+          if (!form.drawingNo?.trim()) throw new Error('Enter the drawing no')
+          fd.append('drawingNo', form.drawingNo.trim())
+          if (form.title) fd.append('title', form.title)
+          if (target.drawingType) fd.append('drawingType', target.drawingType)
+        }
+        fd.append('file', file!)
+        // Returns the drawing with its revisions (newest first); the uploaded one is current
+        uploaded = await engineeringApi.uploadDrawing(fd)
+        revisionId = (uploaded.revisions ?? []).find((r: any) => r.isCurrent)?.id
       }
-      fd.append('file', file)
-      // Returns the drawing with its revisions (newest first); the uploaded one is current
-      const uploaded = await engineeringApi.uploadDrawing(fd)
-      const revisionId = (uploaded.revisions ?? []).find((r: any) => r.isCurrent)?.id
       qc.invalidateQueries({ queryKey: ['item-drawings', itemId] })
       // The 3D model of this same revision (same number and revision letter)
       const model = form.model?.[0]
@@ -137,15 +155,17 @@ function useUploadAndExtract(itemId: string | null, target: { drawingId?: string
           }
         }
       }
-      if (revisionId && target.kind === 'FINISH' && /\.(pdf|png|jpe?g|gif|webp)$/i.test(file.name)) {
+      if (revisionId && !ballooned && target.kind === 'FINISH' && file && /\.(pdf|png|jpe?g|gif|webp)$/i.test(file.name)) {
         setPhase('extracting')
         setElapsed(0)
         await runAiJob(() => engineeringApi.extractDrawingDimensions(revisionId), setElapsed)
       }
-      return { ...uploaded, drawing: { id: uploaded.id }, revision: { id: revisionId }, castingRevisionId, castingLabel }
+      return { ...uploaded, drawing: { id: uploaded.id }, revision: { id: revisionId }, castingRevisionId, castingLabel, ballooned }
     },
     onSuccess: (res) => {
-      toast(target.kind === 'FINISH'
+      toast(res.ballooned
+        ? { title: 'Ballooned drawing used', description: 'Its dimensions and balloons are on the item. Check them, then plan the process.' }
+        : target.kind === 'FINISH'
         ? { title: 'Drawing uploaded and read', description: 'Review the dimensions below, then plan the process.' }
         : { title: 'Drawing uploaded' })
       onDone?.(res)
@@ -183,6 +203,10 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
     },
   })
   const castingMode = watch('castingMode')
+  // A drawing from the Ballooning module, used instead of a file (finish drawings of an item only)
+  const canBallooned = useCanUseBallooned() && kind === 'FINISH' && !!itemId
+  const [ballooned, setBallooned] = useState<BalloonedPick | null>(null)
+  const [picking, setPicking] = useState(false)
   // A new drawing of an item takes the drawing no. the item already has (typed once, on the item)
   const { data: owner } = useQuery({ queryKey: ['item', itemId], queryFn: () => masterApi.getItem(itemId!), enabled: !!itemId && !!newDrawing && !drawingId })
   const ownerNo = (owner as { drawingNo?: string | null } | undefined)?.drawingNo
@@ -207,10 +231,18 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
         </p>
       )}
       {/* Every new drawing (first or additional) needs its drawing no; a revision keeps the drawing's */}
-      {!drawingId && (
+      {canBallooned && (
+        <div className="space-y-2">
+          {ballooned
+            ? <BalloonedChip drawing={ballooned} onRemove={() => setBallooned(null)} />
+            : <Button type="button" variant="outline" size="sm" onClick={() => setPicking(true)}><CircleDot className="mr-1.5 h-3.5 w-3.5" />Use a ballooned drawing instead of a file</Button>}
+          <BalloonedDrawingPicker open={picking} onOpenChange={setPicking} onPick={d => { setBallooned(d); setValue('revision', drawingId ? getValues('revision') : d.revision) }} />
+        </div>
+      )}
+      {!drawingId && !ballooned && (
         <div className="grid grid-cols-2 gap-3">
           <FormField label="Drawing No." required hint="Unique; shown on quotes and job cards" error={errors.drawingNo?.message}>
-            <Input {...register('drawingNo', { validate: v => !!drawingId || !!v.trim() || 'Enter the drawing no' })} placeholder="e.g. MC-198" className="h-8 text-sm" />
+            <Input {...register('drawingNo', { validate: v => !!drawingId || !!ballooned || !!v.trim() || 'Enter the drawing no' })} placeholder="e.g. MC-198" className="h-8 text-sm" />
           </FormField>
           <FormField label="Drawing title" hint="e.g. Casting drawing, Machining drawing">
             <Input {...register('title')} className="h-8 text-sm" />
@@ -221,10 +253,12 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
         <FormField label="Revision" required error={errors.revision?.message}>
           <Input {...register('revision', { required: 'Required' })} placeholder="e.g. A, B, 02" className="h-8 text-sm" />
         </FormField>
-        <FormField label={kind === 'FINISH' ? 'Drawing File (PDF / PNG / JPG)' : 'Drawing File (PDF / image / DXF / DWG)'} required error={errors.file?.message as string | undefined}>
-          <Input type="file" accept={accept} {...register('file', { required: 'Choose the drawing file' })} className="h-8 text-sm" />
-          <ViewChosenFile file={watch('file')?.[0]} onView={setViewing} />
-        </FormField>
+        {!ballooned && (
+          <FormField label={kind === 'FINISH' ? 'Drawing File (PDF / PNG / JPG)' : 'Drawing File (PDF / image / DXF / DWG)'} required error={errors.file?.message as string | undefined}>
+            <Input type="file" accept={accept} {...register('file', { required: ballooned ? false : 'Choose the drawing file' })} className="h-8 text-sm" />
+            <ViewChosenFile file={watch('file')?.[0]} onView={setViewing} />
+          </FormField>
+        )}
       </div>
       <FormField label="3D model of this revision (optional)" hint="STEP, IGES, STL, Parasolid, SolidWorks… — kept with this revision">
         <Input type="file" accept={MODEL_3D_ACCEPT} {...register('model')} className="h-8 text-sm" />
@@ -268,9 +302,9 @@ export function UploadForm({ itemId, drawingId, newDrawing, title, defaultRevisi
       <FileViewer source={viewing ? { name: viewing.name, file: viewing } : null} onClose={() => setViewing(null)} />
       <div className="flex gap-2 justify-end">
         {onCancel && <Button variant="outline" size="sm" onClick={() => { onCancel(); reset() }}>Cancel</Button>}
-        <Button size="sm" onClick={handleSubmit(d => mutation.mutate(d))} disabled={mutation.isPending}>
+        <Button size="sm" onClick={handleSubmit(d => mutation.mutate({ ...d, balloonedRevId: ballooned?.revId ?? null }))} disabled={mutation.isPending}>
           <Upload className="h-3.5 w-3.5 mr-1" />
-          {phase === 'uploading' ? 'Uploading…' : kind === 'FINISH' ? 'Upload & Read Drawing' : kind === 'CASTING' ? 'Upload & Read Casting' : 'Upload'}
+          {phase === 'uploading' ? (ballooned ? 'Moving…' : 'Uploading…') : ballooned ? 'Use this drawing' : kind === 'FINISH' ? 'Upload & Read Drawing' : kind === 'CASTING' ? 'Upload & Read Casting' : 'Upload'}
         </Button>
       </div>
     </div>

@@ -10,7 +10,7 @@ import {
   listNcProgramsQuery, ncProgramIdParams, ncVersionParams, uploadNcProgramSchema,
   listPpapQuery, ppapIdParams, createPpapSchema, updatePpapSchema,
   dimIdParams, createDimensionSchema, updateDimensionSchema,
-  opIdParams, jobIdParams, itemIdParams, confirmPlanSchema, generateNcSchema, saveNcSchema, createItemFromDrawingSchema, setVariantSchema, defaultToleranceSchema,
+  opIdParams, jobIdParams, itemIdParams, confirmPlanSchema, generateNcSchema, saveNcSchema, createItemFromDrawingSchema, createItemFromBalloonedSchema, adoptBalloonedSchema, setVariantSchema, defaultToleranceSchema,
   verifyDimensionsSchema, assignDimensionsSchema, unverifyDimensionsSchema, importDimensionsSchema, applyDrawingFieldsSchema, dimensionTemplateQuery,
   dimensionBatchSchema, copyDimensionsSchema,
   generateSetupPlanSchema, approveSetupPlanSchema, fillPlaceholderSchema, recordSimulationSchema, dncProgramNoSchema,
@@ -72,6 +72,8 @@ router.post('/drawings/read-casting', ...ai, ...uploadFile, validate({ body: emp
 router.post('/drawings/revisions/:revId/read-casting', ...ai, validate({ params: revisionIdParams, body: emptyBody }), extraction.readCastingRevision)
 router.post('/drawings/revisions/:revId/model', edit, ...uploadFile, validate({ params: revisionIdParams, body: emptyBody }), drawing.uploadModel)
 router.put('/drawings/revisions/:revId/casting', edit, validate({ params: revisionIdParams, body: revisionCastingSchema }), drawing.setRevisionCasting)
+router.post('/items-from-ballooned', edit, requirePermission('ballooning.view'), validate({ body: createItemFromBalloonedSchema }), extraction.createItemFromBallooned)
+router.post('/drawings/adopt-ballooned', edit, requirePermission('ballooning.view'), validate({ body: adoptBalloonedSchema }), extraction.adoptBallooned)
 router.post('/items-from-drawing', edit, validate({ body: createItemFromDrawingSchema }), extraction.createItemFromDrawing)
 
 // Extraction for an existing revision (re-runs; manually added dimensions are kept)

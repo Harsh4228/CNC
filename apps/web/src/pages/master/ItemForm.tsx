@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { FileUp, Sparkles, AlertTriangle, X, Star } from 'lucide-react'
+import { CircleDot, FileUp, Sparkles, AlertTriangle, X, Star } from 'lucide-react'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
 import { FormPage } from '@/components/shared/FormPage'
 import { FormSection } from './ui/FormSection'
@@ -14,10 +14,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
-import { masterApi, engineeringApi, runAiJob, type ModelGeometry } from '@/lib/api'
+import { masterApi, engineeringApi, ballooningApi, runAiJob, type ModelGeometry } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { ItemExtraFields, DuplicateItemWarning, extraPayload } from './ItemExtraFields'
 import { MODEL_3D_ACCEPT, DRAWING_ACCEPT } from '@/components/shared/UploadDrawingDialog'
+import { BalloonedChip, BalloonedDrawingPicker, useCanUseBallooned, type BalloonedPick } from '@/components/shared/BalloonedDrawingPicker'
 import type { CastingReading } from '@/types'
 import { findRawMaterial } from '@/lib/materialMatch'
 import { apiMessage } from '@/lib/errors'
@@ -73,6 +74,10 @@ export default function ItemForm() {
   // Drawing-first item creation
   const [drawingFile, setDrawingFile] = useState<File | null>(null)
   const [analysis, setAnalysis] = useState<DrawingAnalysis | null>(null)
+  // A drawing from the Ballooning module used instead of a file: its file, dimensions and balloons come over as they are
+  const canBallooned = useCanUseBallooned()
+  const [ballooned, setBallooned] = useState<BalloonedPick | null>(null)
+  const [picking, setPicking] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [size, setSize] = useState('')
   // Read the drawing as soon as it is chosen — the person can switch that off; remembered
@@ -220,6 +225,28 @@ export default function ItemForm() {
     return `Drawing ${hit.drawingNo} already belongs to ${owner ? `${owner} ${hit.item?.name ?? hit.itemName ?? ''}`.trim() : 'another item'}. Give this drawing its own number (for example ${hit.drawingNo}-B), or add the file as a new revision on that item.`
   }
 
+  /** The ballooned drawing chosen: the form starts with what its title block says (only fields not typed yet) */
+  const pickBallooned = async (d: BalloonedPick) => {
+    setBallooned(d)
+    setSize('')
+    const fill = (field: keyof FormData, value: string | null | undefined) => {
+      if (value && !getValues(field)) setValue(field, value, { shouldValidate: true })
+    }
+    fill('drawingNo', d.drawingNo)
+    fill('name', d.title)
+    if (!getValues('revision')) setValue('revision', d.revision || 'A')
+    try {
+      const { reading } = await ballooningApi.open(d.revId)
+      if (!reading) return
+      fill('name', reading.title)
+      fill('materialSpec', reading.material)
+      matchMaterial(reading.material)
+      fill('description', reading.description)
+      fill('category', reading.partType === 'OTHER' ? null : reading.partType)
+      matchCustomer([reading.company])
+    } catch { /* the drawing is still used; the fields are filled by hand */ }
+  }
+
   const mutation = useMutation({
     mutationFn: async (d: FormData) => {
       // Checked before anything is saved: a taken number would leave an item without its drawing
@@ -231,6 +258,9 @@ export default function ItemForm() {
       // The shown automatic code is not "typed": the server numbers it (normally the same number)
       rest.code = rest.code?.trim() && rest.code.trim() !== autoCode ? rest.code.trim() : undefined
       const item = { ...rest, ...extraPayload({ customerPartNo, stockShape, stockSizeMm, stockWidthMm, stockLengthMm, stockWeightKg, weightKg, rawMaterialId, handlingCharge, hsnCode, startFrom, boughtPricePerPiece }) }
+      if (ballooned) {
+        return engineeringApi.createItemFromBallooned({ item, revisionId: ballooned.revId, drawingNo: drawingNo?.trim() || null, revision: revision?.trim() || null })
+      }
       if (analysis) {
         return engineeringApi.createItemFromDrawing({
           item,
@@ -253,7 +283,11 @@ export default function ItemForm() {
       // Drawing not read by AI: it is still the item's primary drawing (dimensions are then entered by hand)
       const revisionId = !analysis && drawingFile && created?.id ? await attachDrawing(created.id, created.code) : res?.revisionId
       if (created?.id) await attachFiles(created.id, revisionId, created.code)
-      if (analysis && res?.item?.id) {
+      if (ballooned && res?.item?.id) {
+        qc.invalidateQueries({ queryKey: ['ballooning-list'] })
+        toast({ title: 'Item created from the ballooned drawing', description: 'Its dimensions and balloons are on the item. Check them, then plan the process.' })
+        navigate(`/master/items/${res.item.id}?tab=dimensions`)
+      } else if (analysis && res?.item?.id) {
         toast({ title: 'Item created from drawing', description: 'Check the dimensions, then plan the process.' })
         navigate(`/master/items/${res.item.id}?tab=dimensions`)
       } else if (drawingFile && revisionId && created?.id) {
@@ -448,10 +482,10 @@ export default function ItemForm() {
             </FormField>
             <FormField label="Drawing no." hint="Carried to its drawing when you upload one" error={errors.drawingNo?.message}><Input {...register('drawingNo')} placeholder="Drawing number" /></FormField>
             {customerField}
-            {drawingFile
+            {(drawingFile || ballooned)
               ? <FormField label="Drawing Revision" error={errors.revision?.message}><Input {...register('revision')} placeholder="A" /></FormField>
               : <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
-            {drawingFile && <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
+            {(drawingFile || ballooned) && <FormField label="Material Spec" error={errors.materialSpec?.message}><Input {...register('materialSpec')} placeholder="EN8 / SS304 etc." /></FormField>}
             <FormField label="Unit" error={errors.unit?.message}>
               <Select value={watch('unit') || 'PCS'} onValueChange={(v) => setValue('unit', v, { shouldDirty: true })}>
                 <SelectTrigger aria-label="Unit"><SelectValue /></SelectTrigger>
@@ -492,7 +526,8 @@ export default function ItemForm() {
               </div>
 
               {drawingFile && <p className="text-sm font-medium">{drawingFile.name}</p>}
-              {aiReady && !drawingFile && (
+              {ballooned && <BalloonedChip drawing={ballooned} onRemove={() => setBallooned(null)} />}
+              {aiReady && !drawingFile && !ballooned && (
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={autoRead} onChange={e => onToggleAutoRead(e.target.checked)} />
                   Read its dimensions with AI as soon as I choose it
@@ -505,7 +540,13 @@ export default function ItemForm() {
               )}
               {analysis && analyzeMutation.isPending && <AiProgress label={`Reading the ${sourcesText}…`} elapsedSec={elapsed} />}
 
-              {!drawingFile && (
+              {!drawingFile && !ballooned && canBallooned && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setPicking(true)}>
+                  <CircleDot className="mr-1.5 h-4 w-4 text-red-600" />Use a ballooned drawing — already read and ballooned, nothing to upload
+                </Button>
+              )}
+              <BalloonedDrawingPicker open={picking} onOpenChange={setPicking} onPick={d => { void pickBallooned(d) }} />
+              {!drawingFile && !ballooned && (
                 <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md bg-muted/40 py-4 text-sm text-muted-foreground hover:bg-muted/70">
                   <FileUp className="h-4 w-4" /> Choose drawing file…
                   <input type="file" className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp"

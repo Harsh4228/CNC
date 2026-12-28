@@ -63,6 +63,12 @@ export const engineeringApi = {
     fd.append('file', file)
     return api.post('/engineering/drawings/read-model', fd, AI_UPLOAD).then((r) => r.data as ModelGeometry)
   },
+  /** A new item that takes over a drawing from the Ballooning module */
+  createItemFromBallooned: (data: unknown) =>
+    api.post('/engineering/items-from-ballooned', data, NO_RETRY).then((r) => r.data),
+  /** An existing item takes over a ballooned drawing: a new revision of its drawing (drawingId), else a drawing of its own */
+  adoptBallooned: (data: { revisionId: string; itemId: string; drawingId?: string; revision?: string; changeNotes?: string }) =>
+    api.post('/engineering/drawings/adopt-ballooned', data, NO_RETRY).then((r) => r.data as { drawingId: string; revisionId: string; drawingNo: string; revision: string }),
   createItemFromDrawing: (data: unknown) =>
     api.post('/engineering/items-from-drawing', data, NO_RETRY).then((r) => r.data),
   /** Casting / forging drawing → weight, material, number / revision, size, heat treatment, tests (AI job) */

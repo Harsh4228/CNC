@@ -249,6 +249,25 @@ export const createItemFromDrawingSchema = z.object({
   runId: z.string().uuid().nullable().optional(),
 })
 
+/** A new item that takes over a ballooned drawing (Ballooning module): the item's fields, and the ballooned revision */
+export const createItemFromBalloonedSchema = z.object({
+  item: createItemSchema.omit({ drawingIds: true, primaryDrawingId: true }),
+  revisionId: uuid,
+  drawingNo: optText(100).optional(),
+  revision: optText(20).optional(),
+})
+
+/** An existing item takes over a ballooned drawing: as a new revision of its drawing (drawingId), else as a drawing of its own */
+export const adoptBalloonedSchema = z.object({
+  revisionId: uuid,
+  itemId: uuid,
+  drawingId: uuid.optional(),
+  revision: optText(20).optional(),
+  changeNotes: optText(5000).optional(),
+}).superRefine((d, ctx) => {
+  if (d.drawingId && !d.revision) ctx.addIssue({ code: 'custom', path: ['revision'], message: 'Enter the revision' })
+})
+
 export const setVariantSchema = z.object({ size: reqText(50) })
 
 // '±0.5', '+0.2/-0.1', '-0.5' — parsed like a printed tolerance; blank clears it
