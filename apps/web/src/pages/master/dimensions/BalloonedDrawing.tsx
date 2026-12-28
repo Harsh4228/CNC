@@ -64,6 +64,9 @@ async function ballooned(blob: Blob, dims: Dim[], page: number): Promise<Blob> {
 export interface PlaceFlag { page: number; x: number | null; y: number | null }
 const FLAG_COLOR = '#ea580c'
 
+/** Pixels the mouse must travel with the button down before it counts as dragging */
+const DRAG_PX = 6
+
 export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, locate, onSelect, onMove, onMoveMark, onSizeMark, onAdd, onAuto, onRenumber, busy, fileName, tall, wheelZoom, startHidden, fileUrl, onOpenBeside, besideOpen, canRenumber, flags, onAcceptFlag, onDismissFlag }: {
   /** Balloons that look wrong (by dimension id): drawn in another colour; click one to move it to the suggested place */
   flags?: Record<string, PlaceFlag>; onAcceptFlag?: (id: string) => void; onDismissFlag?: (id: string) => void
@@ -108,6 +111,10 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
   const [drag, setDrag] = useState<{ id: string; spot: Spot; mark?: boolean } | null>(null)
   /** Where on the mark it was taken hold of, so it does not jump to the mouse */
   const grab = useRef<Spot>({ x: 0, y: 0 })
+  /** Where the mouse went down on a balloon or a mark: a click shakes a few pixels, and that is not a move */
+  const pressed = useRef<{ x: number; y: number } | null>(null)
+  const pressAt = (e: React.PointerEvent) => { pressed.current = { x: e.clientX, y: e.clientY } }
+  const dragging = (e: React.PointerEvent) => !!pressed.current && Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > DRAG_PX
   /** A dimension without a balloon, waiting for a click on the drawing */
   const [placing, setPlacing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -390,13 +397,14 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                     const from = spotOf(target, 'anchor')!
                     const at = spotAt(e)
                     grab.current = { x: at.x - from.x, y: at.y - from.y }
+                    pressAt(e)
                     // Not the start of dragging the drawing itself
                     e.stopPropagation()
                     pan.current = null
                     e.currentTarget.setPointerCapture(e.pointerId)
                   }}
                   onPointerMove={e => {
-                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+                    if (!e.currentTarget.hasPointerCapture(e.pointerId) || !dragging(e)) return
                     const at = spotAt(e)
                     setDrag({ id: target.id, mark: true, spot: { x: at.x - grab.current.x, y: at.y - grab.current.y } })
                   }}
@@ -406,7 +414,8 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                     // Where the mouse was let go: the last move may not be on the screen yet
                     const at = spotAt(e)
                     const to = { x: Math.min(1, Math.max(0, at.x - grab.current.x)), y: Math.min(1, Math.max(0, at.y - grab.current.y)) }
-                    if (drag?.mark && from && circle) onMoveMark?.(target.id, { anchorX: to.x, anchorY: to.y, ...movedWith(circle, from, to) })
+                    if (drag?.mark && from && circle && dragging(e)) onMoveMark?.(target.id, { anchorX: to.x, anchorY: to.y, ...movedWith(circle, from, to) })
+                    pressed.current = null
                     setDrag(null)
                   }}>
                   {onSizeMark && editing && !placing && !adding && !relocating && (
@@ -443,9 +452,10 @@ export function BalloonedDrawing({ pageKey, loadPage, dims, editing, selected, l
                     }}
                     className={`absolute flex -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full border-solid font-bold leading-none ${on ? 'z-10 scale-125 ring-2 ring-amber-400' : ''} ${placing || adding || relocating ? 'pointer-events-none' : editing ? 'cursor-move' : 'cursor-pointer'}`}
                     onClick={e => { e.stopPropagation(); onSelect(d.id) }}
-                    onPointerDown={e => { if (editing && !placing && !adding) { e.currentTarget.setPointerCapture(e.pointerId) } }}
-                    onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDrag({ id: d.id, spot: spotAt(e) }) }}
-                    onPointerUp={e => { if (drag?.id === d.id && e.currentTarget.hasPointerCapture(e.pointerId)) void move(d.id, spotAt(e)) }}>
+                    onPointerDown={e => { if (editing && !placing && !adding) { pressAt(e); e.currentTarget.setPointerCapture(e.pointerId) } }}
+                    onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId) && dragging(e)) setDrag({ id: d.id, spot: spotAt(e) }) }}
+                    // Only a real drag moves it; a click (even with a shaky hand) just picks it
+                    onPointerUp={e => { const was = dragging(e); pressed.current = null; if (was && drag?.id === d.id && e.currentTarget.hasPointerCapture(e.pointerId)) void move(d.id, spotAt(e)); else setDrag(null) }}>
                     {d.balloonNo}
                   </button>
                   {flag && on && (
