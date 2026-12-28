@@ -8,7 +8,12 @@ export const qualityApi = {
   // ── Quality Desk: Stock Check (items, lots) and Production Check (batches, pieces by setup) ──
   deskItems: (search?: string) => api.get('/quality/desk/stock/items', { params: { search: search || undefined } }).then((r) => r.data),
   deskLots: (itemId: string) => api.get(`/quality/desk/stock/items/${itemId}/lots`).then((r) => r.data),
-  deskRejectFromLot: (lotId: string, data: { qty: number; reason: string }) => api.post(`/quality/desk/stock/lots/${lotId}/reject`, data).then((r) => r.data),
+  deskLotSheet: (lotId: string) => api.get(`/quality/desk/stock/lots/${lotId}/sheet`).then((r) => r.data),
+  deskLotPiece: (pieceId: string) => api.get(`/quality/desk/stock/pieces/${pieceId}`).then((r) => r.data),
+  deskLotColumn: (lotId: string, dimensionId: string) => api.get(`/quality/desk/stock/lots/${lotId}/column`, { params: { dimensionId } }).then((r) => r.data),
+  deskLotReadings: (data: unknown) => api.post('/quality/desk/stock/readings', data).then((r) => r.data),
+  deskRejectPieces: (data: { pieceIds: string[]; reason: string }) => api.post('/quality/desk/stock/pieces/reject', data).then((r) => r.data),
+  deskRestorePieces: (data: { pieceIds: string[]; reason: string }) => api.post('/quality/desk/stock/pieces/restore', data).then((r) => r.data),
   deskHoldLot: (lotId: string, reason: string) => api.post(`/quality/desk/stock/lots/${lotId}/hold`, { reason }).then((r) => r.data),
   deskReleaseLot: (lotId: string) => api.post(`/quality/desk/stock/lots/${lotId}/release`, {}).then((r) => r.data),
   deskBatches: (params: Record<string, unknown>) => api.get('/quality/desk/production/batches', { params }).then((r) => r.data),

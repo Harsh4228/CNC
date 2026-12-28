@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { AlertTriangle, ArrowLeft, ChevronDown, Pencil } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckSquare, ChevronDown, LayoutGrid, Pencil, Table2 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { FormField } from '@/components/shared/FormField'
@@ -17,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SetupDialog } from '@/components/quality/desk/SetupDialog'
 import { ChangeDialog } from '@/components/quality/desk/ChangeDialog'
 import { ColumnReadingsDialog } from '@/components/quality/desk/ColumnReadingsDialog'
-import { ACTION, type BatchRow, type DeskAction, type DeskPiece, type Grid, type Setup } from '@/components/quality/desk/types'
+import { SetupBoxes } from '@/components/quality/desk/SetupBoxes'
+import { ACTION, PIECE_FILTERS, pieceIs, type BatchRow, type DeskAction, type DeskPiece, type Grid, type Setup } from '@/components/quality/desk/types'
 import { qualityApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -129,6 +130,10 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
   const [cell, setCell] = useState<{ piece: DeskPiece; setup: Setup } | null>(null)
   const [change, setChange] = useState<DeskAction | null>(null)
   const [column, setColumn] = useState(false)
+  const [view, setView] = useState<'boxes' | 'table'>('boxes')
+  const [filter, setFilter] = useState('all')
+  const [selecting, setSelecting] = useState(false)
+  const [boxSel, setBoxSel] = useState<{ setupId: string; ids: Set<string> } | null>(null)
 
   const { data: grid, isLoading, error, refetch } = useQuery<Grid>({ queryKey: ['desk-grid', lotId], queryFn: () => qualityApi.deskGrid(lotId) })
   const refresh = () => {
@@ -142,8 +147,30 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
     return { all: p.length, working: n('IN_PROCESS'), ok: n('OK'), rework: n('REWORK'), rejected: p.filter((x) => ['REJECTED', 'SCRAPPED'].includes(x.status)).length }
   }, [grid])
 
-  const target = grid?.setups.find((s) => s.id === targetId) ?? null
   const mayChange = mayEdit && !!grid?.canChange
+  // In the box view the pieces ticked under one setup are changed at that setup; in the table, the ticked rows at the picked setup
+  const boxPieces = (grid?.pieces ?? []).filter((p) => boxSel?.ids.has(p.id))
+  const target = (view === 'boxes' ? grid?.setups.find((s) => s.id === boxSel?.setupId) : grid?.setups.find((s) => s.id === targetId)) ?? null
+  const changing = view === 'boxes' ? boxPieces : picked
+  const shownPieces = useMemo(() => (grid?.pieces ?? []).filter((p) => pieceIs(p, filter)), [grid, filter])
+  const toggleBox = (p: DeskPiece, s: Setup) => setBoxSel((cur) => {
+    if (!cur || cur.setupId !== s.id) return { setupId: s.id, ids: new Set([p.id]) }
+    const ids = new Set(cur.ids); if (ids.has(p.id)) ids.delete(p.id); else ids.add(p.id)
+    return { setupId: s.id, ids }
+  })
+  const stopSelecting = () => { setSelecting(false); setBoxSel(null) }
+  const changeMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" disabled={!changing.length || !target}>Change result<ChevronDown className="ml-1 h-4 w-4" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {(['OK', 'REWORK', 'REJECT', 'MOVE'] as DeskAction[]).map((a) => (
+          <DropdownMenuItem key={a} onClick={() => setChange(a)}>{ACTION[a].label}</DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 
   const columns: ColumnDef<DeskPiece>[] = useMemo(() => {
     const cols: ColumnDef<DeskPiece>[] = [{
@@ -194,7 +221,7 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
     <div className="space-y-5">
       <PageHeader
         title="Production Check"
-        description="Every piece of the batch by setup. Click a piece at a setup to read or correct it; tick pieces to set a result or move them."
+        description="Every piece of the batch, setup by setup, as boxes. Click a piece at a setup to read or correct its dimensions; select pieces to set a result or move them."
         breadcrumbs={[{ label: 'Quality' }, { label: 'Production Check' }]}
       />
       <div className="flex flex-wrap items-center gap-3">
@@ -222,42 +249,78 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
             <StatTile label="Rejected" value={totals.rejected} tone={totals.rejected ? 'danger' : 'neutral'} />
           </div>
 
-          <DataTable
-            tableId="pages-quality-production-check-grid"
-            columns={columns} data={grid.pieces} isLoading={isLoading}
-            error={error ? apiMessage(error) : undefined} onRetry={() => { void refetch() }}
-            emptyMessage="This batch has no pieces yet"
-            enableRowSelection={mayEdit} getRowId={(r) => r.id} onSelectionChange={setPicked}
-            toolbar={mayEdit ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-muted-foreground">{picked.length ? `${picked.length} selected` : 'Tick pieces'}</span>
-                {mayChange && (
-                  <>
-                    <Select value={targetId || 'none'} onValueChange={(v) => setTargetId(v === 'none' ? '' : v)}>
-                      <SelectTrigger className="h-9 w-56"><SelectValue placeholder="At setup…" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">At setup…</SelectItem>
-                        {grid.setups.map((s) => <SelectItem key={s.id} value={s.id}>{s.sequence} · {s.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button size="sm" disabled={!picked.length || !target}>Change result<ChevronDown className="ml-1 h-4 w-4" /></Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        {(['OK', 'REWORK', 'REJECT', 'MOVE'] as DeskAction[]).map((a) => (
-                          <DropdownMenuItem key={a} onClick={() => setChange(a)}>{ACTION[a].label}</DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </>
-                )}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex gap-1" role="group" aria-label="View">
+              <Button size="sm" variant={view === 'boxes' ? 'default' : 'outline'} onClick={() => setView('boxes')}><LayoutGrid className="mr-1 h-4 w-4" />Boxes</Button>
+              <Button size="sm" variant={view === 'table' ? 'default' : 'outline'} onClick={() => { stopSelecting(); setView('table') }}><Table2 className="mr-1 h-4 w-4" />Table</Button>
+            </div>
+            {view === 'boxes' && (
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Show pieces">
+                {PIECE_FILTERS.map((f) => (
+                  <Button key={f.key} size="sm" variant={filter === f.key ? 'default' : 'outline'} onClick={() => setFilter(f.key)}>
+                    {f.label} <span className="ml-1 opacity-70">{grid.pieces.filter((p) => pieceIs(p, f.key)).length}</span>
+                  </Button>
+                ))}
+              </div>
+            )}
+            {view === 'boxes' && mayEdit && (
+              <div className="ml-auto flex flex-wrap items-center gap-2">
                 {grid.canCorrect && grid.dimensions.length > 0 && (
                   <Button size="sm" variant="outline" onClick={() => setColumn(true)}><Pencil className="mr-1 h-3.5 w-3.5" />Correct a reading</Button>
                 )}
+                {mayChange && (
+                  <Button size="sm" variant={selecting ? 'default' : 'outline'} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+                    <CheckSquare className="mr-1 h-4 w-4" />{selecting ? 'Done selecting' : 'Select pieces'}
+                  </Button>
+                )}
               </div>
-            ) : undefined}
-          />
+            )}
+          </div>
+          {view === 'boxes' && selecting && mayChange && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm">
+              <span className="font-medium">{boxPieces.length ? `${boxPieces.length} selected at setup ${target?.sequence} · ${target?.name}` : 'Tick pieces under one setup'}</span>
+              {changeMenu}
+              <Button size="sm" variant="ghost" disabled={!boxPieces.length} onClick={() => setBoxSel(null)}>Clear</Button>
+              <p className="w-full text-xs text-muted-foreground">The result is set at the setup the ticked pieces are under. Ticking a piece under another setup starts a new selection.</p>
+            </div>
+          )}
+          {view === 'boxes' && isLoading && <p className="text-sm text-muted-foreground">Opening the batch...</p>}
+          {view === 'boxes' && error && <p className="text-sm text-destructive">{apiMessage(error)}</p>}
+          {view === 'boxes' && (grid.pieces.length === 0
+            ? <p className="rounded-md border p-4 text-sm text-muted-foreground">This batch has no pieces yet</p>
+            : <SetupBoxes
+              setups={grid.setups} pieces={shownPieces} selecting={selecting && mayChange} selected={boxSel}
+              onOpen={(piece, setup) => setCell({ piece, setup })} onToggle={toggleBox}
+            />)}
+          {view === 'table' && (
+          <DataTable
+              tableId="pages-quality-production-check-grid"
+              columns={columns} data={grid.pieces} isLoading={isLoading}
+              error={error ? apiMessage(error) : undefined} onRetry={() => { void refetch() }}
+              emptyMessage="This batch has no pieces yet"
+              enableRowSelection={mayEdit} getRowId={(r) => r.id} onSelectionChange={setPicked}
+              toolbar={mayEdit ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted-foreground">{picked.length ? `${picked.length} selected` : 'Tick pieces'}</span>
+                  {mayChange && (
+                    <>
+                      <Select value={targetId || 'none'} onValueChange={(v) => setTargetId(v === 'none' ? '' : v)}>
+                        <SelectTrigger className="h-9 w-56"><SelectValue placeholder="At setup…" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">At setup…</SelectItem>
+                          {grid.setups.map((s) => <SelectItem key={s.id} value={s.id}>{s.sequence} · {s.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      {changeMenu}
+                    </>
+                  )}
+                  {grid.canCorrect && grid.dimensions.length > 0 && (
+                    <Button size="sm" variant="outline" onClick={() => setColumn(true)}><Pencil className="mr-1 h-3.5 w-3.5" />Correct a reading</Button>
+                  )}
+                </div>
+              ) : undefined}
+            />
+          )}
         </>
       )}
 
@@ -268,12 +331,12 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
         />
       )}
       {change && target && (
-        <ChangeDialog action={change} pieces={picked} setup={target} onClose={() => setChange(null)} onDone={() => { setChange(null); refresh() }} />
+        <ChangeDialog action={change} pieces={changing} setup={target} onClose={() => setChange(null)} onDone={() => { setChange(null); stopSelecting(); refresh() }} />
       )}
       {column && grid && (
         <ColumnReadingsDialog
-          lotId={lotId} setups={grid.setups} dimensions={grid.dimensions} pieces={picked.length ? picked : grid.pieces}
-          initialSetupId={targetId} onClose={() => setColumn(false)} onDone={() => { setColumn(false); refresh() }}
+          lotId={lotId} setups={grid.setups} dimensions={grid.dimensions} pieces={view === 'boxes' ? (boxPieces.length ? boxPieces : shownPieces) : picked.length ? picked : grid.pieces}
+          initialSetupId={view === 'boxes' ? boxSel?.setupId ?? '' : targetId} onClose={() => setColumn(false)} onDone={() => { setColumn(false); refresh() }}
         />
       )}
     </div>

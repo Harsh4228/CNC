@@ -4,9 +4,10 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/config/database'
 import { users } from '@/db/schema'
 import { success } from '@/utils/response'
-import { stockItems, stockLots, rejectFromLot, holdLot, releaseLot } from '../qcDeskStock'
+import { stockItems, stockLots, holdLot, releaseLot } from '../qcDeskStock'
+import { lotSheet, pieceDetail, lotColumn, writeLotReadings, rejectLotPieces, restoreLotPieces } from '../qcDeskLotPieces'
 import { listBatches, batchGrid, setupReadings, columnReadings, writeReadings, changePieces } from '../qcDeskProduction'
-import type { LotRejectInput, ReadingsInput, ChangeBodyInput } from '../qcDesk.validation'
+import type { LotPiecesInput, LotReadingsInput, ReadingsInput, ChangeBodyInput } from '../qcDesk.validation'
 
 const who = async (req: Request) => {
   const [u] = await db.select({ employeeId: users.employeeId }).from(users).where(eq(users.id, req.user!.userId)).limit(1)
@@ -24,11 +25,39 @@ export const qcDeskController = {
     try { success(res, await stockLots(req.params.itemId)) } catch (err) { next(err) }
   },
 
-  rejectFromLot: async (req: Request, res: Response, next: NextFunction) => {
+  lotSheet: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await lotSheet(req.params.id)) } catch (err) { next(err) }
+  },
+
+  lotPiece: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await pieceDetail(req.params.id)) } catch (err) { next(err) }
+  },
+
+  lotColumn: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await lotColumn(req.params.id, (req.query as { dimensionId: string }).dimensionId)) } catch (err) { next(err) }
+  },
+
+  lotReadings: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const b = req.body as LotRejectInput
-      const r = await rejectFromLot(req.params.id, b.qty, b.reason, req.user!.userId)
-      success(res, r, `${r.qty} piece${r.qty === 1 ? '' : 's'} of ${r.lotNo} rejected: ${r.left} left in the lot`)
+      const b = req.body as LotReadingsInput
+      const r = await writeLotReadings(b.readings, b.reason ?? null, await who(req))
+      success(res, r, r.changed || r.added ? `${r.changed} reading${r.changed === 1 ? '' : 's'} corrected, ${r.added} added` : 'Nothing changed')
+    } catch (err) { next(err) }
+  },
+
+  rejectPieces: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const b = req.body as LotPiecesInput
+      const r = await rejectLotPieces(b.pieceIds, b.reason, await who(req))
+      success(res, r, `${r.count} piece${r.count === 1 ? '' : 's'} of ${r.lotNo} rejected: ${r.left} left in store`)
+    } catch (err) { next(err) }
+  },
+
+  restorePieces: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const b = req.body as LotPiecesInput
+      const r = await restoreLotPieces(b.pieceIds, b.reason, await who(req))
+      success(res, r, `${r.count} piece${r.count === 1 ? '' : 's'} of ${r.lotNo} put back as OK: ${r.available} in store`)
     } catch (err) { next(err) }
   },
 

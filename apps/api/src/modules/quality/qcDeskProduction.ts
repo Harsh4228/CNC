@@ -4,7 +4,7 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  productionLots, productionPieces, pieceOperations, pieceMeasurements, pieceMeasurementEdits, pieceDecisions, workOrders, items,
+  productionLots, productionPieces, pieceOperations, pieceMeasurements, pieceMeasurementEdits, pieceDecisions, workOrders, items, users,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { auditInTx } from '@/modules/auth/audit'
@@ -152,16 +152,23 @@ export const setupReadings = async (pieceId: string, jobCardId: string) => {
     .from(pieceOperations).where(and(eq(pieceOperations.pieceId, pieceId), eq(pieceOperations.jobCardId, jobCardId))).limit(1)
 
   const { dims } = await dimensionsForLot(piece.lotId)
-  const [rows, edits] = await Promise.all([
+  const [rows, edits, decisions] = await Promise.all([
     db.select().from(pieceMeasurements).where(eq(pieceMeasurements.pieceId, pieceId)).orderBy(desc(pieceMeasurements.measuredAt)),
     db.select().from(pieceMeasurementEdits).where(eq(pieceMeasurementEdits.pieceId, pieceId)).orderBy(desc(pieceMeasurementEdits.editedAt)),
+    db.select({
+      decision: pieceDecisions.decision, reason: pieceDecisions.reason, fromId: pieceDecisions.fromJobCardId, toId: pieceDecisions.toJobCardId,
+      ncrNo: pieceDecisions.ncrNo, at: pieceDecisions.decidedAt, by: users.username,
+    }).from(pieceDecisions).leftJoin(users, eq(pieceDecisions.decidedBy, users.id))
+      .where(eq(pieceDecisions.pieceId, pieceId)).orderBy(desc(pieceDecisions.decidedAt)).limit(30),
   ])
+  const nameOf = (id: string | null) => { const r = route.find((x) => x.id === id); return r ? `${r.sequence} · ${r.name ?? r.jcNo}` : null }
   const reading = (dimId: string, stage: 'PROCESS' | 'FINAL') => {
     const r = rows.find((x) => x.dimensionId === dimId && x.stage === stage && x.jobCardId === jobCardId)
     return r ? { measured: num(r.measured), text: r.measuredText, result: r.result, at: r.measuredAt, instrument: r.instrument } : null
   }
   return {
     piece: { id: piece.id, serialNo: piece.serialNo, status: piece.status },
+    history: decisions.map((d) => ({ decision: d.decision, reason: d.reason, from: nameOf(d.fromId), to: nameOf(d.toId), ncrNo: d.ncrNo, at: d.at, by: d.by })),
     setup: { id: setup.id, sequence: setup.sequence, name: setup.name ?? setup.jcNo, status: op?.status ?? 'QUEUED', notes: op?.notes ?? null, rejectReason: op?.rejectReason ?? null },
     dimensions: dims.map((d) => {
       const { lower, upper, nominal } = limitsOf(d)

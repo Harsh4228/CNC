@@ -4,7 +4,7 @@ import { Router } from 'express'
 import { requirePermission } from '@/middleware/rbac'
 import { validate } from '@/middleware/validate'
 import {
-  idParams, itemIdParams, stockItemsQuery, lotRejectBody, lotHoldBody, batchListQuery, setupParams, columnQuery, readingsBody, changeBody,
+  idParams, itemIdParams, stockItemsQuery, lotPiecesBody, lotColumnQuery, lotReadingsBody, lotHoldBody, batchListQuery, setupParams, columnQuery, readingsBody, changeBody,
 } from './qcDesk.validation'
 import { emptyObject } from '@/utils/validation'
 import { qcDeskController as desk } from './controllers/qcDesk.controller'
@@ -18,7 +18,12 @@ const view = requirePermission('quality.view', 'production.view', 'shopfloor.vie
 // Stock Check
 router.get('/desk/stock/items', view, validate({ query: stockItemsQuery }), desk.items)
 router.get('/desk/stock/items/:itemId/lots', view, validate({ params: itemIdParams }), desk.lots)
-router.post('/desk/stock/lots/:id/reject', QA, validate({ params: idParams, body: lotRejectBody }), desk.rejectFromLot)
+router.get('/desk/stock/lots/:id/sheet', view, validate({ params: idParams }), desk.lotSheet)
+router.get('/desk/stock/lots/:id/column', view, validate({ params: idParams, query: lotColumnQuery }), desk.lotColumn)
+router.get('/desk/stock/pieces/:id', view, validate({ params: idParams }), desk.lotPiece)
+router.post('/desk/stock/readings', QA, validate({ body: lotReadingsBody }), desk.lotReadings)
+router.post('/desk/stock/pieces/reject', QA, validate({ body: lotPiecesBody }), desk.rejectPieces)
+router.post('/desk/stock/pieces/restore', QA, validate({ body: lotPiecesBody }), desk.restorePieces)
 router.post('/desk/stock/lots/:id/hold', QA, validate({ params: idParams, body: lotHoldBody }), desk.hold)
 router.post('/desk/stock/lots/:id/release', QA, validate({ params: idParams, body: emptyObject }), desk.release)
 

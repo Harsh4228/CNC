@@ -1,8 +1,11 @@
-import { pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, varchar, timestamp, pgEnum, numeric, text, index, uniqueIndex, integer, jsonb } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 import { items, vendors } from './master.schema'
 import { workOrders } from './production.schema'
 import { lotStatusEnum } from './stores.schema'
+import { paramResultEnum } from './quality.schema'
+import { drawingDimensions } from './engineering.schema'
+import { users } from './auth.schema'
 
 // Items that ARRIVE to be machined (a casting, a blank): bought from a vendor (the shop's own stock) or sent by a
 // customer on their challan (the customer's stock — job work). Materials (bar, inserts, coolant) are a separate master.
@@ -111,6 +114,61 @@ export const itemStockLedger = pgTable('item_stock_ledger', {
 }, (t) => ({
   itemIdx: index('item_stock_ledger_item_idx').on(t.itemId, t.createdAt),
   customerIdx: index('item_stock_ledger_customer_idx').on(t.customerId),
+}))
+
+/**
+ * One piece of an accepted stock lot (Quality → Stock Check), numbered 1…N and made when quality first opens the lot.
+ * It carries quality's view of the piece: OK or REJECTED (with why) and its readings. Where a piece physically is (store
+ * or a batch) is not tracked per piece: the lot's quantities say how many are in store.
+ */
+export const itemLotPieces = pgTable('item_lot_pieces', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  lotId: uuid('lot_id').notNull().references(() => itemLots.id, { onDelete: 'cascade' }),
+  pieceNo: integer('piece_no').notNull(),
+  /** Lot no. + piece no., e.g. IL-26-00012-007 */
+  serialNo: varchar('serial_no', { length: 70 }).notNull().unique(),
+  status: varchar('status', { length: 10 }).notNull().default('OK'),
+  rejectReason: varchar('reject_reason', { length: 300 }),
+  /** Summary of its readings: OK, NG, or null when none */
+  inspectionResult: varchar('inspection_result', { length: 10 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  lotPieceUq: uniqueIndex('item_lot_pieces_lot_piece_uq').on(t.lotId, t.pieceNo),
+}))
+
+/** A reading of one dimension on one stock piece. Changing it keeps the old value in item_lot_piece_events. */
+export const itemLotPieceMeasurements = pgTable('item_lot_piece_measurements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  pieceId: uuid('piece_id').notNull().references(() => itemLotPieces.id, { onDelete: 'cascade' }),
+  dimensionId: uuid('dimension_id').references(() => drawingDimensions.id, { onDelete: 'set null' }),
+  balloonNo: varchar('balloon_no', { length: 10 }),
+  characteristic: varchar('characteristic', { length: 200 }).notNull(),
+  lowerLimit: numeric('lower_limit', { precision: 14, scale: 6 }),
+  upperLimit: numeric('upper_limit', { precision: 14, scale: 6 }),
+  measured: numeric('measured', { precision: 14, scale: 6 }),
+  /** Attribute checks (visual, gauge): OK / NG as written */
+  measuredText: varchar('measured_text', { length: 50 }),
+  result: paramResultEnum('result'),
+  unit: varchar('unit', { length: 20 }),
+  instrument: varchar('instrument', { length: 100 }),
+  measuredBy: uuid('measured_by').references(() => users.id),
+  measuredAt: timestamp('measured_at').notNull().defaultNow(),
+}, (t) => ({
+  pieceDimUq: uniqueIndex('item_lot_piece_measurements_piece_dim_uq').on(t.pieceId, t.dimensionId),
+}))
+
+/** What quality did to a stock piece: REJECT, RESTORE (put back as OK) or READING (a value changed, with old and new). Never edited. */
+export const itemLotPieceEvents = pgTable('item_lot_piece_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  pieceId: uuid('piece_id').notNull().references(() => itemLotPieces.id, { onDelete: 'cascade' }),
+  lotId: uuid('lot_id').notNull().references(() => itemLots.id, { onDelete: 'cascade' }),
+  kind: varchar('kind', { length: 10 }).notNull(),
+  reason: varchar('reason', { length: 300 }),
+  detail: jsonb('detail'),
+  createdBy: uuid('created_by').references(() => users.id),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => ({
+  pieceIdx: index('item_lot_piece_events_piece_idx').on(t.pieceId, t.createdAt),
 }))
 
 export const itemReceiptsRelations = relations(itemReceipts, ({ one, many }) => ({

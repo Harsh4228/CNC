@@ -1,13 +1,9 @@
-// Quality → Stock Check: items with their stock lots, and what quality may do to a lot — reject pieces found bad after the
-// goods were accepted (a casting defect found when machining or testing), hold, release. Stock moves only through the
-// item ledger (immutable rows); the rejected pieces then appear in Dispatch → Rejects & Returns like gate rejects.
-import { and, eq, sql } from 'drizzle-orm'
+// Quality → Stock Check: items with their stock lots, and hold / release of a lot. Rejecting and putting back pieces, and
+// readings, are in qcDeskLotPieces.ts.
+import { eq, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
-import { itemLots, itemReceiptLines, items } from '@/db/schema'
+import { items } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { assertWholeQty } from '@/utils/units'
-import { recordItemMovement } from '@/modules/stores/itemStockLedger'
-import { round3 } from '@/modules/stores/stores.helpers'
 import { holdItemLot, releaseItemLot } from '@/modules/stores/itemLotHold'
 
 const likeOf = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
@@ -69,51 +65,6 @@ export const stockLots = async (itemId: string) => {
       ...l, batches: all.filter((b) => b.stockLotId === l.lotId),
     })),
   }
-}
-
-/**
- * Pieces of a lot found bad after they were accepted. They leave the lot's stock at once and count as rejected on the
- * receipt line, so Dispatch → Rejects & Returns lists them (back on a challan, to the supplier, or kept as scrap).
- * Only what is still in the lot can be rejected here; pieces already issued to a batch are rejected in that batch.
- */
-export const rejectFromLot = async (lotId: string, qty: number, reason: string, userId: string) => {
-  const text = reason.trim()
-  if (!text) throw new AppError('Give the reason: what is wrong with the pieces', 422)
-  return db.transaction(async (tx) => {
-    const [lot] = await tx.select({
-      id: itemLots.id, lotNo: itemLots.lotNo, itemId: itemLots.itemId, ownerType: itemLots.ownerType, customerId: itemLots.customerId,
-      received: itemLots.qtyReceived, available: itemLots.qtyAvailable, status: itemLots.status, unit: items.unit, code: items.code,
-    }).from(itemLots).innerJoin(items, eq(itemLots.itemId, items.id)).where(eq(itemLots.id, lotId)).for('update', { of: itemLots }).limit(1)
-    if (!lot) throw new AppError('Lot not found', 404)
-    assertWholeQty(lot.unit, qty, 'Quantity')
-    const available = Number(lot.available)
-    if (qty > available + 1e-9) {
-      throw new AppError(`Only ${available} of ${lot.lotNo} is still in store. Pieces already given to a batch are rejected in that batch (Production Check).`, 422)
-    }
-    if (qty > Number(lot.received) + 1e-9) {
-      throw new AppError(`${lot.lotNo} was accepted with ${Number(lot.received)}: reject at most that many (stock added later by a count cannot be rejected as bad receipt)`, 422)
-    }
-    const [line] = await tx.select({
-      id: itemReceiptLines.id, accepted: itemReceiptLines.qtyAccepted, rejected: itemReceiptLines.qtyRejected, reason: itemReceiptLines.rejectionReason,
-    }).from(itemReceiptLines).where(and(eq(itemReceiptLines.lotId, lot.id), eq(itemReceiptLines.itemId, lot.itemId))).for('update').limit(1)
-    if (!line) throw new AppError(`${lot.lotNo} has no receipt line to book the rejection on`, 422)
-
-    const left = round3(available - qty)
-    await tx.update(itemLots).set({
-      qtyAvailable: String(left), qtyReceived: String(round3(Number(lot.received) - qty)),
-      status: left === 0 && lot.status !== 'QUARANTINE' ? 'DEPLETED' : lot.status,
-    }).where(eq(itemLots.id, lot.id))
-    const stamp = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-    await tx.update(itemReceiptLines).set({
-      qtyAccepted: String(round3(Number(line.accepted) - qty)), qtyRejected: String(round3(Number(line.rejected) + qty)),
-      rejectionReason: [line.reason, `${qty} found bad later (${stamp}): ${text}`].filter(Boolean).join(' · ').slice(0, 1000),
-    }).where(eq(itemReceiptLines.id, line.id))
-    await recordItemMovement(tx, {
-      itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId, txnType: 'ADJUSTMENT', qty: -qty,
-      referenceType: 'LATE_REJECT', referenceId: line.id, referenceNo: lot.lotNo, notes: `Rejected by quality after receipt: ${text}`, userId,
-    })
-    return { lotNo: lot.lotNo, itemCode: lot.code, qty, left }
-  })
 }
 
 export const holdLot = (lotId: string, reason: string, userId: string) => db.transaction((tx) => holdItemLot(tx, lotId, reason, userId))

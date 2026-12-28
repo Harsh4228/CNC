@@ -126,6 +126,9 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   NORMAL: { label: 'Normal', className: 'bg-blue-100 text-blue-800 border-blue-200' },
 }
 
+/** The colours of a status (for a box or a chip that must match its badge) */
+export const statusTone = (status: string) => statusConfig[status]?.className ?? 'bg-muted text-muted-foreground border-border'
+
 export function StatusBadge({ status, className }: StatusBadgeProps) {
   const config = statusConfig[status] || { label: status, className: 'bg-muted text-muted-foreground' }
   return (

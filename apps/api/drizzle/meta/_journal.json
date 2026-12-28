@@ -1030,6 +1030,13 @@
       "when": 1798457252858,
       "tag": "0146_quality_desk_reading_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1798461362677,
+      "tag": "0147_quality_desk_stock_pieces",
+      "breakpoints": true
     }
   ]
 }

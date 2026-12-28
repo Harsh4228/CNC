@@ -47,3 +47,19 @@ export const toReadingValue = (v: string, d: Pick<Dimension, 'lower' | 'upper'>)
   const attribute = d.lower === null && d.upper === null
   return attribute || !Number.isFinite(Number(v)) ? { measuredText: v.trim().toUpperCase() } : { measured: Number(v) }
 }
+
+export const SETUP_LEGEND = [
+  { tone: 'OK', label: 'Done OK' }, { tone: 'IN_PROCESS', label: 'Working' }, { tone: 'QUEUED', label: 'Waiting' },
+  { tone: 'REWORK', label: 'Rework' }, { tone: 'REJECTED', label: 'Rejected' },
+]
+
+/** The status key of a piece's overall state, for a filter chip count */
+export const pieceIs = (p: DeskPiece, key: string) =>
+  key === 'all' ? true : key === 'working' ? p.status === 'IN_PROCESS' : key === 'ok' ? p.status === 'OK'
+    : key === 'rework' ? p.status === 'REWORK' : key === 'rejected' ? ['REJECTED', 'SCRAPPED'].includes(p.status)
+      : key === 'ng' ? Object.values(p.cells).some((c) => c.opNg + c.qcNg > 0) : true
+
+export const PIECE_FILTERS = [
+  { key: 'all', label: 'All' }, { key: 'working', label: 'Working' }, { key: 'ok', label: 'Finished OK' },
+  { key: 'rework', label: 'Rework' }, { key: 'rejected', label: 'Rejected' }, { key: 'ng', label: 'Out of limits' },
+]

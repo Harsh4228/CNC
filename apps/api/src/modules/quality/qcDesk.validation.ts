@@ -7,10 +7,20 @@ export { idParams }
 
 export const stockItemsQuery = z.object({ search: z.string().trim().max(100).optional() })
 
-/** Pieces found bad after they were accepted: a count (a lot has no serial numbers) and what is wrong */
-export const lotRejectBody = z.object({
-  qty: z.coerce.number().positive('Enter how many pieces are bad'),
+/** Pieces of a stock lot rejected after they were accepted, or put back */
+export const lotPiecesBody = z.object({
+  pieceIds: z.array(uuid).min(1, 'Pick at least one piece').max(2000),
   reason: reqText(300),
+})
+export const lotColumnQuery = z.object({ dimensionId: uuid })
+const lotReading = z.object({
+  pieceId: uuid, dimensionId: uuid,
+  measured: z.coerce.number().finite().nullable().optional(),
+  measuredText: z.string().trim().max(50).nullable().optional(),
+}).refine((r) => (r.measured !== null && r.measured !== undefined) || !!r.measuredText, { message: 'Enter the reading' })
+export const lotReadingsBody = z.object({
+  readings: z.array(lotReading).min(1, 'Enter at least one reading').max(5000),
+  reason: optText(200),
 })
 export const lotHoldBody = z.object({ reason: reqText(500) })
 
@@ -47,6 +57,7 @@ export const changeBody = z.object({
   notes: optText(1000),
 })
 
-export type LotRejectInput = z.infer<typeof lotRejectBody>
+export type LotPiecesInput = z.infer<typeof lotPiecesBody>
+export type LotReadingsInput = z.infer<typeof lotReadingsBody>
 export type ReadingsInput = z.infer<typeof readingsBody>
 export type ChangeBodyInput = z.infer<typeof changeBody>

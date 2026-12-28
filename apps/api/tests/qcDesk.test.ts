@@ -98,3 +98,44 @@ describe('the piece status after the changes', () => {
     expect(derivePieceStatus(early, [{ jobCardId: 'turn', to: 'OK', wasOk: false, wasRejected: true }], 'grind')).toBe('IN_PROCESS')
   })
 })
+
+// ── Stock Check: the pieces of a stock lot ─────────────────────────────────────
+import { serialOf, pieceCountOf, trackBlock, rejectBlock, restoreBlock, settledBlock, summaryOf, LOT_PIECE_LIMIT } from '../src/modules/quality/qcDeskLotRules'
+
+describe('pieces of a stock lot', () => {
+  test('numbered with the lot number', () => {
+    expect(serialOf('IL-26-00012', 7)).toBe('IL-26-00012-007')
+    expect(serialOf('IL-26-00012', 1234)).toBe('IL-26-00012-1234')
+  })
+  test('a lot is made of what is accepted now plus what was rejected from it since', () => {
+    expect(pieceCountOf(48, 2)).toBe(50)
+    expect(pieceCountOf(50, 0)).toBe(50)
+    expect(pieceCountOf(50, -3)).toBe(50)
+  })
+  test('only lots counted in pieces, with at least one piece and not too many', () => {
+    expect(trackBlock('PCS', 50)).toBeNull()
+    expect(trackBlock('nos', 1)).toBeNull()
+    expect(trackBlock('KG', 50)).toContain('KG')
+    expect(trackBlock('PCS', 0)).toContain('no accepted')
+    expect(trackBlock('PCS', LOT_PIECE_LIMIT + 1)).toContain('not shown piece by piece')
+  })
+  test('a piece is rejected once and put back only when it is rejected', () => {
+    expect(rejectBlock('OK')).toBeNull()
+    expect(rejectBlock('REJECTED')).toContain('already rejected')
+    expect(restoreBlock('REJECTED')).toBeNull()
+    expect(restoreBlock('OK')).toContain('not rejected')
+  })
+  test('pieces already sent back or kept as scrap cannot be put back', () => {
+    expect(settledBlock(2, 2)).toBeNull()
+    expect(settledBlock(2, 1)).toBeNull()
+    expect(settledBlock(1, 2)).toContain('Only 1 rejected piece is')
+    expect(settledBlock(0, 1)).toContain('Only 0 rejected pieces are')
+    expect(settledBlock(-1, 1)).toContain('Only 0')
+  })
+  test('the summary of readings: any NG is NG, judged and none NG is OK, nothing judged is none', () => {
+    expect(summaryOf(['OK', 'NG', null])).toBe('NG')
+    expect(summaryOf(['OK', null])).toBe('OK')
+    expect(summaryOf([null])).toBeNull()
+    expect(summaryOf([])).toBeNull()
+  })
+})

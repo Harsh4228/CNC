@@ -56,20 +56,25 @@ export const judge = (measured: number | null, text: string | null, lower: numbe
   return null
 }
 
-/** Dimensions of the lot's item (its primary drawing revision), in balloon order. */
-export const dimensionsForLot = async (lotId: string) => {
-  const [lot] = await db.select({ id: productionLots.id, lotNo: productionLots.lotNo, woId: productionLots.woId, itemId: workOrders.itemId })
-    .from(productionLots).innerJoin(workOrders, eq(productionLots.woId, workOrders.id))
-    .where(eq(productionLots.id, lotId)).limit(1)
-  if (!lot) throw new AppError('Lot not found', 404)
-  const rev = await findPrimaryRevision(db, lot.itemId)
+/** Dimensions of an item (its primary drawing revision), in balloon order. */
+export const dimensionsForItem = async (itemId: string) => {
+  const rev = await findPrimaryRevision(db, itemId)
   const dims = rev ? await db.select().from(drawingDimensions).where(eq(drawingDimensions.revisionId, rev.id)) : []
   const balloonKey = (b: string | null) => {
     const m = /^(\d+)(.*)$/.exec(b ?? '')
     return m ? Number(m[1]) * 100 + (m[2] ? m[2].charCodeAt(0) : 0) : 1e9
   }
   dims.sort((a, b) => balloonKey(a.balloonNo) - balloonKey(b.balloonNo))
-  return { lot, dims }
+  return dims
+}
+
+/** Dimensions of the lot's item (its primary drawing revision), in balloon order. */
+export const dimensionsForLot = async (lotId: string) => {
+  const [lot] = await db.select({ id: productionLots.id, lotNo: productionLots.lotNo, woId: productionLots.woId, itemId: workOrders.itemId })
+    .from(productionLots).innerJoin(workOrders, eq(productionLots.woId, workOrders.id))
+    .where(eq(productionLots.id, lotId)).limit(1)
+  if (!lot) throw new AppError('Lot not found', 404)
+  return { lot, dims: await dimensionsForItem(lot.itemId) }
 }
 
 const headerOf = (d: Dim) => `${d.balloonNo ? `${d.balloonNo} | ` : ''}${d.dimensionName}`

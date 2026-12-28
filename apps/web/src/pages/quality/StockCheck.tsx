@@ -1,23 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { ArrowLeft, Ban, MoreHorizontal, PauseCircle, PlayCircle } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
-import { Modal } from '@/components/shared/Modal'
-import { FormField } from '@/components/shared/FormField'
 import { StatTile } from '@/components/shared/StatTile'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { formatDate } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
+import { LotScreen } from '@/components/quality/desk/LotScreen'
 
 type ItemRow = { itemId: string; code: string; name: string; unit: string | null; lots: number; inStore: number; onHold: number; accepted: number; rejected: number }
 type Batch = { stockLotId: string; woId: string; status: string; qty: number; lotId: string | null; batchNo: string }
@@ -29,12 +24,11 @@ type LotRow = {
 }
 type LotsData = { item: { id: string; code: string; name: string; unit: string | null }; lots: LotRow[] }
 
-const REASONS = ['Casting defect', 'Blow hole / porosity', 'Crack', 'Wrong size', 'Damaged in handling', 'Other']
 const num = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 }).format(n)
 
 /**
- * Quality → Stock Check. Items with their stock lots. Quality opens an item, picks a lot and rejects the pieces found bad
- * after they were accepted (a casting defect seen on testing): they leave the lot and wait in Dispatch → Rejects & Returns.
+ * Quality → Stock Check. Items with their stock lots. Click an item, then a lot: the lot opens with every piece as a box (see
+ * LotScreen) to measure, reject or put back. The list shows where each lot stands; hold and release are on the lot screen.
  */
 export default function StockCheck() {
   const { can } = usePermissions()
@@ -42,8 +36,7 @@ export default function StockCheck() {
   const [params, setParams] = useSearchParams()
   const itemId = params.get('item') ?? ''
   const qc = useQueryClient()
-  const [rejecting, setRejecting] = useState<LotRow | null>(null)
-  const [holding, setHolding] = useState<LotRow | null>(null)
+  const lotId = params.get('lot') ?? ''
 
   const items = useQuery<ItemRow[]>({ queryKey: ['desk-items'], queryFn: () => qualityApi.deskItems(), enabled: !itemId })
   const lots = useQuery<LotsData>({ queryKey: ['desk-lots', itemId], queryFn: () => qualityApi.deskLots(itemId), enabled: !!itemId })
@@ -51,12 +44,6 @@ export default function StockCheck() {
     void qc.invalidateQueries({ queryKey: ['desk-lots'] }); void qc.invalidateQueries({ queryKey: ['desk-items'] })
     void qc.invalidateQueries({ queryKey: ['rejected-stock'] })
   }
-
-  const release = useMutation({
-    mutationFn: (l: LotRow) => qualityApi.deskReleaseLot(l.lotId),
-    onSuccess: (_d, l) => { toast({ title: `${l.lotNo} released` }); refresh() },
-    onError: (e: unknown) => toast({ title: 'Could not release', description: apiMessage(e), variant: 'destructive' }),
-  })
 
   const itemColumns: ColumnDef<ItemRow>[] = [
     { id: 'item', header: 'Item', accessorFn: (r) => `${r.code} ${r.name}`, cell: ({ row: { original: r } }) => <div className="min-w-0"><p className="font-mono font-medium">{r.code}</p><p className="truncate text-xs text-muted-foreground" title={r.name}>{r.name}</p></div> },
@@ -118,33 +105,17 @@ export default function StockCheck() {
         </div>
         : <span className="text-xs text-muted-foreground">none yet</span>,
     },
-    {
-      id: 'actions', header: '', enableSorting: false,
-      cell: ({ row: { original: r } }) => mayEdit ? (
-        <div className="flex items-center justify-end gap-1">
-          <Button size="sm" variant="outline" disabled={r.available <= 0} onClick={() => setRejecting(r)}><Ban className="mr-1 h-3.5 w-3.5" />Reject pieces</Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" aria-label={`More for ${r.lotNo}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {r.status === 'QUARANTINE'
-                ? <DropdownMenuItem onClick={() => release.mutate(r)}><PlayCircle className="mr-2 h-4 w-4" />Release from hold</DropdownMenuItem>
-                : <DropdownMenuItem disabled={r.status !== 'AVAILABLE'} onClick={() => setHolding(r)}><PauseCircle className="mr-2 h-4 w-4" />Put on hold</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      ) : null,
-    },
   ]
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Stock Check"
-        description="Open an item, pick a lot, and reject the pieces found bad after they were accepted. The stock changes at once."
+        description="Open an item, then a lot: every piece of the lot is a box. Measure it, reject it, or put it back as OK. The stock changes at once."
         breadcrumbs={[{ label: 'Quality' }, { label: 'Stock Check' }]}
       />
 
-      {!itemId && (
+      {!itemId && !lotId && (
         <DataTable
           tableId="pages-quality-stock-check-items"
           columns={itemColumns} data={items.data ?? []} isLoading={items.isLoading}
@@ -154,7 +125,9 @@ export default function StockCheck() {
         />
       )}
 
-      {itemId && (
+      {lotId && <LotScreen lotId={lotId} canEdit={mayEdit} onBack={() => setParams(itemId ? { item: itemId } : {})} onChanged={refresh} />}
+
+      {itemId && !lotId && (
         <>
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="outline" size="sm" onClick={() => setParams({})}><ArrowLeft className="mr-1 h-4 w-4" />All items</Button>
@@ -171,78 +144,10 @@ export default function StockCheck() {
             columns={lotColumns} data={data?.lots ?? []} isLoading={lots.isLoading}
             error={lots.error ? apiMessage(lots.error) : undefined} onRetry={() => { void lots.refetch() }}
             emptyMessage="This item has no lots"
+            onRowClick={(r) => setParams({ item: itemId, lot: r.lotId })}
           />
         </>
       )}
-
-      {rejecting && <RejectDialog lot={rejecting} unit={data?.item.unit ?? null} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); refresh() }} />}
-      {holding && <HoldDialog lot={holding} onClose={() => setHolding(null)} onDone={() => { setHolding(null); refresh() }} />}
     </div>
-  )
-}
-
-function RejectDialog({ lot, unit, onClose, onDone }: { lot: LotRow; unit: string | null; onClose: () => void; onDone: () => void }) {
-  const [qty, setQty] = useState('')
-  const [preset, setPreset] = useState(REASONS[0])
-  const [detail, setDetail] = useState('')
-  const n = Number(qty)
-  const reason = [preset === 'Other' ? '' : preset, detail.trim()].filter(Boolean).join(': ')
-  const valid = Number.isFinite(n) && n > 0 && n <= lot.available && !!reason
-  const save = useMutation({
-    mutationFn: () => qualityApi.deskRejectFromLot(lot.lotId, { qty: n, reason }),
-    onSuccess: () => { toast({ title: `${n} piece${n === 1 ? '' : 's'} of ${lot.lotNo} rejected`, description: `${num(lot.available - n)} left in the lot. See Dispatch → Rejects & Returns.` }); onDone() },
-    onError: (e: unknown) => toast({ title: 'Could not reject', description: apiMessage(e), variant: 'destructive' }),
-  })
-  return (
-    <Modal
-      open onOpenChange={(o) => { if (!o) onClose() }} title={`Reject pieces of ${lot.lotNo}`}
-      footer={<>
-        <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button variant="destructive" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving...' : `Reject ${valid ? n : ''} piece${n === 1 ? '' : 's'}`}</Button>
-      </>}
-    >
-      <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-3">
-          <StatTile label="Accepted" value={num(lot.accepted)} />
-          <StatTile label="In store now" value={num(lot.available)} unit={unit ?? ''} tone="success" />
-          <StatTile label="After this" value={num(Math.max(lot.available - (Number.isFinite(n) ? n : 0), 0))} />
-        </div>
-        <FormField label="How many pieces are bad" required hint={`At most ${num(lot.available)}, the pieces still in store. Pieces already in a batch are rejected in Production Check.`}>
-          <Input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} />
-        </FormField>
-        <FormField label="What is wrong" required>
-          <Select value={preset} onValueChange={setPreset}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
-          </Select>
-        </FormField>
-        <FormField label={preset === 'Other' ? 'Describe it' : 'More detail (optional)'} required={preset === 'Other'}>
-          <Input maxLength={200} placeholder="e.g. found on the first cut, heat no. 24-118" value={detail} onChange={(e) => setDetail(e.target.value)} />
-        </FormField>
-        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">The pieces leave the lot now and are listed in Dispatch → Rejects &amp; Returns, to go back on a challan or be kept as scrap.</p>
-      </div>
-    </Modal>
-  )
-}
-
-function HoldDialog({ lot, onClose, onDone }: { lot: LotRow; onClose: () => void; onDone: () => void }) {
-  const [reason, setReason] = useState('')
-  const save = useMutation({
-    mutationFn: () => qualityApi.deskHoldLot(lot.lotId, reason.trim()),
-    onSuccess: () => { toast({ title: `${lot.lotNo} is on hold` }); onDone() },
-    onError: (e: unknown) => toast({ title: 'Could not put on hold', description: apiMessage(e), variant: 'destructive' }),
-  })
-  return (
-    <Modal
-      open onOpenChange={(o) => { if (!o) onClose() }} title={`Put ${lot.lotNo} on hold`} size="sm"
-      footer={<>
-        <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button disabled={!reason.trim() || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving...' : 'Put on hold'}</Button>
-      </>}
-    >
-      <FormField label="Why" required hint="Nothing is issued from a lot on hold until it is released.">
-        <Input maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </FormField>
-    </Modal>
   )
 }

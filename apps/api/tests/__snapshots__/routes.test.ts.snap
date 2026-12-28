@@ -794,7 +794,12 @@ exports[`routes of every module stay the same 1`] = `
   "quality/qcDesk.routes.ts": [
     "GET /desk/stock/items  handlers=3",
     "GET /desk/stock/items/:itemId/lots  handlers=3",
-    "POST /desk/stock/lots/:id/reject  handlers=3",
+    "GET /desk/stock/lots/:id/sheet  handlers=3",
+    "GET /desk/stock/lots/:id/column  handlers=3",
+    "GET /desk/stock/pieces/:id  handlers=3",
+    "POST /desk/stock/readings  handlers=3",
+    "POST /desk/stock/pieces/reject  handlers=3",
+    "POST /desk/stock/pieces/restore  handlers=3",
     "POST /desk/stock/lots/:id/hold  handlers=3",
     "POST /desk/stock/lots/:id/release  handlers=3",
     "GET /desk/production/batches  handlers=3",
