@@ -31,7 +31,7 @@ CREATE TABLE "stock_counts" (
 ALTER TABLE "items" ADD COLUMN "reorder_level" numeric(12, 3);--> statement-breakpoint
 ALTER TABLE "items" ADD COLUMN "reorder_qty" numeric(12, 3);--> statement-breakpoint
 ALTER TABLE "materials" ADD COLUMN "reorder_level" numeric(12, 3);--> statement-breakpoint
-ALTER TABLE "materials" ADD COLUMN "reorder_qty" numeric(12, 3);--> statement-breakpoint
+ALTER TABLE "materials" ADD COLUMN IF NOT EXISTS "reorder_qty" numeric(12, 3);--> statement-breakpoint
 ALTER TABLE "stock_count_lines" ADD CONSTRAINT "stock_count_lines_count_id_stock_counts_id_fk" FOREIGN KEY ("count_id") REFERENCES "public"."stock_counts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "stock_count_lines" ADD CONSTRAINT "stock_count_lines_counted_by_users_id_fk" FOREIGN KEY ("counted_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "stock_counts" ADD CONSTRAINT "stock_counts_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
