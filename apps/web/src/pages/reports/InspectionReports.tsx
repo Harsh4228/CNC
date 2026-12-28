@@ -1,5 +1,5 @@
 // Reports → Setting approval / In-process inspection / Final inspection: one page per report. Find the batch by
-// lot no., WO no., item or customer part no. on the left; on the right pick blank or filled, the setup and the pieces,
+// batch no., item or customer part no. on the left; on the right pick blank or filled, the setup and the pieces,
 // and print / save as PDF. Laid out like the shop's paper forms (lib/qualityDocs.ts).
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -55,7 +55,7 @@ export default function InspectionReports({ kind }: { kind: ReportKind }) {
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input autoFocus value={text} onChange={(e) => setText(e.target.value)} className="pl-9"
-              placeholder="Lot no., WO no., part code or customer part code" aria-label="Find the batch" />
+              placeholder="Batch no., part code or customer part code" aria-label="Find the batch" />
           </div>
           {isLoading ? <MachineLoader label="Loading batches..." size="sm" /> : isError ? (
             <div className="flex items-center justify-between rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
@@ -72,7 +72,7 @@ export default function InspectionReports({ kind }: { kind: ReportKind }) {
                     <span className="font-mono text-sm font-semibold">{w.woNo}</span>
                     <StatusBadge status={w.status} />
                   </div>
-                  <p className="text-xs text-muted-foreground">{w.lotNo ? <>Lot <b className="font-mono text-foreground">{w.lotNo}</b> · </> : null}{Math.round(Number(w.qty))} pcs</p>
+                  <p className="text-xs text-muted-foreground">{Math.round(Number(w.qty))} pcs</p>
                   <p className="truncate text-sm">{w.item?.name}</p>
                   <ItemRefs item={w.item} />
                 </button>
@@ -130,7 +130,7 @@ function ReportPanel({ kind, wo }: { kind: ReportKind; wo: Wo }) {
     <div className="space-y-4 rounded-xl border bg-card p-4">
       <div>
         <p className="text-lg font-bold">{meta.title}{meta.form && <span className="ml-2 text-xs font-normal text-muted-foreground">{meta.form}</span>}</p>
-        <p className="text-sm text-muted-foreground"><span className="font-mono font-semibold text-foreground">{wo.woNo}</span>{wo.lotNo ? ` · Lot ${wo.lotNo}` : ''} · {qty} pcs · {wo.item?.name}</p>
+        <p className="text-sm text-muted-foreground"><span className="font-mono font-semibold text-foreground">{wo.woNo}</span> · {qty} pcs · {wo.item?.name}</p>
         <ItemRefs item={wo.item} className="mt-0.5" />
       </div>
 

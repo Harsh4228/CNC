@@ -31,7 +31,7 @@ export function PiecePicker({ open, onOpenChange, pieces, lots, selectedId, onCh
   const lotNo = (id: string) => lots.find((l) => l.id === id)?.lotNo ?? ''
 
   const typedPiece = typed ? inLot.find((p) => p.pieceNo === Number(typed)) : undefined
-  const typedProblem = typed && !typedPiece ? `No piece ${typed}${lotId ? ' in this lot' : ''}`
+  const typedProblem = typed && !typedPiece ? `No piece ${typed}${lotId ? ' in this batch' : ''}`
     : typedPiece && !WORKABLE.includes(typedPiece.state) ? `Piece ${typed}: ${STATE_LABEL[typedPiece.state].toLowerCase()}` : ''
 
   const row = (p: JobPiece) => (
@@ -52,7 +52,7 @@ export function PiecePicker({ open, onOpenChange, pieces, lots, selectedId, onCh
       <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
         {lots.length > 1 && (
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setLotId('')} className={cn('rounded-full border px-3 py-1.5 text-sm', !lotId && 'border-primary bg-primary/10 font-semibold')}>All lots</button>
+            <button type="button" onClick={() => setLotId('')} className={cn('rounded-full border px-3 py-1.5 text-sm', !lotId && 'border-primary bg-primary/10 font-semibold')}>All pieces</button>
             {lots.map((l) => (
               <button key={l.id} type="button" onClick={() => setLotId(l.id)}
                 className={cn('rounded-full border px-3 py-1.5 font-mono text-sm', lotId === l.id && 'border-primary bg-primary/10 font-semibold')}>{l.lotNo}</button>

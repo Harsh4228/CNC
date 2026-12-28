@@ -148,7 +148,7 @@ footer { color: var(--muted-fg); font-size: 12px; border-top: 1px solid var(--bo
       <li><a href="#d2"><span class="n">D2</span>Quotation</a></li>
       <li><a href="#d3"><span class="n">D3</span>Sales order</a></li>
       <li><a href="#d4"><span class="n">D4</span>Receive the castings</a></li>
-      <li><a href="#d5"><span class="n">D5</span>Work order</a></li>
+      <li><a href="#d5"><span class="n">D5</span>Batch</a></li>
       <li><a href="#d6"><span class="n">D6</span>Issue material and release</a></li>
       <li><a href="#d7"><span class="n">D7</span>Plan the machines</a></li>
       <li><a href="#d8"><span class="n">D8</span>Operator: sign in on the tablet</a></li>
@@ -390,7 +390,7 @@ footer { color: var(--muted-fg); font-size: 12px; border-top: 1px solid var(--bo
 <div class="part-head" id="part-c">
   <span class="eyebrow">Part C</span>
   <h2>Making a part ready to quote and produce</h2>
-  <p>Every part you make goes through these steps once. An item starts as <b>Draft</b> and becomes <b>Released</b> when its drawing and its routing are both approved. Only a released item can be quoted or put into a work order.</p>
+  <p>Every part you make goes through these steps once. An item starts as <b>Draft</b> and becomes <b>Released</b> when its drawing and its routing are both approved. Only a released item can be quoted or put into a batch.</p>
   <div class="strip"><span class="s">Item DRAFT</span><span class="a">→ drawing approved (C4) + routing approved (C6) →</span><span class="s">Item RELEASED</span></div>
 </div>
 
@@ -419,7 +419,7 @@ footer { color: var(--muted-fg); font-size: 12px; border-top: 1px solid var(--bo
 
 <article class="step" id="c2">
   <div class="step-head"><span class="n">C2</span><h3>Item details: material, weight, tax code</h3><span class="tag sf">Engineering</span></div>
-  <dl class="meta"><dt>Where</dt><dd>Item → <b>Details</b> tab → Edit</dd><dt>Why</dt><dd>Quotes charge material on the full input weight; release of a work order needs to know what the part starts from</dd></dl>
+  <dl class="meta"><dt>Where</dt><dd>Item → <b>Details</b> tab → Edit</dd><dt>Why</dt><dd>Quotes charge material on the full input weight; release of a batch needs to know what the part starts from</dd></dl>
   <div class="tablewrap"><table>
     <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
     <tbody>
@@ -500,7 +500,7 @@ footer { color: var(--muted-fg); font-size: 12px; border-top: 1px solid var(--bo
     <li><b>Simulation</b> (tab 3). Download the program, simulate it in your own software with machine, fixture, clamps, holders and stock. Then record: result PASS / FAIL, software used, machine model used, the report or screenshot (<b>required for PASS</b>), and tick all 8 checks you actually made (posted code, machine model, fixture, holders, no collision, no gouge, within travel, compared with the 3D model). If the company asked for it, another programmer signs.</li>
     <li><b>Sheets &amp; Release</b> (tab 4). Print the setup sheet and tool offset sheet for the setter. Press <b>Send for prove-out</b>.</li>
   </ol>
-  <div class="after"><p class="label">What happens next by itself</p><p>The next work order of this item runs the new program (the operator sees “Prove-out run: dry run, then single block”). When QC approves the first pieces of that run (D10), the program becomes <b>Proven</b>. Engineering then presses <b>Release to shop floor</b> — from then on every work order runs this version. Changing the code after the simulation cancels the PASS.</p></div>
+  <div class="after"><p class="label">What happens next by itself</p><p>The next batch of this item runs the new program (the operator sees “Prove-out run: dry run, then single block”). When QC approves the first pieces of that run (D10), the program becomes <b>Proven</b>. Engineering then presses <b>Release to shop floor</b> — from then on every batch runs this version. Changing the code after the simulation cancels the PASS.</p></div>
 </article>
 
 <!-- ═════════════ PART D ═════════════ -->
@@ -578,34 +578,34 @@ footer { color: var(--muted-fg); font-size: 12px; border-top: 1px solid var(--bo
       <tr><td>Lines: Item · received · rejected (reason) · Heat / Supplier Lot No. · Storage Location</td><td>Each item counted; rejects with a reason. Heat number gives traceability; add the material certificate later under Stock</td><td class="ex">VB-40 · 210 · 0 · H-7781 · Rack C2</td></tr>
     </tbody></table></div>
   <div class="after"><p class="label">After saving</p><p>A <b>lot</b> is created in stock with its own lot number, visible in <span class="menu">Stores → Stock</span>. Every movement from now on is in the ledger.</p></div>
-  <div class="next"><p class="label">Next</p><p><a href="#d5">D5 Work order</a></p></div>
+  <div class="next"><p class="label">Next</p><p><a href="#d5">D5 Batch</a></p></div>
 </article>
 
 <article class="step" id="d5">
-  <div class="step-head"><span class="n">D5</span><h3>Work order</h3><span class="tag sf">Planner</span></div>
-  <dl class="meta"><dt>Where</dt><dd><span class="menu">Production → Work Orders → New</span></dd><dt>Before</dt><dd>Released item (C6), approved routing</dd></dl>
+  <div class="step-head"><span class="n">D5</span><h3>Batch</h3><span class="tag sf">Planner</span></div>
+  <dl class="meta"><dt>Where</dt><dd>From a stock lot: <span class="menu">Production → Batches → New batch</span>. Before the material arrives, or from bar: <span class="menu">Production → Batches → Plan batch</span></dd><dt>Before</dt><dd>Released item (C6), approved routing</dd></dl>
   <div class="tablewrap"><table>
     <thead><tr><th>Field</th><th>What to enter</th><th>Example</th></tr></thead>
     <tbody>
       <tr><td>Against Sales Order · Sales Order line</td><td>Optional. Pick the SO line to fill item, quantity and due date</td><td class="ex">SO-26-0012 · VB-40</td></tr>
       <tr><td>Item / part</td><td>When making for stock</td><td class="ex">—</td></tr>
-      <tr><td>Quantity (pcs)<span class="req">required</span></td><td>Pieces to make (include spares for rejection if you want)</td><td class="ex">100 (first lot)</td></tr>
+      <tr><td>Quantity (pcs)<span class="req">required</span></td><td>Pieces to make (include spares for rejection if you want)</td><td class="ex">100</td></tr>
       <tr><td>Priority</td><td>Low, Normal, High, Urgent — orders the queues</td><td class="ex">Normal</td></tr>
       <tr><td>Start date · Due date<span class="req">required</span></td><td>Planned window</td><td class="ex">15 Dec · 24 Dec</td></tr>
-      <tr><td>Production lot no.</td><td>Unique lot number; leave empty and one is given at release</td><td class="ex">(blank)</td></tr>
-      <tr><td>Operations</td><td>Loaded from the routing; you can remove or add for this order only</td><td class="ex">Op 10–40</td></tr>
+      <tr><td>Batch number</td><td>The one number of the batch, used everywhere. Leave empty and the next one is given: part code – count – quantity</td><td class="ex">VB-40-1-100</td></tr>
+      <tr><td>Operations</td><td>Loaded from the routing; you can remove or add for this batch only</td><td class="ex">Op 10–40</td></tr>
     </tbody></table></div>
-  <div class="after"><p class="label">After saving</p><p>The work order is <b>PLANNED</b>. Nothing is on the shop floor yet.</p></div>
+  <div class="after"><p class="label">After saving</p><p>The batch is <b>PLANNED</b>. Nothing is on the shop floor yet.</p></div>
   <div class="next"><p class="label">Next</p><p><a href="#d6">D6 Issue material and release</a></p></div>
 </article>
 
 <article class="step" id="d6">
-  <div class="step-head"><span class="n">D6</span><h3>Issue material, then release the work order</h3><span class="tag sf">Stores · Planner</span></div>
-  <dl class="meta"><dt>Where</dt><dd>Castings: <span class="menu">Stores → Stock → Items → Issue</span> (pick the lot, the work order, the quantity). Bar: work order → Issued vs made. Then work order → <b>Release</b></dd></dl>
-  <p>Release is refused, with the reason, when: the item or routing is not approved, the bar has no material or weight set, or the material issued is less than the quantity (“Issue the item to WO-26-00001 before releasing it: 0 of 100 issued”).</p>
+  <div class="step-head"><span class="n">D6</span><h3>Issue material, then release the batch</h3><span class="tag sf">Stores · Planner</span></div>
+  <dl class="meta"><dt>Where</dt><dd>Castings: <span class="menu">Stores → Stock → Items → Issue</span> (pick the lot, the batch, the quantity). Bar: batch → Issued vs made. Then batch → <b>Release</b></dd></dl>
+  <p>Release is refused, with the reason, when: the item or routing is not approved, the bar has no material or weight set, or the material issued is less than the quantity (“Issue the item to VB-40-1-100 before releasing it: 0 of 100 issued”).</p>
   <div class="after"><p class="label">When you press Release</p>
     <ul>
-      <li>A <b>production lot</b> is created with numbered pieces — each piece is traceable from casting heat to dispatch.</li>
+      <li>The pieces are numbered from the batch number (VB-40-1-100-001, -002 …) — each piece is traceable from casting heat to dispatch.</li>
       <li>One <b>job card per operation</b>, each with a QR code, and a <b>task</b> per operation for the floor.</li>
       <li>Each job card records which NC program version it runs (a program sent for prove-out runs before the released one).</li>
       <li>Tasks of steps with setting approval start with their <b>trial batch</b> locked open (first 5 pieces), the rest padlocked.</li>

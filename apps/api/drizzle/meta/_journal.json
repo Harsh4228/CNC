@@ -995,6 +995,13 @@
       "when": 1798227408748,
       "tag": "0141_returns_scrap_loss_and_no_check_in",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1798434907103,
+      "tag": "0142_batch_number_is_the_only_number",
+      "breakpoints": true
     }
   ]
 }

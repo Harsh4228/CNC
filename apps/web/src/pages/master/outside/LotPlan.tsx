@@ -53,7 +53,7 @@ export function LotPlan({ woId, onGoToRates }: { woId: string; onGoToRates: (ite
       {/* The lot and what today's plan costs against all in the shop */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border bg-card p-4">
         <div>
-          <p className="text-lg font-bold">{wo.woNo}{wo.lotNo ? <span className="ml-2 text-sm font-normal text-muted-foreground">Lot {wo.lotNo}</span> : null}</p>
+          <p className="text-lg font-bold">{wo.woNo}</p>
           <p className="text-sm text-muted-foreground">{wo.itemCode} · {wo.itemName} · <b className="text-foreground">{wo.qty} pcs</b> · {wo.status.replace('_', ' ').toLowerCase()}</p>
         </div>
         <div className="text-sm"><span className="text-muted-foreground">Setups at a vendor </span><b>{atVendor} of {steps.length}</b></div>

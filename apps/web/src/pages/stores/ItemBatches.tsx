@@ -120,7 +120,7 @@ export default function ItemBatches() {
             )}
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Batch, batch, lot, challan, heat no…" className="pl-9" aria-label="Search batches" />
+              <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Batch, lot, challan, heat no…" className="pl-9" aria-label="Search batches" />
             </div>
             <div className="flex gap-1">
               {(['ALL', 'RUNNING', 'DONE'] as const).map((k) => (
@@ -138,7 +138,7 @@ export default function ItemBatches() {
                     <span className="truncate font-mono text-sm font-semibold">{batchNoOf(b)}</span>
                     <WoStatusBadge status={b.status} />
                   </div>
-                  <p className="text-xs text-muted-foreground">{b.woNo} · {formatDate(b.createdAt)}{b.sourceLots[0] ? ` · from ${b.sourceLots.map((l) => l.lotNo).join(', ')}` : ''}</p>
+                  <p className="text-xs text-muted-foreground">{formatDate(b.createdAt)}{b.sourceLots[0] ? ` · from ${b.sourceLots.map((l) => l.lotNo).join(', ')}` : ''}</p>
                   <div className="mt-1 flex items-center gap-2 text-xs">
                     <span className="font-semibold text-emerald-700">{n(b.qtyOk)} OK</span>
                     {n(b.qtyRejected) > 0 && <span className="font-semibold text-red-600">{n(b.qtyRejected)} rej</span>}
@@ -172,7 +172,7 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
           <WoStatusBadge status={b.status} className="px-3 py-1 text-sm" />
           <CancelBatchButton b={b} blocked={n(fg.moved) > 0 ? 'Pieces are already in finished goods / dispatched' : undefined} />
           <Link to={`/production/work-orders/${b.woId}`} className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-            Batch {b.woNo}<ExternalLink className="h-3.5 w-3.5" />
+            Open batch<ExternalLink className="h-3.5 w-3.5" />
           </Link>
         </div>
         <div className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
@@ -180,7 +180,7 @@ function BatchDetail({ b, unit }: { b: Batch; unit: string }) {
           <p><span className="text-muted-foreground">Order: </span>{b.soId ? <Link to={`/sales/orders/${b.soId}`} className="text-primary hover:underline">{b.soNo}</Link> : 'No sales order'}{b.customerPoNo ? ` · PO ${b.customerPoNo}` : ''}</p>
           <p><span className="text-muted-foreground">Made: </span>{formatDate(b.createdAt)}{b.startedAt ? ` · started ${formatDate(b.startedAt)}` : ''}{b.finishedAt ? ` · finished ${formatDate(b.finishedAt)}` : ''}</p>
           <p><span className="text-muted-foreground">Due: </span>{b.dueDate ? formatDate(b.dueDate) : '—'}</p>
-          {b.batchLots.length > 1 && <p className="sm:col-span-2"><span className="text-muted-foreground">Lots in this batch: </span>{b.batchLots.map((l) => `${l.lotNo} (${l.qty} pcs)`).join(' · ')}</p>}
+          {b.batchLots.length > 1 && <p className="sm:col-span-2"><span className="text-muted-foreground">Piece groups in this batch: </span>{b.batchLots.map((l) => `${l.lotNo} (${l.qty} pcs)`).join(' · ')}</p>}
         </div>
       </div>
 

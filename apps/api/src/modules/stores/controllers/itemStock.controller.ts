@@ -59,7 +59,7 @@ export const issueItemToWo = async (tx: Tx, data: { lotId: string; woId: string;
     if (wo.itemId !== lot.itemId) throw new AppError(`Lot ${lot.lotNo} is a different item from batch ${wo.woNo}`, 422)
     // Customer stock is machined only for that customer
     if (lot.ownerType === 'CUSTOMER' && wo.customerId && wo.customerId !== lot.customerId) {
-      throw new AppError(`Lot ${lot.lotNo} belongs to another customer tha batch ${wo.woNo}`, 422)
+      throw new AppError(`Lot ${lot.lotNo} belongs to another customer than batch ${wo.woNo}`, 422)
     }
     assertWholeQty(lot.unit, data.qty, 'Issue quantity')
     // Never more than the batch needs: every piece handed out must be made, rejected or returned (the batch row is locked, so two issues can't both squeeze through)

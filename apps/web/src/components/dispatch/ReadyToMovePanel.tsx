@@ -66,8 +66,7 @@ export function ReadyToMovePanel() {
                 <span className="ml-2 font-medium">{r.itemCode}</span> <span className="text-muted-foreground">{r.itemName}</span>
               </p>
               <p className="text-xs text-muted-foreground">
-                <Link to={`/production/work-orders/${r.woId}`} className="hover:underline">{r.woNo}</Link>
-                {r.customerName ? ` · ${r.customerName}` : ''}{r.soNo ? ` · ${r.soNo}` : ' · no order'} · done at {r.lastOperation}{r.dueDate ? ` · due ${formatDate(r.dueDate)}` : ''}
+                {r.customerName ? `${r.customerName} · ` : ''}{r.soNo ?? 'no order'} · done at {r.lastOperation}{r.dueDate ? ` · due ${formatDate(r.dueDate)}` : ''}
               </p>
             </div>
             <span className="rounded bg-amber-200/70 px-2 py-0.5 text-base font-bold tabular-nums text-amber-950 dark:bg-amber-900/60 dark:text-amber-100">{r.ready} ready</span>

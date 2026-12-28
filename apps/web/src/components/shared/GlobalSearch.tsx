@@ -113,7 +113,7 @@ export function GlobalSearch() {
                 {!text.trim() && (
                   <div className="space-y-2 px-2 pb-2 pt-1">
                     <p className="text-xs text-muted-foreground">
-                      Type 2 letters or more — items (part / customer part code), drawings, lots, pieces, work / sales / purchase orders, machines, vendors, people and screens.
+                      Type 2 letters or more — items (part / customer part code), drawings, batches, stock lots, pieces, sales / purchase orders, machines, vendors, people and screens.
                     </p>
                     {/* Quick jumps to the screens used most */}
                     <div className="flex flex-wrap gap-1.5">

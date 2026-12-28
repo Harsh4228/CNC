@@ -45,11 +45,11 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
   const create = useMutation({
     mutationFn: () => productionApi.createLot(woId, { qty: Number(qty) }),
     onSuccess: (lot: any) => {
-      toast({ title: `Lot ${lot?.lotNo} created`, description: `Pieces 1 to ${lot?.qty}` })
+      toast({ title: `Batch ${lot?.lotNo}: pieces numbered`, description: `Pieces 1 to ${lot?.qty} are ready` })
       setOpen(false)
       void qc.invalidateQueries({ queryKey: ['wo-lots', woId] })
     },
-    onError: (e) => toast({ title: 'Cannot create the lot', description: errMsg(e), variant: 'destructive' }),
+    onError: (e) => toast({ title: 'Could not number the pieces', description: errMsg(e), variant: 'destructive' }),
   })
   const ops = (analysis?.operations ?? []).filter((o) => !o.external && !o.isExternal)
   const showCost = ops.some((o) => o.ratePerHour !== undefined)
@@ -59,20 +59,20 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
       <Card>
         <CardHeader className="flex-row items-start justify-between space-y-0">
           <div>
-            <CardTitle className="flex items-center gap-2"><Layers className="h-5 w-5" />Batches</CardTitle>
-            <CardDescription>{inLots} of {woQty} pieces are in batches. Each piece has a serial: batch no. + piece no.</CardDescription>
+            <CardTitle className="flex items-center gap-2"><Layers className="h-5 w-5" />Pieces of this batch</CardTitle>
+            <CardDescription>{inLots} of {woQty} pieces are numbered. Each piece has a serial: batch no. + piece no.</CardDescription>
           </div>
           {mayCreate && (
-            <Button size="sm" onClick={() => { setQty(String(woQty - inLots)); setOpen(true) }}><Plus className="mr-1 h-4 w-4" />New lot</Button>
+            <Button size="sm" onClick={() => { setQty(String(woQty - inLots)); setOpen(true) }}><Plus className="mr-1 h-4 w-4" />Number the pieces</Button>
           )}
         </CardHeader>
         <CardContent>
           {lots.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No lots yet — the operator or planner creates one when production starts.</p>
+            <p className="text-sm text-muted-foreground">No numbered pieces yet — they are numbered when production starts.</p>
           ) : (
             <DataTable<NonNullable<typeof lots>[number], unknown> error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="components-production-work-order-lots-analysis-detail-1" data={lots ?? []} columns={[
                 {
-                    id: 'lotNo', header: "Lot", accessorFn: (l) => l?.lotNo, cell: ({ row }) => {
+                    id: 'lotNo', header: "Batch no.", accessorFn: (l) => l?.lotNo, cell: ({ row }) => {
                         const l = row.original;
                         return <div className="py-2 font-mono">{l.lotNo}</div>;
                     }
@@ -190,10 +190,10 @@ export function WorkOrderLotsAnalysis({ woId, woQty, woStatus }: { woId: string;
         </Card>
       )}
 
-      <Modal open={open} onOpenChange={setOpen} title="New production lot" size="sm"
+      <Modal open={open} onOpenChange={setOpen} title="Number the pieces" size="sm"
         footer={<><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button disabled={!Number(qty) || create.isPending} onClick={() => create.mutate()}>Create lot</Button></>}>
-        <FormField label="Number of pieces" hint={`${woQty - inLots} pieces of this batch are not in a lot yet`}>
+          <Button disabled={!Number(qty) || create.isPending} onClick={() => create.mutate()}>Number the pieces</Button></>}>
+        <FormField label="Number of pieces" hint={`${woQty - inLots} pieces of this batch are not numbered yet`}>
           <Input type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
         </FormField>
       </Modal>

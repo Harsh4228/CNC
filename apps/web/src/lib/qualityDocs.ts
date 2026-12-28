@@ -177,7 +177,7 @@ const splitInsert = (tooling: string) => {
 interface Fqa11 {
   header: {
     part: string; date: string; drgNo: string; revNo: string; dieNo: string; material: string; batch: string
-    machine: string; setter: string; setup: string; operator: string; inspector: string; woNo: string
+    machine: string; setter: string; setup: string; operator: string; inspector: string; approvalNo: string
   }
   machines: { tooling: string; insert: string; rpm: string; feed: string; coolant: string; chuck: string; remarks: string }[]
   chars: { balloonNo?: string | null; characteristic: string; specification: string; nominal?: string; upper: string; lower: string; instrument: string; values: Reading[] }[]
@@ -201,7 +201,7 @@ function fqa11(d: Fqa11, ctx: PrintContext) {
     <tr>${field('MACHINE NAME/NO', h.machine, 3)}${field('CYCLE TIME', '', 2)}</tr>
     <tr>${field('SETTER NAME', h.setter, 3)}${field('SET UP', h.setup, 2)}</tr>
     <tr>${field('OPERATOR NAME', h.operator, 3)}${field('FIXTURE NO', '', 2)}</tr>
-    <tr>${field('INSPECTOR NAME', h.inspector, 3)}${field('W.O. NO', h.woNo, 2)}</tr>
+    <tr>${field('INSPECTOR NAME', h.inspector, 3)}${field('APPROVAL NO', h.approvalNo, 2)}</tr>
   </table>
   <table>
     <tr><td colspan="8" class="sec">MACHINE SETTING PARAMETER/PROCESS CHARACTERISTICS</td></tr>
@@ -233,8 +233,8 @@ export function setupApprovalPart(s: InspectionSheet, ctx: PrintContext, blank =
     header: {
       part: [h.partNo || h.itemCode, h.itemName].filter(Boolean).join(' / '), date: blank ? '' : fmtDate(new Date().toISOString()),
       drgNo: h.drawingNo ?? '', revNo: h.drawingRev ?? '', dieNo: h.dieNo ?? '', material: h.material,
-      batch: [h.lotNo, h.woQty].filter((v) => v != null && v !== '').join(' / '), machine: h.machine ?? '', setter: '',
-      setup: h.setupNo ? `${h.setupNo} SET UP — ${h.operation}` : h.operation, operator: blank ? '' : h.operator ?? '', inspector: '', woNo: h.woNo,
+      batch: [h.lotNo ?? h.woNo, h.woQty].filter((v) => v != null && v !== '').join(' / '), machine: h.machine ?? '', setter: '',
+      setup: h.setupNo ? `${h.setupNo} SET UP — ${h.operation}` : h.operation, operator: blank ? '' : h.operator ?? '', inspector: '', approvalNo: '',
     },
     machines: s.machineSettings.map((m) => ({ ...splitInsert(m.tooling), rpm: m.rpm, feed: m.feed, coolant: m.coolantRatio, chuck: m.checkPressure ?? '', remarks: m.remarks })),
     chars: s.characteristics.map((c) => ({ balloonNo: c.balloonNo, characteristic: c.characteristic, specification: c.specification, nominal: c.nominal, upper: lim(c.upper), lower: lim(c.lower), instrument: c.instrument, values: blank ? [] : c.values })),
@@ -253,7 +253,7 @@ export function settingApprovalPart(sa: SettingApprovalDoc | null, template = fa
       part: [sa?.partNo || sa?.itemCode, sa?.itemName].filter(Boolean).join(' / '), date: filled ? fmtDate(sa!.date) : '',
       drgNo: '', revNo: '', dieNo: '', material: sa?.material ?? '', batch: [sa?.lotNo, sa?.heatNo].filter(Boolean).join(' / '),
       machine: filled ? sa!.machineCode || sa!.machineName || '' : '', setter: '', setup: '', operator: filled ? sa!.operatorName ?? '' : '',
-      inspector: filled ? sa!.inspectorName ?? '' : '', woNo: filled ? sa!.approvalNo : '',
+      inspector: filled ? sa!.inspectorName ?? '' : '', approvalNo: filled ? sa!.approvalNo : '',
     },
     machines: (sa?.machineParams ?? []).map((m) => ({ ...splitInsert(m.tooling), rpm: m.rpm ?? '', feed: m.feed ?? '', coolant: m.coolantRatio ?? '', chuck: m.checkPressure ?? '', remarks: m.remarks ?? '' })),
     chars: (sa?.productParams ?? []).map((p) => ({
@@ -351,7 +351,7 @@ export function pieceWisePart(s: InspectionSheet, ctx: PrintContext, blank = fal
 
   const head = `<table>
     <tr>${field('Date', blank ? '' : fmtDate(new Date().toISOString()))}${field('Item Name/No', `${h.itemName} / ${h.partNo || h.itemCode}`, 2)}${field('Customer', h.customer ?? '')}${field('Operation', final ? 'FINAL INSPECTION' : [h.operation, h.machine].filter(Boolean).join(' · '))}</tr>
-    <tr>${field('Batch No/Qty', [h.lotNo, h.woQty].filter((v) => v != null && v !== '').join(' / '))}${field('Part Code', h.itemCode)}<td class="c lb">All dimensions are in mm</td>${field('Drawing No/Rev No', [h.drawingNo, h.drawingRev].filter(Boolean).join(' REV-'))}${final ? field('Material', h.material) : field('Setup', h.setupNo ? `${h.setupNo} SET UP` : '')}</tr>
+    <tr>${field('Batch No/Qty', [h.lotNo ?? h.woNo, h.woQty].filter((v) => v != null && v !== '').join(' / '))}${field('Part Code', h.itemCode)}<td class="c lb">All dimensions are in mm</td>${field('Drawing No/Rev No', [h.drawingNo, h.drawingRev].filter(Boolean).join(' REV-'))}${final ? field('Material', h.material) : field('Setup', h.setupNo ? `${h.setupNo} SET UP` : '')}</tr>
   </table>`
   // A fixed table takes its widths from the first row only, where Upper and Lower are not yet apart: set them per column
   const cols = `<colgroup>${Object.values(WIDTHS).map((p) => `<col style="width:${p}%">`).join('')}<col span="${PER_BLOCK}"></colgroup>`
@@ -389,10 +389,10 @@ export function pieceWisePart(s: InspectionSheet, ctx: PrintContext, blank = fal
 // ── Pack ─────────────────────────────────────────────────────────────────────
 
 /** First page of a batch's pack: what it is and what follows */
-export function coverPart(company: string, wo: { woNo: string; item: string; qty: number; lotNo?: string | null; status?: string }, contents: string[], notes: string[]) {
+export function coverPart(company: string, wo: { woNo: string; item: string; qty: number; status?: string }, contents: string[], notes: string[]) {
   return `<section class="part cover">
   <div class="co">${esc(company)}</div><h1>Batch documentation — ${esc(wo.woNo)}</h1>
-  <div class="grid">${([['Batch', wo.woNo], ['Item', wo.item], ['Quantity', wo.qty], ['Lot no.', wo.lotNo ?? '—'], ['Status', wo.status ?? '—'], ['Printed', formatDateTime(new Date().toISOString())]] as [string, unknown][])
+  <div class="grid">${([['Batch', wo.woNo], ['Item', wo.item], ['Quantity', wo.qty], ['Status', wo.status ?? '—'], ['Printed', formatDateTime(new Date().toISOString())]] as [string, unknown][])
     .map(([l, v]) => `<div><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></div>`).join('')}</div>
   <table><thead><tr><th style="width:40px">#</th><th style="text-align:left">Document</th></tr></thead><tbody>${contents.map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
   ${notes.map((n) => `<p class="warn">⚠ ${esc(n)}</p>`).join('')}</section>`

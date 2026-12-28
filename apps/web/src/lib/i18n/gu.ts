@@ -1,5 +1,5 @@
 // Machine-drafted — must be reviewed by a native speaker before customers see it.
-// Gujarati texts of the operator tablet. Shop words operators use as they are (Job, Setup, QC, OK, PIN, WO, Op)
+// Gujarati texts of the operator tablet. Shop words operators use as they are (Job, Setup, QC, OK, PIN, Op)
 // stay in Latin script; numbers stay Western digits.
 import type { Dictionary } from '../i18n'
 
@@ -105,7 +105,7 @@ export const gu: Dictionary = {
   'home.newWorkTitle': 'નવું કામ',
   'home.cards.one': '{n} જોબ કાર્ડ',
   'home.cards.other': '{n} જોબ કાર્ડ',
-  'home.searchPlaceholder': 'WO, આઇટમ, લોટ શોધો કે સ્કેન કરો…',
+  'home.searchPlaceholder': 'બેચ, આઇટમ, Job શોધો કે સ્કેન કરો…',
   'home.scanQr': 'QR સ્કેન કરો',
   'home.takeWaiting': 'નેટવર્કની રાહ — નેટવર્ક આવશે ત્યારે Job લેવાશે',
   'home.inHouse': 'અંદરનું કામ',
@@ -117,17 +117,17 @@ export const gu: Dictionary = {
   'home.nothingMatches': '"{text}" સાથે કંઈ મળતું નથી',
   'home.noCards': 'હમણાં કોઈ જોબ કાર્ડ નથી',
   'home.noCardsFor': '{machine} માટે હમણાં કોઈ જોબ કાર્ડ નથી',
-  'home.tryAnother': 'બીજો WO, આઇટમ કે લોટ નંબર નાખો.',
+  'home.tryAnother': 'બીજો બેચ કે આઇટમ નંબર નાખો.',
   'home.cardsAppear': 'પ્લાનર જોબ કાર્ડ છોડશે ત્યારે અહીં દેખાશે.',
-  'home.scanTitle': 'Job, આઇટમ કે લોટ સ્કેન કરો',
+  'home.scanTitle': 'Job, આઇટમ કે બેચ સ્કેન કરો',
   'home.takeOnWhich': '{item} · Op {op} લો — કયા મશીન પર?',
   'machinePicker.title': 'કયું મશીન?',
 
-  'task.wo.PLANNED': 'વર્ક ઓર્ડર {wo} હજી છૂટ્યો નથી.',
-  'task.wo.ON_HOLD': 'વર્ક ઓર્ડર {wo} હોલ્ડ પર છે.',
-  'task.wo.CANCELLED': 'વર્ક ઓર્ડર {wo} રદ થયો છે.',
-  'task.wo.CLOSED': 'વર્ક ઓર્ડર {wo} બંધ છે.',
-  'task.wo.COMPLETED': 'વર્ક ઓર્ડર {wo} પૂરો થયો છે.',
+  'task.wo.PLANNED': 'બેચ {wo} હજી છૂટી નથી.',
+  'task.wo.ON_HOLD': 'બેચ {wo} હોલ્ડ પર છે.',
+  'task.wo.CANCELLED': 'બેચ {wo} રદ થઈ છે.',
+  'task.wo.CLOSED': 'બેચ {wo} બંધ છે.',
+  'task.wo.COMPLETED': 'બેચ {wo} પૂરી થઈ છે.',
   'task.settingApproved': 'સેટિંગ OK થયું',
   'task.piecesCanBeOk': 'હવે પીસ OK કરી શકાય છે.',
   'task.cannotApprove': 'OK ન થઈ શક્યું',
@@ -151,7 +151,7 @@ export const gu: Dictionary = {
   'task.cannotStartPieces': 'પીસ ચાલુ ન થયા',
   'task.skippedRecorded': '{n} પહેલેથી નોંધાયેલા — છોડી દીધા',
   'task.ncrRaised': 'NCR {ncr} બન્યો',
-  'task.woComplete': 'વર્ક ઓર્ડર પૂરો',
+  'task.woComplete': 'બેચ પૂરી',
   'task.piecesOk.one': '{n} પીસ OK',
   'task.piecesOk.other': '{n} પીસ OK',
   'task.piecesRejected.one': '{n} પીસ રિજેક્ટ',
@@ -187,7 +187,7 @@ export const gu: Dictionary = {
   'task.moreOptions': 'બીજા વિકલ્પો',
   'task.fullScreen': 'ફુલ સ્ક્રીન',
   'task.job': 'Job',
-  'task.lot': 'Rev {lot}',
+  'task.lot': 'બેચ {lot}',
   'task.myDay': 'મારો દિવસ',
   'task.logPieces': 'એફિશિયન્સી જોવા પીસ નોંધો',
   'task.toGo': '{n} બાકી',

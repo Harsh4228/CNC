@@ -224,7 +224,7 @@ function Board({ board }: { board: WorkOrderBoard }) {
         open={confirm === 'release'}
         onOpenChange={(o) => { if (!o) setConfirm(null) }}
         title={`Release ${wo.woNo}?`}
-        description={`This creates the operations from the item's routing, one lot with all ${qty} pieces (serial numbers) and one task per operation. You can then assign machines, split tasks and plan the machine queues.`}
+        description={`This creates the operations from the item's routing, serial numbers for all ${qty} pieces and one task per operation. You can then assign machines, split tasks and plan the machine queues.`}
         onConfirm={() => act.mutate('release')}
         isLoading={act.isPending}
         confirmLabel="Release"
@@ -282,7 +282,7 @@ function LegacyWorkOrder({ id }: { id: string }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`WO: ${wo?.woNo || ''}`}
+        title={`Batch ${wo?.woNo || ''}`}
         description={wo?.item?.name}
         breadcrumbs={[{ label: 'Production' }, { label: 'Batches', href: '/production/work-orders' },
           ...(wo?.item?.id ? [{ label: wo.item.code ?? wo.item.name ?? 'Item', href: `/production/work-orders/item/${wo.item.id}` }] : []), { label: wo?.woNo || '' }]}
@@ -397,7 +397,7 @@ function LegacyWorkOrder({ id }: { id: string }) {
         description="Are you sure you want to cancel this batch?"
         onConfirm={() => cancelMutation.mutate()}
         isLoading={cancelMutation.isPending}
-        confirmLabel="Cancel WO"
+        confirmLabel="Cancel batch"
       />
     </div>
   )

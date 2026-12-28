@@ -19,7 +19,7 @@ customer · vendor · item · material (own) · machine · operation · employee
 gauge · cost head · scrap type · shift
 
 Not from a picker (they need more than a few fields): sales orders (lines), drawings (file upload), job cards (from
-work orders), customers' materials (come with job work).
+batches), customers' materials (come with job work).
 
 ## Where it is offered
 

@@ -1,7 +1,7 @@
 // Production lots, numbered pieces and the operator's activity timeline.
 //
-//  Lot:   a batch of a batch (e.g. 50 of 100), cut from one raw-material lot / heat → PL-26-00007.
-//  Piece: 1, 2, 3 … inside the lot → serial PL-26-00007-009. The same piece passes every operation (job card).
+//  Lot:   the pieces of a batch (all, or e.g. 50 of 100), cut from one raw-material lot / heat; the first carries the batch's number.
+//  Piece: 1, 2, 3 … inside the lot → serial PI1729-12-20-009. The same piece passes every operation (job card).
 //         A piece may start an operation once it is OK at the previous in-house operation (outsourced steps
 //         are passed through); a rejected piece stops.
 //  Timeline: the operator taps what they are doing — setup, loading, cycle, unloading, inspection… — and only
@@ -16,7 +16,7 @@ import {
   operations, routingOperations, items, machines, employees, type ActivityType,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { nextBatchNumber, partCodeOf } from '@/utils/numberSequence'
+import { batchNumberTaken, nextBatchNumber, partCodeOf } from '@/utils/numberSequence'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { getMachineTypeRates } from '@/modules/master/machineRates'
 import { getCostingSettings } from '@/services/costingSettings'
@@ -66,7 +66,7 @@ export const createLot = async (woId: string, input: CreateLotInput, createdBy: 
 
   return db.transaction(async (tx) => {
     // Checked again with the batch locked: a completion / cancel or another lot that committed meanwhile
-    const [locked] = await tx.select({ qty: workOrders.qty, status: workOrders.status })
+    const [locked] = await tx.select({ woNo: workOrders.woNo, qty: workOrders.qty, status: workOrders.status })
       .from(workOrders).where(eq(workOrders.id, woId)).for('update')
     if (!locked) throw new AppError('Batch not found', 404)
     if (!['RELEASED', 'IN_PROGRESS'].includes(locked.status)) throw new AppError(`Lots can be added to a released batch (this one is ${locked.status})`, 400)
@@ -76,8 +76,9 @@ export const createLot = async (woId: string, input: CreateLotInput, createdBy: 
     if (qty > roomNow && !input.allowExcess) {
       throw new AppError(`The batch is for ${Number(locked.qty)} pcs and ${nowInLots} are already in lots — at most ${Math.max(roomNow, 0)} more`, 422)
     }
-    // Batch number: <customer part code>-<count of that part's batches>-<batch size>
-    const lotNo = await nextBatchNumber(tx, await partCodeOf(tx, wo.itemId), qty)
+    // The batch's first pieces carry its own batch number; pieces added later get the part's next one
+    const lotNo = nowInLots === 0 && !(await batchNumberTaken(tx, locked.woNo, woId)) ? locked.woNo
+      : await nextBatchNumber(tx, await partCodeOf(tx, wo.itemId), qty)
     const [lot] = await tx.insert(productionLots).values({
       lotNo, woId, qty, materialLotId: input.materialLotId ?? null, notes: input.notes ?? null, createdBy,
     }).returning()

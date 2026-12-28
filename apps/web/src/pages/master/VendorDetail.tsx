@@ -524,7 +524,7 @@ function VendorDetailPage() {
                     <span className="font-semibold text-emerald-600">{quotationWonCount}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Active WOs</span>
+                    <span className="text-muted-foreground">Active batches</span>
                     <span className={cn('font-semibold', production.length > 0 ? 'text-blue-600' : '')}>{production.length}</span>
                   </div>
                   <div className="flex justify-between">

@@ -86,7 +86,7 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
       }
     }
     if (!parts.length) throw new Error(notes[0] ?? 'Nothing to print yet')
-    const cover = coverPart(company, { woNo: wo!.woNo, item: `${wo!.item?.code ?? ''} — ${wo!.item?.name ?? ''}`, qty, lotNo: board!.lots?.[0]?.lotNo, status: wo!.status }, contents, notes)
+    const cover = coverPart(company, { woNo: wo!.woNo, item: `${wo!.item?.code ?? ''} — ${wo!.item?.name ?? ''}`, qty, status: wo!.status }, contents, notes)
     return qualityDocument(`${wo!.woNo} — quality documents${tag}`, [cover, ...parts])
   }
 
@@ -122,7 +122,7 @@ export function InspectionSheetDialog({ woId, open, onClose, jobCardId }: {
       open={open}
       onOpenChange={(o) => { if (!o) onClose() }}
       title="Quality reports"
-      description={wo ? `${wo.woNo} · ${wo.item?.code ?? ''} ${wo.item?.name ?? ''} · ${qty} pieces${board?.lots?.[0]?.lotNo ? ` · lot ${board.lots[0].lotNo}` : ''}` : undefined}
+      description={wo ? `${wo.woNo} · ${wo.item?.code ?? ''} ${wo.item?.name ?? ''} · ${qty} pieces` : undefined}
       size="lg"
       footer={<>
         <Button variant="outline" onClick={onClose}>Close</Button>

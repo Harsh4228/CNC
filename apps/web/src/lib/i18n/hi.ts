@@ -1,5 +1,5 @@
 // Machine-drafted — must be reviewed by a native speaker before customers see it.
-// Hindi texts of the operator tablet. Shop words operators use as they are (Job, Setup, QC, OK, PIN, WO, Op)
+// Hindi texts of the operator tablet. Shop words operators use as they are (Job, Setup, QC, OK, PIN, Op)
 // stay in Latin script; numbers stay Western digits.
 import type { Dictionary } from '../i18n'
 
@@ -105,7 +105,7 @@ export const hi: Dictionary = {
   'home.newWorkTitle': 'नया काम',
   'home.cards.one': '{n} जॉब कार्ड',
   'home.cards.other': '{n} जॉब कार्ड',
-  'home.searchPlaceholder': 'WO, आइटम, लॉट खोजें या स्कैन करें…',
+  'home.searchPlaceholder': 'बैच, आइटम, Job खोजें या स्कैन करें…',
   'home.scanQr': 'QR स्कैन करें',
   'home.takeWaiting': 'नेटवर्क का इंतज़ार — नेटवर्क आने पर Job ली जाएगी',
   'home.inHouse': 'अंदर का काम',
@@ -117,17 +117,17 @@ export const hi: Dictionary = {
   'home.nothingMatches': '"{text}" से कुछ नहीं मिलता',
   'home.noCards': 'अभी कोई जॉब कार्ड नहीं',
   'home.noCardsFor': '{machine} के लिए अभी कोई जॉब कार्ड नहीं',
-  'home.tryAnother': 'दूसरा WO, आइटम या लॉट नंबर डालें.',
+  'home.tryAnother': 'दूसरा बैच या आइटम नंबर डालें.',
   'home.cardsAppear': 'प्लानर जॉब कार्ड छोड़ेगा तब यहाँ दिखेंगे.',
-  'home.scanTitle': 'Job, आइटम या लॉट स्कैन करें',
+  'home.scanTitle': 'Job, आइटम या बैच स्कैन करें',
   'home.takeOnWhich': '{item} · Op {op} लें — किस मशीन पर?',
   'machinePicker.title': 'कौन सी मशीन?',
 
-  'task.wo.PLANNED': 'वर्क ऑर्डर {wo} अभी छोड़ा नहीं गया.',
-  'task.wo.ON_HOLD': 'वर्क ऑर्डर {wo} होल्ड पर है.',
-  'task.wo.CANCELLED': 'वर्क ऑर्डर {wo} रद्द है.',
-  'task.wo.CLOSED': 'वर्क ऑर्डर {wo} बंद है.',
-  'task.wo.COMPLETED': 'वर्क ऑर्डर {wo} पूरा हो गया.',
+  'task.wo.PLANNED': 'बैच {wo} अभी छोड़ा नहीं गया.',
+  'task.wo.ON_HOLD': 'बैच {wo} होल्ड पर है.',
+  'task.wo.CANCELLED': 'बैच {wo} रद्द है.',
+  'task.wo.CLOSED': 'बैच {wo} बंद है.',
+  'task.wo.COMPLETED': 'बैच {wo} पूरा हो गया.',
   'task.settingApproved': 'सेटिंग OK हो गई',
   'task.piecesCanBeOk': 'अब पीस OK कर सकते हैं.',
   'task.cannotApprove': 'OK नहीं हो सका',
@@ -151,7 +151,7 @@ export const hi: Dictionary = {
   'task.cannotStartPieces': 'पीस चालू नहीं हुए',
   'task.skippedRecorded': '{n} पहले से दर्ज — छोड़ दिए',
   'task.ncrRaised': 'NCR {ncr} बना',
-  'task.woComplete': 'वर्क ऑर्डर पूरा',
+  'task.woComplete': 'बैच पूरा',
   'task.piecesOk.one': '{n} पीस OK',
   'task.piecesOk.other': '{n} पीस OK',
   'task.piecesRejected.one': '{n} पीस रिजेक्ट',
@@ -187,7 +187,7 @@ export const hi: Dictionary = {
   'task.moreOptions': 'और विकल्प',
   'task.fullScreen': 'फुल स्क्रीन',
   'task.job': 'Job',
-  'task.lot': 'Rev {lot}',
+  'task.lot': 'बैच {lot}',
   'task.myDay': 'मेरा दिन',
   'task.logPieces': 'एफिशिएंसी देखने के लिए पीस दर्ज करें',
   'task.toGo': '{n} बाकी',

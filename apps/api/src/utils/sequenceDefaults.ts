@@ -1,7 +1,6 @@
 // Prefix and zero padding of every document-number sequence (PO-26-00042 …). No database imports here, so the
 // seed (which bypasses the env validator) uses exactly the keys and pads utils/numberSequence.ts uses.
 export const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: number }> = {
-  WORK_ORDER: { prefix: 'WO', padLength: 5 },
   JOB_CARD: { prefix: 'JC', padLength: 5 },
   SALES_ORDER: { prefix: 'SO', padLength: 5 },
   RFQ: { prefix: 'RFQ', padLength: 4 },
@@ -36,3 +35,9 @@ export const DEFAULT_SEQUENCES: Record<string, { prefix: string; padLength: numb
   PRODUCTION_LOT: { prefix: 'PL', padLength: 5 },
   LOT_TASK: { prefix: 'T', padLength: 5 },
 }
+
+/**
+ * Counters that give out no numbers any more. WORK_ORDER (WO-26-00001): a batch is known only by its batch number
+ * (nextBatchNumber). Companies may still have the counter row or a saved format; both are ignored, never shown.
+ */
+export const RETIRED_SEQUENCES = ['WORK_ORDER'] as const

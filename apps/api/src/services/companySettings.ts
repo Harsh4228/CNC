@@ -11,17 +11,18 @@ import { platformDb } from '@/platform/db'
 import { platformSettings } from '@/platform/schema'
 import { maybeTenant } from '@/platform/context'
 import { DEFAULT_SALARY_RULES } from '@/modules/hr/salaryMaths'
+import { RETIRED_SEQUENCES } from '@/utils/sequenceDefaults'
 
 // ── Groups ───────────────────────────────────────────────────────────────────
 
-/** Documents whose numbers a company formats itself (every running document number; the old LOT / PRODUCTION_LOT
- *  series are left out — GRN lots are L-<vendor>-<challan>-001 and batches <part>-<n>-<size> now) */
+/** Documents whose numbers a company formats itself (every running document number; the old LOT / PRODUCTION_LOT /
+ *  WORK_ORDER series are left out — GRN lots are L-<vendor>-<challan>-001 and batches <part>-<n>-<size> now) */
 export const NUMBERED_DOCUMENTS = {
   INVOICE: 'Tax invoice', CREDIT_NOTE: 'Credit note', DEBIT_NOTE: 'Debit note', DISPATCH_NOTE: 'Dispatch note',
   QUOTATION: 'Quotation', SALES_ORDER: 'Sales order', RFQ: 'Sales RFQ', COMPLAINT: 'Customer complaint',
   PURCHASE_ORDER: 'Purchase order', PURCHASE_RFQ: 'Purchase RFQ', GRN: 'Goods receipt', ITEM_RECEIPT: 'Item receipt',
   ITEM_LOT: 'Item lot (item inward)', JOB_WORK_CHALLAN: 'Job-work challan', MATERIAL_RETURN: 'Return to customer (challan)', QUICK_QUOTE: 'Quote item (rough quotation)', CHAT_QUOTE: 'Quote request from chat (CellMate)', CUSTOMER_RETURN: 'Customer return',
-  WORK_ORDER: 'Batch', JOB_CARD: 'Job card', LOT_TASK: 'Task', MATERIAL_REQUEST: 'Material request', MATERIAL_ISSUE: 'Material issue',
+  JOB_CARD: 'Job card', LOT_TASK: 'Task', MATERIAL_REQUEST: 'Material request', MATERIAL_ISSUE: 'Material issue',
   INSPECTION: 'Inspection', SA: 'Setting approval', NCR: 'NCR', CAPA: 'CAPA', MAINTENANCE: 'Maintenance ticket',
   SAFETY_INCIDENT: 'Safety incident', SCRAP_SALE: 'Scrap sale', VENDOR_BILL: 'Vendor bill (our entry number)',
 } as const
@@ -51,7 +52,12 @@ export const docPrefixSchema = z.object({
 })
 export type DocPrefixRules = z.infer<typeof docPrefixSchema>
 
-export const numberingSchema = z.record(z.enum(Object.keys(NUMBERED_DOCUMENTS) as [NumberedDocument, ...NumberedDocument[]]), numberFormat.partial())
+/** A screen opened before an update still sends the formats of retired documents: dropped, so the rest is saved */
+const withoutRetired = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.entries(v).filter(([doc]) => !(RETIRED_SEQUENCES as readonly string[]).includes(doc))) : v)
+
+export const numberingSchema = z.preprocess(withoutRetired,
+  z.record(z.enum(Object.keys(NUMBERED_DOCUMENTS) as [NumberedDocument, ...NumberedDocument[]]), numberFormat.partial()))
 
 export const salaryRulesSchema = z.object({
   pfRatePct: z.number().min(0).max(30),

@@ -71,7 +71,7 @@ export function JobLiveStatus({ jobCardId, woId, machineName, onChanged }: { job
         </div>
 
         {data.lots.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No lot yet — pieces are counted by quantity on this batch.</p>
+          <p className="text-sm text-muted-foreground">The pieces have no numbers yet — they are counted by quantity on this batch.</p>
         ) : data.lots.map((l) => {
           const pieces = data.pieces.filter((p) => p.lotId === l.id)
           const ok = pieces.filter((p) => p.state === 'OK').length

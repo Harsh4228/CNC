@@ -5,7 +5,7 @@ It has **not been applied** to the shared database as part of the merge.
 
 ## The rule
 
-For every operation of a work order that has setting approval switched on, the first **5** pieces (a *trial batch*) are
+For every operation of a batch that has setting approval switched on, the first **5** pieces (a *trial batch*) are
 made first and sent for **setting approval**. The other pieces of that operation stay locked. When quality approves the
 setting, the task opens for all pieces. If it is **rejected, the trial pieces are rejected**: they stop at this
 operation and never move on. The operator corrects the setup and makes the next 5 pieces, which are sent as a new report.
@@ -69,7 +69,7 @@ SQL files separately.
 - A screen for the shop-wide default size (it is a `system_configs` row for now).
 - Entering the measurements of each trial piece from the tablet (the inspector fills the report today).
 - Trial results and approval turnaround on the shift reports.
-- Legacy (job-card) work orders; only task-based work orders are covered.
+- Legacy (job-card) batches; only task-based batches are covered.
 - The migration has not been run against a database, and the flow has not been tested end to end on real data.
 
 ## Files

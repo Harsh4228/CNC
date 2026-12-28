@@ -28,7 +28,7 @@ export default function OutsideWork() {
   }
   const { data: wos = [] } = useQuery<Wo[]>({ queryKey: ['outside-work-orders'], queryFn: () => masterApi.outsideWorkOrders() })
   const woOptions = useMemo(() => wos.map(w => ({
-    value: w.id, label: `${w.woNo}${w.lotNo ? ` · lot ${w.lotNo}` : ''} · ${w.itemCode}`, sub: `${w.itemName} · ${w.qty} pcs · ${w.status.replace('_', ' ').toLowerCase()}`,
+    value: w.id, label: `${w.woNo} · ${w.itemCode}`, sub: `${w.itemName} · ${w.qty} pcs · ${w.status.replace('_', ' ').toLowerCase()}`,
   })), [wos])
 
   return (
@@ -43,7 +43,7 @@ export default function OutsideWork() {
 
         <TabsContent value="plan" className="mt-4 space-y-4">
           <div className="max-w-xl">
-            <SearchPicker ariaLabel="Batch" value={woId} options={woOptions} placeholder="Choose the batch / lot…"
+            <SearchPicker ariaLabel="Batch" value={woId} options={woOptions} placeholder="Choose the batch…"
               emptyText="No open batch" onChange={v => set({ wo: v || null })} />
           </div>
           {woId

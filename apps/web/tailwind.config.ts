@@ -70,7 +70,7 @@ const config: Config = {
         'accordion-up': 'accordion-up 0.2s ease-out',
       },
       // One type system for the whole app: Inter for all text and headings, JetBrains Mono for codes / serials /
-      // numbers (WO-26-00012, LAT-001, PL-26-00011-007) so they read the same on every device
+      // numbers (PI1729-12-20, LAT-001, PI1729-12-20-007) so they read the same on every device
       fontFamily: {
         sans:    ['Inter', 'system-ui', 'sans-serif'],
         heading: ['Inter', 'system-ui', 'sans-serif'],

@@ -1,6 +1,6 @@
 import { db } from '../config/database'
-import { items, numberSequences } from '../db/schema'
-import { eq, sql } from 'drizzle-orm'
+import { items, numberSequences, productionLots, workOrders } from '../db/schema'
+import { and, eq, ne, or, sql, type AnyColumn } from 'drizzle-orm'
 import { DEFAULT_SEQUENCES } from './sequenceDefaults'
 import { DEFAULT_FORMAT, counterKey, formatNumber } from './documentNumber'
 import { rulesOf, type NumberFormat } from '../services/companySettings'
@@ -97,25 +97,42 @@ export const partCodeOf = async (tx: Db, itemId: string) => {
 /** Counter of a part's batches: BATCH:<customer part code> */
 export const BATCH_KEY = 'BATCH:'
 
+/** Whether another batch or its pieces already carry this number (any case); `exceptWoId` is the batch asking */
+export const batchNumberTaken = async (tx: Db, batchNo: string, exceptWoId?: string): Promise<boolean> => {
+  const same = (col: AnyColumn) => sql`lower(${col}) = lower(${batchNo})`
+  const [wo] = await tx.select({ id: workOrders.id }).from(workOrders)
+    .where(and(or(same(workOrders.woNo), same(workOrders.lotNo)), exceptWoId ? ne(workOrders.id, exceptWoId) : undefined)).limit(1)
+  if (wo) return true
+  const [lot] = await tx.select({ id: productionLots.id }).from(productionLots)
+    .where(and(same(productionLots.lotNo), exceptWoId ? ne(productionLots.woId, exceptWoId) : undefined)).limit(1)
+  return !!lot
+}
+
 /**
  * Production batch number: <customer part code>-<count>-<batch size>, the count running per part with no zeros
  * (7845-A-1-50, 7845-A-2-50, 7845-A-3-25). The part code is the item's customer part no., else its own code.
+ * A number already typed for another batch is skipped: this is the batch's only number, there is no other to fall back on.
  */
 export const nextBatchNumber = async (tx: Db, partCode: string, batchSize: number): Promise<string> => {
   const part = partCode.trim().replace(/\s+/g, '').slice(0, 36) || 'PART'
-  const [row] = await tx
-    .insert(numberSequences)
-    .values({ entityType: `${BATCH_KEY}${part}`, prefix: part.slice(0, 20), lastNumber: 1, padLength: 1 })
-    .onConflictDoUpdate({ target: numberSequences.entityType, set: { lastNumber: sql`${numberSequences.lastNumber} + 1` } })
-    .returning({ lastNumber: numberSequences.lastNumber })
-  return `${part}-${row.lastNumber}-${batchSize}`
+  for (;;) {
+    const [row] = await tx
+      .insert(numberSequences)
+      .values({ entityType: `${BATCH_KEY}${part}`, prefix: part.slice(0, 20), lastNumber: 1, padLength: 1 })
+      .onConflictDoUpdate({ target: numberSequences.entityType, set: { lastNumber: sql`${numberSequences.lastNumber} + 1` } })
+      .returning({ lastNumber: numberSequences.lastNumber })
+    const batchNo = `${part}-${row.lastNumber}-${batchSize}`
+    if (!(await batchNumberTaken(tx, batchNo))) return batchNo
+  }
 }
 
 /** The batch number the next batch of this part would get (preview on the form — nothing is used up) */
 export const peekBatchNumber = async (partCode: string, batchSize: number, tx: Db = db): Promise<string> => {
   const part = partCode.trim().replace(/\s+/g, '').slice(0, 36) || 'PART'
   const [row] = await tx.select({ last: numberSequences.lastNumber }).from(numberSequences).where(eq(numberSequences.entityType, `${BATCH_KEY}${part}`)).limit(1)
-  return `${part}-${(row?.last ?? 0) + 1}-${batchSize}`
+  let n = (row?.last ?? 0) + 1
+  while (await batchNumberTaken(tx, `${part}-${n}-${batchSize}`)) n++
+  return `${part}-${n}-${batchSize}`
 }
 
 export const initializeSequences = async (): Promise<void> => {

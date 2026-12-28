@@ -189,7 +189,7 @@ export default function MaterialIssuance() {
     },
     {
       id: 'jobCard',
-      header: 'Job Card / WO',
+      header: 'Job Card / Batch',
       cell: ({ row }) => (
         <span className="font-mono text-sm font-medium">{row.original.jcNo ?? row.original.woNo ?? '—'}</span>
       ), accessorFn: (record) => record?.jcNo ?? record?.woNo},

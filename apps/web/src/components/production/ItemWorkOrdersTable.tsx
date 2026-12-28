@@ -55,7 +55,6 @@ export function ItemWorkOrdersTable({ wos, canEdit, selectable, isSelected, togg
                 )}
                 <td className="px-3 py-2">
                   <p className="font-mono font-semibold">{w.woNo}</p>
-                  {w.lotNo && <p className="font-mono text-xs text-muted-foreground">Lot {w.lotNo}</p>}
                 </td>
                 <td className="px-3 py-2 text-xs">{w.salesOrder?.soNo ?? 'Stock'}{w.customer?.name && <p className="text-muted-foreground">{w.customer.name}</p>}</td>
                 <td className="px-3 py-2"><WoStatusBadge status={w.status} /></td>

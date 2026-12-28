@@ -100,7 +100,7 @@ export default function WorkOrderNew() {
   const [touchedQty, setTouchedQty] = useState(false)
   // Take the pieces from a stock lot of the item (Stores → Stock → Items → Make batch, here on the Batches page)
   const [fromLotId, setFromLotId] = useState('')
-  // Two ways in: "New WO" (?mode absent) is the work order as before; "New batch" (?mode=stock) makes the batch from a
+  // Two ways in: "Plan batch" (?mode absent) plans it and issues material later; "New batch" (?mode=stock) makes the batch from a
   // stock lot of the item — the same as Stores → Stock → Items → Make batch
   const fromStock = params.get('mode') === 'stock'
 
@@ -445,8 +445,8 @@ export default function WorkOrderNew() {
               error={showErrors ? errors.lot : undefined}
               hint={lotsLoading ? 'Loading the stock lots…'
                 : stockLots.length ? `${stockLots.length} lot${stockLots.length === 1 ? '' : 's'} with pieces available`
-                : stock?.startFrom === 'BAR' ? 'This item starts from bar: use "New WO" and issue the bar material to it.'
-                : 'No stock lot of this item has pieces available — receive it in Purchase → Goods Receipt first, or use "New WO".'}
+                : stock?.startFrom === 'BAR' ? 'This item starts from bar: use "Plan batch" and issue the bar material to it.'
+                : 'No stock lot of this item has pieces available — receive it in Purchase → Goods Receipt first, or use "Plan batch".'}
             >
               <SearchPicker
                 value={fromLotId}

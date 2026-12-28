@@ -208,7 +208,7 @@ export default function SettingApprovalForm() {
             {[
               { label: 'Item Code', key: 'itemCode' }, { label: 'Item Name', key: 'itemName' },
               { label: 'Part No', key: 'partNo' }, { label: 'Material', key: 'material' },
-              { label: 'Heat No', key: 'heatNo' }, { label: 'Lot No', key: 'lotNo' },
+              { label: 'Heat No', key: 'heatNo' }, { label: 'Batch No', key: 'lotNo' },
             ].map(({ label, key }) => (
               <div key={key} className="space-y-1">
                 <Label>{label}</Label>

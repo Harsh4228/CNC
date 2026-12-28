@@ -1,8 +1,8 @@
 // Piece-level traceability and operator time recording.
 //
-//   batch ─┬─ production lot PL-26-00007 (from raw-material lot / heat LOT-000123)
-//               │     ├─ piece 1  → serial PL-26-00007-001
-//               │     ├─ piece 2  → serial PL-26-00007-002 …
+//   batch ─┬─ pieces PI1729-12-20 (from raw-material lot / heat LOT-000123)
+//               │     ├─ piece 1  → serial PI1729-12-20-001
+//               │     ├─ piece 2  → serial PI1729-12-20-002 …
 //               │     └─ every piece passes every operation (job card) of the routing: piece_operations
 //               └─ job cards (one per routing step)
 //
@@ -68,7 +68,7 @@ export const productionPieces = pgTable('production_pieces', {
   lotId: uuid('lot_id').notNull().references(() => productionLots.id, { onDelete: 'cascade' }),
   /** 1, 2, 3 … within the lot */
   pieceNo: integer('piece_no').notNull(),
-  /** Lot no. + piece no., e.g. PL-26-00007-009 — engraved / tagged on the part */
+  /** Batch no. + piece no., e.g. PI1729-12-20-009 — engraved / tagged on the part */
   serialNo: varchar('serial_no', { length: 70 }).notNull().unique(),
   status: pieceStatusTrackEnum('status').notNull().default('IN_PROCESS'),
   /** Summary of its measurements: OK, NG, or null when none recorded */

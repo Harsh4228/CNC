@@ -768,11 +768,11 @@ function TaskScreen({ id }: { id: string }) {
               <p className="truncate text-xl font-extrabold leading-tight text-foreground" title={`${task.taskNo} · ${task.itemName ?? data.item.name}`}>{task.taskNo} · {task.itemName ?? data.item.name}</p>
             </div>
           </div>
-          {/* Part · customer part · drawing · lot · setup: label over value, one column each (a missing one shows a dash) */}
+          {/* Part · customer part · drawing · batch · setup: label over value, one column each (a missing one shows a dash) */}
           {(() => {
             const refs = Object.fromEntries(itemRefParts({ ...data.item, drawingNo: data.item.drawingNo ?? operation?.drawingNo }))
             const cols: [string, string | null][] = [
-              ['Part', refs.Part ?? null], ['Customer', refs.Cust ?? null], ['Drawing', refs.Drg ?? refs.Rev ?? null], ['Lot', task.lotNo ?? null],
+              ['Part', refs.Part ?? null], ['Customer', refs.Cust ?? null], ['Drawing', refs.Drg ?? refs.Rev ?? null], ['Batch', task.lotNo ?? task.woNo ?? null],
               ['Setup', `${t('common.op')} ${task.sequence}${task.operationName ? ` · ${task.operationName}` : ''}`],
             ]
             return cols.map(([label, value]) => (

@@ -136,9 +136,9 @@ function MachineCard({ m }: { m: MachineLiveSnapshot }) {
               <b>{m.currentTask.itemName || '—'}</b>
               {m.currentTask.itemCode && <span className="font-mono text-muted-foreground"> · {m.currentTask.itemCode}</span>}
             </Line>
-            <Line label="Job">
+            <Line label="Batch">
               <span className="text-primary">{m.currentTask.woNo}</span>
-              {m.currentTask.lotNo && <> · Lot <b>{m.currentTask.lotNo}</b></>}
+              {m.currentTask.lotNo && m.currentTask.lotNo !== m.currentTask.woNo && <> · pieces <b>{m.currentTask.lotNo}</b></>}
             </Line>
             <Line label="Step">
               {m.currentTask.sequence != null && <b>Op {m.currentTask.sequence} </b>}{m.currentTask.operationName || '—'}

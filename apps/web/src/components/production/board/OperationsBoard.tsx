@@ -70,7 +70,7 @@ export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId:
               : <DropdownMenuItem onClick={() => setRouteAction({ kind: 'hold', op })}><PauseCircle className="mr-2 h-4 w-4" />Hold this operation…</DropdownMenuItem>}
             <DropdownMenuSeparator />
             {laterOf(op).length > 0 && (
-              <DropdownMenuItem onClick={() => setRouteAction({ kind: 'finish', op })}><FlagTriangleRight className="mr-2 h-4 w-4" />Finish the order after this…</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setRouteAction({ kind: 'finish', op })}><FlagTriangleRight className="mr-2 h-4 w-4" />Finish the batch after this…</DropdownMenuItem>
             )}
             <DropdownMenuItem className="text-destructive focus:text-destructive" disabled={liveOps.length < 2} onClick={() => setRouteAction({ kind: 'skip', op })}>
               <CircleSlash className="mr-2 h-4 w-4" />Skip this operation…
@@ -151,7 +151,7 @@ export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId:
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/10 p-3 text-sm text-muted-foreground">
                   <CircleSlash className="h-4 w-4 shrink-0" />
                   <span className="font-semibold line-through">{op.name ?? `Operation ${op.sequence}`}</span>
-                  <span className="rounded-full border px-2 py-0.5 text-xs">Skipped on this order</span>
+                  <span className="rounded-full border px-2 py-0.5 text-xs">Skipped on this batch</span>
                   {op.skipReason && <span className="min-w-0 flex-1 truncate text-xs" title={op.skipReason}>· {op.skipReason}</span>}
                   {t.ok > 0 && <span className="text-xs">· {t.ok} pcs were done here</span>}
                   <span className="ml-auto">{opMenu(op)}</span>
@@ -210,7 +210,7 @@ export function OperationsBoard({ woId, operations, woStatus, canEdit }: { woId:
       {routeEditable && (
         <div className="mt-3 pl-10">
           <Button type="button" variant="outline" size="sm" className="border-dashed" onClick={() => setAdding({ after: liveOps[liveOps.length - 1] ?? null })}>
-            <Plus className="mr-1.5 h-4 w-4" />Add an operation to this order
+            <Plus className="mr-1.5 h-4 w-4" />Add an operation to this batch
           </Button>
         </div>
       )}
