@@ -99,4 +99,12 @@ describe('how sure a callout match is', () => {
     const far = findCalloutScored([at('Ø25 h6', 0.9, 0.9)], { dimensionName: 'Ø25 h6' }, { page: 1, x: 0.1, y: 0.1 }, new Set())
     expect(far!.score).toBe(100)
   })
+  test('a value printed several times is a tie: the text alone cannot say which one is meant', () => {
+    const items = [at('6', 0.2, 0.2), at('6', 0.5, 0.5), at('6', 0.8, 0.8), at('Ø25 h6', 0.3, 0.7)]
+    const used = new Set<TextItem>()
+    expect(findCalloutScored(items, { dimensionName: '6', nominalValue: '6' }, null, used)!.ties).toBe(3)
+    used.add(items[0])
+    expect(findCalloutScored(items, { dimensionName: '6', nominalValue: '6' }, null, used)!.ties).toBe(3)
+    expect(findCalloutScored(items, { dimensionName: 'Ø25 h6', nominalValue: '25' }, null, new Set())!.ties).toBe(1)
+  })
 })

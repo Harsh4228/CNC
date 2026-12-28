@@ -133,15 +133,15 @@ export const findCallout = (items: TextItem[], dim: CalloutDim, near: Point | nu
 /** findCallout with how sure the match is (100 = the printed callout itself, below SURE_CALLOUT = a weak guess) */
 export const findCalloutScored = (
   items: TextItem[], dim: CalloutDim, near: Point | null, used: Set<TextItem>,
-): { item: TextItem; score: number } | null => {
+): { item: TextItem; score: number; ties: number } | null => {
   const name = clean(dim.dimensionName)
   const column = dim.tableColumn ? clean(dim.tableColumn) : null
   const value = dim.nominalValue ? numbersIn(dim.nominalValue)[0] : undefined
   let best: TextItem | null = null
   let bestScore = 0
   let strength = 0
+  const strengths: number[] = []
   for (const item of items) {
-    if (used.has(item)) continue
     const t = clean(item.text)
     if (!t) continue
     let score = 0
@@ -154,8 +154,11 @@ export const findCalloutScored = (
     } else if (name.length >= 3 && t.includes(name)) score = 50
     if (!score) continue
     const match = score
+    strengths.push(match)           // used ones count too: a value printed ten times stays ambiguous for the last of them
+    if (used.has(item)) continue
     if (near) score -= item.page !== near.page ? 30 : Math.min(40, Math.hypot(item.x - near.x, item.y - near.y) * 100)
     if (score > bestScore) { best = item; bestScore = score; strength = match }
   }
-  return best ? { item: best, score: strength } : null
+  // ties: how many items (used or not) match as well as the best one (several "6"s on a sheet: which is meant is not known)
+  return best ? { item: best, score: strength, ties: strengths.filter(s => s === strength).length } : null
 }

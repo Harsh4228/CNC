@@ -16,10 +16,10 @@ import { parseSpot, textItems } from './place'
 
 interface Located { dimensionName: string; nominalValue?: string | null; toleranceText?: string | null; tableColumn?: string | null; calloutAt?: string | null }
 
-const TILE = 1200            // px of a tile at the render resolution
+const TILE = 1568            // px of a tile (the most the AI reads without shrinking it)
 const OVERLAP = 0.12
 const DPI = 150
-const MAX_TILES = 18
+const MAX_TILES = 30         // an A0 sheet at 150 dpi is 12 tiles; every tile is read, none is skipped
 const PARALLEL = 3
 const PER_CALL = 120         // dimensions asked about in one call
 
@@ -113,13 +113,15 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
     // 1. The text layer
     const all = await textItems(filePath)
     const marks = new Set(printedBalloons(all).values())
-    const items = all.filter(i => !marks.has(i))
+    // Not the sheet's border (zone letters and numbers) and not the balloons already printed on it
+    const items = all.filter(i => !marks.has(i) && i.x > 0.035 && i.x < 0.965 && i.y > 0.035 && i.y < 0.965)
     const used = new Set<TextItem>()
     const open: number[] = []
     dims.forEach((d, i) => {
       const hint: Point | null = parseSpot(d.calloutAt)
       const hit = items.length ? findCalloutScored(items, d, hint, used) : null
-      if (hit && hit.score >= SURE_CALLOUT) {
+      // Sure AND the only one: a value like "6" printed ten times is not known to be this one — the picture decides
+      if (hit && hit.score >= SURE_CALLOUT && hit.ties === 1) {
         used.add(hit.item)
         d.calloutAt = spot(hit.item.page, hit.item.x, hit.item.y)
         result.exact++
@@ -130,7 +132,12 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
 
     // 2. The rest: zoomed tiles with a ruler grid
     const doc = await loadDrawingPages(filePath, { dpi: DPI, maxPages: 4 })
-    const tiles = (await makeTiles(doc)).slice(0, MAX_TILES)
+    const tiles = await makeTiles(doc)
+    if (tiles.length > MAX_TILES) {
+      console.warn(`[balloons] ${tiles.length} tiles is too many to read; locating from the text layer only`)
+      result.missing = open.length
+      return result
+    }
     const ask = open.map(i => ({ id: i, text: label(dims[i]) }))
     const best = new Map<number, { page: number; x: number; y: number; centre: number }>()
     for (let i = 0; i < tiles.length; i += PARALLEL) {
@@ -149,7 +156,13 @@ export async function locateCallouts(filePath: string, dims: Located[]): Promise
     }
     for (const i of open) {
       const b = best.get(i)
-      if (b) { dims[i].calloutAt = spot(b.page, b.x, b.y); result.ai++ } else result.missing++
+      if (!b) { result.missing++; continue }
+      // The AI says roughly where; the drawing's own text, if the callout is printed as text close by, says exactly where
+      const near = items.filter(t => t.page === b.page && Math.hypot(t.x - b.x, (t.y - b.y) * 0.7) < 0.05)
+      const snap = near.length ? findCalloutScored(near, dims[i], { page: b.page, x: b.x, y: b.y }, used) : null
+      if (snap && snap.score >= SURE_CALLOUT) { used.add(snap.item); dims[i].calloutAt = spot(snap.item.page, snap.item.x, snap.item.y) }
+      else dims[i].calloutAt = spot(b.page, b.x, b.y)
+      result.ai++
     }
   } catch (err) {
     console.warn('[balloons] locating callouts failed:', (err as Error)?.message)
