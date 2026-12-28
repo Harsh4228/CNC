@@ -116,6 +116,8 @@ export const scrapApi = {
   // Sales
   getSales: (params?: Record<string, unknown>) => api.get('/scrap/sales', { params }).then((r) => r.data),
   createSale: (data: unknown) => api.post('/scrap/sales', data).then((r) => r.data),
+  /** Vehicle, transporter and e-way bill of a sale (shared by every sale on its invoice) */
+  updateSaleLoad: (id: string, data: unknown) => api.put(`/scrap/sales/${id}/load`, data).then((r) => r.data),
 }
 
 export const storesApi = {

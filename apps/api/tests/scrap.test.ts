@@ -52,13 +52,11 @@ test('a sale is priced to the paisa and the stock value needs a price', () => {
   expect(scrapValue(10, undefined)).toBeNull()
 })
 
-test('a sale needs a customer or a buyer name, a positive weight and a price', () => {
-  const ok = { scrapTypeId: TYPE, qtyKg: 50, ratePerKg: 30, buyerName: 'Raju Scrap Traders' }
+test('a sale needs a customer (it is invoiced), a positive weight and a price', () => {
+  const ok = { scrapTypeId: TYPE, qtyKg: 50, ratePerKg: 30, customerId: TYPE }
   expect(createScrapSaleSchema.safeParse(ok).success).toBe(true)
-  // a customer alone is enough
-  expect(createScrapSaleSchema.safeParse({ scrapTypeId: TYPE, qtyKg: 50, ratePerKg: 30, customerId: TYPE }).success).toBe(true)
-  // nobody named
-  expect(createScrapSaleSchema.safeParse({ ...ok, buyerName: '  ' }).success).toBe(false)
+  // a buyer name alone is no longer enough: a tax invoice needs a customer with a GSTIN and state
+  expect(createScrapSaleSchema.safeParse({ scrapTypeId: TYPE, qtyKg: 50, ratePerKg: 30, buyerName: 'Raju Scrap Traders' }).success).toBe(false)
   expect(createScrapSaleSchema.safeParse({ scrapTypeId: TYPE, qtyKg: 50, ratePerKg: 30 }).success).toBe(false)
   expect(createScrapSaleSchema.safeParse({ ...ok, qtyKg: 0 }).success).toBe(false)
   expect(createScrapSaleSchema.safeParse({ ...ok, qtyKg: -2 }).success).toBe(false)

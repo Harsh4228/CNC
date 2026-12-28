@@ -1,9 +1,10 @@
 import {
   pgTable, uuid, varchar, timestamp, pgEnum,
-  numeric, integer, text, boolean, index
+  numeric, integer, text, boolean, index, check
 } from 'drizzle-orm/pg-core'
-import { relations } from 'drizzle-orm'
+import { relations, sql } from 'drizzle-orm'
 import { items, vendors } from './master.schema'
+import { scrapTypes } from './scrap.schema'
 import { salesOrders, soItems } from './sales.schema'
 import { workOrders, jobCards } from './production.schema'
 import { inspections } from './quality.schema'
@@ -66,7 +67,8 @@ export const dispatchItems = pgTable('dispatch_items', {
 export const invoices = pgTable('invoices', {
   id: uuid('id').primaryKey().defaultRandom(),
   invNo: varchar('inv_no', { length: 50 }).notNull().unique(),
-  soId: uuid('so_id').notNull().references(() => salesOrders.id),
+  // Null on an invoice that is not for an order: a scrap sale
+  soId: uuid('so_id').references(() => salesOrders.id),
   dnId: uuid('dn_id').references(() => dispatchNotes.id),
   customerId: uuid('customer_id').notNull().references(() => vendors.id),
   invoiceDate: timestamp('invoice_date').notNull(),
@@ -104,14 +106,19 @@ export const invoiceItems = pgTable('invoice_items', {
   id: uuid('id').primaryKey().defaultRandom(),
   invoiceId: uuid('invoice_id').notNull().references(() => invoices.id),
   soItemId: uuid('so_item_id').references(() => soItems.id),
-  itemId: uuid('item_id').notNull().references(() => items.id),
+  // A line is an item, or (a scrap sale) a scrap type sold by the kg: one of the two, never neither
+  itemId: uuid('item_id').references(() => items.id),
+  scrapTypeId: uuid('scrap_type_id').references(() => scrapTypes.id),
   hsnCode: varchar('hsn_code', { length: 8 }),
   description: text('description'),
   qty: numeric('qty', { precision: 12, scale: 3 }).notNull(),
   unitPrice: numeric('unit_price', { precision: 12, scale: 4 }).notNull(),
   taxPct: numeric('tax_pct', { precision: 5, scale: 2 }).default('18'),
   amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
-})
+}, (t) => ({
+  oneKind: check('invoice_items_item_or_scrap', sql`${t.itemId} is not null or ${t.scrapTypeId} is not null`),
+  scrapIdx: index('invoice_items_scrap_type_idx').on(t.scrapTypeId),
+}))
 
 export const payments = pgTable('payments', {
   id: uuid('id').primaryKey().defaultRandom(),

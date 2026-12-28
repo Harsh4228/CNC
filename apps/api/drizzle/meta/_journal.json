@@ -1002,6 +1002,13 @@
       "when": 1798434907103,
       "tag": "0142_batch_number_is_the_only_number",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1798445994915,
+      "tag": "0143_scrap_sale_is_a_tax_invoice",
+      "breakpoints": true
     }
   ]
 }

@@ -87,7 +87,7 @@ export const FEATURES: FeatureDef[] = [
   // Scrap
   f('scrap', 'stock', 'Scrap stock', ['/scrap/stock'], ['/scrap/stock', '/scrap/adjustments']),
   f('scrap', 'orders', 'Scrap by sales order', ['/scrap/orders']),
-  f('scrap', 'sales', 'Scrap sales', ['/scrap/sales']),
+  f('scrap', 'sales', 'Scrap sales (with their tax invoice)', ['/dispatch/scrap-sales', '/scrap/sales'], ['/scrap/sales']),
   f('scrap', 'ledger', 'Scrap ledger', ['/scrap/ledger']),
   f('scrap', 'types', 'Scrap types', ['/scrap/types']),
 

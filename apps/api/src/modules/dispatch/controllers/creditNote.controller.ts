@@ -56,8 +56,11 @@ const invoiceLinesWithRoom = async (tx: Db, invoiceId: string, exceptNoteId?: st
   const usedOf = new Map(used.map(u => [u.invoiceItemId, u]))
   return lines.map(l => {
     const u = usedOf.get(l.id)
+    // A scrap sale is weighed and billed once; a wrong weight is put right by cancelling it (the scrap goes back to stock)
+    if (!l.itemId) throw new AppError('A scrap invoice cannot take a credit note. Cancel it (the scrap goes back to stock) and make the sale again with the right weight.', 400)
     return {
       ...l,
+      itemId: l.itemId,
       // Invoices made before per-line tax existed carry null: they were charged the 18 % default
       taxPct: l.taxPct == null ? 18 : num(l.taxPct),
       creditedQty: num(u?.goodsQty),

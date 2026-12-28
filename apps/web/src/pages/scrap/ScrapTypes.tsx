@@ -19,8 +19,9 @@ import { formatCurrency } from '@/lib/utils'
 import { kg } from './scrapUi'
 import { apiMessage } from '@/lib/errors'
 
-type Row = { id: string; code: string; name: string; ratePerKg: string | null; isActive: boolean; materialCount: number; onHandKg: number }
-type Form = { name: string; ratePerKg: string; isActive: boolean }
+type Row = { id: string; code: string; name: string; ratePerKg: string | null; hsnCode: string | null; gstRate: string | null; isActive: boolean; materialCount: number; onHandKg: number }
+type Form = { name: string; ratePerKg: string; hsnCode: string; gstRate: string; isActive: boolean }
+const EMPTY: Form = { name: '', ratePerKg: '', hsnCode: '', gstRate: '', isActive: true }
 
 /** The kinds of scrap you keep (MS, SS, brass…) and the price per kg each one is worth. Materials point at one of these. */
 export default function ScrapTypes() {
@@ -30,15 +31,15 @@ export default function ScrapTypes() {
   const [editing, setEditing] = useState<Row | 'new' | null>(null)
 
   const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery<Row[]>({ queryKey: ['scrap-types'], queryFn: scrapApi.getTypes })
-  const { control, register, handleSubmit, reset, formState: { errors } } = useForm<Form>({ defaultValues: { name: '', ratePerKg: '', isActive: true } })
+  const { control, register, handleSubmit, reset, formState: { errors } } = useForm<Form>({ defaultValues: EMPTY })
 
   const open = (row: Row | 'new') => {
-    reset(row === 'new' ? { name: '', ratePerKg: '', isActive: true } : { name: row.name, ratePerKg: row.ratePerKg ?? '', isActive: row.isActive })
+    reset(row === 'new' ? EMPTY : { name: row.name, ratePerKg: row.ratePerKg ?? '', hsnCode: row.hsnCode ?? '', gstRate: row.gstRate == null ? '' : String(Number(row.gstRate)), isActive: row.isActive })
     setEditing(row)
   }
   const save = useMutation({
     mutationFn: (f: Form) => {
-      const body = { name: f.name, ratePerKg: f.ratePerKg === '' ? null : f.ratePerKg, isActive: f.isActive }
+      const body = { name: f.name, ratePerKg: f.ratePerKg === '' ? null : f.ratePerKg, hsnCode: f.hsnCode.trim() || null, gstRate: f.gstRate === '' ? null : f.gstRate, isActive: f.isActive }
       return editing === 'new' || !editing ? scrapApi.createType(body) : scrapApi.updateType(editing.id, body)
     },
     onSuccess: (r: any) => {
@@ -53,6 +54,8 @@ export default function ScrapTypes() {
     { accessorKey: 'code', header: 'Code', cell: ({ getValue }) => <span className="font-mono">{getValue() as string}</span> },
     { accessorKey: 'name', header: 'Scrap type', cell: ({ getValue }) => <span className="font-medium">{getValue() as string}</span> },
     { accessorKey: 'ratePerKg', header: 'Price / kg', cell: ({ getValue }) => getValue() === null ? <span className="text-muted-foreground">-</span> : formatCurrency(Number(getValue())) , meta: { filterType: 'number' }},
+    { accessorKey: 'hsnCode', header: 'HSN', cell: ({ getValue }) => getValue() ? <span className="font-mono">{getValue() as string}</span> : <span className="text-muted-foreground" title="The company's default HSN is used">default</span> },
+    { accessorKey: 'gstRate', header: 'GST', cell: ({ getValue }) => getValue() == null ? <span className="text-muted-foreground" title="The company's default GST rate is used">default</span> : `${Number(getValue())} %`, meta: { filterType: 'number' } },
     { accessorKey: 'materialCount', header: 'Materials using it' , meta: { filterType: 'number' }},
     { accessorKey: 'onHandKg', header: 'In store', cell: ({ getValue }) => kg(getValue() as number) , meta: { filterType: 'number' }},
     { accessorKey: 'isActive', header: 'Status', cell: ({ getValue }) => <StatusBadge status={getValue() ? 'ACTIVE' : 'INACTIVE'} /> , meta: { filterType: 'select' }},
@@ -89,6 +92,14 @@ export default function ScrapTypes() {
           <FormField label="Price per kg (₹)">
             <Input type="number" step="0.01" min="0" placeholder="0.00" {...register('ratePerKg')} />
           </FormField>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label="HSN code" hint="Printed on the tax invoice when this scrap is sold. Blank: the company's default HSN." error={errors.hsnCode?.message}>
+              <Input className="font-mono" inputMode="numeric" maxLength={8} placeholder="e.g. 7204" {...register('hsnCode', { pattern: { value: /^(\d{4,8})?$/, message: '4 to 8 digits' } })} />
+            </FormField>
+            <FormField label="GST on a sale (%)" hint="Blank: the company's default GST rate." error={errors.gstRate?.message}>
+              <Input type="number" step="0.01" min="0" max="40" placeholder="e.g. 18" {...register('gstRate')} />
+            </FormField>
+          </div>
           {editing !== 'new' && (
             <div className="flex items-center gap-3 rounded-md border px-3 py-2">
               <Controller control={control} name="isActive" render={({ field }) => <Switch id="active" checked={field.value} onCheckedChange={field.onChange} />} />

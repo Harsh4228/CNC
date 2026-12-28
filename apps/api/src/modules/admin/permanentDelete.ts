@@ -9,6 +9,7 @@
 import { Request, Response, NextFunction } from 'express'
 import { z } from 'zod'
 import { returnBatchStockTx } from '@/modules/stores/batchStock'
+import { cancelScrapSalesOfInvoice } from '@/modules/dispatch/scrapSale'
 import { eq, inArray, sql } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { db } from '@/config/database'
@@ -247,6 +248,17 @@ const runDocuments = async (req: Request, key: DocumentKey, ids: string[]) => {
         const plan = await planDocumentDelete(tx, doc.table, [id])
         if (plan.blocked) throw new AppError(plan.blocked, 409)
         const summary = planSummary(plan, doc.table)
+        // A scrap sale on an invoice is part of that invoice: deleting only the sale would leave a live invoice for scrap that is
+        // back in the books as sold. Delete (or cancel) the invoice instead.
+        if (key === 'scrap-sales') {
+          const [on] = await tx.execute(sql`select i.inv_no as "invNo" from scrap_sales s join invoices i on i.id = s.invoice_id where s.id = ${id}`) as unknown as { invNo: string }[]
+          if (on) throw new AppError(`This sale is on invoice ${on.invNo}. Cancel that invoice (the scrap goes back to stock) or delete the invoice: the sale goes with it.`, 409)
+        }
+        // Invoices going with it that sold scrap: the scrap goes back to stock first (the ledger is never edited, so a reversing row)
+        for (const invId of plan.rows.get('invoices') ?? []) {
+          const [inv] = await tx.execute(sql`select inv_no as "invNo" from invoices where id = ${invId}`) as unknown as { invNo: string }[]
+          await cancelScrapSalesOfInvoice(tx as never, { id: invId, invNo: inv?.invNo ?? '' }, { userId: req.user!.userId }, 'invoice deleted permanently')
+        }
         // Batches going with it: what they still hold goes back to its lots first (stock is never lost with a batch)
         const lotsGoing = new Set(plan.rows.get('item_lots') ?? [])
         for (const woId of plan.rows.get('work_orders') ?? []) {

@@ -10,6 +10,12 @@ export const gstStateCode = (gstin: string | null | undefined): string | null =>
   return code && /^\d{2}$/.test(code) ? code : null
 }
 
+/** The invoice's tax columns; they always add up to the tax. */
+export const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined, buyerState?: string | null) => {
+  const s = splitGst(tax, seller, buyer, buyerState)
+  return { cgstAmount: s.cgst.toFixed(2), sgstAmount: s.sgst.toFixed(2), igstAmount: s.igst.toFixed(2) }
+}
+
 export const splitGst = (taxAmount: number, sellerGstin: string | null | undefined, buyerGstin: string | null | undefined, buyerState?: string | null) => {
   const seller = gstStateCode(sellerGstin)
   const buyer = gstStateCode(buyerGstin) ?? stateCodeOfName(buyerState)

@@ -118,6 +118,22 @@ Code: `modules/finance/returnNotes.ts`. Shown on Dispatch → Return Challans ("
 - Cancelled and draft documents and undone refunds are left out.
 - Credit moved from one invoice or bill to another is not exported: both sit in the same party ledger in Tally.
 
+## Scrap sales are tax invoices
+
+Scrap that leaves the shop is taxable goods, so selling it is a Dispatch document: **Dispatch → Scrap Sales** (the old
+Scrap → Sell Scrap link goes there).
+
+- One sale = one **draft invoice** with one line per scrap type (kg × price), made in the same step that takes the
+  scrap out of stock. A sale cannot be saved without a customer (the buyer's GSTIN and state decide CGST + SGST or IGST).
+- HSN and GST rate come from **Scrap → Types** (HSN, GST %); a type with none takes the company's default HSN and GST rate.
+- The invoice is sent, e-invoiced (IRN) and paid from **Dispatch → Invoices**, like any other. The e-way bill JSON uses
+  the vehicle and transporter kept on the sale; the e-way bill number pasted back with the IRN is saved on the sale.
+- **Cancelling the invoice** (after its IRN is cancelled, if it had one) puts the scrap back in stock: a reversing
+  ledger row is written and the sale shows as cancelled. A **credit note** is refused on a scrap invoice: cancel it
+  and sell again with the right weight.
+- Sales made before this change have no invoice; they stay as history and are marked "None: sold before scrap was invoiced".
+- A scrap sale that has an invoice cannot be deleted on its own: cancel the invoice instead.
+
 ## Not built yet
 
 - Reversing a payment recorded by mistake: not possible in the app yet.

@@ -261,7 +261,8 @@ export const appRoutes: RouteObject[] = [
     { path: 'scrap/stock',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapStock'))}</ProtectedRoute> },
     { path: 'scrap/orders',     element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapOrders'))}</ProtectedRoute> },
     { path: 'scrap/orders/:id', element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapOrderDetail'))}</ProtectedRoute> },
-    { path: 'scrap/sales',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapSales'))}</ProtectedRoute> },
+    // Scrap is sold on a tax invoice, so selling lives with the other outward documents in Dispatch
+    { path: 'scrap/sales',      element: <Navigate to="/dispatch/scrap-sales" replace /> },
     { path: 'scrap/ledger',     element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapLedger'))}</ProtectedRoute> },
     { path: 'scrap/types',      element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/scrap/ScrapTypes'))}</ProtectedRoute> },
     // Item Ledger is now the "Items" tab of Ledger; keep old bookmarks working
@@ -333,6 +334,7 @@ export const appRoutes: RouteObject[] = [
     { path: 'dispatch/credit-notes/new', element: <ProtectedRoute module="finance">{lp(() => import('@/pages/dispatch/CreditNoteForm'))}</ProtectedRoute> },
     { path: 'dispatch/credit-notes',   element: <ProtectedRoute module="finance">{lp(() => import('@/pages/dispatch/CreditNotes'))}</ProtectedRoute> },
     { path: 'dispatch/invoices',       element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/Invoices'))}</ProtectedRoute> },
+    { path: 'dispatch/scrap-sales',    element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/dispatch/ScrapSales'))}</ProtectedRoute> },
 
     // ── Finance ────────────────────────────────────────────────────
     { path: 'finance/ar',            element: <ProtectedRoute module="finance">{lp(() => import('@/pages/finance/AccountsReceivable'))}</ProtectedRoute> },

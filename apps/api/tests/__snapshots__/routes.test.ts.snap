@@ -906,7 +906,8 @@ exports[`routes of every module stay the same 1`] = `
     "GET /orders  handlers=3",
     "GET /orders/:id  handlers=3",
     "GET /sales  handlers=3",
-    "POST /sales  handlers=3",
+    "POST /sales  handlers=4",
+    "PUT /sales/:id/load  handlers=3",
   ],
   "search/search.routes.ts": [
     "GET /  handlers=2",

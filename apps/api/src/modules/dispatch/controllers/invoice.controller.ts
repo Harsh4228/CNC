@@ -1,4 +1,4 @@
-import { splitGst } from '../gst'
+import { gstColumns } from '../gst'
 import { getHsnDefaults, hsnFor } from '@/services/hsnDefaults'
 import { companyDetails } from '@/modules/sales/controllers/quotation.controller'
 import { syncSalesOrderStatus } from '@/modules/sales/salesOrderStatus'
@@ -7,7 +7,7 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, count, desc, ilike, or, ne, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  dispatchNotes, dispatchItems, invoices, invoiceItems, payments, soItems, salesOrders, vendors, items, creditNotes,
+  dispatchNotes, dispatchItems, invoices, invoiceItems, payments, soItems, salesOrders, vendors, items, creditNotes, scrapSales, scrapTypes,
 } from '@/db/schema'
 import { auditInTx } from '@/modules/auth/audit'
 import { generateNumber } from '@/utils/numberSequence'
@@ -23,6 +23,7 @@ import { activeCreditMovesOn, creditMovesOfInvoice } from '@/modules/finance/con
 import { balancePaise, invoiceCancelProblem, isOpenInvoice, toPaise } from '@/modules/finance/billMoney'
 import { qrImageOf } from './einvoice.controller'
 import { rulesOf } from '@/services/companySettings'
+import { cancelScrapSalesOfInvoice } from '../scrapSale'
 
 // Invoice routes are limited to roles with finance.view / finance.edit, so prices and totals
 // need no further redaction here.
@@ -40,11 +41,7 @@ const invoiceComputed = (inv: { totalAmount: string; paidAmount: string; credite
 const balanceExpr = sql`(${invoices.totalAmount} - ${invoices.paidAmount} - ${invoices.creditedAmount} - ${invoices.adjustedAmount})`
 const openExpr = sql`${invoices.status} in ('SENT', 'PARTIALLY_PAID', 'OVERDUE')`
 
-/** The invoice's tax columns; they always add up to the tax. */
-export const gstColumns = (tax: number, seller: string | null | undefined, buyer: string | null | undefined, buyerState?: string | null) => {
-  const s = splitGst(tax, seller, buyer, buyerState)
-  return { cgstAmount: s.cgst.toFixed(2), sgstAmount: s.sgst.toFixed(2), igstAmount: s.igst.toFixed(2) }
-}
+export { gstColumns }
 
 export const invoiceController = {
   /** Creates an invoice from a dispatch note. */
@@ -245,9 +242,12 @@ export const invoiceController = {
           unit: items.unit,
           itemCode: items.code,
           itemName: items.name,
+          scrapTypeId: invoiceItems.scrapTypeId,
+          scrapTypeName: scrapTypes.name,
         })
         .from(invoiceItems)
         .leftJoin(items, eq(invoiceItems.itemId, items.id))
+        .leftJoin(scrapTypes, eq(invoiceItems.scrapTypeId, scrapTypes.id))
         .where(eq(invoiceItems.invoiceId, id))
 
       const paymentList = await db
@@ -263,7 +263,13 @@ export const invoiceController = {
         .where(eq(payments.invoiceId, id))
         .orderBy(desc(payments.paymentDate))
 
-      const { customerName, customerGstNumber, dnNo, soNo, signedQrCode, ...rest } = invoice
+      // A scrap sale has no dispatch note: its load (vehicle, transporter, e-way bill) is kept on the sale
+      const [scrapLoad] = invoice.dnId ? [] : await db.select({
+        vehicleNo: scrapSales.vehicleNo, transporter: scrapSales.transporter, lrNo: scrapSales.lrNo, ewayBillNo: scrapSales.ewayBillNo,
+        ewayBillDate: scrapSales.ewayBillDate, ewayBillValidUntil: scrapSales.ewayBillValidUntil,
+      }).from(scrapSales).where(eq(scrapSales.invoiceId, id)).limit(1)
+
+      const { customerName, customerGstNumber, dnNo, soNo, signedQrCode, ...rest } = { ...invoice, ...(scrapLoad ?? {}) }
       success(res, {
         ...rest,
         // The signed QR as an image for the print (a live IRN only)
@@ -273,7 +279,10 @@ export const invoiceController = {
         customer: { id: invoice.customerId, name: customerName, gstNumber: customerGstNumber },
         dispatchNote: dnNo ? { dnNo } : null,
         salesOrder: soNo ? { soNo } : null,
-        items: lines.map(({ itemCode, itemName, ...l }) => ({ ...l, item: itemName ? { code: itemCode, name: itemName } : null })),
+        // A scrap line shows the scrap type as its item and is sold by the kg
+        items: lines.map(({ itemCode, itemName, scrapTypeName, scrapTypeId, ...l }) => scrapTypeId
+          ? { ...l, unit: 'KG', item: { code: 'SCRAP', name: scrapTypeName ?? 'Scrap' } }
+          : { ...l, item: itemName ? { code: itemCode, name: itemName } : null }),
         payments: paymentList,
         // the customer's credit used on this invoice, or taken from it (used elsewhere / refunded)
         creditMoves: await creditMovesOfInvoice(db, id),
@@ -340,6 +349,8 @@ export const invoiceController = {
           oldValues: { status: inv.status }, newValues: { invNo: inv.invNo, totalAmount: inv.totalAmount, reason: reason ?? null },
         })
         await syncSalesOrderStatus(tx, current?.soId)
+        // A scrap invoice: the scrap it sold goes back into stock
+        await cancelScrapSalesOfInvoice(tx, { id, invNo: inv.invNo }, { userId: req.user?.userId ?? null }, reason)
         return row
       })
       success(res, invoice, 'Invoice cancelled')

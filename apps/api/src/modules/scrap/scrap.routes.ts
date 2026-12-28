@@ -1,9 +1,10 @@
 import { Router } from 'express'
 import { requirePermission } from '@/middleware/rbac'
+import { requireModule } from '@/platform/tenantMiddleware'
 import { validate } from '@/middleware/validate'
 import { listQuery } from '@/utils/validation'
 import {
-  idParams, createScrapTypeSchema, updateScrapTypeSchema, createScrapSaleSchema, adjustScrapSchema,
+  idParams, createScrapTypeSchema, updateScrapTypeSchema, createScrapSaleSchema, scrapLoadSchema, adjustScrapSchema,
   scrapLedgerQuery, scrapSalesQuery, scrapOrdersQuery,
 } from './scrap.validation'
 import { scrapController as scrap } from './scrap.controller'
@@ -28,8 +29,10 @@ router.post('/adjustments', managers, validate({ body: adjustScrapSchema }), scr
 router.get('/orders', viewers, validate({ query: scrapOrdersQuery }), scrap.orders)
 router.get('/orders/:id', viewers, validate({ params: idParams }), scrap.orderDetail)
 
-// Sales of scrap (to a customer or to anyone)
+// Sales of scrap: a tax invoice goes with every sale, so the Dispatch module (invoices) must be on too
 router.get('/sales', viewers, validate({ query: scrapSalesQuery }), scrap.listSales)
-router.post('/sales', sellers, validate({ body: createScrapSaleSchema }), scrap.createSale)
+router.post('/sales', sellers, requireModule('dispatch'), validate({ body: createScrapSaleSchema }), scrap.createSale)
+// Vehicle, transporter and e-way bill of a sale (all the sales on its invoice share one load)
+router.put('/sales/:id/load', sellers, validate({ params: idParams, body: scrapLoadSchema }), scrap.updateLoad)
 
 export default router

@@ -3,8 +3,9 @@ import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, count, sql, asc } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  scrapTypes, scrapLedger, scrapSales, vendors, users, employees, numberSequences, materials, workOrders, items, salesOrders, soItems,
+  scrapTypes, scrapLedger, scrapSales, vendors, users, employees, numberSequences, materials, workOrders, items, salesOrders, soItems, invoices,
 } from '@/db/schema'
+import { sellScrap } from '@/modules/dispatch/scrapSale'
 import { AppError } from '@/middleware/errorHandler'
 import { generateNumber } from '@/utils/numberSequence'
 import { success, paginated } from '@/utils/response'
@@ -12,7 +13,7 @@ import { auditInTx } from '@/modules/auth/audit'
 import { recordScrap, scrapOnHand } from './scrapLedger'
 import { saleAmount, scrapValue } from './scrap.rules'
 import { orderScrap, expectedLines } from './scrap.queries'
-import type { CreateScrapSale, AdjustScrap, ScrapLedgerQuery, ScrapSalesQuery, ScrapOrdersQuery } from './scrap.validation'
+import type { CreateScrapSale, ScrapLoad, AdjustScrap, ScrapLedgerQuery, ScrapSalesQuery, ScrapOrdersQuery } from './scrap.validation'
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000
 const pageOf = (q: { page?: number; pageSize?: number }, size = 20) => {
@@ -35,7 +36,7 @@ export const scrapController = {
   listTypes: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const rows = await db.select({
-        id: scrapTypes.id, code: scrapTypes.code, name: scrapTypes.name, ratePerKg: scrapTypes.ratePerKg, isActive: scrapTypes.isActive,
+        id: scrapTypes.id, code: scrapTypes.code, name: scrapTypes.name, ratePerKg: scrapTypes.ratePerKg, hsnCode: scrapTypes.hsnCode, gstRate: scrapTypes.gstRate, isActive: scrapTypes.isActive,
         materialCount: sql<number>`(select count(*)::int from ${materials} m where m.scrap_type_id = scrap_types.id)`,
         onHandKg: sql<string>`coalesce((select sum(l.qty_kg) from ${scrapLedger} l where l.scrap_type_id = scrap_types.id), 0)::text`,
       }).from(scrapTypes).orderBy(asc(scrapTypes.name))
@@ -45,10 +46,13 @@ export const scrapController = {
 
   createType: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = req.body as { name: string; ratePerKg?: string | null; isActive?: boolean }
+      const data = req.body as { name: string; ratePerKg?: string | null; hsnCode?: string | null; gstRate?: number | null; isActive?: boolean }
       const [row] = await db.transaction(async (tx) => {
         const code = await nextTypeCode(tx)
-        return tx.insert(scrapTypes).values({ code, name: data.name, ratePerKg: data.ratePerKg ?? null, isActive: data.isActive ?? true }).returning()
+        return tx.insert(scrapTypes).values({
+          code, name: data.name, ratePerKg: data.ratePerKg ?? null, hsnCode: data.hsnCode ?? null,
+          gstRate: data.gstRate == null ? null : String(data.gstRate), isActive: data.isActive ?? true,
+        }).returning()
       })
       success(res, row, `Scrap type ${row.code} created`, 201)
     } catch (err) { next(err) }
@@ -56,9 +60,22 @@ export const scrapController = {
 
   updateType: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = req.body as Partial<{ name: string; ratePerKg: string | null; isActive: boolean }>
-      const [row] = await db.update(scrapTypes).set(data).where(eq(scrapTypes.id, req.params.id)).returning()
-      if (!row) throw new AppError('Scrap type not found', 404)
+      const { gstRate, ...data } = req.body as Partial<{ name: string; ratePerKg: string | null; hsnCode: string | null; gstRate: number | null; isActive: boolean }>
+      const row = await db.transaction(async (tx) => {
+        const [before] = await tx.select().from(scrapTypes).where(eq(scrapTypes.id, req.params.id)).for('update').limit(1)
+        if (!before) throw new AppError('Scrap type not found', 404)
+        const [after] = await tx.update(scrapTypes).set({ ...data, ...(gstRate === undefined ? {} : { gstRate: gstRate === null ? null : String(gstRate) }) })
+          .where(eq(scrapTypes.id, req.params.id)).returning()
+        // Price and tax rate decide what a buyer is billed: changes are on record
+        if (before.ratePerKg !== after.ratePerKg || before.gstRate !== after.gstRate || before.hsnCode !== after.hsnCode) {
+          await auditInTx(tx, {
+            userId: req.user?.userId, action: 'SCRAP_TYPE_PRICE_OR_TAX_CHANGED', entityType: 'scrap_type', entityId: after.id, ipAddress: req.ip ?? null,
+            oldValues: { ratePerKg: before.ratePerKg, gstRate: before.gstRate, hsnCode: before.hsnCode },
+            newValues: { ratePerKg: after.ratePerKg, gstRate: after.gstRate, hsnCode: after.hsnCode },
+          })
+        }
+        return after
+      })
       success(res, row, 'Scrap type updated')
     } catch (err) { next(err) }
   },
@@ -69,16 +86,17 @@ export const scrapController = {
     try {
       const rows = await db.select({
         id: scrapTypes.id, code: scrapTypes.code, name: scrapTypes.name, ratePerKg: scrapTypes.ratePerKg, isActive: scrapTypes.isActive,
+        hsnCode: scrapTypes.hsnCode, gstRate: scrapTypes.gstRate,
         onHand: sql<string>`coalesce((select sum(l.qty_kg) from ${scrapLedger} l where l.scrap_type_id = scrap_types.id), 0)::text`,
         produced: sql<string>`coalesce((select sum(l.qty_kg) from ${scrapLedger} l where l.scrap_type_id = scrap_types.id and l.txn_type = 'PRODUCED'), 0)::text`,
-        soldKg: sql<string>`coalesce((select sum(s.qty_kg) from ${scrapSales} s where s.scrap_type_id = scrap_types.id), 0)::text`,
-        soldAmount: sql<string>`coalesce((select sum(s.amount) from ${scrapSales} s where s.scrap_type_id = scrap_types.id), 0)::text`,
+        soldKg: sql<string>`coalesce((select sum(s.qty_kg) from ${scrapSales} s where s.scrap_type_id = scrap_types.id and s.cancelled_at is null), 0)::text`,
+        soldAmount: sql<string>`coalesce((select sum(s.amount) from ${scrapSales} s where s.scrap_type_id = scrap_types.id and s.cancelled_at is null), 0)::text`,
       }).from(scrapTypes).orderBy(asc(scrapTypes.name))
       const types = rows.map(r => {
         const onHand = r3(Number(r.onHand)), rate = r.ratePerKg === null ? null : Number(r.ratePerKg)
         const soldKg = r3(Number(r.soldKg))
         return {
-          id: r.id, code: r.code, name: r.name, ratePerKg: rate, isActive: r.isActive, onHandKg: onHand, producedKg: r3(Number(r.produced)),
+          id: r.id, code: r.code, name: r.name, ratePerKg: rate, hsnCode: r.hsnCode, gstRate: r.gstRate === null ? null : Number(r.gstRate), isActive: r.isActive, onHandKg: onHand, producedKg: r3(Number(r.produced)),
           soldKg, soldAmount: Math.round(Number(r.soldAmount) * 100) / 100, avgSoldRate: soldKg > 0 ? Math.round((Number(r.soldAmount) / soldKg) * 100) / 100 : null,
           stockValue: scrapValue(onHand, rate),
         }
@@ -155,7 +173,10 @@ export const scrapController = {
   // ── Sales ──────────────────────────────────────────────────
   listSales: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const tq = tableQueryFor(req, res, tableColumns(scrapSales, ['id', 'saleNo', 'saleDate', 'buyerName', 'buyerPhone', 'vehicleNo', 'qtyKg', 'ratePerKg', 'amount', 'notes']), scrapSales.id)
+      const tq = tableQueryFor(req, res, {
+        ...tableColumns(scrapSales, ['id', 'saleNo', 'saleDate', 'buyerName', 'buyerPhone', 'vehicleNo', 'qtyKg', 'ratePerKg', 'amount', 'notes']),
+        invoiceNo: invoices.invNo, invoiceStatus: invoices.status,
+      }, scrapSales.id)
       const q = req.query as unknown as ScrapSalesQuery
       const { page, pageSize, offset } = pageOf(q)
       const where = tq.whereWith(and(q.scrapTypeId ? eq(scrapSales.scrapTypeId, q.scrapTypeId) : undefined))
@@ -163,48 +184,49 @@ export const scrapController = {
         id: scrapSales.id, saleNo: scrapSales.saleNo, saleDate: scrapSales.saleDate, buyerName: scrapSales.buyerName, buyerPhone: scrapSales.buyerPhone,
         vehicleNo: scrapSales.vehicleNo, qtyKg: scrapSales.qtyKg, ratePerKg: scrapSales.ratePerKg, amount: scrapSales.amount, notes: scrapSales.notes,
         scrapTypeName: scrapTypes.name, customerName: vendors.name, doneBy: who,
+        // The tax invoice the sale is billed on (none on sales made before scrap was invoiced)
+        invoiceId: scrapSales.invoiceId, invoiceNo: invoices.invNo, invoiceStatus: invoices.status, invoiceTotal: invoices.totalAmount,
+        cancelledAt: scrapSales.cancelledAt, ewayBillNo: scrapSales.ewayBillNo,
       }).from(scrapSales)
         .innerJoin(scrapTypes, eq(scrapSales.scrapTypeId, scrapTypes.id)).leftJoin(vendors, eq(scrapSales.customerId, vendors.id))
+        .leftJoin(invoices, eq(scrapSales.invoiceId, invoices.id))
         .leftJoin(users, eq(scrapSales.createdBy, users.id)).leftJoin(employees, eq(users.employeeId, employees.id))
         .where(where).orderBy(...tq.orderBy(desc(scrapSales.saleDate), desc(scrapSales.createdAt))).limit(pageSize).offset(offset)
-      const [{ total }] = await db.select({ total: count() }).from(scrapSales).where(where)
+      const [{ total }] = await db.select({ total: count() }).from(scrapSales).leftJoin(invoices, eq(scrapSales.invoiceId, invoices.id)).where(where)
       paginated(res, rows, Number(total), page, pageSize)
     } catch (err) { next(err) }
   },
 
-  /** Sells scrap: lowers stock (locked, never below zero), records the buyer, the weight and the price. No GST. */
+  /** Sells scrap: lowers stock (locked, never below zero) and makes the draft tax invoice, in one transaction. */
   createSale: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const d = req.body as CreateScrapSale
-      const userId = req.user!.userId
-      const result = await db.transaction(async (tx) => {
-        const [type] = await tx.select({ id: scrapTypes.id, name: scrapTypes.name, isActive: scrapTypes.isActive }).from(scrapTypes).where(eq(scrapTypes.id, d.scrapTypeId)).limit(1)
-        if (!type) throw new AppError('Scrap type not found', 404)
-        if (!type.isActive) throw new AppError(`${type.name} is inactive`, 400)
+      const { invoice, sales } = await db.transaction(tx => sellScrap(tx, d, { userId: req.user!.userId, ip: req.ip ?? null }))
+      success(res, { ...invoice, sales }, `Scrap sold: invoice ${invoice.invNo} is ready to send`, 201)
+    } catch (err) { next(err) }
+  },
 
-        let buyerName = (d.buyerName ?? '').trim()
-        if (d.customerId) {
-          const [c] = await tx.select({ name: vendors.name }).from(vendors).where(eq(vendors.id, d.customerId)).limit(1)
-          if (!c) throw new AppError('Customer not found', 404)
-          buyerName = buyerName || c.name
-        }
-
-        // Lock the type, then check the stock: two sales cannot both spend the same kilograms
-        const onHand = await scrapOnHand(tx, type.id, true)
-        if (d.qtyKg > onHand + 0.0005) throw new AppError(`Only ${onHand} kg of ${type.name} in stock — you are selling ${d.qtyKg} kg`, 400)
-
-        const saleNo = await generateNumber('SCRAP_SALE', tx)
-        const [sale] = await tx.insert(scrapSales).values({
-          saleNo, scrapTypeId: type.id, customerId: d.customerId ?? null, buyerName, buyerPhone: d.buyerPhone ?? null, buyerAddress: d.buyerAddress ?? null,
-          vehicleNo: d.vehicleNo ?? null, qtyKg: String(d.qtyKg), ratePerKg: String(d.ratePerKg), amount: String(saleAmount(d.qtyKg, d.ratePerKg)),
-          saleDate: d.saleDate ?? new Date(), notes: d.notes ?? null, createdBy: userId,
-        }).returning({ id: scrapSales.id, saleNo: scrapSales.saleNo, amount: scrapSales.amount })
-        const { balanceAfter } = await recordScrap(tx, {
-          scrapTypeId: type.id, txnType: 'SOLD', qtyKg: -d.qtyKg, saleId: sale.id, notes: `Sold to ${buyerName}`, userId,
+  /** Vehicle, transporter and e-way bill of a sale: every sale on the same invoice is one load, so they change together. */
+  updateLoad: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const d = req.body as ScrapLoad
+      const set = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined))
+      if (!Object.keys(set).length) throw new AppError('Nothing to change', 400)
+      const n = await db.transaction(async (tx) => {
+        const [sale] = await tx.select({ id: scrapSales.id, saleNo: scrapSales.saleNo, invoiceId: scrapSales.invoiceId, cancelledAt: scrapSales.cancelledAt })
+          .from(scrapSales).where(eq(scrapSales.id, req.params.id)).for('update').limit(1)
+        if (!sale) throw new AppError('Scrap sale not found', 404)
+        if (sale.cancelledAt) throw new AppError('This sale is cancelled', 409)
+        const rows = await tx.update(scrapSales).set(set)
+          .where(and(sale.invoiceId ? eq(scrapSales.invoiceId, sale.invoiceId) : eq(scrapSales.id, sale.id), sql`${scrapSales.cancelledAt} is null`))
+          .returning({ id: scrapSales.id })
+        await auditInTx(tx, {
+          userId: req.user!.userId, action: 'SCRAP_SALE_LOAD_UPDATED', entityType: 'scrap_sale', entityId: sale.id, ipAddress: req.ip ?? null,
+          newValues: { saleNo: sale.saleNo, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)) },
         })
-        return { ...sale, buyerName, balanceAfter }
+        return rows.length
       })
-      success(res, result, `Scrap sale ${result.saleNo} recorded`, 201)
+      success(res, { updated: n }, 'Load details saved')
     } catch (err) { next(err) }
   },
 

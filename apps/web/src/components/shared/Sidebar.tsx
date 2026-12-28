@@ -132,7 +132,6 @@ const navGroups: NavGroup[] = [
         children: [
           { label: 'Scrap Stock',  href: '/scrap/stock',  icon: Box,          module: 'scrap' },
           { label: 'By Sales Order',href: '/scrap/orders', icon: ListOrdered,  module: 'scrap' },
-          { label: 'Sell Scrap',   href: '/scrap/sales',  icon: DollarSign,   module: 'scrap' },
           { label: 'Scrap Ledger', href: '/scrap/ledger', icon: BookOpen,     module: 'scrap' },
           { label: 'Scrap Types',  href: '/scrap/types',  icon: Settings2,    module: 'scrap' },
         ],
@@ -187,6 +186,7 @@ const navGroups: NavGroup[] = [
           { label: 'Finished Goods', href: '/dispatch/finished-goods', icon: Box,      module: 'dispatch' },
           { label: 'Dispatch Notes', href: '/dispatch/notes',          icon: FileText, module: 'dispatch' },
           { label: 'Invoices',       href: '/dispatch/invoices',       icon: Receipt,  module: 'dispatch' },
+          { label: 'Scrap Sales',    href: '/dispatch/scrap-sales',    icon: DollarSign, module: 'scrap' },
           { label: 'Return Challans', href: '/dispatch/return-challans', icon: FileText, module: 'dispatch' },
           { label: 'Customer Returns', href: '/dispatch/customer-returns', icon: Undo2,  module: 'dispatch' },
           { label: 'Credit Notes',   href: '/dispatch/credit-notes',   icon: ReceiptText, module: 'finance' },

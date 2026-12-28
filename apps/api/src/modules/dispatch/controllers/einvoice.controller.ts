@@ -9,7 +9,7 @@ import { getHsnDefaults, hsnFor } from '@/services/hsnDefaults'
 import { and, eq } from 'drizzle-orm'
 import QRCode from 'qrcode'
 import { db } from '@/config/database'
-import { invoices, invoiceItems, vendors, items, dispatchNotes, creditNotes, creditNoteItems, materialReturns, jobWorkChallans } from '@/db/schema'
+import { invoices, invoiceItems, vendors, items, dispatchNotes, creditNotes, creditNoteItems, materialReturns, jobWorkChallans, scrapSales, scrapTypes } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { success } from '@/utils/response'
 import { auditInTx } from '@/modules/auth/audit'
@@ -55,20 +55,29 @@ const invoiceDoc = async (invoiceId: string) => {
   const lines = await db.select({
     qty: invoiceItems.qty, unitPrice: invoiceItems.unitPrice, amount: invoiceItems.amount, taxPct: invoiceItems.taxPct,
     hsn: invoiceItems.hsnCode, description: invoiceItems.description, code: items.code, name: items.name, unit: items.unit, itemHsn: items.hsnCode, itemType: items.itemType,
-  }).from(invoiceItems).innerJoin(items, eq(invoiceItems.itemId, items.id)).where(eq(invoiceItems.invoiceId, invoiceId))
+    scrapTypeId: invoiceItems.scrapTypeId, scrapName: scrapTypes.name,
+  }).from(invoiceItems).leftJoin(items, eq(invoiceItems.itemId, items.id)).leftJoin(scrapTypes, eq(invoiceItems.scrapTypeId, scrapTypes.id))
+    .where(eq(invoiceItems.invoiceId, invoiceId))
   const hsnDefaults = await getHsnDefaults()
   // No dispatch note: the goods went on a challan (sent as they are) — its transport is the invoice's
   const [viaChallan] = inv.dnId ? [] : await db.select({
     vehicleNo: materialReturns.vehicleNo, transporter: materialReturns.transporter, transporterId: materialReturns.transporterId,
     lrNo: materialReturns.lrNo, distanceKm: materialReturns.distanceKm, date: materialReturns.returnDate,
   }).from(materialReturns).where(eq(materialReturns.invoiceId, inv.id)).limit(1)
-  const tr = viaChallan ?? { vehicleNo: inv.vehicleNo, transporter: inv.transporter, transporterId: inv.transporterId, lrNo: inv.lrNo, distanceKm: inv.distanceKm, date: inv.dispatchDate }
+  // A scrap sale: the load is kept on the sale itself
+  const [viaScrap] = inv.dnId || viaChallan ? [] : await db.select({
+    vehicleNo: scrapSales.vehicleNo, transporter: scrapSales.transporter, transporterId: scrapSales.transporterId,
+    lrNo: scrapSales.lrNo, distanceKm: scrapSales.distanceKm, date: scrapSales.saleDate,
+  }).from(scrapSales).where(eq(scrapSales.invoiceId, inv.id)).limit(1)
+  const tr = viaChallan ?? viaScrap ?? { vehicleNo: inv.vehicleNo, transporter: inv.transporter, transporterId: inv.transporterId, lrNo: inv.lrNo, distanceKm: inv.distanceKm, date: inv.dispatchDate }
   const doc: GstDoc = {
     kind: 'INV', no: inv.invNo, date: plantDay(inv.invoiceDate), seller: await sellerParty(),
     buyer: { gstin: inv.cGstin, legalName: inv.cName, address: inv.cAddress, city: inv.cCity, pincode: inv.cPin, stateName: inv.cState, phone: inv.cPhone, email: inv.cEmail },
     interState: num(inv.igst) > 0,
     lines: lines.map(l => ({
-      description: [l.code, l.name, l.description].filter(Boolean).join(' '), hsn: l.hsn ?? hsnFor({ hsnCode: l.itemHsn, itemType: l.itemType }, hsnDefaults), qty: num(l.qty), unit: l.unit,
+      // A scrap line is the scrap type, sold by the kg
+      description: l.scrapTypeId ? `${l.scrapName ?? 'Scrap'} scrap` : [l.code, l.name, l.description].filter(Boolean).join(' '),
+      hsn: l.hsn ?? hsnFor({ hsnCode: l.itemHsn, itemType: l.itemType }, hsnDefaults), qty: num(l.qty), unit: l.scrapTypeId ? 'KG' : l.unit,
       unitPrice: num(l.unitPrice), amount: num(l.amount), taxPct: l.taxPct == null ? 18 : num(l.taxPct),
     })),
     discount: num(inv.discountAmount),
@@ -224,6 +233,9 @@ export const einvoiceController = {
         // An e-way bill generated together with the IRN belongs to the dispatch note
         if (r.ewbNo && inv.dnId) {
           await tx.update(dispatchNotes).set({ ewayBillNo: r.ewbNo, ewayBillDate: r.ewbDate, ewayBillValidUntil: r.ewbValidUntil }).where(eq(dispatchNotes.id, inv.dnId))
+        } else if (r.ewbNo) {
+          // A scrap sale has no dispatch note: the e-way bill is kept on the sale(s) of this invoice
+          await tx.update(scrapSales).set({ ewayBillNo: r.ewbNo, ewayBillDate: r.ewbDate, ewayBillValidUntil: r.ewbValidUntil }).where(eq(scrapSales.invoiceId, inv.id))
         }
         await auditInTx(tx, {
           userId: req.user?.userId, action: 'EINVOICE_IRN_SAVED', entityType: 'invoice', entityId: inv.id,

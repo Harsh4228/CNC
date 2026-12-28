@@ -107,8 +107,14 @@ describe('auth validators', () => {
   })
 
   test('user create / update schemas strip mass-assignment fields', () => {
-    const c = validators.createUserSchema.parse({ employeeId: uuidA, email: ' A@B.CO ', password: 'mill shift 7', role: 'QUALITY', passwordHash: 'x', isActive: false, mustChangePassword: false })
-    expect(c).toEqual({ employeeId: uuidA, email: 'a@b.co', password: 'mill shift 7', role: 'QUALITY' })
+    const c = validators.createUserSchema.parse({
+      newEmployee: { name: 'Asha Patel', phone: '98765 43210' }, email: ' A@B.CO ', password: 'mill shift 7', role: 'QUALITY',
+      passwordHash: 'x', isActive: false, mustChangePassword: false,
+    })
+    expect(c).toMatchObject({ newEmployee: { name: 'Asha Patel', phone: '9876543210' }, email: 'a@b.co', password: 'mill shift 7', role: 'QUALITY' })
+    for (const k of ['passwordHash', 'isActive', 'mustChangePassword']) expect(c).not.toHaveProperty(k)
+    // the person must be named: a login for nobody is refused
+    expect(validators.createUserSchema.safeParse({ email: 'a@b.co', password: 'mill shift 7', role: 'QUALITY' }).success).toBe(false)
     const u = validators.updateUserSchema.parse({ role: 'ADMIN', email: 'evil@x.co', passwordHash: 'x', mustChangePassword: false, isActive: 'false' })
     expect(u).toEqual({ role: 'ADMIN', isActive: false })
     expect(validators.userIdParams.safeParse({ id: 'not-a-uuid' }).success).toBe(false)
