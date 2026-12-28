@@ -16,7 +16,7 @@ export interface LedgerEntry {
   txnType: 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT' | 'RETURN'
   /** Signed: + in, − out */
   qty: number
-  referenceType: 'ITEM_RECEIPT' | 'WORK_ORDER' | 'MANUAL' | 'MATERIAL_RETURN'
+  referenceType: 'ITEM_RECEIPT' | 'WORK_ORDER' | 'MANUAL' | 'MATERIAL_RETURN' | 'LATE_REJECT'
   referenceId: string
   referenceNo: string
   challanNo?: string | null

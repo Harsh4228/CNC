@@ -293,8 +293,11 @@ export const appRoutes: RouteObject[] = [
     { path: 'quality/inspections/new', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/InspectionForm'))}</ProtectedRoute> },
     { path: 'quality/inspections',      element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/Inspections'))}</ProtectedRoute> },
     { path: 'quality/pieces', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/PieceRecords'))}</ProtectedRoute> },
-    { path: 'quality/decisions', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/PieceDecisions'))}</ProtectedRoute> },
-    { path: 'quality/rework', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/ReworkQueue'))}</ProtectedRoute> },
+    { path: 'quality/stock-check', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/StockCheck'))}</ProtectedRoute> },
+    { path: 'quality/production-check', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/ProductionCheck'))}</ProtectedRoute> },
+    // Piece Decisions and the Rework queue are now Production Check (old links and bookmarks keep working)
+    { path: 'quality/decisions', element: <Navigate to="/quality/production-check" replace /> },
+    { path: 'quality/rework', element: <Navigate to="/quality/production-check?state=rework" replace /> },
     { path: 'quality/piece-inspection/new', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/PieceWiseInspectionForm'))}</ProtectedRoute> },
     { path: 'quality/piece-inspection', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/PieceWiseInspection'))}</ProtectedRoute> },
     { path: 'quality/first-off', element: <ProtectedRoute module="quality">{lp(() => import('@/pages/quality/FirstOffRequests'))}</ProtectedRoute> },

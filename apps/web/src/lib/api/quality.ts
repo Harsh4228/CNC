@@ -5,13 +5,19 @@ import type { LotOption, MeasurementUploadResult, PieceSearchHit, PieceHistory }
 // ─── Quality ──────────────────────────────────────────────────────────────────
 
 export const qualityApi = {
-  // ── Quality's decision about pieces (OK / rework / reject) and the rework queue ──
-  decisionSheet: (lotId: string) => api.get(`/quality/decisions/lots/${lotId}`).then((r) => r.data),
-  pieceReadings: (pieceId: string) => api.get(`/quality/decisions/pieces/${pieceId}`).then((r) => r.data),
-  /** Quality's own readings for one piece (stage FINAL) */
-  saveReadings: (pieceId: string, rows: unknown[]) => api.post(`/quality/pieces/${pieceId}/measurements`, { rows }).then((r) => r.data),
-  decidePieces: (data: unknown) => api.post('/quality/decisions', data).then((r) => r.data),
-  reworkQueue: () => api.get('/quality/rework').then((r) => r.data),
+  // ── Quality Desk: Stock Check (items, lots) and Production Check (batches, pieces by setup) ──
+  deskItems: (search?: string) => api.get('/quality/desk/stock/items', { params: { search: search || undefined } }).then((r) => r.data),
+  deskLots: (itemId: string) => api.get(`/quality/desk/stock/items/${itemId}/lots`).then((r) => r.data),
+  deskRejectFromLot: (lotId: string, data: { qty: number; reason: string }) => api.post(`/quality/desk/stock/lots/${lotId}/reject`, data).then((r) => r.data),
+  deskHoldLot: (lotId: string, reason: string) => api.post(`/quality/desk/stock/lots/${lotId}/hold`, { reason }).then((r) => r.data),
+  deskReleaseLot: (lotId: string) => api.post(`/quality/desk/stock/lots/${lotId}/release`, {}).then((r) => r.data),
+  deskBatches: (params: Record<string, unknown>) => api.get('/quality/desk/production/batches', { params }).then((r) => r.data),
+  deskGrid: (lotId: string) => api.get(`/quality/desk/production/lots/${lotId}/grid`).then((r) => r.data),
+  deskSetup: (pieceId: string, jobCardId: string) => api.get(`/quality/desk/production/pieces/${pieceId}/setups/${jobCardId}`).then((r) => r.data),
+  deskColumn: (lotId: string, jobCardId: string, dimensionId: string) =>
+    api.get(`/quality/desk/production/lots/${lotId}/column`, { params: { jobCardId, dimensionId } }).then((r) => r.data),
+  deskReadings: (data: unknown) => api.post('/quality/desk/production/readings', data).then((r) => r.data),
+  deskChange: (data: unknown) => api.post('/quality/desk/production/change', data).then((r) => r.data),
   // ── Piece records: inspection upload per lot, history by serial ──
   searchLots: (search?: string): Promise<LotOption[]> => api.get('/quality/lots', { params: { search } }).then((r) => r.data),
   measurementTemplate: (lotId: string): Promise<Blob> =>

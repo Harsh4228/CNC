@@ -1,3 +1,4 @@
+import { holdItemLot, releaseItemLot } from '../itemLotHold'
 import { tableQueryFor, tableColumns } from '@/utils/tableQuery'
 import { Request, Response, NextFunction } from 'express'
 import { eq, and, desc, count, sql, inArray } from 'drizzle-orm'
@@ -11,7 +12,6 @@ import { materialReturns } from '@/db/schema'
 import { generateNumber } from '@/utils/numberSequence'
 import { assertWholeQty } from '@/utils/units'
 import { AppError } from '@/middleware/errorHandler'
-import { auditInTx } from '@/modules/auth/audit'
 import { success, paginated } from '@/utils/response'
 import type { ReceiveItemsInput, IssueItemInput, ReturnItemInput, AdjustItemLotInput, ItemLotListQuery, ItemReceiptListQuery, ItemLedgerQuery } from '../itemStock.validation'
 import { pageOf, whereOf, round3 } from '../stores.helpers'
@@ -491,15 +491,7 @@ export const itemStockController = {
   /** POST /item-lots/:id/hold — QC hold, waiting for the customer's approval…: nothing is issued from it until released */
   holdLot: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const userId = req.user!.userId
-      const result = await db.transaction(async (tx) => {
-        const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, status: itemLots.status }).from(itemLots).where(eq(itemLots.id, req.params.id)).for('update').limit(1)
-        if (!lot) throw new AppError('Lot not found', 404)
-        if (lot.status !== 'AVAILABLE') throw new AppError(`${lot.lotNo} is ${lot.status === 'QUARANTINE' ? 'already on hold' : lot.status.toLowerCase()}`, 409)
-        await tx.update(itemLots).set({ status: 'QUARANTINE', holdReason: req.body.reason, heldAt: new Date(), heldBy: userId }).where(eq(itemLots.id, lot.id))
-        await auditInTx(tx, { userId, action: 'ITEM_LOT_HOLD', entityType: 'item_lot', entityId: lot.id, newValues: { lotNo: lot.lotNo, reason: req.body.reason } })
-        return { lotNo: lot.lotNo }
-      })
+      const result = await db.transaction((tx) => holdItemLot(tx, req.params.id, req.body.reason, req.user!.userId))
       success(res, result, `${result.lotNo} is on hold`)
     } catch (err) { next(err) }
   },
@@ -507,16 +499,7 @@ export const itemStockController = {
   /** POST /item-lots/:id/release — back to available (or used up when nothing is left) */
   releaseLot: async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const userId = req.user!.userId
-      const result = await db.transaction(async (tx) => {
-        const [lot] = await tx.select({ id: itemLots.id, lotNo: itemLots.lotNo, status: itemLots.status, qty: itemLots.qtyAvailable, reason: itemLots.holdReason })
-          .from(itemLots).where(eq(itemLots.id, req.params.id)).for('update').limit(1)
-        if (!lot) throw new AppError('Lot not found', 404)
-        if (lot.status !== 'QUARANTINE') throw new AppError(`${lot.lotNo} is not on hold`, 409)
-        await tx.update(itemLots).set({ status: Number(lot.qty) > 0 ? 'AVAILABLE' : 'DEPLETED', holdReason: null, heldAt: null, heldBy: null }).where(eq(itemLots.id, lot.id))
-        await auditInTx(tx, { userId, action: 'ITEM_LOT_RELEASE', entityType: 'item_lot', entityId: lot.id, oldValues: { reason: lot.reason }, newValues: { lotNo: lot.lotNo } })
-        return { lotNo: lot.lotNo }
-      })
+      const result = await db.transaction((tx) => releaseItemLot(tx, req.params.id, req.user!.userId))
       success(res, result, `${result.lotNo} released`)
     } catch (err) { next(err) }
   },

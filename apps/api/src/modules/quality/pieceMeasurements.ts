@@ -43,7 +43,7 @@ export const limitsOf = (d: Dim) => {
   return { lower, upper, nominal }
 }
 
-const judge = (measured: number | null, text: string | null, lower: number | null, upper: number | null): 'OK' | 'NG' | null => {
+export const judge = (measured: number | null, text: string | null, lower: number | null, upper: number | null): 'OK' | 'NG' | null => {
   if (measured !== null) {
     if (lower === null && upper === null) return null
     if (lower !== null && measured < lower - 1e-9) return 'NG'
@@ -133,6 +133,19 @@ export interface UploadOptions {
 
 export interface MeasurementRow { pieceId: string; dimensionId?: string | null; characteristic?: string | null; measured?: number | null; measuredText?: string | null; instrument?: string | null }
 
+/** Piece summary: NG if any latest value is NG, OK once it has judged values and none NG */
+export const refreshInspectionResult = async (tx: Pick<typeof db, 'select' | 'update'>, pieceIds: string[]) => {
+  await Promise.all(pieceIds.map(async (pieceId) => {
+    const [agg] = await tx.select({
+      ng: sql<number>`count(*) filter (where ${pieceMeasurements.result} = 'NG')::int`,
+      judged: sql<number>`count(*) filter (where ${pieceMeasurements.result} is not null)::int`,
+    }).from(pieceMeasurements).where(eq(pieceMeasurements.pieceId, pieceId))
+    await tx.update(productionPieces)
+      .set({ inspectionResult: Number(agg.ng) ? 'NG' : Number(agg.judged) ? 'OK' : null })
+      .where(eq(productionPieces.id, pieceId))
+  }))
+}
+
 /** Stores measurements (latest per piece + characteristic wins) and updates each piece's inspection result. */
 export const saveMeasurements = async (rows: MeasurementRow[], dims: Dim[], opts: UploadOptions) => {
   const byId = new Map(dims.map(d => [d.id, d]))
@@ -186,16 +199,7 @@ export const saveMeasurements = async (rows: MeasurementRow[], dims: Dim[], opts
     for (let i = 0; i < prepared.length; i += 500) {
       await tx.insert(pieceMeasurements).values(prepared.slice(i, i + 500).map(p => ({ ...p, inspectionId })))
     }
-    // Piece summary: NG if any latest value is NG, OK once it has judged values and none NG
-    await Promise.all(pieceIds.map(async (pieceId) => {
-      const [agg] = await tx.select({
-        ng: sql<number>`count(*) filter (where ${pieceMeasurements.result} = 'NG')::int`,
-        judged: sql<number>`count(*) filter (where ${pieceMeasurements.result} is not null)::int`,
-      }).from(pieceMeasurements).where(eq(pieceMeasurements.pieceId, pieceId))
-      await tx.update(productionPieces)
-        .set({ inspectionResult: Number(agg.ng) ? 'NG' : Number(agg.judged) ? 'OK' : null })
-        .where(eq(productionPieces.id, pieceId))
-    }))
+    await refreshInspectionResult(tx, pieceIds)
   })
   return { values: prepared.length, pieces: pieceIds.length, ng: ngCount }
 }

@@ -37,15 +37,31 @@ A union of dispatch notes (dispatched / delivered), return challans, scrap sales
    All in one transaction, locks taken in a fixed order. If a lot cannot take the correction without going below zero (stock was issued meanwhile) the whole posting stops with a message; cancel and make a new sheet.
 4. A posted or cancelled count cannot be changed. Ledger rows are never edited — a count only adds correcting rows.
 
-## QC decisions and rework
+## QC decisions and rework (Production Check does these; the rules are the same)
 
-* The operator measures at the tablet: readings saved with `stage = 'PROCESS'`. QC measures in Quality → Piece Decisions (or uploads a report): `stage = 'FINAL'`. Both are kept; the screen shows them side by side with the limit judgement.
+* The operator measures at the tablet: readings saved with `stage = 'PROCESS'`. QC measures in Quality → Production Check (or uploads a report in Piece Records): `stage = 'FINAL'`. Both are kept; the screen shows them side by side with the limit judgement.
 * QC then decides per piece (`piece_decisions`, immutable history):
   * **Accept** — the piece is OK. Accepting a piece the readings say is NG needs a reason (a concession).
-  * **Send for rework** — QC picks the operation to redo from; that operation goes to REWORK and every later started operation goes back to QUEUED. The task is reopened, and the operator redoes it from the tablet (rework pieces are already startable). A redone piece shows in Quality → Rework "redone, waiting for QC" until QC decides again.
+  * **Send for rework** — QC picks the operation to redo from; that operation goes to REWORK and every later started operation goes back to QUEUED. The task is reopened, and the operator redoes it from the tablet (rework pieces are already startable). A redone piece is looked at again in Quality → Production Check (the "Rework" filter lists the batches with pieces in rework; the old "redone, waiting for QC" list is not on the new page yet).
   * **Reject** — the piece is REJECTED with a reason, a piece-log row and an NCR are booked; scrap by weight is booked when the batch completes (`bookScrapForCompletedWorkOrder`), once.
 * Decisions need the batch to be open (RELEASED or IN_PROGRESS): a batch completes the moment every piece is OK at the last operation, and a COMPLETED batch is never reopened. To let QC decide *after* the machining, add a last "Final inspection" operation to the routing: the pieces stay open until QC accepts them.
 * A decision that takes back a piece already moved to finished goods is refused with a message (move it back first).
+
+## Quality desk: Stock Check and Production Check
+
+Two pages replace Piece Decisions and Rework (their old links redirect). Permission `quality.view` / `quality.edit`; features `quality.stock-check` and `quality.production-check`. API under `/quality/desk/...` (`qcDesk.routes.ts`).
+
+**Quality → Stock Check** (`/quality/stock-check`): items with stock, open one to see its lots (owner, accepted, in store, in batches, rejected at the gate and later, challan, batches made from the lot). On a lot:
+* **Reject pieces**: a count and a reason (a lot has no serial numbers). The lot's available and accepted quantity go down, the receipt line moves the same quantity from accepted to rejected, and an immutable `ADJUSTMENT` ledger row (`reference_type = 'LATE_REJECT'`) records who and why. The pieces then appear in Dispatch → Rejects & Returns exactly like gate rejects. Only pieces still in the store can be rejected here, and at most the quantity accepted on the lot; pieces already in a batch are rejected in Production Check.
+* **Hold / Release** (shared with Stores via `stores/itemLotHold.ts`).
+
+**Quality → Production Check** (`/quality/production-check`): find a batch by item, by the stock lot it was made from, or by number. Open it: one row per piece, one column per setup (operation), each cell shows the piece's status at that setup and how many readings are NG (operator and quality).
+* **Open a piece at a setup**: every dimension with the operator's reading and quality's side by side. Quality can correct the operator's value, type its own, and set the result at that setup in one save. A reading that changes is updated in place (so SPC and reports see only the new value) and the old value, reason, who and when go to `piece_measurement_edits` (migration 0146). A reason is required whenever an existing reading changes.
+* **Correct a reading for many pieces**: one setup, one dimension, type or paste (from Excel) the right values for the ticked pieces (or all).
+* **Change result** for ticked pieces at a chosen setup (always with a reason): **Set OK** (also takes a rejection back: the reject count is booked −1 in the piece log; the NCR raised earlier is not closed automatically), **Send for rework from here** (that setup becomes REWORK, later started setups go back to QUEUED), **Reject here** (setups after it that the piece had been through are taken back), **Move to here** (back = rework from there; forward = the setups before it that are not OK are taken as OK by quality, with no piece log or tool wear; an outside process is never skipped).
+* The same applier as the tablet books every change (`pieceChanges.ts`): piece log, NCR for a reject, piece operations, piece status, `piece_decisions` (`ACCEPT`, `REWORK`, `REJECT`, `MOVE`), tasks reopened, batch totals.
+* Piece status changes need the batch open (RELEASED or IN_PROGRESS). On a completed batch the engine never reopens, so only readings can be corrected there.
+* A change that takes back a piece already moved to finished goods is refused with a message.
 
 ## Rejects & Returns
 

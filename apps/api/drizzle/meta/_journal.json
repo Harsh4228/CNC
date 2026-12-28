@@ -1023,6 +1023,13 @@
       "when": 1798448888415,
       "tag": "0145_stock_count_and_reorder_levels",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1798457252858,
+      "tag": "0146_quality_desk_reading_edits",
+      "breakpoints": true
     }
   ]
 }

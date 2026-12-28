@@ -30,6 +30,8 @@ export interface OpChange {
   to: 'REJECTED' | 'REWORK' | 'QUEUED' | 'OK'
   /** The operation had been booked OK: its good count is taken back (piece log correction) */
   wasOk: boolean
+  /** The operation had been booked REJECTED: that reject is taken back (piece log correction) */
+  wasRejected?: boolean
 }
 
 /** Why a decision cannot be made on a piece in this state (null = fine) */
@@ -66,8 +68,9 @@ export const planSendBack = (ops: PieceOp[], toJobCardId: string): OpChange[] =>
   const changes: OpChange[] = []
   for (const o of route) {
     if (o.sequence < target.sequence) continue
-    if (o.jobCardId === target.jobCardId) { changes.push({ jobCardId: o.jobCardId, to: 'REWORK', wasOk: o.status === 'OK' }); continue }
-    if (o.status !== 'QUEUED') changes.push({ jobCardId: o.jobCardId, to: 'QUEUED', wasOk: o.status === 'OK' })
+    const was = o.status === 'REJECTED' ? { wasRejected: true } : {}
+    if (o.jobCardId === target.jobCardId) { changes.push({ jobCardId: o.jobCardId, to: 'REWORK', wasOk: o.status === 'OK', ...was }); continue }
+    if (o.status !== 'QUEUED') changes.push({ jobCardId: o.jobCardId, to: 'QUEUED', wasOk: o.status === 'OK', ...was })
   }
   return changes
 }

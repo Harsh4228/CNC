@@ -5,17 +5,16 @@ import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-or
 import { db } from '@/config/database'
 import {
   productionLots, productionPieces, pieceOperations, pieceMeasurements, pieceDecisions, jobCards, operations, workOrders, items,
-  lotTasks, machines, employees, jobTimeLogs, finishedGoods,
+  lotTasks, machines, employees, jobTimeLogs,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
-import { auditInTx } from '@/modules/auth/audit'
-import { bookOutput } from '@/modules/shopfloor/shopfloorOps'
-import { lockWorkOrder, announce, lastJobCardId, shiftOf, recomputeWorkOrder, serialList } from '@/modules/production/taskEngine'
+import { lockWorkOrder, announce, lastJobCardId } from '@/modules/production/taskEngine'
 import { dimensionsForLot, limitsOf } from './pieceMeasurements'
 import {
   type PieceDecisionKind, type PieceOp, type OpChange, type PieceState, type OpState,
-  decisionBlock, planReject, planSendBack, planAcceptRework, needsReason, suggestion, finishedGoodsBlock, ngDirection, lastReached,
+  decisionBlock, planReject, planSendBack, planAcceptRework, needsReason, suggestion, ngDirection, lastReached,
 } from './pieceDecisionRules'
+import { applyPlans, type PiecePlan, type Decider } from './pieceChanges'
 import type { Db } from '@/modules/engineering/drawingLinks'
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
@@ -24,7 +23,7 @@ const OPEN_BATCH = ['RELEASED', 'IN_PROGRESS']
 // ── Reading the data ─────────────────────────────────────────────────────────
 
 /** The route of a batch (operations not skipped), for the "send back to" list */
-const routeOf = (tx: Db, woId: string) => tx
+export const routeOf = (tx: Db, woId: string) => tx
   .select({ id: jobCards.id, sequence: jobCards.sequence, jcNo: jobCards.jcNo, isExternal: jobCards.isExternal, name: operations.name })
   .from(jobCards).leftJoin(operations, eq(jobCards.operationId, operations.id))
   .where(and(eq(jobCards.woId, woId), isNull(jobCards.skippedAt))).orderBy(asc(jobCards.sequence))
@@ -125,7 +124,7 @@ export interface DecideInput {
   /** REWORK: the operation to redo from */
   reworkJobCardId?: string | null
 }
-export interface Decider { userId: string; employeeId: string | null }
+export type { Decider }
 
 const group = <T, K>(list: T[], key: (t: T) => K) => {
   const m = new Map<K, T[]>()
@@ -189,101 +188,20 @@ export const decidePieces = async (input: DecideInput, who: Decider) => {
         else if (p.status === 'REWORK') changes = planAcceptRework(ops)
       } catch (err) { throw new AppError(`Piece ${p.serialNo} ${(err as Error).message}`, 409) }
       const from = lastReached(ops)
-      return { piece: p, ok, ng, changes, fromJobCardId: from?.jobCardId ?? null }
+      const atLast = !!lastId && changes.some((c) => c.jobCardId === lastId)
+      const pieceTo: PieceState | null = input.decision === 'REJECT' ? 'REJECTED' : input.decision === 'REWORK' ? 'REWORK'
+        : p.status === 'REWORK' ? (atLast ? 'OK' : 'IN_PROCESS') : null
+      return {
+        piece: p, ok, ng, changes, decision: input.decision as string, fromJobCardId: from?.jobCardId ?? null,
+        toJobCardId: input.decision === 'REWORK' ? input.reworkJobCardId! : null, pieceTo,
+      } satisfies PiecePlan
     })
 
-    // Pieces already moved to finished goods cannot all be taken back
-    if (lastId && input.decision !== 'ACCEPT') {
-      const takenBack = plans.filter((x) => x.changes.some((c) => c.jobCardId === lastId && c.wasOk)).length
-      if (takenBack) {
-        const [okAtLast] = await tx.select({ n: sql<number>`count(*)::int` }).from(pieceOperations)
-          .innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
-          .where(and(eq(pieceOperations.jobCardId, lastId), eq(pieceOperations.status, 'OK'), sql`${productionPieces.status} <> 'RETURNED'`))
-        const [moved] = await tx.select({ q: sql<string>`coalesce(sum(${finishedGoods.qty}), 0)::text` }).from(finishedGoods).where(eq(finishedGoods.woId, woId))
-        const block = finishedGoodsBlock(Number(moved?.q ?? 0), Number(okAtLast?.n ?? 0), takenBack)
-        if (block) throw new AppError(block, 409)
-      }
-    }
-
-    // Piece log corrections and the NCR, per operation
-    const involved = [...new Set(plans.flatMap((x) => x.changes.map((c) => c.jobCardId)))]
-    const jcInfo = involved.length
-      ? await tx.select({ id: jobCards.id, jcNo: jobCards.jcNo, routingOperationId: jobCards.routingOperationId }).from(jobCards).where(inArray(jobCards.id, involved))
-      : []
-    const bookings = new Map<string, { good: number; reject: number; serials: { serialNo: string }[]; operatorId: string | null }>()
-    const book = (jobCardId: string, piece: { serialNo: string }, good: number, reject: number, operatorId: string | null) => {
-      const b = bookings.get(jobCardId) ?? { good: 0, reject: 0, serials: [], operatorId: null }
-      b.good += good; b.reject += reject
-      if (reject > 0) b.serials.push(piece)
-      b.operatorId = b.operatorId ?? operatorId
-      bookings.set(jobCardId, b)
-    }
-    for (const x of plans) {
-      for (const c of x.changes) {
-        const opOperator = opRows.find((o) => o.pieceId === x.piece.id && o.jobCardId === c.jobCardId)?.operatorId ?? null
-        if (c.to === 'REJECTED') book(c.jobCardId, x.piece, c.wasOk ? -1 : 0, 1, opOperator)
-        else if (c.to === 'OK') book(c.jobCardId, x.piece, 1, 0, opOperator)
-        else if (c.wasOk) book(c.jobCardId, x.piece, -1, 0, opOperator)
-      }
-    }
-    const ncrByJobCard = new Map<string, string | null>()
-    for (const [jobCardId, b] of bookings) {
-      if (!b.good && !b.reject) continue
-      const operatorId = who.employeeId ?? b.operatorId
-      if (!operatorId) throw new AppError('Your login has no employee record and the operator of this operation is not known: ask HR to link your user to an employee', 422)
-      const shiftId = await shiftOf(operatorId)
-      const jc = jcInfo.find((j) => j.id === jobCardId)
-      const out = await bookOutput(tx, {
-        jobCardId, refNo: jc?.jcNo ?? '', routingOperationId: jc?.routingOperationId ?? null, operatorId, shiftId,
-        goodQty: b.good, rejectQty: b.reject, reasons: reason && b.reject > 0 ? [reason] : [],
-        ncrDetail: b.reject > 0 ? `${serialList(b.serials)} (rejected by quality after inspection)` : undefined,
-      })
-      ncrByJobCard.set(jobCardId, out.ncrNo)
-    }
-
-    // Apply to the pieces
-    const now = new Date()
-    for (const x of plans) {
-      for (const c of x.changes) {
-        const set = c.to === 'REJECTED' ? { status: 'REJECTED' as const, completedAt: now, rejectReason: reason, notes: `Quality: ${notes ?? reason}` }
-          : c.to === 'REWORK' ? { status: 'REWORK' as const, completedAt: null, rejectReason: reason, notes: `Quality: ${notes ?? reason}` }
-          : c.to === 'OK' ? { status: 'OK' as const, completedAt: now, rejectReason: null, notes: `Quality accepted: ${reason}` }
-          : { status: 'QUEUED' as const, completedAt: null }
-        await tx.update(pieceOperations).set(set).where(and(eq(pieceOperations.pieceId, x.piece.id), eq(pieceOperations.jobCardId, c.jobCardId)))
-      }
-      if (input.decision === 'REJECT') {
-        await tx.update(productionPieces).set({ status: 'REJECTED', rejectReason: reason }).where(eq(productionPieces.id, x.piece.id))
-      } else if (input.decision === 'REWORK') {
-        await tx.update(productionPieces).set({ status: 'REWORK' }).where(eq(productionPieces.id, x.piece.id))
-      } else if (x.piece.status === 'REWORK') {
-        const atLast = !!lastId && x.changes.some((c) => c.jobCardId === lastId)
-        await tx.update(productionPieces).set({ status: atLast ? 'OK' : 'IN_PROCESS' }).where(eq(productionPieces.id, x.piece.id))
-      }
-      await tx.insert(pieceDecisions).values({
-        pieceId: x.piece.id, woId, decision: input.decision, fromJobCardId: x.fromJobCardId,
-        toJobCardId: input.decision === 'REWORK' ? input.reworkJobCardId! : null, reason, notes,
-        okReadings: x.ok, ngReadings: x.ng,
-        ncrNo: input.decision === 'REJECT' && x.fromJobCardId ? ncrByJobCard.get(x.fromJobCardId) ?? null : null,
-        decidedBy: who.userId, decidedAt: now,
-      })
-    }
-
-    // A finished task that has pieces to redo again is open again (a task with a machine goes back to its machine's queue)
-    const reopen = [...new Set(plans.flatMap((x) => x.changes.filter((c) => c.to === 'REWORK' || c.to === 'QUEUED').map((c) => c.jobCardId)))]
-    if (reopen.length) {
-      const lotIds = (await tx.select({ lotId: productionPieces.lotId }).from(productionPieces).where(inArray(productionPieces.id, ids))).map((r) => r.lotId)
-      await tx.update(lotTasks).set({ status: sql`(case when ${lotTasks.machineId} is null then 'OPEN' else 'ASSIGNED' end)::lot_task_status`, completedAt: null, updatedAt: now })
-        .where(and(inArray(lotTasks.jobCardId, reopen), inArray(lotTasks.lotId, lotIds), eq(lotTasks.status, 'DONE')))
-    }
-    await recomputeWorkOrder(tx, woId)
-    await auditInTx(tx, {
-      userId: who.userId, action: `PIECE_${input.decision}`, entityType: 'work_order', entityId: woId,
-      newValues: { decision: input.decision, pieces: plans.map((x) => x.piece.serialNo), reason, toOperation: input.reworkJobCardId ?? null },
+    const applied = await applyPlans(tx, plans, {
+      woId, reason, notes, lastId, who, opRows, action: `PIECE_${input.decision}`,
+      extra: { decision: input.decision, toOperation: input.reworkJobCardId ?? null },
     })
-    return {
-      woId, decision: input.decision, pieces: plans.length,
-      ncrNos: [...new Set([...ncrByJobCard.values()].filter((n): n is string => !!n))],
-    }
+    return { woId, decision: input.decision, pieces: applied.pieces, ncrNos: applied.ncrNos }
   })
   announce('task-pieces', { woId: done.woId, result: input.decision })
   return done

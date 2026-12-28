@@ -42,6 +42,14 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   CALCULATED: { label: 'Calculated', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
   PARTIAL: { label: 'Partial', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
 
+  // Pieces and stock lots (Quality → Production Check and Stock Check)
+  IN_PROCESS: { label: 'Working', className: 'bg-blue-100 text-blue-800 border-blue-200' },
+  QUEUED: { label: 'Waiting', className: 'bg-muted text-muted-foreground border-border' },
+  REWORK: { label: 'Rework', className: 'bg-amber-100 text-amber-900 border-amber-200' },
+  AT_VENDOR: { label: 'At vendor', className: 'bg-violet-100 text-violet-800 border-violet-200' },
+  QUARANTINE: { label: 'On hold', className: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
+  DEPLETED: { label: 'Used up', className: 'bg-muted text-muted-foreground border-border' },
+
   // Gray - completed / closed
   COMPLETED: { label: 'Completed', className: 'bg-muted text-muted-foreground border-border' },
   CLOSED: { label: 'Closed', className: 'bg-muted text-muted-foreground border-border' },

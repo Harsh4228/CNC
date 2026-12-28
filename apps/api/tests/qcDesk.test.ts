@@ -1,0 +1,100 @@
+// Run (from apps/api, with the CI settings of CONSTITUTION 13.1): bun test tests/qcDesk.test.ts
+// Quality → Production Check: what quality may do to a piece at one setup (no database).
+import { describe, expect, test } from 'bun:test'
+import type { PieceOp } from '../src/modules/quality/pieceDecisionRules'
+import { changeBlock, planSetOk, planRejectAt, planMoveTo, derivePieceStatus } from '../src/modules/quality/qcDeskRules'
+
+const op = (id: string, sequence: number, status: PieceOp['status'], isExternal = false): PieceOp => ({ jobCardId: id, sequence, status, isExternal })
+// Turning (10) → milling (20) → heat treatment, outsourced (30) → grinding (40)
+const route = (...s: PieceOp['status'][]) => [op('turn', 10, s[0]), op('mill', 20, s[1]), op('ht', 30, s[2], true), op('grind', 40, s[3])]
+
+describe('what can be done to a piece in this state', () => {
+  test('returned and scrapped pieces are left alone', () => {
+    for (const a of ['OK', 'REWORK', 'REJECT', 'MOVE'] as const) {
+      expect(changeBlock(a, 'RETURNED')).toContain('customer')
+      expect(changeBlock(a, 'SCRAPPED')).toContain('scrapped')
+    }
+  })
+  test('a rejected piece can be taken back (OK) or sent for rework, not rejected again or moved on', () => {
+    expect(changeBlock('OK', 'REJECTED')).toBeNull()
+    expect(changeBlock('REWORK', 'REJECTED')).toBeNull()
+    expect(changeBlock('REJECT', 'REJECTED')).toContain('already rejected')
+    expect(changeBlock('MOVE', 'REJECTED')).toContain('rejected')
+  })
+  test('a piece already in rework is not sent for rework again', () => {
+    expect(changeBlock('REWORK', 'REWORK')).toContain('already in rework')
+    expect(changeBlock('OK', 'REWORK')).toBeNull()
+    expect(changeBlock('REJECT', 'REWORK')).toBeNull()
+  })
+})
+
+describe('OK at a setup', () => {
+  test('a rejection is taken back and says so', () => {
+    expect(planSetOk(route('OK', 'REJECTED', 'QUEUED', 'QUEUED'), 'mill')).toEqual([{ jobCardId: 'mill', to: 'OK', wasOk: false, wasRejected: true }])
+  })
+  test('a setup in rework or in process is accepted as done', () => {
+    expect(planSetOk(route('OK', 'REWORK', 'QUEUED', 'QUEUED'), 'mill')).toEqual([{ jobCardId: 'mill', to: 'OK', wasOk: false }])
+    expect(planSetOk(route('OK', 'IN_PROCESS', 'QUEUED', 'QUEUED'), 'mill')).toHaveLength(1)
+  })
+  test('refused when the piece has not been there, is already OK there, or is out at a vendor', () => {
+    expect(() => planSetOk(route('OK', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill')).toThrow('not reached')
+    expect(() => planSetOk(route('OK', 'OK', 'QUEUED', 'QUEUED'), 'mill')).toThrow('already OK')
+    expect(() => planSetOk(route('OK', 'OK', 'AT_VENDOR', 'QUEUED'), 'ht')).toThrow('vendor')
+    expect(() => planSetOk(route('OK', 'OK', 'QUEUED', 'QUEUED'), 'nope')).toThrow('no such setup')
+  })
+})
+
+describe('reject at a setup', () => {
+  test('the piece stops there and the setups after it that it had been through are taken back', () => {
+    const c = planRejectAt([op('turn', 10, 'OK'), op('mill', 20, 'OK'), op('grind', 40, 'IN_PROCESS')], 'turn')
+    expect(c).toEqual([
+      { jobCardId: 'turn', to: 'REJECTED', wasOk: true },
+      { jobCardId: 'mill', to: 'QUEUED', wasOk: true },
+      { jobCardId: 'grind', to: 'QUEUED', wasOk: false },
+    ])
+  })
+  test('rejecting at the furthest setup changes only that one', () => {
+    expect(planRejectAt(route('OK', 'IN_PROCESS', 'QUEUED', 'QUEUED'), 'mill')).toEqual([{ jobCardId: 'mill', to: 'REJECTED', wasOk: false }])
+  })
+  test('refused at a setup it has not reached, or has already been rejected at', () => {
+    expect(() => planRejectAt(route('OK', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill')).toThrow('not reached')
+    expect(() => planRejectAt(route('OK', 'REJECTED', 'QUEUED', 'QUEUED'), 'mill')).toThrow('already rejected')
+  })
+})
+
+describe('move to a setup', () => {
+  test('back: redo from there, later setups go back to the queue', () => {
+    const m = planMoveTo(route('OK', 'OK', 'OK', 'IN_PROCESS'), 'turn')
+    expect(m.direction).toBe('BACK')
+    expect(m.changes[0]).toEqual({ jobCardId: 'turn', to: 'REWORK', wasOk: true })
+    expect(m.changes.map((c) => c.to)).toEqual(['REWORK', 'QUEUED', 'QUEUED', 'QUEUED'])
+  })
+  test('forward: the setups before it that are not OK are taken as OK by quality', () => {
+    const m = planMoveTo([op('turn', 10, 'OK'), op('mill', 20, 'QUEUED'), op('grind', 40, 'QUEUED'), op('insp', 50, 'QUEUED')], 'insp')
+    expect(m.direction).toBe('FORWARD')
+    expect(m.changes).toEqual([{ jobCardId: 'mill', to: 'OK', wasOk: false }, { jobCardId: 'grind', to: 'OK', wasOk: false }])
+  })
+  test('a piece that has not started can be brought to a later setup', () => {
+    const m = planMoveTo([op('turn', 10, 'QUEUED'), op('mill', 20, 'QUEUED'), op('grind', 40, 'QUEUED')], 'grind')
+    expect(m.direction).toBe('FORWARD')
+    expect(m.changes.map((c) => c.jobCardId)).toEqual(['turn', 'mill'])
+  })
+  test('an outside process is never skipped, and a piece already waiting there is not moved', () => {
+    expect(() => planMoveTo(route('OK', 'OK', 'QUEUED', 'QUEUED'), 'grind')).toThrow('outside process')
+    expect(() => planMoveTo(route('OK', 'OK', 'OK', 'QUEUED'), 'grind')).toThrow('already waiting')
+  })
+})
+
+describe('the piece status after the changes', () => {
+  const ops = route('OK', 'OK', 'OK', 'OK')
+  test('any rejected setup rejects the piece; any rework setup puts it in rework', () => {
+    expect(derivePieceStatus(ops, [{ jobCardId: 'mill', to: 'REJECTED', wasOk: true }], 'grind')).toBe('REJECTED')
+    expect(derivePieceStatus(ops, [{ jobCardId: 'mill', to: 'REWORK', wasOk: true }, { jobCardId: 'ht', to: 'QUEUED', wasOk: true }], 'grind')).toBe('REWORK')
+  })
+  test('taking a rejection back leaves it finished at the last setup, in process before it', () => {
+    const atLast = [op('turn', 10, 'OK'), op('grind', 40, 'REJECTED')]
+    expect(derivePieceStatus(atLast, [{ jobCardId: 'grind', to: 'OK', wasOk: false, wasRejected: true }], 'grind')).toBe('OK')
+    const early = [op('turn', 10, 'REJECTED'), op('grind', 40, 'QUEUED')]
+    expect(derivePieceStatus(early, [{ jobCardId: 'turn', to: 'OK', wasOk: false, wasRejected: true }], 'grind')).toBe('IN_PROCESS')
+  })
+})

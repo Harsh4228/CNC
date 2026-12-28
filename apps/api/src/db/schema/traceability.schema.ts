@@ -231,6 +231,33 @@ export const pieceMeasurements = pgTable('piece_measurements', {
 }))
 
 /**
+ * A reading changed by quality (Quality → Production Check): the value before and after, why, and who. The reading
+ * itself carries the corrected value (so SPC and every report see only that); this keeps what it was.
+ * Never edited or deleted.
+ */
+export const pieceMeasurementEdits = pgTable('piece_measurement_edits', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  measurementId: uuid('measurement_id').references(() => pieceMeasurements.id, { onDelete: 'set null' }),
+  pieceId: uuid('piece_id').notNull().references(() => productionPieces.id, { onDelete: 'cascade' }),
+  jobCardId: uuid('job_card_id').references(() => jobCards.id, { onDelete: 'set null' }),
+  dimensionId: uuid('dimension_id').references(() => drawingDimensions.id, { onDelete: 'set null' }),
+  characteristic: varchar('characteristic', { length: 200 }).notNull(),
+  /** Whose reading it was: PROCESS = the operator's, FINAL = quality's */
+  stage: varchar('stage', { length: 8 }).notNull(),
+  oldMeasured: numeric('old_measured', { precision: 14, scale: 6 }),
+  oldText: varchar('old_text', { length: 50 }),
+  oldResult: paramResultEnum('old_result'),
+  newMeasured: numeric('new_measured', { precision: 14, scale: 6 }),
+  newText: varchar('new_text', { length: 50 }),
+  newResult: paramResultEnum('new_result'),
+  reason: varchar('reason', { length: 200 }).notNull(),
+  editedBy: uuid('edited_by').references(() => users.id),
+  editedAt: timestamp('edited_at').notNull().defaultNow(),
+}, (t) => ({
+  pieceIdx: index('piece_measurement_edits_piece_idx').on(t.pieceId, t.editedAt),
+}))
+
+/**
  * What quality decided about a piece after measuring it: ACCEPT (with a reason when a reading is out of limits — a
  * concession), REWORK (sent back to an earlier operation) or REJECT. Never edited; the piece and its operations carry
  * the effect, this keeps who decided what and why (and how many rework rounds a piece went through).
