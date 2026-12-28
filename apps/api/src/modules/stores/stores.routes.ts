@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { returnFromLotBody } from '@/modules/production/tasks.validation'
 import { itemBatchesController } from './controllers/itemBatches.controller'
 import { rejectedStockController } from './rejectedStock'
+import { stockOverviewController as overview } from './controllers/stockOverview.controller'
+import { createCountBody, saveCountBody, reorderBody } from './stockCount.validation'
 import { keepRejectAsScrapSchema, rejectScrapController } from './rejectScrap'
 import { materialReturnController } from '@/modules/production/controllers/materialReturn.controller'
 import { requirePermission, requireInternal } from '@/middleware/rbac'
@@ -29,6 +31,19 @@ const router = Router()
 // Reads: any internal staff role (previously any authenticated user, incl. CUSTOMER portal accounts)
 const staff = requireInternal
 const storeKeepers = requirePermission('stores.edit')
+// Rejected goods are settled in Dispatch → Rejects & Returns (and still from Stores): either permission is enough
+const rejectActors = requirePermission('stores.edit', 'dispatch.edit')
+
+// One page for everything we hold, with value at cost and the reorder flags; reorder levels are set from it
+router.get('/stock-overview', staff, overview.overview)
+router.put('/reorder-levels', storeKeepers, validate({ body: reorderBody }), overview.setReorder)
+// Physical stock count: make a sheet, count, post the differences as adjustments
+router.get('/stock-counts', staff, overview.listCounts)
+router.post('/stock-counts', storeKeepers, validate({ body: createCountBody }), overview.createCount)
+router.get('/stock-counts/:id', staff, validate({ params: idParams }), overview.getCount)
+router.put('/stock-counts/:id/lines', storeKeepers, validate({ params: idParams, body: saveCountBody }), overview.saveCounts)
+router.post('/stock-counts/:id/post', storeKeepers, validate({ params: idParams, body: emptyBody }), overview.postCount)
+router.post('/stock-counts/:id/cancel', storeKeepers, validate({ params: idParams, body: emptyBody }), overview.cancelCount)
 
 // Stock overview (paginated, with material join)
 router.get('/stock', staff, validate({ query: stockQuery }), stock.list)
@@ -86,7 +101,7 @@ router.get('/item-lots/ageing', staff, validate({ query: z.object({}).passthroug
 router.post('/item-lots/:id/hold', storeKeepers, validate({ params: idParams, body: holdItemLotSchema }), itemStock.holdLot)
 router.post('/item-lots/:id/release', storeKeepers, validate({ params: idParams }), itemStock.releaseLot)
 // Pieces rejected on arrival back to the customer (return challan)
-router.post('/item-receipt-lines/:id/return-rejected', storeKeepers, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.fromInwardRejects)
+router.post('/item-receipt-lines/:id/return-rejected', rejectActors, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.fromInwardRejects)
 router.post('/item-issues', storeKeepers, validate({ body: issueItemSchema }), itemStock.issue)
 router.post('/item-lots/batches/:woId/delete', storeKeepers, validate({ params: z.object({ woId: z.string().uuid() }), body: z.object({ reason: z.string().trim().min(2).max(300) }) }), itemBatchesController.remove)
 router.post('/item-issues/return', storeKeepers, validate({ body: returnItemSchema }), itemStock.returnToStore)
@@ -94,10 +109,10 @@ router.post('/item-issues/return', storeKeepers, validate({ body: returnItemSche
 // Rejected at goods receipt and still with us (not stock): returned to the customer / supplier from Stock → Rejected
 router.get('/rejected-stock', staff, validate({ query: z.object({ all: z.enum(['0', '1']).optional() }) }), rejectedStockController.list)
 // Case 1: bought goods rejected at receipt kept as our scrap (vendor debited, or the loss is ours)
-router.post('/rejected-stock/keep-as-scrap', storeKeepers, validate({ body: keepRejectAsScrapSchema }), rejectScrapController.keep)
+router.post('/rejected-stock/keep-as-scrap', rejectActors, validate({ body: keepRejectAsScrapSchema }), rejectScrapController.keep)
 // Purchase return: our bought raw material back to the supplier (accepted stock, or what the GRN rejected)
 router.post('/material-lots/:id/return-to-supplier', storeKeepers, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.materialLotToSupplier)
-router.post('/gr-items/:id/return-rejected', storeKeepers, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.grnRejectsToSupplier)
+router.post('/gr-items/:id/return-rejected', rejectActors, validate({ params: idParams, body: returnFromLotBody }), materialReturnController.grnRejectsToSupplier)
 router.post('/item-lots/:id/return-to-customer', storeKeepers, validate({ params: z.object({ id: z.string().uuid() }), body: returnFromLotBody }), materialReturnController.fromLot)
 router.post('/item-lots/:id/adjust', storeKeepers, validate({ params: idParams, body: adjustItemLotSchema }), itemStock.adjustLot)
 router.get('/item-stock-ledger', staff, validate({ query: itemLedgerQuery }), itemStock.ledger)

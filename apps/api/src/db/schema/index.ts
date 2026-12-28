@@ -56,6 +56,7 @@ export * from './materialReturn.schema'
 
 // Piece traceability & operator time recording
 export * from './traceability.schema'
+export * from './stockCount.schema'
 
 // Material requests from the shop floor (stores issues / rejects them)
 export * from './materialRequests.schema'

@@ -64,7 +64,7 @@ router.get('/finished-goods/ready', viewer, validate({ query: z.object({}).passt
 router.post('/work-orders/:id/finished-goods', planner, validate({ params: workOrderParams, body: finishedGoodsBody }), taskController.finishedGoods)
 // The customer takes pieces back part-way (return challan)
 router.get('/work-orders/:id/return-stages', viewer, woId, materialReturn.stages)
-router.post('/work-orders/:id/return-to-customer', planner, validate({ params: workOrderParams, body: returnFromWorkOrderBody }), materialReturn.fromWorkOrder)
+router.post('/work-orders/:id/return-to-customer', requirePermission('production.edit', 'dispatch.edit'), validate({ params: workOrderParams, body: returnFromWorkOrderBody }), materialReturn.fromWorkOrder)
 router.get('/material-returns', staff, validate({ query: materialReturnsQuery }), materialReturn.list)
 // What the pieces cost so far per stage (Send as it is: the rate of our own goods; Bill work done)
 router.get('/work-orders/:id/stage-costs', planner, woId, (req, res, next) => {

@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MaterialStock } from './MaterialStock'
@@ -48,7 +48,11 @@ export default function Stock() {
         <TabsContent value="materials" className="mt-4"><MaterialStock /></TabsContent>
         <TabsContent value="lots" className="mt-4"><MaterialLotsTab /></TabsContent>
         {/* Rejected at goods receipt, still with us (not stock): back to the customer / supplier from here */}
-        <TabsContent value="rejected" className="mt-4"><RejectedStockTab /></TabsContent>
+        <TabsContent value="rejected" className="mt-4">
+          {/* Settled in Dispatch: goods that go back or out leave from there */}
+          <p className="mb-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">This is the list only. Sending rejected goods back, or keeping them as scrap, is done in <Link className="font-medium text-primary underline" to="/dispatch/rejects">Dispatch → Rejects &amp; Returns</Link>.</p>
+          <RejectedStockTab readOnly />
+        </TabsContent>
       </Tabs>
     </div>
   )

@@ -256,6 +256,9 @@ export const items = pgTable('items', {
   status: varchar('status', { length: 10 }).notNull().default('DRAFT'),
   releasedAt: timestamp('released_at'),
   releasedBy: uuid('released_by'),
+  // Stock below this (pieces, own stock on the shelf) is flagged on the stock overview; reorderQty is what to buy / make then
+  reorderLevel: numeric('reorder_level', { precision: 12, scale: 3 }),
+  reorderQty: numeric('reorder_qty', { precision: 12, scale: 3 }),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
@@ -497,6 +500,9 @@ export const materials = pgTable('materials', {
   kgPerMeter: numeric('kg_per_meter', { precision: 9, scale: 4 }),
   // The cutter is offered "keep for reuse" for a leftover at least this long, otherwise "scrap" (their choice)
   minRemnantMm: numeric('min_remnant_mm', { precision: 8, scale: 1 }),
+  // Stock below this (in the material's unit) is flagged on the stock overview; reorderQty is what to buy then
+  reorderLevel: numeric('reorder_level', { precision: 12, scale: 3 }),
+  reorderQty: numeric('reorder_qty', { precision: 12, scale: 3 }),
   isActive: boolean('is_active').notNull().default(true),
 })
 

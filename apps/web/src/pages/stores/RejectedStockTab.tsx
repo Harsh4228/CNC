@@ -1,4 +1,4 @@
-// Stores → Stock → Rejected: pieces / material rejected at goods receipt that are still lying with us. They never count
+// Dispatch → Rejects & Returns (Stores → Stock → Rejected shows the same list, read-only): pieces / material rejected at goods receipt that are still lying with us. They never count
 // as stock (nothing can be issued or dispatched from them). Each line is settled from here:
 // - bought from a supplier (case 1): send it back (return challan → debit note) OR keep it as our scrap (the vendor
 //   pays us back with a debit note, or we bear the loss);
@@ -24,7 +24,7 @@ import { formatDate, formatQty } from '@/lib/utils'
 import { DateInput } from '@/components/ui/date-input'
 
 type Row = {
-  kind: 'ITEM' | 'MATERIAL' | 'BATCH'; lineId: string; code: string; name: string; unit: string | null
+  kind: 'ITEM' | 'MATERIAL' | 'BATCH' | 'OWN_BATCH'; lineId: string; code: string; name: string; unit: string | null
   partyName: string | null; toSupplier: boolean; receiptNo: string; challanNo: string | null; receivedAt: string
   reason: string | null; rejected: number; returned: number; pending: number; rejMaterial?: number; rejOther?: number
   /** Kept as our scrap (case 1), and the help to fill the weight / scrap type */
@@ -41,10 +41,11 @@ const sendBack = async (r: Row, header: ReturnType<typeof returnHeaderBody>) => 
   return r.kind === 'MATERIAL' ? storesApi.returnGrnRejects(r.lineId, { ...header, qty: r.pending }) : storesApi.returnInwardRejects(r.lineId, { ...header, qty: r.pending })
 }
 
-export function RejectedStockTab() {
+/** readOnly: the list only (Stores); the actions are in Dispatch → Rejects & Returns */
+export function RejectedStockTab({ readOnly = false }: { readOnly?: boolean }) {
   const { can } = usePermissions()
-  const canReturn = can('stores.edit')
-  const canPayBack = can('finance.edit')
+  const canReturn = !readOnly && (can('stores.edit') || can('dispatch.edit'))
+  const canPayBack = !readOnly && can('finance.edit')
   const [keeping, setKeeping] = useState<KeepAsScrapSource | null>(null)
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -69,7 +70,9 @@ export function RejectedStockTab() {
     const q = text.trim().toLowerCase()
     return !q || [r.code, r.name, r.partyName, r.receiptNo, r.challanNo, r.reason].some((v) => v?.toLowerCase().includes(q))
   }), [data, text, from, to])
-  const chosen = rows.filter((r) => picked.has(keyOf(r)) && r.pending > 0)
+  // Our own machining rejects have nobody to go back to: nothing to pick
+  const settleable = (r: Row) => r.pending > 0 && r.kind !== 'OWN_BATCH'
+  const chosen = rows.filter((r) => picked.has(keyOf(r)) && settleable(r))
   // One return trip goes to one party in one direction
   const mixed = new Set(chosen.map((r) => `${r.partyName}|${r.toSupplier}`)).size > 1
   const bulk = useMutation({
@@ -88,8 +91,8 @@ export function RejectedStockTab() {
     onError: (e: unknown) => { void qc.invalidateQueries({ queryKey: ['rejected-stock'] }); toast({ title: 'Could not send everything back', description: apiMessage(e), variant: 'destructive' }) },
   })
   const pendingPcs = rows.filter((r) => r.kind === 'ITEM').reduce((s, r) => s + r.pending, 0)
-  const toCustomers = rows.filter((r) => !r.toSupplier && r.pending > 0).length
-  const toSuppliers = rows.filter((r) => r.toSupplier && r.pending > 0).length
+  const toCustomers = rows.filter((r) => !r.toSupplier && settleable(r)).length
+  const toSuppliers = rows.filter((r) => r.toSupplier && settleable(r)).length
 
   return (
     <div className="space-y-4">
@@ -110,9 +113,9 @@ export function RejectedStockTab() {
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />Also show fully returned</label>
       </div>
       {/* Several at once: tick batches / receipt lines (or Select all for the whole item) and send them back on one trip */}
-      {canReturn && rows.some((r) => r.pending > 0) && (
+      {canReturn && rows.some(settleable) && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
-          <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(rows.filter((r) => r.pending > 0).map(keyOf)))}>Select all shown</Button>
+          <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(rows.filter(settleable).map(keyOf)))}>Select all shown</Button>
           {picked.size > 0 && <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>}
           <span className="text-muted-foreground">{chosen.length ? `${chosen.length} picked · ${chosen.reduce((s, r) => s + r.pending, 0)} going back` : 'Tick lines to send several back together'}</span>
           {mixed && <span className="font-medium text-amber-700">Pick lines of one party only (one challan trip)</span>}
@@ -135,14 +138,15 @@ export function RejectedStockTab() {
             <tbody className="divide-y">
               {rows.map((r) => (
                 <tr key={keyOf(r)} className="align-top">
-                  <td className="px-3 py-2">{canReturn && r.pending > 0 && (
+                  <td className="px-3 py-2">{canReturn && settleable(r) && (
                     <input type="checkbox" aria-label={`Pick ${r.code} ${r.receiptNo}`} checked={picked.has(keyOf(r))}
                       onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(keyOf(r)); else n.delete(keyOf(r)); return n })} />
                   )}</td>
                   <td className="px-3 py-2"><span className="font-mono font-semibold">{r.code}</span> {r.name}{r.kind === 'MATERIAL' && <span className="ml-1 text-xs text-muted-foreground">(material)</span>}
+                    {r.kind === 'OWN_BATCH' && <p className="text-xs text-muted-foreground">Our material: {r.pending > 0 ? 'its scrap is booked when the batch completes' : 'scrap booked'}</p>}
                     {r.kind === 'BATCH' && <p className="text-xs text-muted-foreground">In batch: {r.rejMaterial ? `${r.rejMaterial} material defect` : ''}{r.rejMaterial && r.rejOther ? ' · ' : ''}{r.rejOther ? `${r.rejOther} in machining` : ''}</p>}</td>
-                  <td className="px-3 py-2">{r.partyName ?? '—'}<p className="text-xs text-muted-foreground">{r.toSupplier ? 'Supplier (bought)' : 'Customer (their material)'}</p></td>
-                  <td className="px-3 py-2">{r.kind === 'BATCH' ? <span className="text-xs text-muted-foreground">Batch </span> : null}<span className="font-mono">{r.receiptNo}</span><p className="text-xs text-muted-foreground">{r.challanNo ? `Challan ${r.challanNo} · ` : ''}{formatDate(r.receivedAt)}</p></td>
+                  <td className="px-3 py-2">{r.partyName ?? '—'}<p className="text-xs text-muted-foreground">{r.kind === 'OWN_BATCH' ? 'Our own scrap' : r.toSupplier ? 'Supplier (bought)' : 'Customer (their material)'}</p></td>
+                  <td className="px-3 py-2">{r.kind === 'BATCH' || r.kind === 'OWN_BATCH' ? <span className="text-xs text-muted-foreground">Batch </span> : null}<span className="font-mono">{r.receiptNo}</span><p className="text-xs text-muted-foreground">{r.challanNo ? `Challan ${r.challanNo} · ` : ''}{formatDate(r.receivedAt)}</p></td>
                   <td className="px-3 py-2 text-xs">{r.reason ?? '—'}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{formatQty(r.rejected, r.unit ?? undefined)}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-emerald-700">{formatQty(r.returned, r.unit ?? undefined)}
@@ -162,7 +166,7 @@ export function RejectedStockTab() {
                       </Button>
                     )}
                     {/* Case 1: goods we bought — keep them as our scrap instead of sending them back */}
-                    {canReturn && r.pending > 0 && r.toSupplier && r.kind !== 'BATCH' && (
+                    {canReturn && r.pending > 0 && r.toSupplier && r.kind !== 'BATCH' && r.kind !== 'OWN_BATCH' && (
                       <Button size="sm" variant="ghost" className="mt-1" onClick={() => setKeeping({
                         kind: r.kind as 'MATERIAL' | 'ITEM', lineId: r.lineId, label: `${r.code} rejected on ${r.receiptNo}`, partyName: r.partyName,
                         max: r.pending, unit: r.unit, kgPerUnit: r.kgPerUnit ?? null, scrapTypeId: r.scrapTypeId ?? null,
@@ -170,7 +174,7 @@ export function RejectedStockTab() {
                         <Recycle className="mr-1 h-3.5 w-3.5" />Keep as our scrap
                       </Button>
                     )}
-                    {canReturn && r.pending > 0 && r.kind !== 'BATCH' && (
+                    {canReturn && r.pending > 0 && r.kind !== 'BATCH' && r.kind !== 'OWN_BATCH' && (
                       <Button size="sm" variant="outline" onClick={() => setSending({
                         kind: r.kind === 'MATERIAL' ? 'grnReject' : 'inwardReject', id: r.lineId, max: r.pending, unit: r.unit, toCustomer: !r.toSupplier,
                         label: `${r.code} rejected on ${r.receiptNo}${r.partyName ? ` · ${r.partyName}` : ''}`,

@@ -151,6 +151,15 @@ export const storesApi = {
   /** Case 1: bought goods rejected at receipt kept as our scrap (debitVendor: the vendor still pays us back) */
   keepRejectAsScrap: (data: { kind: 'MATERIAL' | 'ITEM'; lineId: string; qty: number; qtyKg: number; scrapTypeId: string; debitVendor: boolean; notes?: string }) =>
     api.post('/stores/rejected-stock/keep-as-scrap', data).then((r) => r.data as { id: string; label: string; qty: number; qtyKg: number; debitVendor: boolean }),
+  // Stock overview, reorder levels and physical stock count
+  getStockOverview: () => api.get('/stores/stock-overview').then((r) => r.data),
+  setReorderLevel: (data: unknown) => api.put('/stores/reorder-levels', data).then((r) => r.data),
+  getStockCounts: () => api.get('/stores/stock-counts').then((r) => r.data),
+  getStockCount: (id: string) => api.get(`/stores/stock-counts/${id}`).then((r) => r.data),
+  createStockCount: (data: unknown) => api.post('/stores/stock-counts', data).then((r) => r.data),
+  saveStockCount: (id: string, lines: unknown[]) => api.put(`/stores/stock-counts/${id}/lines`, { lines }).then((r) => r.data),
+  postStockCount: (id: string) => api.post(`/stores/stock-counts/${id}/post`, {}).then((r) => r.data),
+  cancelStockCount: (id: string) => api.post(`/stores/stock-counts/${id}/cancel`, {}).then((r) => r.data),
   getRejectedStock: (all = false) => api.get('/stores/rejected-stock', { params: all ? { all: '1' } : {} }).then((r) => r.data),
   /** Purchase return: raw material back to the supplier, from a lot or a GRN line's rejected quantity */
   returnMaterialLotToSupplier: (lotId: string, data: unknown) => api.post(`/stores/material-lots/${lotId}/return-to-supplier`, data).then((r) => r.data),

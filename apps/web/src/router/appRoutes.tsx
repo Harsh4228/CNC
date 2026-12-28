@@ -246,6 +246,9 @@ export const appRoutes: RouteObject[] = [
     // ── Stores ─────────────────────────────────────────────────────
     { path: 'stores/stock/item/:itemId', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemStockDetail'))}</ProtectedRoute> },
     { path: 'stores/stock/item/:itemId/batches', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/ItemBatches'))}</ProtectedRoute> },
+    { path: 'stores/overview',  element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/StockOverview'))}</ProtectedRoute> },
+    { path: 'stores/counts/:id', element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/StockCountDetail'))}</ProtectedRoute> },
+    { path: 'stores/counts',    element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/StockCounts'))}</ProtectedRoute> },
     { path: 'stores/stock',     element: <ProtectedRoute module="stores">{lp(() => import('@/pages/stores/Stock'))}</ProtectedRoute> },
     // Material Lots is now a tab of Stock; the old address keeps working and keeps the ?materialId= filter
     { path: 'stores/lots',      element: <LotsRedirect /> },
@@ -336,6 +339,8 @@ export const appRoutes: RouteObject[] = [
     { path: 'dispatch/credit-notes/new', element: <ProtectedRoute module="finance">{lp(() => import('@/pages/dispatch/CreditNoteForm'))}</ProtectedRoute> },
     { path: 'dispatch/credit-notes',   element: <ProtectedRoute module="finance">{lp(() => import('@/pages/dispatch/CreditNotes'))}</ProtectedRoute> },
     { path: 'dispatch/invoices',       element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/Invoices'))}</ProtectedRoute> },
+    { path: 'dispatch/outward',        element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/OutwardRegister'))}</ProtectedRoute> },
+    { path: 'dispatch/rejects',        element: <ProtectedRoute module="dispatch">{lp(() => import('@/pages/dispatch/RejectsReturns'))}</ProtectedRoute> },
     { path: 'dispatch/scrap-sales',    element: <ProtectedRoute module="scrap">{lp(() => import('@/pages/dispatch/ScrapSales'))}</ProtectedRoute> },
 
     // ── Finance ────────────────────────────────────────────────────

@@ -5,6 +5,8 @@ import type { TableCapabilities } from '@/components/shared/tableQuery'
 // ─── Dispatch ─────────────────────────────────────────────────────────────────
 
 export const dispatchApi = {
+  /** Everything that left the shop: dispatch notes, return challans, scrap sales, job-work challans */
+  getOutward: (params?: Record<string, unknown>) => api.get('/dispatch/outward', { params }).then((r) => r.data),
   // Finished Goods
   getFinishedGoods: (params?: Record<string, unknown>) =>
     api.get('/dispatch/finished-goods', { params }).then((r) => r.data),

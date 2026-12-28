@@ -120,7 +120,9 @@ const navGroups: NavGroup[] = [
       {
         label: 'Stores', icon: Warehouse, module: 'stores-group',
         children: [
+          { label: 'Overview', href: '/stores/overview', icon: LayoutDashboard, module: 'stores' },
           { label: 'Stock',    href: '/stores/stock',    icon: Box,     module: 'stores' },
+          { label: 'Stock Count', href: '/stores/counts', icon: ClipboardCheck, module: 'stores' },
           { label: 'Material Requests', href: '/stores/requests', icon: ClipboardList, module: 'stores/requests', badge: 'material-requests' },
           { label: 'Cut Bars', href: '/stores/bar-cut', icon: Scissors, module: 'stores' },
           { label: 'Issuance', href: '/stores/issuance', icon: Send,    module: 'stores' },
@@ -186,9 +188,11 @@ const navGroups: NavGroup[] = [
         label: 'Dispatch', icon: Send, module: 'dispatch',
         children: [
           { label: 'Finished Goods', href: '/dispatch/finished-goods', icon: Box,      module: 'dispatch' },
+          { label: 'Outward Register', href: '/dispatch/outward',      icon: ListOrdered, module: 'dispatch' },
           { label: 'Dispatch Notes', href: '/dispatch/notes',          icon: FileText, module: 'dispatch' },
           { label: 'Invoices',       href: '/dispatch/invoices',       icon: Receipt,  module: 'dispatch' },
           { label: 'Scrap Sales',    href: '/dispatch/scrap-sales',    icon: DollarSign, module: 'scrap' },
+          { label: 'Rejects & Returns', href: '/dispatch/rejects',      icon: Undo2,    module: 'dispatch' },
           { label: 'Return Challans', href: '/dispatch/return-challans', icon: FileText, module: 'dispatch' },
           { label: 'Customer Returns', href: '/dispatch/customer-returns', icon: Undo2,  module: 'dispatch' },
           { label: 'Credit Notes',   href: '/dispatch/credit-notes',   icon: ReceiptText, module: 'finance' },

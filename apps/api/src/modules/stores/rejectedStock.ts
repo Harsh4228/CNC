@@ -1,4 +1,4 @@
-// Stores → Stock → Rejected: what was rejected at goods receipt and is still lying with us (it never counts as stock),
+// Dispatch → Rejects & Returns (read-only in Stores → Stock → Rejected): what was rejected at goods receipt and is still lying with us (it never counts as stock),
 // per receipt line — items (customer's or bought) and raw material (GRN lines) — with what has already gone back.
 // Each goes back from here: to the customer (their material) or the supplier (bought), on a return challan.
 import { Request, Response, NextFunction } from 'express'
@@ -8,7 +8,7 @@ import { success } from '@/utils/response'
 import { customerFaultSql } from '@/modules/production/customerFault'
 
 export type RejectedRow = {
-  kind: 'ITEM' | 'MATERIAL' | 'BATCH'; lineId: string; code: string; name: string; unit: string | null
+  kind: 'ITEM' | 'MATERIAL' | 'BATCH' | 'OWN_BATCH'; lineId: string; code: string; name: string; unit: string | null
   partyId: string | null; partyName: string | null; toSupplier: boolean
   receiptNo: string; challanNo: string | null; receivedAt: string; reason: string | null
   rejected: number; returned: number; pending: number
@@ -67,6 +67,23 @@ export const listRejected = async (opts: { all?: boolean } = {}): Promise<Reject
       join production_pieces pp on pp.lot_id = pl.id and pp.status in ('REJECTED', 'SCRAPPED') and pp.return_id is null
       where w.status <> 'CANCELLED'
       group by w.id, i.code, i.name, i.unit, cl.customer_id, c.name
+      union all
+      -- Batches of OUR material: pieces rejected in machining are our own scrap. Nothing goes back to anyone: the scrap is booked
+      -- by weight when the batch completes, so "kept as scrap" = booked; what is still waiting is a batch not completed yet.
+      select 'OWN_BATCH', w.id, i.code, i.name, i.unit,
+             null::uuid, null::text, false,
+             w.wo_no, null, w.created_at, 'Rejected in the batch (our material)',
+             count(pp.id)::float, 0::float,
+             (case when exists (select 1 from scrap_ledger sl where sl.wo_id = w.id and sl.txn_type = 'PRODUCED' and sl.source = 'REJECTION') then count(pp.id) else 0 end)::float,
+             null::float, null::uuid
+      from work_orders w
+      join items i on i.id = w.item_id
+      join production_lots pl on pl.wo_id = w.id
+      join production_pieces pp on pp.lot_id = pl.id and pp.status in ('REJECTED', 'SCRAPPED') and pp.return_id is null
+      where w.status <> 'CANCELLED'
+        and not exists (select 1 from item_issues ii join item_lots l on l.id = ii.lot_id
+                        where ii.wo_id = w.id and l.owner_type = 'CUSTOMER' and l.customer_id is not null)
+      group by w.id, i.code, i.name, i.unit
     ) x
     order by "receivedAt" desc
     limit 2000`) as unknown as Omit<RejectedRow, 'pending'>[]

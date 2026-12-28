@@ -20,6 +20,8 @@ import { einvoiceController as einvoice } from './controllers/einvoice.controlle
 import { billReturn, createJobWorkOrder, jobWorkReady, returnCost } from './jobWorkBilling'
 import { createQuick, notePrintData, openOrderLines, readyGoods } from './quickDispatch'
 import { success } from '@/utils/response'
+import { outwardRegister, OUTWARD_KINDS } from './outwardRegister'
+import { z } from 'zod'
 
 const router = Router()
 
@@ -34,6 +36,11 @@ const FINANCE = requirePermission('finance.view')
 const FINANCE_WRITE = requirePermission('finance.edit')
 
 // FINISHED GOODS
+// Everything that left the shop in one list: dispatch notes, return challans, scrap sales, job-work challans
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-28')
+router.get('/outward', DISPATCH_READ, validate({ query: z.object({ from: day.optional(), to: day.optional(), kind: z.enum(OUTWARD_KINDS).optional() }) }), (req, res, next) => {
+  outwardRegister(req.query as { from?: string; to?: string; kind?: (typeof OUTWARD_KINDS)[number] }).then(r => success(res, r)).catch(next)
+})
 router.get('/finished-goods', DISPATCH_READ, validate({ query: finishedGoodsListQuery }), fg.list)
 router.post('/finished-goods', FG_CREATE, validate({ body: createFinishedGoodsSchema }), fg.create)
 router.get('/finished-goods/:id', DISPATCH_READ, validate({ params: idParams }), fg.get)

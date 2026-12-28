@@ -79,6 +79,8 @@ export const FEATURES: FeatureDef[] = [
   // Stores
   f('stores', 'inward', 'Item inward', ['/stores/item-inward'], ['/stores/item-receipts']),
   f('stores', 'stock', 'Stock & lots', ['/stores/stock', '/stores/lots'], ['/stores/stock', '/stores/item-stock', '/stores/lots', '/stores/item-lots']),
+  f('stores', 'overview', 'Stock overview & value', ['/stores/overview'], ['/stores/stock-overview', '/stores/reorder-levels']),
+  f('stores', 'counts', 'Physical stock count', ['/stores/counts'], ['/stores/stock-counts']),
   f('stores', 'bar-cut', 'Cut bars', ['/stores/bar-cut'], ['/stores/bar-cuts']),
   f('stores', 'requests', 'Material requests', ['/stores/requests'], ['/stores/material-requests']),
   f('stores', 'issuance', 'Issuance & returns', ['/stores/issuance'], ['/stores/issuance', '/stores/item-issues', '/stores/returns']),
@@ -119,9 +121,12 @@ export const FEATURES: FeatureDef[] = [
 
   // Dispatch
   f('dispatch', 'finished-goods', 'Finished goods', ['/dispatch/finished-goods']),
+  f('dispatch', 'outward', 'Outward register (everything that left)', ['/dispatch/outward']),
   f('dispatch', 'notes', 'Dispatch notes', ['/dispatch/notes']),
   f('dispatch', 'invoices', 'Invoices', ['/dispatch/invoices']),
   f('dispatch', 'credit-notes', 'Credit notes', ['/dispatch/credit-notes']),
+  // Rejects & Returns uses the stores / production endpoints that settle rejected goods (no API prefix of its own)
+  f('dispatch', 'rejects', 'Rejects & returns (settle rejected goods)', ['/dispatch/rejects'], []),
   f('dispatch', 'return-challans', 'Return challans (material sent back as it is)', ['/dispatch/return-challans']),
   f('dispatch', 'customer-returns', 'Customer returns', ['/dispatch/customer-returns']),
 

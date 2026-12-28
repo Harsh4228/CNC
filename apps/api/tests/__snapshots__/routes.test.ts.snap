@@ -244,6 +244,7 @@ exports[`routes of every module stay the same 1`] = `
     "GET /maintenance-calendar  handlers=3",
   ],
   "dispatch/dispatch.routes.ts": [
+    "GET /outward  handlers=3",
     "GET /finished-goods  handlers=3",
     "POST /finished-goods  handlers=3",
     "GET /finished-goods/:id  handlers=3",
@@ -987,6 +988,14 @@ exports[`routes of every module stay the same 1`] = `
     "POST /  handlers=3",
   ],
   "stores/stores.routes.ts": [
+    "GET /stock-overview  handlers=2",
+    "PUT /reorder-levels  handlers=3",
+    "GET /stock-counts  handlers=2",
+    "POST /stock-counts  handlers=3",
+    "GET /stock-counts/:id  handlers=3",
+    "PUT /stock-counts/:id/lines  handlers=3",
+    "POST /stock-counts/:id/post  handlers=3",
+    "POST /stock-counts/:id/cancel  handlers=3",
     "GET /stock  handlers=3",
     "GET /stock/:materialId/lots  handlers=3",
     "GET /lots  handlers=3",
