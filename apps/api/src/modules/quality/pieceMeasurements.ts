@@ -125,7 +125,11 @@ const readSheet = async (filePath: string, originalName: string): Promise<string
   return rows
 }
 
-export interface UploadOptions { lotId?: string | null; jobCardId?: string | null; inspectionType?: 'FIRST_PIECE' | 'PATROL' | 'FINAL'; userId: string; employeeId: string | null; source?: 'UPLOAD' | 'MANUAL' }
+export interface UploadOptions {
+  lotId?: string | null; jobCardId?: string | null; inspectionType?: 'FIRST_PIECE' | 'PATROL' | 'FINAL'; userId: string; employeeId: string | null; source?: 'UPLOAD' | 'MANUAL'
+  /** PROCESS = the operator's reading at the machine (default), FINAL = the quality team's. Both are kept side by side. */
+  stage?: 'PROCESS' | 'FINAL'
+}
 
 export interface MeasurementRow { pieceId: string; dimensionId?: string | null; characteristic?: string | null; measured?: number | null; measuredText?: string | null; instrument?: string | null }
 
@@ -142,7 +146,7 @@ export const saveMeasurements = async (rows: MeasurementRow[], dims: Dim[], opts
       nominal: d?.nominalValue ?? null, lowerLimit: lower === null ? null : String(lower), upperLimit: upper === null ? null : String(upper),
       measured: r.measured === null || r.measured === undefined ? null : String(r.measured), measuredText: r.measuredText ?? null,
       result: judge(r.measured ?? null, r.measuredText ?? null, lower, upper), unit: d?.unit ?? null,
-      instrument: r.instrument ?? d?.measuringInstrument ?? null, source: opts.source ?? 'UPLOAD', measuredBy: opts.userId, measuredAt: now,
+      instrument: r.instrument ?? d?.measuringInstrument ?? null, source: opts.source ?? 'UPLOAD', stage: opts.stage ?? 'PROCESS', measuredBy: opts.userId, measuredAt: now,
     }
   })
   const pieceIds = [...new Set(prepared.map(p => p.pieceId))]
@@ -170,6 +174,8 @@ export const saveMeasurements = async (rows: MeasurementRow[], dims: Dim[], opts
       const names = g.flatMap(p => (p.dimensionId ? [] : [p.characteristic]))
       return tx.delete(pieceMeasurements).where(and(
         eq(pieceMeasurements.pieceId, g[0].pieceId),
+        // The operator's readings and quality's are separate: a new set replaces only its own
+        eq(pieceMeasurements.stage, opts.stage ?? 'PROCESS'),
         g[0].jobCardId ? eq(pieceMeasurements.jobCardId, g[0].jobCardId) : sql`${pieceMeasurements.jobCardId} is null`,
         or(
           dimIds.length ? inArray(pieceMeasurements.dimensionId, dimIds) : undefined,

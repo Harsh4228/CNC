@@ -5,6 +5,13 @@ import type { LotOption, MeasurementUploadResult, PieceSearchHit, PieceHistory }
 // ─── Quality ──────────────────────────────────────────────────────────────────
 
 export const qualityApi = {
+  // ── Quality's decision about pieces (OK / rework / reject) and the rework queue ──
+  decisionSheet: (lotId: string) => api.get(`/quality/decisions/lots/${lotId}`).then((r) => r.data),
+  pieceReadings: (pieceId: string) => api.get(`/quality/decisions/pieces/${pieceId}`).then((r) => r.data),
+  /** Quality's own readings for one piece (stage FINAL) */
+  saveReadings: (pieceId: string, rows: unknown[]) => api.post(`/quality/pieces/${pieceId}/measurements`, { rows }).then((r) => r.data),
+  decidePieces: (data: unknown) => api.post('/quality/decisions', data).then((r) => r.data),
+  reworkQueue: () => api.get('/quality/rework').then((r) => r.data),
   // ── Piece records: inspection upload per lot, history by serial ──
   searchLots: (search?: string): Promise<LotOption[]> => api.get('/quality/lots', { params: { search } }).then((r) => r.data),
   measurementTemplate: (lotId: string): Promise<Blob> =>

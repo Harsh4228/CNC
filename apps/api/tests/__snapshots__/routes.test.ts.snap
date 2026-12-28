@@ -776,6 +776,12 @@ exports[`routes of every module stay the same 1`] = `
     "POST /scheduling/pin  handlers=3",
     "GET /scheduling/can-deliver  handlers=4",
   ],
+  "quality/pieceDecision.routes.ts": [
+    "GET /decisions/lots/:id  handlers=3",
+    "GET /decisions/pieces/:id  handlers=3",
+    "POST /decisions  handlers=3",
+    "GET /rework  handlers=2",
+  ],
   "quality/pieceInspection.routes.ts": [
     "GET /lots  handlers=3",
     "GET /lots/:id/measurement-template  handlers=3",

@@ -96,6 +96,8 @@ export const FEATURES: FeatureDef[] = [
   f('quality', 'piece-inspection', 'Piece-wise inspection', ['/quality/piece-inspection'], ['/quality/lots', '/quality/piece-measurements', '/quality/pieces']),
   f('quality', 'first-off', 'First-off approval', ['/quality/first-off'], ['/quality/first-piece-approvals']),
   f('quality', 'piece-records', 'Piece records & traceability', ['/quality/pieces'], ['/quality/traceability']),
+  f('quality', 'piece-decisions', 'Piece decisions (OK / rework / reject)', ['/quality/decisions']),
+  f('quality', 'rework', 'Rework queue', ['/quality/rework']),
   f('quality', 'setting-approval', 'Setting approval', ['/quality/setting-approval'], ['/quality/setting-approvals']),
   f('quality', 'spc', 'SPC / Cpk', ['/quality/spc']),
   f('quality', 'ncr', 'NCR', ['/quality/ncr']),

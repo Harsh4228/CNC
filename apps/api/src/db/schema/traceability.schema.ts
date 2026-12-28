@@ -222,10 +222,40 @@ export const pieceMeasurements = pgTable('piece_measurements', {
   instrument: varchar('instrument', { length: 100 }),
   /** UPLOAD (Excel / CSV report) or MANUAL */
   source: varchar('source', { length: 10 }).notNull().default('MANUAL'),
+  /** Who measured: PROCESS = the operator at the machine (tablet), FINAL = the quality team. Both are kept side by side. */
+  stage: varchar('stage', { length: 8 }).notNull().default('PROCESS'),
   measuredBy: uuid('measured_by'),
   measuredAt: timestamp('measured_at').notNull().defaultNow(),
 }, (t) => ({
   pieceIdx: index('piece_measurements_piece_idx').on(t.pieceId),
+}))
+
+/**
+ * What quality decided about a piece after measuring it: ACCEPT (with a reason when a reading is out of limits — a
+ * concession), REWORK (sent back to an earlier operation) or REJECT. Never edited; the piece and its operations carry
+ * the effect, this keeps who decided what and why (and how many rework rounds a piece went through).
+ */
+export const pieceDecisions = pgTable('piece_decisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  pieceId: uuid('piece_id').notNull().references(() => productionPieces.id, { onDelete: 'cascade' }),
+  woId: uuid('wo_id').notNull().references(() => workOrders.id, { onDelete: 'cascade' }),
+  decision: varchar('decision', { length: 10 }).notNull(),
+  /** The operation the piece had reached */
+  fromJobCardId: uuid('from_job_card_id').references(() => jobCards.id, { onDelete: 'set null' }),
+  /** REWORK: the operation it is sent back to */
+  toJobCardId: uuid('to_job_card_id').references(() => jobCards.id, { onDelete: 'set null' }),
+  reason: varchar('reason', { length: 200 }),
+  notes: text('notes'),
+  /** The quality readings at the time (latest per dimension) */
+  okReadings: integer('ok_readings').notNull().default(0),
+  ngReadings: integer('ng_readings').notNull().default(0),
+  /** The NCR a rejection raised */
+  ncrNo: varchar('ncr_no', { length: 50 }),
+  decidedBy: uuid('decided_by').references(() => users.id),
+  decidedAt: timestamp('decided_at').notNull().defaultNow(),
+}, (t) => ({
+  pieceIdx: index('piece_decisions_piece_idx').on(t.pieceId, t.decidedAt),
+  woIdx: index('piece_decisions_wo_idx').on(t.woId),
 }))
 
 export const productionLotsRelations = relations(productionLots, ({ one, many }) => ({
@@ -240,6 +270,7 @@ export const productionPiecesRelations = relations(productionPieces, ({ one, man
   measurements: many(pieceMeasurements),
 }))
 
+export type PieceDecision = typeof pieceDecisions.$inferSelect
 export type ProductionLot = typeof productionLots.$inferSelect
 export type ProductionPiece = typeof productionPieces.$inferSelect
 export type ActivityType = (typeof activityTypeEnum.enumValues)[number]

@@ -148,6 +148,8 @@ const navGroups: NavGroup[] = [
           { label: 'Piece-Wise Insp.', href: '/quality/piece-inspection',  icon: Layers,         module: 'quality' },
           { label: 'First-off',        href: '/quality/first-off',         icon: BadgeCheck,     module: 'quality' },
           { label: 'Piece Records',    href: '/quality/pieces',            icon: Fingerprint,    module: 'quality' },
+          { label: 'Piece Decisions',  href: '/quality/decisions',         icon: BadgeCheck,     module: 'quality' },
+          { label: 'Rework',           href: '/quality/rework',            icon: Hammer,         module: 'quality' },
           { label: 'Setting Approval', href: '/quality/setting-approval',  icon: CheckSquare,    module: 'quality' },
           { label: 'SPC / Cpk',        href: '/quality/spc',               icon: LineChart,      module: 'quality' },
           { label: 'NCR',              href: '/quality/ncr',               icon: AlertTriangle,  module: 'quality' },

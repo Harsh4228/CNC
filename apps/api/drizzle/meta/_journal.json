@@ -1009,6 +1009,13 @@
       "when": 1798445994915,
       "tag": "0143_scrap_sale_is_a_tax_invoice",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1798447929451,
+      "tag": "0144_qc_decisions_and_rework",
+      "breakpoints": true
     }
   ]
 }

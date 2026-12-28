@@ -47,7 +47,7 @@ export const pieceInspectionController = {
     try {
       if (!req.file) throw new AppError('Attach the inspection report (.xlsx or .csv)', 422)
       const body = req.body as MeasurementUploadInput
-      const result = await uploadMeasurements(req.file, { ...body, ...(await uploader(req)), source: 'UPLOAD' })
+      const result = await uploadMeasurements(req.file, { ...body, ...(await uploader(req)), source: 'UPLOAD', stage: 'FINAL' })
       success(res, result, `${result.values} values recorded on ${result.pieces} pieces`)
     } catch (err) { next(err) }
   },
@@ -62,7 +62,8 @@ export const pieceInspectionController = {
       const [piece] = await db.select({ lotId: productionPieces.lotId }).from(productionPieces).where(eq(productionPieces.id, pieceId)).limit(1)
       if (!piece) throw new AppError('Piece not found', 404)
       const { dims } = await dimensionsForLot(piece.lotId)
-      const saved = await saveMeasurements(rows.map(r => ({ ...r, pieceId })), dims, { ...opts, source: 'MANUAL' })
+      // Typed here by quality (the operator's readings come from the tablet)
+      const saved = await saveMeasurements(rows.map(r => ({ ...r, pieceId })), dims, { ...opts, source: 'MANUAL', stage: 'FINAL' })
       success(res, saved, 'Measurements saved')
     } catch (err) { next(err) }
   },

@@ -220,3 +220,16 @@ export const pieceMeasurementsBody = z.object({
 export type PieceMeasurementsInput = z.infer<typeof pieceMeasurementsBody>
 export const pieceIdParams = z.object({ id: uuid })
 export const pieceSerialParams = z.object({ serial: z.string().trim().min(3).max(70) })
+
+// ── Piece decisions: quality's OK / rework / reject (pieceDecision.routes.ts) ─
+export const decideBody = z.object({
+  pieceIds: z.array(uuid).min(1, 'Pick at least one piece').max(200),
+  decision: z.enum(['ACCEPT', 'REWORK', 'REJECT']),
+  reason: optText(200),
+  notes: optText(1000),
+  reworkJobCardId: optUuid.optional(),
+}).superRefine((v, ctx) => {
+  if (v.decision === 'REWORK' && !v.reworkJobCardId) ctx.addIssue({ code: 'custom', path: ['reworkJobCardId'], message: 'Pick the operation the pieces are sent back to' })
+  if (v.decision !== 'ACCEPT' && !v.reason) ctx.addIssue({ code: 'custom', path: ['reason'], message: 'Give the reason: what is wrong with the piece' })
+})
+export type DecideInput = z.infer<typeof decideBody>

@@ -22,6 +22,7 @@ import productionRoutes from './production/production.routes'
 import shopfloorRoutes from './shopfloor/shopfloor.routes'
 import qualityRoutes from './quality/quality.routes'
 import pieceInspectionRoutes from './quality/pieceInspection.routes'
+import pieceDecisionRoutes from './quality/pieceDecision.routes'
 import toolroomRoutes from './toolroom/toolroom.routes'
 import maintenanceRoutes from './maintenance/maintenance.routes'
 import dispatchRoutes from './dispatch/dispatch.routes'
@@ -102,6 +103,7 @@ router.use('/machine-connect', ...staff, machineConnectRoutes)
 router.use('/machine-connect', ...staff, requireModule('machine_connect'), machineStateRoutes)
 router.use('/quality', ...staff, qualityRoutes)
 router.use('/quality', ...staff, pieceInspectionRoutes)
+router.use('/quality', ...staff, pieceDecisionRoutes)
 router.use('/toolroom', ...staff, toolroomRoutes)
 router.use('/maintenance', ...staff, maintenanceRoutes)
 router.use('/dispatch', ...staff, dispatchRoutes)
