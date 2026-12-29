@@ -1,12 +1,15 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { KPICard } from '@/components/shared/KPICard'
+import { StatTile } from '@/components/shared/StatTile'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { productionApi } from '@/lib/api'
 import { dispatchApi } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
-import { Package, CheckCircle, Truck, AlertTriangle } from 'lucide-react'
 import { ReadyToMovePanel } from '@/components/dispatch/ReadyToMovePanel'
 
 interface FinishedGoodRow {
@@ -26,6 +29,10 @@ interface FinishedGoodRow {
 }
 
 export default function FinishedGoods() {
+  const [tab, setTab] = useState<'ready' | 'stock'>('ready')
+  const ready = useQuery({ queryKey: ['finished-goods', 'ready'], queryFn: () => productionApi.getFinishedGoodsReady() })
+  const readyRows = ready.data ?? []
+  const readyQty = readyRows.reduce((s, r) => s + r.ready, 0)
   const { data, isLoading , error: tableReadError0, refetch: retryReadTable0 } = useQuery({
     queryKey: ['finished-goods'],
     queryFn: () => dispatchApi.getFinishedGoods({}),
@@ -34,8 +41,7 @@ export default function FinishedGoods() {
   const allItems: FinishedGoodRow[] = Array.isArray(data) ? data : (data?.items || [])
   // KPI counts across all statuses come from the API
   const summary = Array.isArray(data) ? undefined : data?.summary
-  const totalCount: number = summary?.total ?? allItems.length
-  const readyQty: number = summary?.available ?? 0
+  const availableQty: number = summary?.available ?? 0
   const holdQty: number = summary?.onHold ?? 0
   const dispatchedQty: number = summary?.dispatched ?? 0
 
@@ -77,22 +83,39 @@ export default function FinishedGoods() {
         breadcrumbs={[{ label: 'Dispatch' }, { label: 'Finished Goods' }]}
       />
 
-      <ReadyToMovePanel />
-
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <KPICard title="Total FG" value={totalCount} icon={Package} color="blue" />
-        <KPICard title="Available" value={readyQty} icon={CheckCircle} color="green" />
-        <KPICard title="On Hold" value={holdQty} icon={AlertTriangle} color="yellow" />
-        <KPICard title="Dispatched" value={dispatchedQty} icon={Truck} color="blue" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Ready to move" value={readyQty} unit="pcs" hint={`${readyRows.length} batch${readyRows.length === 1 ? '' : 'es'} from production`} tone={readyQty ? 'warning' : 'neutral'} />
+        <StatTile label="In finished goods" value={availableQty} unit="pcs" tone="success" />
+        <StatTile label="On hold" value={holdQty} unit="pcs" tone={holdQty ? 'warning' : 'neutral'} />
+        <StatTile label="Dispatched" value={dispatchedQty} unit="pcs" tone="info" />
       </div>
 
-      <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-dispatch-finished-goods"
-        columns={columns}
-        data={allItems}
-        isLoading={isLoading}
-        searchable
-        searchPlaceholder="Search finished goods…"
-      />
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'ready' | 'stock')}>
+        <TabsList>
+          <TabsTrigger value="ready">Ready to move ({readyRows.length})</TabsTrigger>
+          <TabsTrigger value="stock">In finished goods</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {tab === 'ready' && (
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Pieces done at their last operation, not in finished goods yet. Move them in, then make the dispatch note.</p>
+          <ReadyToMovePanel onMoved={() => setTab('stock')} />
+        </div>
+      )}
+
+      {tab === 'stock' && (
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Goods waiting for the customer. To send them: <Link to="/dispatch/notes/new" className="font-medium text-primary hover:underline">make a dispatch note</Link>.</p>
+        <DataTable error={tableReadError0 ? String(tableReadError0) : undefined} onRetry={() => { void retryReadTable0() }} tableId="pages-dispatch-finished-goods"
+          columns={columns}
+          data={allItems}
+          isLoading={isLoading}
+          searchable
+          searchPlaceholder="Search finished goods…"
+        />
+        </div>
+      )}
     </div>
   )
 }

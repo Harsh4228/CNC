@@ -130,7 +130,7 @@ export default function DispatchNoteForm() {
               </label>
             </div>
             {goodsLoading ? <MachineLoader label="Loading finished goods…" size="sm" /> : !byItem.length ? (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+              <div className="rounded-lg border bg-muted/40 p-4 text-sm">
                 Nothing of this customer is in finished goods. Pieces done at their last operation are moved in <Link to="/dispatch/finished-goods" className="font-semibold underline">Dispatch → Finished Goods → Ready to move</Link>.
               </div>
             ) : byItem.map(({ item, rows }) => {
