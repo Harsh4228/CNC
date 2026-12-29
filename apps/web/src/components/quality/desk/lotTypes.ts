@@ -16,5 +16,5 @@ export const PIECE_WORD: Record<string, string> = { OK: 'Accepted', REWORK: 'Nee
 /** The status key a piece's box takes its colour from */
 export const lotBoxTone = (p: Pick<LotPiece, 'status'>) => p.status
 export const LOT_LEGEND = [
-  { tone: 'OK', label: 'Accepted, in the lot' }, { tone: 'REWORK', label: 'Needs rework' }, { tone: 'REJECTED', label: 'Rejected' },
+  { tone: 'OK', label: 'Accepted, in the lot' }, { tone: 'REJECTED', label: 'Rejected' },
 ]

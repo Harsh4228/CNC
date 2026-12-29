@@ -113,7 +113,7 @@ export default function StockCheck() {
     <div className="space-y-5">
       <PageHeader
         title="Stock Check"
-        description="Open an item, then a lot: every piece of the lot is a box. Click a piece to see its dimensions and change its status (accepted, needs rework, rejected). The stock changes at once."
+        description="Open an item, then a lot: every piece of the lot is a box. Click a piece to see its dimensions and accept or reject it. The stock changes at once. Rework is decided in Production Check."
         breadcrumbs={[{ label: 'Quality' }, { label: 'Stock Check' }]}
       />
 

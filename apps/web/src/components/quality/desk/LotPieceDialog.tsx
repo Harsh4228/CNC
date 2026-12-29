@@ -34,7 +34,7 @@ const valueOf = (v: { measured: number | null; text: string | null } | undefined
 
 /**
  * One stock piece. Its dimensions are shown (read only: readings are taken and corrected in Production Check). Its status is a
- * field: pick the new status and the reason, then save. Accepted, needs rework and rejected can all be changed into each other.
+ * field: pick the new status and the reason, then save. Accept or reject; rework is decided in Production Check.
  */
 export function LotPieceDialog({ piece, canEdit, hasNext, onClose, onDone }: {
   piece: LotPiece; canEdit: boolean; hasNext: boolean; onClose: () => void; onDone: (next: boolean) => void
@@ -82,7 +82,7 @@ export function LotPieceDialog({ piece, canEdit, hasNext, onClose, onDone }: {
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="OK">Accepted</SelectItem>
-                    <SelectItem value="REWORK">Needs rework</SelectItem>
+                    {current === 'REWORK' && <SelectItem value="REWORK">Needs rework (set earlier)</SelectItem>}
                     <SelectItem value="REJECTED">Rejected</SelectItem>
                   </SelectContent>
                 </Select>
