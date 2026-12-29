@@ -39,7 +39,7 @@ export function ChangeDialog({ action, pieces, setup, setups, locked, onClose, o
   })
   const listed = pieces.slice(0, 8).map((p) => p.serialNo.split('-').slice(-1)[0]).join(', ') + (pieces.length > 8 ? ` … (${pieces.length})` : '')
   const rejected = pieces.filter((p) => p.status === 'REJECTED').length
-  const unrun = action === 'OK' ? pieces.filter((p) => p.cells[setup.id]?.status === 'QUEUED').length : 0
+  const unrun = action === 'MOVE' ? 0 : pieces.filter((p) => p.cells[setup.id]?.status === 'QUEUED').length
   return (
     <Modal
       open onOpenChange={(o) => { if (!o) onClose() }} title={`${ACTION[action].label.replace('here', dest.name)} · ${pieces.length} piece${pieces.length === 1 ? '' : 's'}`}
@@ -61,7 +61,13 @@ export function ChangeDialog({ action, pieces, setup, setups, locked, onClose, o
         )}
         <p className="text-sm text-muted-foreground">Pieces {listed} · setup {dest.sequence} {dest.name}</p>
         <p className={`rounded-md px-3 py-2 text-sm ${action === 'REJECT' ? 'bg-destructive/10 text-foreground' : 'bg-muted text-muted-foreground'}`}>{WHAT[action]}</p>
-        {unrun > 0 && <p className="rounded-md bg-muted px-3 py-2 text-sm">{unrun} of these pieces have not reached this setup. It is taken as OK without being run, and so are the setups before it that are not OK yet. Nothing is booked to the machine or operator.</p>}
+        {unrun > 0 && (
+          <p className="rounded-md bg-muted px-3 py-2 text-sm">
+            {action === 'OK'
+              ? `${unrun} of these pieces have not reached this setup. It is taken as OK without being run, and so are the setups before it that are not OK yet. Nothing is booked to the machine or operator.`
+              : `${unrun} of these pieces have not reached this setup. ${action === 'REJECT' ? 'The reject' : 'The rework'} is applied at the setup each piece is at now.`}
+          </p>
+        )}
         {action === 'OK' && rejected > 0 && <p className="rounded-md bg-muted px-3 py-2 text-sm">{rejected} of these pieces were rejected. The NCR raised earlier stays: close it in Quality → NCR.</p>}
         <FormField label={action === 'OK' ? 'Why it is OK' : action === 'MOVE' ? 'Why they are moved' : 'What is wrong'} required>
           <Input maxLength={200} placeholder={action === 'OK' ? 'e.g. measured again, within limits' : 'e.g. bore oversize by 0.06'} value={reason} onChange={(e) => setReason(e.target.value)} />

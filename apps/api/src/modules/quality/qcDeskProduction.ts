@@ -12,7 +12,7 @@ import { lockWorkOrder, announce, lastJobCardId } from '@/modules/production/tas
 import { dimensionsForLot, limitsOf, judge, refreshInspectionResult } from './pieceMeasurements'
 import { type PieceOp, type OpState, type PieceState, lastReached, planSendBack } from './pieceDecisionRules'
 import {
-  type DeskAction, changeBlock, planSetOk, planReworkOne, planRejectAt, planMoveTo, derivePieceStatus,
+  type DeskAction, changeBlock, planSetOk, planReworkOne, targetFor, planRejectAt, planMoveTo, derivePieceStatus,
 } from './qcDeskRules'
 import { applyPlans, type PiecePlan, type Decider } from './pieceChanges'
 import { routeOf } from './pieceDecision'
@@ -338,6 +338,7 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
     }).from(pieceMeasurements).where(and(inArray(pieceMeasurements.pieceId, ids), eq(pieceMeasurements.stage, 'FINAL'))).groupBy(pieceMeasurements.pieceId)
 
     let okWithoutRun = false
+    let appliedWhereItIs = false
     const plans: PiecePlan[] = locked.map((p) => {
       const block = changeBlock(input.action, p.status as PieceState)
       if (block) throw new AppError(`Piece ${p.serialNo} ${block}`, 409)
@@ -345,7 +346,12 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
         .map((o) => ({ jobCardId: o.jobCardId, sequence: routeById.get(o.jobCardId)!.sequence, status: o.status as OpState, isExternal: !!routeById.get(o.jobCardId)!.isExternal }))
       let changes
       let decision: string
+      let jc = input.jobCardId
       try {
+        // A reject or rework at a setup the piece has not reached applies where the piece is now
+        const t = targetFor(input.action, ops, input.jobCardId)
+        jc = t.jobCardId
+        if (t.moved) appliedWhereItIs = true
         if (input.action === 'OK') {
           changes = planSetOk(ops, input.jobCardId)
           // A setup that never ran is booked like a move forward: OK by quality, no piece log, no good count for work not done
@@ -353,9 +359,9 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
           decision = unrun ? 'MOVE' : 'ACCEPT'
           if (unrun) okWithoutRun = true
         }
-        else if (input.action === 'REJECT') { changes = planRejectAt(ops, input.jobCardId); decision = 'REJECT' }
-        else if (input.action === 'REWORK') { changes = planSendBack(ops, input.jobCardId); decision = 'REWORK' }
-        else if (input.action === 'REWORK_ONE') { changes = planReworkOne(ops, input.jobCardId); decision = 'REWORK' }
+        else if (input.action === 'REJECT') { changes = planRejectAt(ops, jc); decision = 'REJECT' }
+        else if (input.action === 'REWORK') { changes = planSendBack(ops, jc); decision = 'REWORK' }
+        else if (input.action === 'REWORK_ONE') { changes = planReworkOne(ops, jc); decision = 'REWORK' }
         else { const m = planMoveTo(ops, input.jobCardId); changes = m.changes; decision = m.direction === 'BACK' ? 'REWORK' : 'MOVE' }
       } catch (err) { throw new AppError(`Piece ${p.serialNo} ${(err as Error).message}`, 409) }
       const f = finals.find((x) => x.pieceId === p.id)
@@ -363,14 +369,15 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
       const from = lastReached(ops)
       return {
         piece: p, changes, decision, fromJobCardId: from?.jobCardId ?? null,
-        toJobCardId: decision === 'REWORK' || decision === 'MOVE' ? input.jobCardId : null,
+        toJobCardId: decision === 'REWORK' || decision === 'MOVE' ? jc : null,
         pieceTo: next === p.status ? null : next, ok: Number(f?.ok ?? 0), ng: Number(f?.ng ?? 0),
         // Only this setup is redone but the last setup stays OK: the piece must not count as ready for dispatch meanwhile
         leavesReady: input.action === 'REWORK_ONE' && ops.find((o) => o.jobCardId === lastId)?.status === 'OK' && !changes.some((c) => c.jobCardId === lastId),
       }
     })
     const applied = await applyPlans(tx, plans, {
-      woId, reason, notes: input.action === 'REWORK_ONE' ? ['Only this setup is redone', notes].filter(Boolean).join('. ') : okWithoutRun ? ['Set OK without the setup being run', notes].filter(Boolean).join('. ') : notes, lastId, who, opRows, action: `PIECE_${input.action}`,
+      woId, reason,
+      notes: [input.action === 'REWORK_ONE' ? 'Only this setup is redone' : null, okWithoutRun ? 'Set OK without the setup being run' : null, appliedWhereItIs ? 'The piece had not reached the picked setup: applied where it is' : null, notes].filter(Boolean).join('. ') || null, lastId, who, opRows, action: `PIECE_${input.action}`,
       extra: { action: input.action, setup: input.jobCardId },
     })
     return { ...applied, action: input.action }

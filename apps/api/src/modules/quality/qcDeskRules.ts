@@ -54,6 +54,21 @@ export const planSetOk = (ops: PieceOp[], jobCardId: string): OpChange[] => {
 }
 
 /**
+ * Where a reject or a rework applies when the picked setup has not been reached: where the piece is now (the furthest setup it
+ * reached). A piece that has not started anywhere can be rejected at the first setup; there is nothing to rework yet.
+ * OK and MOVE have their own rule for such a setup (see planOkWithoutRun, planMoveTo).
+ */
+export const targetFor = (action: DeskAction, ops: PieceOp[], jobCardId: string): { jobCardId: string; moved: boolean } => {
+  const op = find(ops, jobCardId)
+  if (action === 'OK' || action === 'MOVE' || op.status !== 'QUEUED') return { jobCardId, moved: false }
+  const last = lastReached(ops)
+  if (last) return { jobCardId: last.jobCardId, moved: true }
+  if (action !== 'REJECT') throw new Error('has not started at any setup yet: there is nothing to rework')
+  const route = byRoute(ops)
+  return { jobCardId: (route.find((o) => !o.isExternal) ?? route[0]).jobCardId, moved: true }
+}
+
+/**
  * REWORK_ONE: only this setup is done again. The setups after it keep their result (OK stays OK), so once it is redone the piece
  * is back where it was. An outside (vendor) setup cannot be redone here.
  */
@@ -73,6 +88,8 @@ export const planReworkOne = (ops: PieceOp[], jobCardId: string): OpChange[] => 
 export const planRejectAt = (ops: PieceOp[], jobCardId: string): OpChange[] => {
   const route = byRoute(ops)
   const target = find(route, jobCardId)
+  // A piece that has not started anywhere is rejected at the first setup
+  if (target.status === 'QUEUED' && !lastReached(route)) return [{ jobCardId, to: 'REJECTED', wasOk: false }]
   if (target.status === 'QUEUED') throw new Error('has not reached that setup yet: there is nothing to reject there')
   if (target.status === 'AT_VENDOR') throw new Error('is out at a vendor: receive it back before rejecting it')
   if (target.status === 'REJECTED') throw new Error('is already rejected at that setup')

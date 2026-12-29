@@ -2,7 +2,7 @@
 // Quality → Production Check: what quality may do to a piece at one setup (no database).
 import { describe, expect, test } from 'bun:test'
 import type { PieceOp } from '../src/modules/quality/pieceDecisionRules'
-import { changeBlock, planSetOk, planReworkOne, planRejectAt, planMoveTo, derivePieceStatus } from '../src/modules/quality/qcDeskRules'
+import { changeBlock, planSetOk, planReworkOne, targetFor, planRejectAt, planMoveTo, derivePieceStatus } from '../src/modules/quality/qcDeskRules'
 
 const op = (id: string, sequence: number, status: PieceOp['status'], isExternal = false): PieceOp => ({ jobCardId: id, sequence, status, isExternal })
 // Turning (10) → milling (20) → heat treatment, outsourced (30) → grinding (40)
@@ -178,5 +178,22 @@ describe('OK at a setup the piece never ran', () => {
   })
   test('an outside setup before it is never skipped', () => {
     expect(() => planSetOk(route('OK', 'OK', 'QUEUED', 'QUEUED'), 'grind')).toThrow('outside')
+  })
+})
+
+describe('reject and rework at a setup the piece has not reached', () => {
+  test('they apply at the setup the piece is at now', () => {
+    expect(targetFor('REJECT', route('OK', 'IN_PROCESS', 'QUEUED', 'QUEUED'), 'grind')).toEqual({ jobCardId: 'mill', moved: true })
+    expect(targetFor('REWORK', route('OK', 'OK', 'QUEUED', 'QUEUED'), 'grind')).toEqual({ jobCardId: 'mill', moved: true })
+    expect(targetFor('REWORK_ONE', route('OK', 'IN_PROCESS', 'QUEUED', 'QUEUED'), 'grind')).toEqual({ jobCardId: 'mill', moved: true })
+  })
+  test('a setup the piece has reached is used as picked; OK and move keep their own rule', () => {
+    expect(targetFor('REJECT', route('OK', 'IN_PROCESS', 'QUEUED', 'QUEUED'), 'turn')).toEqual({ jobCardId: 'turn', moved: false })
+    expect(targetFor('OK', route('OK', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill')).toEqual({ jobCardId: 'mill', moved: false })
+  })
+  test('a piece that has not started can be rejected at the first setup, not reworked', () => {
+    expect(targetFor('REJECT', route('QUEUED', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill')).toEqual({ jobCardId: 'turn', moved: true })
+    expect(planRejectAt(route('QUEUED', 'QUEUED', 'QUEUED', 'QUEUED'), 'turn')).toEqual([{ jobCardId: 'turn', to: 'REJECTED', wasOk: false }])
+    expect(() => targetFor('REWORK', route('QUEUED', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill')).toThrow('not started')
   })
 })
