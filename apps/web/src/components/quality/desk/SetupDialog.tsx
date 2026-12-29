@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
@@ -11,7 +11,7 @@ import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { formatDateTime } from '@/lib/utils'
-import { judge, limitsText, readingText, toReadingValue, type DeskPiece, type Reading, type Setup } from './types'
+import { judge, limitsText, readingText, toReadingValue, type Dimension, type DeskPiece, type Reading, type Setup } from './types'
 
 type Dim = {
   id: string; balloonNo: string | null; name: string; unit: string | null; nominal: number | null; lower: number | null; upper: number | null
@@ -36,18 +36,28 @@ const typedBadge = (typed: string, d: Dim) => {
  * One piece at one setup: the operator's readings and quality's, side by side. Quality can correct the operator's value,
  * type its own, and set the piece's result at this setup, all in one save. A changed reading keeps its old value and why.
  */
-export function SetupDialog({ piece, setup, setups, canChange, canCorrect, onJourney, onClose, onDone }: {
-  piece: DeskPiece; setup: Setup; setups: Setup[]; onJourney: () => void; canChange: boolean; canCorrect: boolean; onClose: () => void; onDone: () => void
+export function SetupDialog({ piece, setup: firstSetup, setups, dimensions, canChange, canCorrect, onJourney, onClose, onDone }: {
+  piece: DeskPiece; setup: Setup; setups: Setup[]; dimensions: Dimension[]; onJourney: () => void; canChange: boolean; canCorrect: boolean; onClose: () => void; onDone: () => void
 }) {
+  // The setup the readings and the result belong to. It starts as the one clicked and can be changed here.
+  const [setupId, setSetupId] = useState(firstSetup.id)
+  const setup = setups.find((x) => x.id === setupId) ?? firstSetup
   const { data, isLoading, error } = useQuery<Data>({ queryKey: ['desk-setup', piece.id, setup.id], queryFn: () => qualityApi.deskSetup(piece.id, setup.id) })
+  const [extra, setExtra] = useState<string[]>([])
   const [op, setOp] = useState<Record<string, string>>({})
   const [qc, setQc] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
   const [result, setResult] = useState<Result>('KEEP')
   const [moveTo, setMoveTo] = useState('')
-  useEffect(() => { setOp({}); setQc({}) }, [data])
 
-  const dims = data?.dimensions ?? []
+  // Dimensions the drawing has but this setup does not list: added by hand, they are saved at the chosen setup
+  const listed = data?.dimensions ?? []
+  const added: Dim[] = extra.filter((id) => !listed.some((d) => d.id === id)).flatMap((id) => {
+    const d = dimensions.find((x) => x.id === id)
+    return d ? [{ ...d, process: null, final: null, changed: null }] : []
+  })
+  const dims = [...listed, ...added]
+  const addable = dimensions.filter((d) => !dims.some((x) => x.id === d.id))
   const rows = dims.flatMap((d) => {
     const out: { dimensionId: string; stage: 'PROCESS' | 'FINAL'; measured?: number; measuredText?: string; existing: boolean }[] = []
     const o = (op[d.id] ?? '').trim(); const q = (qc[d.id] ?? '').trim()
@@ -87,7 +97,28 @@ export function SetupDialog({ piece, setup, setups, canChange, canCorrect, onJou
             <span className="text-muted-foreground">At this setup</span><StatusBadge status={data.setup.status} />
             {data.setup.rejectReason && <span className="text-muted-foreground">· {data.setup.rejectReason}</span>}
           </div>
-          {!dims.length && <p className="text-sm text-muted-foreground">This item has no dimensions on its drawing yet (Engineering → Drawings).</p>}
+          {canCorrect && (
+            <div className="grid gap-3 md:grid-cols-2">
+              <FormField label="Readings are saved at setup" hint="Change it to put the readings at another setup.">
+                <Select value={setup.id} onValueChange={setSetupId}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{setups.map((x) => <SelectItem key={x.id} value={x.id}>{x.sequence} · {x.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </FormField>
+              {addable.length > 0 && (
+                <FormField label="Add a dimension" hint="Any dimension of the drawing, not only this setup's.">
+                  <Select value="none" onValueChange={(v) => { if (v !== 'none') setExtra((e) => [...e, v]) }}>
+                    <SelectTrigger><SelectValue placeholder="Pick a dimension" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Pick a dimension</SelectItem>
+                      {addable.map((d) => <SelectItem key={d.id} value={d.id}>{d.balloonNo ? `${d.balloonNo} · ` : ''}{d.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              )}
+            </div>
+          )}
+          {!dims.length && <p className="text-sm text-muted-foreground">No dimension is listed for this setup. Use Add a dimension above{dimensions.length ? '' : ' (this item has none on its drawing yet: Engineering → Drawings)'}.</p>}
           {dims.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -130,25 +161,24 @@ export function SetupDialog({ piece, setup, setups, canChange, canCorrect, onJou
           )}
           <div className="grid gap-3 md:grid-cols-2">
             {canChange && (
-              <FormField label="Result at this setup" hint="Set OK also takes a rejection back. Rework redoes this setup and every later one.">
-                <Select value={result} onValueChange={(v) => setResult(v as Result)}>
+              <FormField label="Piece state" hint="Set OK also takes a rejection back. Rework redoes this setup and every later one.">
+                <Select value={result === 'MOVE' ? 'KEEP' : result} onValueChange={(v) => { setResult(v as Result); setMoveTo('') }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="KEEP">Leave as it is</SelectItem>
                     <SelectItem value="OK">Set OK</SelectItem>
                     <SelectItem value="REWORK">Send for rework from here</SelectItem>
                     <SelectItem value="REJECT">Reject</SelectItem>
-                    <SelectItem value="MOVE">Move to another setup…</SelectItem>
                   </SelectContent>
                 </Select>
               </FormField>
             )}
-            {canChange && result === 'MOVE' && (
-              <FormField label="Move the piece to" hint="Forward: the setups before it are taken as OK. Back: redone from there.">
-                <Select value={moveTo || 'none'} onValueChange={(v) => setMoveTo(v === 'none' ? '' : v)}>
+            {canChange && (
+              <FormField label="Move piece to setup" hint="Forward: the setups before it are taken as OK. Back: redone from there.">
+                <Select value={moveTo || 'none'} onValueChange={(v) => { setMoveTo(v === 'none' ? '' : v); setResult(v === 'none' ? 'KEEP' : 'MOVE') }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Pick the setup</SelectItem>
+                    <SelectItem value="none">Do not move</SelectItem>
                     {setups.filter((x) => x.id !== setup.id).map((x) => <SelectItem key={x.id} value={x.id}>{x.sequence} · {x.name}</SelectItem>)}
                   </SelectContent>
                 </Select>

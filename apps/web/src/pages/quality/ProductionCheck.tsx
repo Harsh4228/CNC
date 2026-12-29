@@ -224,7 +224,7 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
     <div className="space-y-5">
       <PageHeader
         title="Production Check"
-        description="Every piece of the batch, setup by setup, as boxes. Click a piece at a setup to read or correct its dimensions; select pieces to set a result or move them."
+        description="Every piece of the batch, setup by setup, as boxes. Click a piece to set its state, move it to another setup, or add and correct its dimensions; select pieces to change many at once."
         breadcrumbs={[{ label: 'Quality' }, { label: 'Production Check' }]}
       />
       <div className="flex flex-wrap items-center gap-3">
@@ -332,7 +332,7 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
 
       {cell && grid && (
         <SetupDialog
-          piece={cell.piece} setup={cell.setup} setups={grid.setups} onJourney={() => setJourneyId(cell.piece.id)} canChange={mayChange} canCorrect={mayEdit && grid.canCorrect}
+          piece={cell.piece} setup={cell.setup} setups={grid.setups} dimensions={grid.dimensions} onJourney={() => setJourneyId(cell.piece.id)} canChange={mayChange} canCorrect={mayEdit && grid.canCorrect}
           onClose={() => setCell(null)} onDone={() => { setCell(null); refresh() }}
         />
       )}
