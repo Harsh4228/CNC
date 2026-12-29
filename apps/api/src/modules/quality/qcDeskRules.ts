@@ -26,10 +26,28 @@ const find = (ops: PieceOp[], jobCardId: string): PieceOp => {
   return op
 }
 
+/**
+ * OK at a setup the piece has NOT reached (it never ran there, e.g. quality finishes the piece directly): that setup and every
+ * earlier one that is not OK yet are taken as OK by quality. An outside setup (a vendor) is never skipped this way.
+ */
+export const planOkWithoutRun = (ops: PieceOp[], jobCardId: string): OpChange[] => {
+  const route = byRoute(ops)
+  const target = find(route, jobCardId)
+  if (target.isExternal) throw new Error('is not at that setup: it is done outside, receive it back from the vendor instead')
+  const changes: OpChange[] = []
+  for (const o of route) {
+    if (o.sequence > target.sequence || o.status === 'OK') continue
+    if (o.isExternal || o.status === 'AT_VENDOR') throw new Error('cannot skip an outside process: receive it back from the vendor first')
+    if (o.status === 'REJECTED' || o.status === 'REWORK') throw new Error('is rejected or in rework at an earlier setup: set that setup OK first')
+    changes.push({ jobCardId: o.jobCardId, to: 'OK', wasOk: false })
+  }
+  return changes
+}
+
 /** OK at a setup the piece has reached: a rejected or rework setup is accepted as done (the rejection is taken back) */
 export const planSetOk = (ops: PieceOp[], jobCardId: string): OpChange[] => {
   const op = find(ops, jobCardId)
-  if (op.status === 'QUEUED') throw new Error('has not reached that setup yet: use "Move to" to bring it there')
+  if (op.status === 'QUEUED') return planOkWithoutRun(ops, jobCardId)
   if (op.status === 'AT_VENDOR') throw new Error('is out at a vendor: receive it back first')
   if (op.status === 'OK') throw new Error('is already OK at that setup')
   return [{ jobCardId, to: 'OK', wasOk: false, ...(op.status === 'REJECTED' ? { wasRejected: true } : {}) }]

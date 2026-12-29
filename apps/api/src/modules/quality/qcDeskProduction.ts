@@ -337,6 +337,7 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
       ng: sql<number>`count(*) filter (where ${pieceMeasurements.result} = 'NG')::int`,
     }).from(pieceMeasurements).where(and(inArray(pieceMeasurements.pieceId, ids), eq(pieceMeasurements.stage, 'FINAL'))).groupBy(pieceMeasurements.pieceId)
 
+    let okWithoutRun = false
     const plans: PiecePlan[] = locked.map((p) => {
       const block = changeBlock(input.action, p.status as PieceState)
       if (block) throw new AppError(`Piece ${p.serialNo} ${block}`, 409)
@@ -345,7 +346,13 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
       let changes
       let decision: string
       try {
-        if (input.action === 'OK') { changes = planSetOk(ops, input.jobCardId); decision = 'ACCEPT' }
+        if (input.action === 'OK') {
+          changes = planSetOk(ops, input.jobCardId)
+          // A setup that never ran is booked like a move forward: OK by quality, no piece log, no good count for work not done
+          const unrun = ops.find((o) => o.jobCardId === input.jobCardId)?.status === 'QUEUED'
+          decision = unrun ? 'MOVE' : 'ACCEPT'
+          if (unrun) okWithoutRun = true
+        }
         else if (input.action === 'REJECT') { changes = planRejectAt(ops, input.jobCardId); decision = 'REJECT' }
         else if (input.action === 'REWORK') { changes = planSendBack(ops, input.jobCardId); decision = 'REWORK' }
         else if (input.action === 'REWORK_ONE') { changes = planReworkOne(ops, input.jobCardId); decision = 'REWORK' }
@@ -363,7 +370,7 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
       }
     })
     const applied = await applyPlans(tx, plans, {
-      woId, reason, notes: input.action === 'REWORK_ONE' ? ['Only this setup is redone', notes].filter(Boolean).join('. ') : notes, lastId, who, opRows, action: `PIECE_${input.action}`,
+      woId, reason, notes: input.action === 'REWORK_ONE' ? ['Only this setup is redone', notes].filter(Boolean).join('. ') : okWithoutRun ? ['Set OK without the setup being run', notes].filter(Boolean).join('. ') : notes, lastId, who, opRows, action: `PIECE_${input.action}`,
       extra: { action: input.action, setup: input.jobCardId },
     })
     return { ...applied, action: input.action }

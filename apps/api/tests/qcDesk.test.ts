@@ -37,7 +37,8 @@ describe('OK at a setup', () => {
     expect(planSetOk(route('OK', 'IN_PROCESS', 'QUEUED', 'QUEUED'), 'mill')).toHaveLength(1)
   })
   test('refused when the piece has not been there, is already OK there, or is out at a vendor', () => {
-    expect(() => planSetOk(route('OK', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill')).toThrow('not reached')
+    expect(() => planSetOk(route('OK', 'QUEUED', 'QUEUED', 'QUEUED'), 'ht')).toThrow('outside')
+    expect(() => planSetOk(route('OK', 'REJECTED', 'QUEUED', 'QUEUED'), 'grind')).toThrow('earlier setup')
     expect(() => planSetOk(route('OK', 'OK', 'QUEUED', 'QUEUED'), 'mill')).toThrow('already OK')
     expect(() => planSetOk(route('OK', 'OK', 'AT_VENDOR', 'QUEUED'), 'ht')).toThrow('vendor')
     expect(() => planSetOk(route('OK', 'OK', 'QUEUED', 'QUEUED'), 'nope')).toThrow('no such setup')
@@ -167,5 +168,15 @@ describe('rework this setup only', () => {
   test('a piece already in rework cannot be sent again', () => {
     expect(changeBlock('REWORK_ONE', 'REWORK')).toContain('already in rework')
     expect(changeBlock('REWORK_ONE', 'REJECTED')).toBeNull()
+  })
+})
+
+describe('OK at a setup the piece never ran', () => {
+  test('that setup and the earlier ones not OK yet are taken as OK', () => {
+    expect(planSetOk(route('OK', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill')).toEqual([{ jobCardId: 'mill', to: 'OK', wasOk: false }])
+    expect(planSetOk(route('IN_PROCESS', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill').map((c) => c.jobCardId)).toEqual(['turn', 'mill'])
+  })
+  test('an outside setup before it is never skipped', () => {
+    expect(() => planSetOk(route('OK', 'OK', 'QUEUED', 'QUEUED'), 'grind')).toThrow('outside')
   })
 })
