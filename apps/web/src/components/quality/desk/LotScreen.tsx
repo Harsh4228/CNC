@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Ban, CheckSquare, MoreHorizontal, PauseCircle, PlayCircle, Undo2 } from 'lucide-react'
+import { ArrowLeft, Ban, CheckSquare, Ruler, MoreHorizontal, PauseCircle, PlayCircle, Undo2 } from 'lucide-react'
 import { StatTile } from '@/components/shared/StatTile'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Modal } from '@/components/shared/Modal'
@@ -14,7 +14,7 @@ import { qualityApi } from '@/lib/api'
 import { apiMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { limitsText } from './types'
-import { PieceBoxes, BoxLegend, type Box } from './PieceBoxes'
+import { PieceBoxes, BoxLegend, type Box, type PieceMenuEntry } from './PieceBoxes'
 import { LotPieceDialog } from './LotPieceDialog'
 import { LotBulkDialog, type BulkAction } from './LotBulkDialog'
 import { lotBoxTone, LOT_LEGEND, type LotPiece, type LotSheet } from './lotTypes'
@@ -40,6 +40,8 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openId, setOpenId] = useState<string | null>(null)
   const [bulk, setBulk] = useState<BulkAction | null>(null)
+  // One piece changed from its right-click menu
+  const [one, setOne] = useState<{ action: BulkAction; piece: LotPiece } | null>(null)
   const [holding, setHolding] = useState(false)
 
   const d = sheet.data
@@ -149,7 +151,22 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
               )}
 
               {boxes.length
-                ? <PieceBoxes items={boxes} selecting={selecting} selected={selected} onOpen={setOpenId} onToggle={toggle} />
+                ? <PieceBoxes
+                  items={boxes} selecting={selecting} selected={selected} onOpen={setOpenId} onToggle={toggle}
+                  menu={(id): PieceMenuEntry[] => {
+                    const p = (d?.pieces ?? []).find((x) => x.id === id)
+                    if (!p) return []
+                    return [
+                      { label: 'Open piece', icon: <Ruler className="mr-2 h-4 w-4" />, onSelect: () => setOpenId(p.id) },
+                      ...(canEdit ? [
+                        'separator' as const,
+                        p.status === 'REJECTED'
+                          ? { label: 'Put back as accepted', icon: <Undo2 className="mr-2 h-4 w-4" />, onSelect: () => setOne({ action: 'restore', piece: p }) }
+                          : { label: 'Reject', icon: <Ban className="mr-2 h-4 w-4" />, danger: true, onSelect: () => setOne({ action: 'reject', piece: p }) },
+                      ] : []),
+                    ]
+                  }}
+                />
                 : <p className="py-6 text-center text-sm text-muted-foreground">No pieces in this view</p>}
               <BoxLegend items={LOT_LEGEND} />
               {!selecting && <p className="text-xs text-muted-foreground">Click a piece to see its dimensions (edited in Production Check) and to accept or reject it. Rework is decided in Production Check.</p>}
@@ -188,6 +205,7 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
           onDone={(next) => { refresh(); setOpenId(next && openIdx >= 0 ? shown[openIdx + 1]?.id ?? null : null) }}
         />
       )}
+      {one && <LotBulkDialog action={one.action} pieces={[one.piece]} onClose={() => setOne(null)} onDone={() => { setOne(null); refresh() }} />}
       {bulk && <LotBulkDialog action={bulk} pieces={bulk === 'reject' ? pickedAny : pickedBad} onClose={() => setBulk(null)} onDone={() => { setBulk(null); stopSelecting(); refresh() }} />}
       {holding && <HoldDialog lotId={lotId} onClose={() => setHolding(false)} onDone={() => { setHolding(false); refresh() }} />}
     </div>

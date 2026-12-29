@@ -1,4 +1,4 @@
-import { PieceBoxes, BoxLegend, type Box } from './PieceBoxes'
+import { PieceBoxes, BoxLegend, type Box, type PieceMenuEntry } from './PieceBoxes'
 import { SETUP_LEGEND } from './types'
 import type { DeskPiece, Setup } from './types'
 
@@ -7,13 +7,15 @@ import type { DeskPiece, Setup } from './types'
  * at that setup. Click a box to open the piece at that setup; while selecting, ticking boxes picks the pieces of ONE setup
  * to change together.
  */
-export function SetupBoxes({ setups, pieces, selecting, selected, onOpen, onToggle, showAhead }: {
+export function SetupBoxes({ setups, pieces, selecting, selected, onOpen, onToggle, showAhead, menu }: {
   setups: Setup[]; pieces: DeskPiece[]; selecting: boolean
   /** Also show a piece under setups it has not reached yet */
   showAhead: boolean
   /** The setup being picked in, and the ticked pieces of it */
   selected: { setupId: string; ids: Set<string> } | null
   onOpen: (piece: DeskPiece, setup: Setup) => void; onToggle: (piece: DeskPiece, setup: Setup) => void
+  /** The right-click menu of a piece at a setup */
+  menu?: (piece: DeskPiece, setup: Setup) => PieceMenuEntry[]
 }) {
   const byId = new Map(pieces.map((p) => [p.id, p]))
   // A piece is at the first setup it has not finished; it is shown there and under the setups it already went through
@@ -56,6 +58,7 @@ export function SetupBoxes({ setups, pieces, selecting, selected, onOpen, onTogg
                 items={boxes} selecting={selecting} selected={mine} size="sm"
                 onOpen={(id) => { const p = byId.get(id); if (p) onOpen(p, s) }}
                 onToggle={(id) => { const p = byId.get(id); if (p) onToggle(p, s) }}
+                menu={menu ? (id) => { const p = byId.get(id); return p ? menu(p, s) : [] } : undefined}
               />
               : <p className="text-sm text-muted-foreground">No pieces at this setup</p>}
           </section>

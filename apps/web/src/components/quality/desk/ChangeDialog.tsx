@@ -19,8 +19,10 @@ const WHAT: Record<DeskAction, string> = {
 }
 
 /** Sets the result of the picked pieces at one setup (OK, rework, reject) or moves them there; always with a reason. */
-export function ChangeDialog({ action, pieces, setup, setups, onClose, onDone }: {
+export function ChangeDialog({ action, pieces, setup, setups, locked, onClose, onDone }: {
   action: DeskAction; pieces: DeskPiece[]; setup: Setup; setups: Setup[]; onClose: () => void; onDone: () => void
+  /** The setup to move to was already picked (from the piece's menu): do not ask again */
+  locked?: boolean
 }) {
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState('')
@@ -47,7 +49,7 @@ export function ChangeDialog({ action, pieces, setup, setups, onClose, onDone }:
       </>}
     >
       <div className="space-y-4">
-        {action === 'MOVE' && (
+        {action === 'MOVE' && !locked && (
           <FormField label="Move to setup" hint="Any setup: forward (the setups before it are taken as OK) or back (redone from there).">
             <Select value={toId} onValueChange={setToId}>
               <SelectTrigger><SelectValue /></SelectTrigger>

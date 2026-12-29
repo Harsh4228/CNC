@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ColumnDef } from '@tanstack/react-table'
-import { AlertTriangle, ArrowLeft, CheckSquare, ChevronDown, LayoutGrid, Pencil, Table2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Ban, CheckCircle2, CheckSquare, ChevronDown, History, LayoutGrid, MoveRight, Pencil, Ruler, Table2, Undo2 } from 'lucide-react'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { DataTable } from '@/components/shared/DataTable'
 import { FormField } from '@/components/shared/FormField'
@@ -19,6 +19,7 @@ import { ChangeDialog } from '@/components/quality/desk/ChangeDialog'
 import { JourneyDialog } from '@/components/quality/desk/JourneyDialog'
 import { ColumnReadingsDialog } from '@/components/quality/desk/ColumnReadingsDialog'
 import { SetupBoxes } from '@/components/quality/desk/SetupBoxes'
+import type { PieceMenuEntry } from '@/components/quality/desk/PieceBoxes'
 import { ACTION, PIECE_FILTERS, pieceIs, type BatchRow, type DeskAction, type DeskPiece, type Grid, type Setup } from '@/components/quality/desk/types'
 import { qualityApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -130,6 +131,8 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
   const [targetId, setTargetId] = useState('')
   const [cell, setCell] = useState<{ piece: DeskPiece; setup: Setup } | null>(null)
   const [change, setChange] = useState<DeskAction | null>(null)
+  // One piece changed from its right-click menu (the setup is the one it was clicked at, or the one to move to)
+  const [quick, setQuick] = useState<{ action: DeskAction; piece: DeskPiece; setup: Setup } | null>(null)
   const [column, setColumn] = useState(false)
   const [journeyId, setJourneyId] = useState<string | null>(null)
   const [showAhead, setShowAhead] = useState(false)
@@ -161,6 +164,21 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
     const ids = new Set(cur.ids); if (ids.has(p.id)) ids.delete(p.id); else ids.add(p.id)
     return { setupId: s.id, ids }
   })
+  const pieceMenu = (p: DeskPiece, s: Setup): PieceMenuEntry[] => [
+    { label: 'Dimensions', icon: <Ruler className="mr-2 h-4 w-4" />, onSelect: () => setCell({ piece: p, setup: s }) },
+    { label: 'Full history', icon: <History className="mr-2 h-4 w-4" />, onSelect: () => setJourneyId(p.id) },
+    ...(mayChange ? [
+      'separator' as const,
+      { label: p.status === 'REJECTED' ? 'Take back: set OK here' : 'Set OK here', icon: <CheckCircle2 className="mr-2 h-4 w-4" />, onSelect: () => setQuick({ action: 'OK', piece: p, setup: s }) },
+      { label: 'Send for rework from here', icon: <Undo2 className="mr-2 h-4 w-4" />, onSelect: () => setQuick({ action: 'REWORK', piece: p, setup: s }) },
+      { label: 'Reject here', icon: <Ban className="mr-2 h-4 w-4" />, danger: true, onSelect: () => setQuick({ action: 'REJECT', piece: p, setup: s }) },
+      'separator' as const,
+      {
+        label: 'Move to setup', icon: <MoveRight className="mr-2 h-4 w-4" />,
+        children: (grid?.setups ?? []).filter((x) => x.id !== s.id).map((x) => ({ label: `${x.sequence} · ${x.name}`, onSelect: () => setQuick({ action: 'MOVE', piece: p, setup: x }) })),
+      },
+    ] : []),
+  ]
   const stopSelecting = () => { setSelecting(false); setBoxSel(null) }
   const changeMenu = (
     <DropdownMenu>
@@ -296,7 +314,7 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
             ? <p className="rounded-md border p-4 text-sm text-muted-foreground">This batch has no pieces yet</p>
             : <SetupBoxes
               setups={grid.setups} pieces={shownPieces} selecting={selecting && mayChange} selected={boxSel} showAhead={showAhead}
-              onOpen={(piece, setup) => setCell({ piece, setup })} onToggle={toggleBox}
+              onOpen={(piece, setup) => setCell({ piece, setup })} onToggle={toggleBox} menu={pieceMenu}
             />)}
           {view === 'table' && (
           <DataTable
@@ -338,6 +356,12 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
       )}
       {change && target && (
         <ChangeDialog action={change} pieces={changing} setup={target} setups={grid?.setups ?? []} onClose={() => setChange(null)} onDone={() => { setChange(null); stopSelecting(); refresh() }} />
+      )}
+      {quick && (
+        <ChangeDialog
+          action={quick.action} pieces={[quick.piece]} setup={quick.setup} setups={grid?.setups ?? []} locked
+          onClose={() => setQuick(null)} onDone={() => { setQuick(null); refresh() }}
+        />
       )}
       {journeyId && <JourneyDialog pieceId={journeyId} onClose={() => setJourneyId(null)} />}
       {column && grid && (

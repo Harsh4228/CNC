@@ -13,9 +13,9 @@ type Data = {
     id: string; sequence: number; name: string; status: string; startedAt: string | null; completedAt: string | null; operator: string | null
     machine: string | null; rejectReason: string | null; timesRedone: number; readingsOk: number; readingsNg: number; corrections: number
   }[]
-  events: { decision: string; reason: string | null; from: string | null; to: string | null; ncrNo: string | null; at: string; by: string | null }[]
+  events: { decision: string; reason: string | null; from: string | null; to: string | null; ncrNo: string | null; at: string; by: string | null; detail: string | null }[]
 }
-const WORD: Record<string, string> = { ACCEPT: 'Set OK', REWORK: 'Sent back for rework', REJECT: 'Rejected', MOVE: 'Moved' }
+const WORD: Record<string, string> = { ACCEPT: 'Set OK', REWORK: 'Sent back for rework', REJECT: 'Rejected', MOVE: 'Moved', READING_CHANGED: 'Reading changed', READING_ADDED: 'Reading added' }
 
 /** The whole story of one piece: each setup (status, who, which machine, how many times redone, readings) and every decision. */
 export function JourneyDialog({ pieceId, onClose }: { pieceId: string; onClose: () => void }) {
@@ -49,13 +49,14 @@ export function JourneyDialog({ pieceId, onClose }: { pieceId: string; onClose: 
             </table>
           </div>
           <div>
-            <p className="mb-1 text-xs font-medium text-muted-foreground">Decisions, latest first</p>
-            {data.events.length === 0 && <p className="text-sm text-muted-foreground">Nothing was changed by quality.</p>}
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Everything done to this piece, latest first</p>
+            {data.events.length === 0 && <p className="text-sm text-muted-foreground">Nothing was changed by quality yet.</p>}
             <ul className="space-y-1 text-sm">
               {data.events.map((e, i) => (
                 <li key={i} className="flex flex-wrap gap-x-2">
                   <span className="font-medium">{WORD[e.decision] ?? e.decision}</span>
                   {(e.from || e.to) && <span>{e.from ?? ''}{e.from && e.to ? ' → ' : ''}{e.to ?? ''}</span>}
+                  {e.detail && <span className="font-mono text-xs">{e.detail}</span>}
                   {e.reason && <span className="text-muted-foreground">{e.reason}</span>}
                   {e.ncrNo && <span className="text-muted-foreground">NCR {e.ncrNo}</span>}
                   <span className="text-xs text-muted-foreground">{e.by ?? ''} · {formatDateTime(e.at)}</span>
