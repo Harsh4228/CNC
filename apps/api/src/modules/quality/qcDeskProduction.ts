@@ -1,10 +1,10 @@
 // Quality → Production Check: find a batch by item / stock lot, see every piece by setup (operation), correct readings,
 // and set a piece's result at a setup (OK, rework, reject) or move it to another setup. The rules are in qcDeskRules.ts;
 // the changes are booked by pieceChanges.ts, the same way the tablet and Piece Decisions book them.
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/config/database'
 import {
-  productionLots, productionPieces, pieceOperations, pieceMeasurements, pieceMeasurementEdits, pieceDecisions, workOrders, items, users,
+  productionLots, productionPieces, pieceOperations, pieceMeasurements, pieceMeasurementEdits, pieceDecisions, workOrders, items, users, jobCards,
 } from '@/db/schema'
 import { AppError } from '@/middleware/errorHandler'
 import { auditInTx } from '@/modules/auth/audit'
@@ -57,6 +57,25 @@ export const listBatches = async (f: BatchFilter) => {
     lotId: string; woId: string; batchNo: string; status: string; qty: number; createdAt: string
     itemId: string; itemCode: string; itemName: string; ok: number; inProcess: number; rework: number; rejected: number; stockLots: string | null
   }[]
+}
+
+
+/**
+ * The dimensions of one setup: those the drawing assigns to that step of the routing (Engineering → Drawings → assign to step),
+ * plus any that already have a reading at this setup. If the drawing assigns no dimension to any step of this route, every
+ * dimension is offered at every setup, so the page still works.
+ */
+const setupDimensionIds = async (woId: string, dims: { id: string; routingOperationId: string | null }[], measuredAt: Map<string, Set<string>> | null) => {
+  const cards = await db.select({ id: jobCards.id, step: jobCards.routingOperationId }).from(jobCards).where(and(eq(jobCards.woId, woId), isNull(jobCards.skippedAt)))
+  const steps = new Set(cards.map((c) => c.step).filter((x): x is string => !!x))
+  const anyAssigned = dims.some((d) => d.routingOperationId && steps.has(d.routingOperationId))
+  const out = new Map<string, Set<string>>()
+  for (const c of cards) {
+    const ids = new Set(anyAssigned ? dims.filter((d) => d.routingOperationId && d.routingOperationId === c.step).map((d) => d.id) : dims.map((d) => d.id))
+    for (const id of measuredAt?.get(c.id) ?? []) ids.add(id)
+    out.set(c.id, ids)
+  }
+  return out
 }
 
 // ── The grid: every piece by setup ───────────────────────────────────────────
@@ -124,6 +143,11 @@ export const batchGrid = async (lotId: string) => {
   })
 
   const { dims } = await dimensionsForLot(lotId)
+  const read = await db.selectDistinct({ jobCardId: pieceMeasurements.jobCardId, dimensionId: pieceMeasurements.dimensionId })
+    .from(pieceMeasurements).innerJoin(productionPieces, eq(pieceMeasurements.pieceId, productionPieces.id)).where(eq(productionPieces.lotId, lotId))
+  const measured = new Map<string, Set<string>>()
+  for (const r of read) if (r.jobCardId && r.dimensionId) { const m = measured.get(r.jobCardId) ?? new Set<string>(); m.add(r.dimensionId); measured.set(r.jobCardId, m) }
+  const perSetup = await setupDimensionIds(lot.woId, dims, measured)
   const open = OPEN_BATCH.includes(lot.woStatus)
   return {
     lot: { id: lot.id, lotNo: lot.lotNo, qty: lot.qty, woId: lot.woId, woNo: lot.woNo, woStatus: lot.woStatus, itemId: lot.itemId, itemCode: lot.itemCode, itemName: lot.itemName },
@@ -134,7 +158,7 @@ export const batchGrid = async (lotId: string) => {
     canChange: open,
     canCorrect: !['CANCELLED', 'PLANNED'].includes(lot.woStatus),
     blockedReason: open ? null : `Batch ${lot.woNo} is ${lot.woStatus.toLowerCase().replace('_', ' ')}: pieces can only be changed while the batch is open. Readings can still be corrected.`,
-    setups, pieces: rows,
+    setups: setups.map((x) => ({ ...x, dimensionIds: [...(perSetup.get(x.id) ?? [])] })), pieces: rows,
   }
 }
 
@@ -151,7 +175,11 @@ export const setupReadings = async (pieceId: string, jobCardId: string) => {
   const [op] = await db.select({ status: pieceOperations.status, notes: pieceOperations.notes, rejectReason: pieceOperations.rejectReason })
     .from(pieceOperations).where(and(eq(pieceOperations.pieceId, pieceId), eq(pieceOperations.jobCardId, jobCardId))).limit(1)
 
-  const { dims } = await dimensionsForLot(piece.lotId)
+  const { dims: allDims, lot: dl } = await dimensionsForLot(piece.lotId)
+  const [mineRead] = await Promise.all([db.selectDistinct({ dimensionId: pieceMeasurements.dimensionId }).from(pieceMeasurements)
+    .innerJoin(productionPieces, eq(pieceMeasurements.pieceId, productionPieces.id)).where(and(eq(productionPieces.lotId, piece.lotId), eq(pieceMeasurements.jobCardId, jobCardId)))])
+  const allowed = (await setupDimensionIds(dl.woId, allDims, new Map([[jobCardId, new Set(mineRead.map((x) => x.dimensionId).filter((x): x is string => !!x))]]))).get(jobCardId) ?? new Set<string>()
+  const dims = allDims.filter((d) => allowed.has(d.id))
   const [rows, edits, decisions] = await Promise.all([
     db.select().from(pieceMeasurements).where(eq(pieceMeasurements.pieceId, pieceId)).orderBy(desc(pieceMeasurements.measuredAt)),
     db.select().from(pieceMeasurementEdits).where(eq(pieceMeasurementEdits.pieceId, pieceId)).orderBy(desc(pieceMeasurementEdits.editedAt)),

@@ -20,10 +20,11 @@ const resultBadge = (r: string | null | undefined) =>
  * One dimension at one setup for many pieces: the operator typed it wrong for the batch, quality types the right values
  * (or one value for all, or pastes a column from Excel). The old values are kept with the reason.
  */
-export function ColumnReadingsDialog({ lotId, setups, dimensions, pieces, initialSetupId, onClose, onDone }: {
+export function ColumnReadingsDialog({ lotId, setups, dimensions: allDimensions, pieces, initialSetupId, onClose, onDone }: {
   lotId: string; setups: Setup[]; dimensions: Dimension[]; pieces: DeskPiece[]; initialSetupId: string; onClose: () => void; onDone: () => void
 }) {
   const [setupId, setSetupId] = useState(initialSetupId || setups[0]?.id || '')
+  const dimensions = allDimensions.filter((d) => setups.find((x) => x.id === setupId)?.dimensionIds.includes(d.id))
   const [dimId, setDimId] = useState(dimensions[0]?.id ?? '')
   const [values, setValues] = useState<Record<string, string>>({})
   const [same, setSame] = useState('')
@@ -33,6 +34,7 @@ export function ColumnReadingsDialog({ lotId, setups, dimensions, pieces, initia
     queryKey: ['desk-column', lotId, setupId, dimId], queryFn: () => qualityApi.deskColumn(lotId, setupId, dimId), enabled: !!setupId && !!dimId,
   })
   useEffect(() => { setValues({}); setSame('') }, [setupId, dimId])
+  useEffect(() => { if (!dimensions.some((d) => d.id === dimId)) setDimId(dimensions[0]?.id ?? '') }, [setupId]) // eslint-disable-line react-hooks/exhaustive-deps
   const wanted = useMemo(() => new Set(pieces.map((p) => p.id)), [pieces])
   const rows = (data ?? []).filter((r) => wanted.has(r.id))
   const changed = rows.filter((r) => (values[r.id] ?? '').trim() !== '')
@@ -83,7 +85,7 @@ export function ColumnReadingsDialog({ lotId, setups, dimensions, pieces, initia
             </Select>
           </FormField>
         </div>
-        {!dimensions.length && <p className="text-sm text-muted-foreground">This item has no dimensions on its drawing yet (Engineering → Drawings).</p>}
+        {!dimensions.length && <p className="text-sm text-muted-foreground">No dimension is assigned to this setup. Assign dimensions to the routing step in Engineering → Drawings.</p>}
         {dim && (
           <>
             <div className="flex flex-wrap items-end gap-3">

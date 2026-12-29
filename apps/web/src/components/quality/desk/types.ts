@@ -8,6 +8,8 @@ export type DeskPiece = {
 }
 export type Setup = {
   id: string; sequence: number; name: string; isExternal: boolean
+  /** The dimensions measured at this setup (as the drawing assigns them to the routing step) */
+  dimensionIds: string[]
   counts: { queued: number; inProcess: number; ok: number; rejected: number; rework: number; atVendor: number }
 }
 export type Dimension = { id: string; balloonNo: string | null; name: string; unit: string | null; lower: number | null; upper: number | null; nominal: number | null }
