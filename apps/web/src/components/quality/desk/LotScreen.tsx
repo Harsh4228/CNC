@@ -16,17 +16,17 @@ import { cn } from '@/lib/utils'
 import { limitsText } from './types'
 import { PieceBoxes, BoxLegend, type Box } from './PieceBoxes'
 import { LotPieceDialog } from './LotPieceDialog'
-import { LotBulkDialog } from './LotBulkDialog'
+import { LotBulkDialog, type BulkAction } from './LotBulkDialog'
 import { LotColumnDialog } from './LotColumnDialog'
 import { lotBoxTone, LOT_LEGEND, type LotPiece, type LotSheet } from './lotTypes'
 
-type Filter = 'all' | 'ok' | 'rejected' | 'ng' | 'unmeasured'
+type Filter = 'all' | 'ok' | 'rework' | 'rejected' | 'ng' | 'unmeasured'
 const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'all', label: 'All' }, { key: 'ok', label: 'OK' }, { key: 'rejected', label: 'Rejected' },
+  { key: 'all', label: 'All' }, { key: 'ok', label: 'OK' }, { key: 'rework', label: 'Rework' }, { key: 'rejected', label: 'Rejected' },
   { key: 'ng', label: 'Out of limits' }, { key: 'unmeasured', label: 'Not measured' },
 ]
 const matches = (p: LotPiece, f: Filter) =>
-  f === 'all' ? true : f === 'ok' ? p.status === 'OK' : f === 'rejected' ? p.status === 'REJECTED' : f === 'ng' ? p.ng > 0 : p.read === 0
+  f === 'all' ? true : f === 'ok' ? p.status === 'OK' : f === 'rework' ? p.status === 'REWORK' : f === 'rejected' ? p.status === 'REJECTED' : f === 'ng' ? p.ng > 0 : p.read === 0
 const num = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 }).format(n)
 
 /**
@@ -41,7 +41,7 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [openId, setOpenId] = useState<string | null>(null)
-  const [bulk, setBulk] = useState<'reject' | 'restore' | null>(null)
+  const [bulk, setBulk] = useState<BulkAction | null>(null)
   const [column, setColumn] = useState(false)
   const [holding, setHolding] = useState(false)
 
@@ -49,7 +49,9 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
   const shown = useMemo(() => (d?.pieces ?? []).filter((p) => matches(p, filter)), [d, filter])
   const picked = useMemo(() => (d?.pieces ?? []).filter((p) => selected.has(p.id)), [d, selected])
   const pickedOk = picked.filter((p) => p.status === 'OK')
+  const pickedRw = picked.filter((p) => p.status === 'REWORK')
   const pickedBad = picked.filter((p) => p.status === 'REJECTED')
+  const pickedAny = picked.filter((p) => p.status !== 'REJECTED')
   const openIdx = shown.findIndex((p) => p.id === openId)
   const openPiece = openIdx >= 0 ? shown[openIdx] : (d?.pieces ?? []).find((p) => p.id === openId) ?? null
 
@@ -68,7 +70,7 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
 
   const boxes: Box[] = shown.map((p) => ({
     id: p.id, label: p.pieceNo, tone: lotBoxTone(p), flag: p.ng > 0,
-    sub: p.status === 'REJECTED' ? 'rejected' : p.ng > 0 ? `${p.ng} NG` : p.read > 0 ? `${p.read} OK` : '',
+    sub: p.status === 'REJECTED' ? 'rejected' : p.status === 'REWORK' ? 'rework' : p.ng > 0 ? `${p.ng} NG` : p.read > 0 ? `${p.read} OK` : '',
     title: `${p.serialNo}${p.rejectReason ? ` · ${p.rejectReason}` : ''}`,
   }))
 
@@ -108,7 +110,7 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
             <StatTile label="Accepted pieces" value={num(d.lot.accepted)} unit={d.lot.unit ?? ''} />
             <StatTile label="In store now" value={num(d.lot.available)} tone="success" hint="not yet in a batch" />
             <StatTile label="In batches" value={num(d.lot.issued)} />
-            <StatTile label="Rejected" value={d.totals.rejected} tone={d.totals.rejected ? 'danger' : 'neutral'} />
+            <StatTile label="Rework · Rejected" value={`${d.totals.rework} · ${d.totals.rejected}`} tone={d.totals.rejected ? 'danger' : d.totals.rework ? 'warning' : 'neutral'} />
             <StatTile label="Out of limits" value={d.totals.outOfLimit} tone={d.totals.outOfLimit ? 'warning' : 'neutral'} hint={`${d.totals.measured} of ${d.totals.pieces} measured`} />
           </div>
 
@@ -146,11 +148,13 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
                   <span className="font-medium">{picked.length} selected</span>
                   <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(shown.map((p) => p.id)))}>Select all shown</Button>
                   <Button size="sm" variant="ghost" disabled={!picked.length} onClick={() => setSelected(new Set())}>Clear</Button>
-                  <div className="ml-auto flex gap-2">
-                    <Button size="sm" variant="destructive" disabled={!pickedOk.length || pickedBad.length > 0} onClick={() => setBulk('reject')}><Ban className="mr-1 h-4 w-4" />Reject {pickedOk.length || ''}</Button>
-                    <Button size="sm" disabled={!pickedBad.length || pickedOk.length > 0} onClick={() => setBulk('restore')}><Undo2 className="mr-1 h-4 w-4" />Put back {pickedBad.length || ''} as OK</Button>
+                  <div className="ml-auto flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" disabled={!pickedOk.length || pickedOk.length !== picked.length} onClick={() => setBulk('rework')}>Mark rework {pickedOk.length || ''}</Button>
+                    <Button size="sm" variant="outline" disabled={!pickedRw.length || pickedRw.length !== picked.length} onClick={() => setBulk('ok')}>Rework done: OK {pickedRw.length || ''}</Button>
+                    <Button size="sm" variant="destructive" disabled={!pickedAny.length || pickedBad.length > 0} onClick={() => setBulk('reject')}><Ban className="mr-1 h-4 w-4" />Reject {pickedAny.length || ''}</Button>
+                    <Button size="sm" disabled={!pickedBad.length || pickedAny.length > 0} onClick={() => setBulk('restore')}><Undo2 className="mr-1 h-4 w-4" />Put back {pickedBad.length || ''} as OK</Button>
                   </div>
-                  {pickedOk.length > 0 && pickedBad.length > 0 && <p className="w-full text-xs text-muted-foreground">Tick only OK pieces to reject them, or only rejected pieces to put them back.</p>}
+                  {pickedBad.length > 0 && pickedAny.length > 0 && <p className="w-full text-xs text-muted-foreground">Tick only rejected pieces to put them back, or only pieces still in the lot for the other actions.</p>}
                 </div>
               )}
 
@@ -194,7 +198,7 @@ export function LotScreen({ lotId, canEdit, onBack, onChanged }: { lotId: string
           onDone={(next) => { refresh(); setOpenId(next && openIdx >= 0 ? shown[openIdx + 1]?.id ?? null : null) }}
         />
       )}
-      {bulk && <LotBulkDialog action={bulk} pieces={bulk === 'reject' ? pickedOk : pickedBad} onClose={() => setBulk(null)} onDone={() => { setBulk(null); stopSelecting(); refresh() }} />}
+      {bulk && <LotBulkDialog action={bulk} pieces={bulk === 'reject' ? pickedAny : bulk === 'restore' ? pickedBad : bulk === 'rework' ? pickedOk : pickedRw} onClose={() => setBulk(null)} onDone={() => { setBulk(null); stopSelecting(); refresh() }} />}
       {column && d && <LotColumnDialog lotId={lotId} dimensions={d.dimensions} pieces={selecting && picked.length ? picked : shown} onClose={() => setColumn(false)} onDone={() => { setColumn(false); refresh() }} />}
       {holding && <HoldDialog lotId={lotId} onClose={() => setHolding(false)} onDone={() => { setHolding(false); refresh() }} />}
     </div>

@@ -13,7 +13,7 @@ import { recordItemMovement } from '@/modules/stores/itemStockLedger'
 import { round3 } from '@/modules/stores/stores.helpers'
 import type { Db } from '@/modules/engineering/drawingLinks'
 import { dimensionsForItem, limitsOf, judge } from './pieceMeasurements'
-import { LOT_PIECE_LIMIT, pieceCountOf, serialOf, trackBlock, rejectBlock, restoreBlock, settledBlock, summaryOf } from './qcDeskLotRules'
+import { LOT_PIECE_LIMIT, pieceCountOf, serialOf, trackBlock, rejectBlock, restoreBlock, settledBlock, summaryOf, reworkBlock, reworkDoneBlock } from './qcDeskLotRules'
 import type { Decider } from './pieceChanges'
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
@@ -73,7 +73,7 @@ export const lotSheet = async (lotId: string) => {
   }).from(itemLotPieces).leftJoin(m, eq(m.pieceId, itemLotPieces.id))
     .where(eq(itemLotPieces.lotId, lotId)).groupBy(itemLotPieces.id).orderBy(asc(itemLotPieces.pieceNo))
   const [issued] = await db.select({ q: sql<string>`coalesce(sum(${itemIssues.qty}), 0)::text` }).from(itemIssues).where(eq(itemIssues.lotId, lotId))
-  const okPieces = pieces.filter((p) => p.status === 'OK').length
+  const okPieces = pieces.filter((p) => p.status !== 'REJECTED').length
   const blocked = pieces.length ? null : trackBlock(lot.unit, pieceCountOf(Number(lot.received), await rejectedHere(db, lotId)))
   return {
     lot: {
@@ -85,7 +85,7 @@ export const lotSheet = async (lotId: string) => {
     /** The lot's quantity and its OK pieces differ (a stock count or correction changed the quantity) */
     mismatch: pieces.length > 0 && okPieces !== Math.round(Number(lot.received)),
     totals: {
-      pieces: pieces.length, ok: okPieces, rejected: pieces.length - okPieces,
+      pieces: pieces.length, ok: okPieces, rejected: pieces.length - okPieces, rework: pieces.filter((p) => p.status === 'REWORK').length,
       measured: pieces.filter((p) => p.read > 0).length, outOfLimit: pieces.filter((p) => p.ng > 0).length,
     },
     dimensions: dims.map((d) => {
@@ -260,7 +260,7 @@ export const rejectLotPieces = async (pieceIds: string[], reason: string, who: D
 }
 
 /** Rejected pieces put back as OK (a wrong rejection, or the piece was measured again and is fine): the stock comes back */
-export const restoreLotPieces = async (pieceIds: string[], reason: string, who: Decider) => {
+export const restoreLotPieces = async (pieceIds: string[], reason: string, who: Decider, as: 'OK' | 'REWORK' = 'OK') => {
   const text = reason.trim()
   if (!text) throw new AppError('Give the reason the pieces are put back', 422)
   return db.transaction(async (tx) => {
@@ -280,13 +280,26 @@ export const restoreLotPieces = async (pieceIds: string[], reason: string, who: 
     await tx.update(itemReceiptLines).set({
       qtyAccepted: String(round3(Number(line.accepted) + k)), qtyRejected: String(round3(Number(line.rejected) - k)),
     }).where(eq(itemReceiptLines.id, line.id))
-    await tx.update(itemLotPieces).set({ status: 'OK', rejectReason: null }).where(inArray(itemLotPieces.id, pieces.map((p) => p.id)))
-    await tx.insert(itemLotPieceEvents).values(pieces.map((p) => ({ pieceId: p.id, lotId: lot.id, kind: 'RESTORE', reason: text.slice(0, 300), createdBy: who.userId })))
+    await tx.update(itemLotPieces).set({ status: as, rejectReason: as === 'REWORK' ? text.slice(0, 300) : null }).where(inArray(itemLotPieces.id, pieces.map((p) => p.id)))
+    await tx.insert(itemLotPieceEvents).values(pieces.map((p) => ({ pieceId: p.id, lotId: lot.id, kind: as === 'REWORK' ? 'REWORK' : 'RESTORE', reason: text.slice(0, 300), createdBy: who.userId })))
     await recordItemMovement(tx, {
       itemId: lot.itemId, lotId: lot.id, ownerType: lot.ownerType, customerId: lot.customerId, txnType: 'ADJUSTMENT', qty: k,
       referenceType: 'LATE_REJECT', referenceId: line.id, referenceNo: lot.lotNo,
       notes: `Put back as OK by quality (pieces ${nosOf(pieces)}): ${text}`, userId: who.userId,
     })
     return { lotNo: lot.lotNo, count: k, available: now }
+  })
+}
+
+/** Flags OK pieces as needing rework (they stay in the lot's stock), or clears the flag. No stock moves; the reason is kept. */
+export const reworkLotPieces = async (pieceIds: string[], reason: string, who: Decider, to: 'REWORK' | 'OK') => {
+  const text = reason.trim()
+  if (!text) throw new AppError('Give the reason', 422)
+  return db.transaction(async (tx) => {
+    const { lot, pieces } = await lockForChange(tx, pieceIds)
+    for (const p of pieces) { const b = to === 'REWORK' ? reworkBlock(p.status) : reworkDoneBlock(p.status); if (b) throw new AppError(`Piece ${p.pieceNo} ${b}`, 409) }
+    await tx.update(itemLotPieces).set({ status: to, rejectReason: to === 'REWORK' ? text.slice(0, 300) : null }).where(inArray(itemLotPieces.id, pieces.map((p) => p.id)))
+    await tx.insert(itemLotPieceEvents).values(pieces.map((p) => ({ pieceId: p.id, lotId: lot.id, kind: to === 'REWORK' ? 'REWORK' : 'REWORKED', reason: text.slice(0, 300), createdBy: who.userId })))
+    return { lotNo: lot.lotNo, count: pieces.length }
   })
 }

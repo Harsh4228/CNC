@@ -7,17 +7,26 @@ import type { DeskPiece, Setup } from './types'
  * at that setup. Click a box to open the piece at that setup; while selecting, ticking boxes picks the pieces of ONE setup
  * to change together.
  */
-export function SetupBoxes({ setups, pieces, selecting, selected, onOpen, onToggle }: {
+export function SetupBoxes({ setups, pieces, selecting, selected, onOpen, onToggle, showAhead }: {
   setups: Setup[]; pieces: DeskPiece[]; selecting: boolean
+  /** Also show a piece under setups it has not reached yet */
+  showAhead: boolean
   /** The setup being picked in, and the ticked pieces of it */
   selected: { setupId: string; ids: Set<string> } | null
   onOpen: (piece: DeskPiece, setup: Setup) => void; onToggle: (piece: DeskPiece, setup: Setup) => void
 }) {
   const byId = new Map(pieces.map((p) => [p.id, p]))
+  // A piece is at the first setup it has not finished; it is shown there and under the setups it already went through
+  const reach = new Map(pieces.map((p) => {
+    const i = setups.findIndex((s) => p.cells[s.id] && p.cells[s.id].status !== 'OK')
+    return [p.id, i < 0 ? setups.length - 1 : i] as const
+  }))
   return (
     <div className="space-y-4">
       {setups.map((s) => {
-        const here = pieces.filter((p) => p.cells[s.id])
+        const idx = setups.indexOf(s)
+        const here = pieces.filter((p) => p.cells[s.id] && (showAhead || (reach.get(p.id) ?? 0) >= idx))
+        const ahead = pieces.filter((p) => p.cells[s.id]).length - here.length
         const boxes: Box[] = here.map((p) => {
           const c = p.cells[s.id]
           return {
@@ -39,6 +48,7 @@ export function SetupBoxes({ setups, pieces, selecting, selected, onOpen, onTogg
                 {s.counts.rejected > 0 && <span className="font-semibold text-destructive">{s.counts.rejected} rejected</span>}
                 {s.counts.atVendor > 0 && <span>{s.counts.atVendor} at vendor</span>}
               </span>
+              {ahead > 0 && <span className="text-xs text-muted-foreground">{ahead} not here yet</span>}
               {selecting && mine.size > 0 && <span className="ml-auto text-xs font-medium">{mine.size} ticked here</span>}
             </div>
             {boxes.length

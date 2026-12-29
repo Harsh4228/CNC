@@ -23,7 +23,7 @@ type Data = {
   setup: { id: string; sequence: number; name: string; status: string; notes: string | null; rejectReason: string | null }
   dimensions: Dim[]
 }
-type Result = 'KEEP' | 'OK' | 'REWORK' | 'REJECT'
+type Result = 'KEEP' | 'OK' | 'REWORK' | 'REJECT' | 'MOVE'
 
 const resultBadge = (r: string | null | undefined) =>
   r === 'OK' ? <Badge variant="success">OK</Badge> : r === 'NG' ? <Badge variant="error">NG</Badge> : <span className="text-muted-foreground">-</span>
@@ -36,14 +36,15 @@ const typedBadge = (typed: string, d: Dim) => {
  * One piece at one setup: the operator's readings and quality's, side by side. Quality can correct the operator's value,
  * type its own, and set the piece's result at this setup, all in one save. A changed reading keeps its old value and why.
  */
-export function SetupDialog({ piece, setup, canChange, canCorrect, onClose, onDone }: {
-  piece: DeskPiece; setup: Setup; canChange: boolean; canCorrect: boolean; onClose: () => void; onDone: () => void
+export function SetupDialog({ piece, setup, setups, canChange, canCorrect, onJourney, onClose, onDone }: {
+  piece: DeskPiece; setup: Setup; setups: Setup[]; onJourney: () => void; canChange: boolean; canCorrect: boolean; onClose: () => void; onDone: () => void
 }) {
   const { data, isLoading, error } = useQuery<Data>({ queryKey: ['desk-setup', piece.id, setup.id], queryFn: () => qualityApi.deskSetup(piece.id, setup.id) })
   const [op, setOp] = useState<Record<string, string>>({})
   const [qc, setQc] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
   const [result, setResult] = useState<Result>('KEEP')
+  const [moveTo, setMoveTo] = useState('')
   useEffect(() => { setOp({}); setQc({}) }, [data])
 
   const dims = data?.dimensions ?? []
@@ -61,17 +62,18 @@ export function SetupDialog({ piece, setup, canChange, canCorrect, onClose, onDo
       if (rows.length) {
         await qualityApi.deskReadings({ readings: rows.map(({ existing: _e, ...r }) => ({ ...r, pieceId: piece.id, jobCardId: setup.id })), reason: reason.trim() || undefined })
       }
-      if (result !== 'KEEP') await qualityApi.deskChange({ pieceIds: [piece.id], action: result, jobCardId: setup.id, reason: reason.trim() })
+      if (result !== 'KEEP') await qualityApi.deskChange({ pieceIds: [piece.id], action: result, jobCardId: result === 'MOVE' ? moveTo : setup.id, reason: reason.trim() })
     },
     onSuccess: () => { toast({ title: `${piece.serialNo} saved` }); onDone() },
     onError: (e: unknown) => toast({ title: 'Could not save', description: apiMessage(e), variant: 'destructive' }),
   })
-  const nothing = rows.length === 0 && result === 'KEEP'
+  const nothing = (rows.length === 0 && result === 'KEEP') || (result === 'MOVE' && !moveTo)
 
   return (
     <Modal
       open onOpenChange={(o) => { if (!o) onClose() }} title={`${piece.serialNo} · setup ${setup.sequence} ${setup.name}`} size="2xl"
       footer={<>
+        <Button variant="outline" onClick={onJourney}>Full history</Button>
         <Button variant="outline" onClick={onClose}>Close</Button>
         <Button onClick={() => save.mutate()} disabled={nothing || (needsReason && !reason.trim()) || save.isPending || isLoading}>{save.isPending ? 'Saving...' : 'Save'}</Button>
       </>}
@@ -136,6 +138,18 @@ export function SetupDialog({ piece, setup, canChange, canCorrect, onClose, onDo
                     <SelectItem value="OK">Set OK</SelectItem>
                     <SelectItem value="REWORK">Send for rework from here</SelectItem>
                     <SelectItem value="REJECT">Reject</SelectItem>
+                    <SelectItem value="MOVE">Move to another setup…</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FormField>
+            )}
+            {canChange && result === 'MOVE' && (
+              <FormField label="Move the piece to" hint="Forward: the setups before it are taken as OK. Back: redone from there.">
+                <Select value={moveTo || 'none'} onValueChange={(v) => setMoveTo(v === 'none' ? '' : v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Pick the setup</SelectItem>
+                    {setups.filter((x) => x.id !== setup.id).map((x) => <SelectItem key={x.id} value={x.id}>{x.sequence} · {x.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </FormField>

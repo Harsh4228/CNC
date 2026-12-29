@@ -5,7 +5,8 @@ import { db } from '@/config/database'
 import { users } from '@/db/schema'
 import { success } from '@/utils/response'
 import { stockItems, stockLots, holdLot, releaseLot } from '../qcDeskStock'
-import { lotSheet, pieceDetail, lotColumn, writeLotReadings, rejectLotPieces, restoreLotPieces } from '../qcDeskLotPieces'
+import { lotSheet, pieceDetail, lotColumn, writeLotReadings, rejectLotPieces, restoreLotPieces, reworkLotPieces } from '../qcDeskLotPieces'
+import { pieceJourney } from '../qcDeskJourney'
 import { listBatches, batchGrid, setupReadings, columnReadings, writeReadings, changePieces } from '../qcDeskProduction'
 import type { LotPiecesInput, LotReadingsInput, ReadingsInput, ChangeBodyInput } from '../qcDesk.validation'
 
@@ -56,9 +57,21 @@ export const qcDeskController = {
   restorePieces: async (req: Request, res: Response, next: NextFunction) => {
     try {
       const b = req.body as LotPiecesInput
-      const r = await restoreLotPieces(b.pieceIds, b.reason, await who(req))
+      const r = await restoreLotPieces(b.pieceIds, b.reason, await who(req), (req.body as { as?: 'OK' | 'REWORK' }).as ?? 'OK')
       success(res, r, `${r.count} piece${r.count === 1 ? '' : 's'} of ${r.lotNo} put back as OK: ${r.available} in store`)
     } catch (err) { next(err) }
+  },
+
+  reworkPieces: async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const b = req.body as LotPiecesInput & { to: 'REWORK' | 'OK' }
+      const r = await reworkLotPieces(b.pieceIds, b.reason, await who(req), b.to)
+      success(res, r, `${r.count} piece${r.count === 1 ? '' : 's'} of ${r.lotNo} ${b.to === 'REWORK' ? 'marked for rework' : 'back to OK after rework'}`)
+    } catch (err) { next(err) }
+  },
+
+  journey: async (req: Request, res: Response, next: NextFunction) => {
+    try { success(res, await pieceJourney(req.params.id)) } catch (err) { next(err) }
   },
 
   hold: async (req: Request, res: Response, next: NextFunction) => {

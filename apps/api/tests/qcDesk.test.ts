@@ -139,3 +139,15 @@ describe('pieces of a stock lot', () => {
     expect(summaryOf([])).toBeNull()
   })
 })
+
+describe('stock piece rework', () => {
+  test('rework only from OK, back to OK only from rework, a rework piece can still be rejected', async () => {
+    const r = await import('../src/modules/quality/qcDeskLotRules')
+    expect(r.reworkBlock('OK')).toBeNull()
+    expect(r.reworkBlock('REWORK')).toContain('already')
+    expect(r.reworkBlock('REJECTED')).toContain('put it back')
+    expect(r.reworkDoneBlock('REWORK')).toBeNull()
+    expect(r.reworkDoneBlock('OK')).toContain('not marked')
+    expect(r.rejectBlock('REWORK')).toBeNull()
+  })
+})

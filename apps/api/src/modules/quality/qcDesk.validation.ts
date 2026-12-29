@@ -12,6 +12,8 @@ export const lotPiecesBody = z.object({
   pieceIds: z.array(uuid).min(1, 'Pick at least one piece').max(2000),
   reason: reqText(300),
 })
+export const lotRestoreBody = lotPiecesBody.extend({ as: z.enum(['OK', 'REWORK']).default('OK') })
+export const lotReworkBody = lotPiecesBody.extend({ to: z.enum(['REWORK', 'OK']) })
 export const lotColumnQuery = z.object({ dimensionId: uuid })
 const lotReading = z.object({
   pieceId: uuid, dimensionId: uuid,

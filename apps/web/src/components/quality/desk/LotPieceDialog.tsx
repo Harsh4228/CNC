@@ -24,8 +24,8 @@ type Data = {
   lot: { id: string; lotNo: string; itemCode: string; status: string }
   dimensions: Dim[]; events: EventRow[]
 }
-type Result = 'KEEP' | 'REJECT' | 'RESTORE'
-const KIND: Record<string, string> = { REJECT: 'Rejected', RESTORE: 'Put back as OK', READING: 'Reading changed' }
+type Result = 'KEEP' | 'REJECT' | 'RESTORE' | 'RESTORE_REWORK' | 'REWORK' | 'OK'
+const KIND: Record<string, string> = { REJECT: 'Rejected', RESTORE: 'Put back as OK', READING: 'Reading changed', REWORK: 'Marked for rework', REWORKED: 'Rework done, OK' }
 
 const resultBadge = (r: string | null | undefined) =>
   r === 'OK' ? <Badge variant="success">OK</Badge> : r === 'NG' ? <Badge variant="error">NG</Badge> : <span className="text-muted-foreground">-</span>
@@ -57,6 +57,8 @@ export function LotPieceDialog({ piece, canEdit, hasNext, onClose, onDone }: {
       if (rows.length) await qualityApi.deskLotReadings({ readings: rows.map(({ existing: _e, ...r }) => ({ ...r, pieceId: piece.id })), reason: reason.trim() || undefined })
       if (result === 'REJECT') await qualityApi.deskRejectPieces({ pieceIds: [piece.id], reason: reason.trim() })
       if (result === 'RESTORE') await qualityApi.deskRestorePieces({ pieceIds: [piece.id], reason: reason.trim() })
+      if (result === 'RESTORE_REWORK') await qualityApi.deskRestorePieces({ pieceIds: [piece.id], reason: reason.trim(), as: 'REWORK' })
+      if (result === 'REWORK' || result === 'OK') await qualityApi.deskReworkPieces({ pieceIds: [piece.id], reason: reason.trim(), to: result })
     },
     onSuccess: (_d, next) => { toast({ title: `Piece ${piece.pieceNo} saved` }); onDone(next) },
     onError: (e: unknown) => toast({ title: 'Could not save', description: apiMessage(e), variant: 'destructive' }),
@@ -122,7 +124,11 @@ export function LotPieceDialog({ piece, canEdit, hasNext, onClose, onDone }: {
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="KEEP">Leave as it is</SelectItem>
-                    {rejected ? <SelectItem value="RESTORE">Put back as OK</SelectItem> : <SelectItem value="REJECT">Reject this piece</SelectItem>}
+                    {rejected && <SelectItem value="RESTORE">Put back as OK</SelectItem>}
+                    {rejected && <SelectItem value="RESTORE_REWORK">Put back, needs rework</SelectItem>}
+                    {data.piece.status === 'OK' && <SelectItem value="REWORK">Mark for rework</SelectItem>}
+                    {data.piece.status === 'REWORK' && <SelectItem value="OK">Rework done: OK</SelectItem>}
+                    {!rejected && <SelectItem value="REJECT">Reject this piece</SelectItem>}
                   </SelectContent>
                 </Select>
               </FormField>

@@ -12,20 +12,26 @@ import type { LotPiece } from './lotTypes'
 
 const REASONS = ['Casting defect', 'Blow hole / porosity', 'Crack', 'Wrong size', 'Damaged in handling', 'Other']
 
-/** Rejects the ticked pieces of a stock lot, or puts them back as OK; always with a reason. */
-export function LotBulkDialog({ action, pieces, onClose, onDone }: { action: 'reject' | 'restore'; pieces: LotPiece[]; onClose: () => void; onDone: () => void }) {
+export type BulkAction = 'reject' | 'restore' | 'rework' | 'ok'
+const TITLE: Record<BulkAction, string> = { reject: 'Reject', restore: 'Put back as OK', rework: 'Mark for rework', ok: 'Rework done: OK' }
+
+/** Changes the ticked pieces of a stock lot (reject, put back, rework, back to OK); always with a reason. */
+export function LotBulkDialog({ action, pieces, onClose, onDone }: { action: BulkAction; pieces: LotPiece[]; onClose: () => void; onDone: () => void }) {
   const [preset, setPreset] = useState(REASONS[0])
   const [detail, setDetail] = useState('')
   const reason = action === 'reject' ? [preset === 'Other' ? '' : preset, detail.trim()].filter(Boolean).join(': ') : detail.trim()
   const save = useMutation({
-    mutationFn: () => (action === 'reject' ? qualityApi.deskRejectPieces : qualityApi.deskRestorePieces)({ pieceIds: pieces.map((p) => p.id), reason }),
-    onSuccess: () => { toast({ title: `${pieces.length} piece${pieces.length === 1 ? '' : 's'} ${action === 'reject' ? 'rejected' : 'put back as OK'}`, description: action === 'reject' ? 'See Dispatch → Rejects & Returns.' : undefined }); onDone() },
+    mutationFn: () => {
+      const pieceIds = pieces.map((p) => p.id)
+      return action === 'reject' ? qualityApi.deskRejectPieces({ pieceIds, reason }) : action === 'restore' ? qualityApi.deskRestorePieces({ pieceIds, reason }) : qualityApi.deskReworkPieces({ pieceIds, reason, to: action === 'rework' ? 'REWORK' : 'OK' })
+    },
+    onSuccess: () => { toast({ title: `${pieces.length} piece${pieces.length === 1 ? '' : 's'} saved: ${TITLE[action].toLowerCase()}`, description: action === 'reject' ? 'See Dispatch → Rejects & Returns.' : undefined }); onDone() },
     onError: (e: unknown) => toast({ title: 'Could not save', description: apiMessage(e), variant: 'destructive' }),
   })
   const nos = pieces.slice(0, 12).map((p) => p.pieceNo).join(', ') + (pieces.length > 12 ? ` … (${pieces.length})` : '')
   return (
     <Modal
-      open onOpenChange={(o) => { if (!o) onClose() }} title={`${action === 'reject' ? 'Reject' : 'Put back as OK'} · ${pieces.length} piece${pieces.length === 1 ? '' : 's'}`} size="md"
+      open onOpenChange={(o) => { if (!o) onClose() }} title={`${TITLE[action]} · ${pieces.length} piece${pieces.length === 1 ? '' : 's'}`} size="md"
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button variant={action === 'reject' ? 'destructive' : 'default'} disabled={!reason || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving...' : 'Confirm'}</Button>
@@ -34,7 +40,9 @@ export function LotBulkDialog({ action, pieces, onClose, onDone }: { action: 're
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">Pieces {nos}</p>
         <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-          {action === 'reject'
+          {action === 'rework' ? 'The pieces stay in the lot\'s stock but are marked as needing rework.'
+            : action === 'ok' ? 'The pieces are marked OK again after rework.'
+            : action === 'reject'
             ? 'The pieces leave the lot\'s stock now and are listed in Dispatch → Rejects & Returns, to go back on a challan or be kept as scrap.'
             : 'The pieces come back into the lot\'s stock. This works only while they are still waiting in Dispatch → Rejects & Returns.'}
         </p>

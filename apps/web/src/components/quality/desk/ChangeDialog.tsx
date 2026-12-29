@@ -4,6 +4,7 @@ import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/use-toast'
 import { qualityApi } from '@/lib/api'
@@ -18,13 +19,15 @@ const WHAT: Record<DeskAction, string> = {
 }
 
 /** Sets the result of the picked pieces at one setup (OK, rework, reject) or moves them there; always with a reason. */
-export function ChangeDialog({ action, pieces, setup, onClose, onDone }: {
-  action: DeskAction; pieces: DeskPiece[]; setup: Setup; onClose: () => void; onDone: () => void
+export function ChangeDialog({ action, pieces, setup, setups, onClose, onDone }: {
+  action: DeskAction; pieces: DeskPiece[]; setup: Setup; setups: Setup[]; onClose: () => void; onDone: () => void
 }) {
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState('')
+  const [toId, setToId] = useState(setup.id)
+  const dest = action === 'MOVE' ? setups.find((x) => x.id === toId) ?? setup : setup
   const save = useMutation({
-    mutationFn: () => qualityApi.deskChange({ pieceIds: pieces.map((p) => p.id), action, jobCardId: setup.id, reason: reason.trim(), notes: notes.trim() || undefined }),
+    mutationFn: () => qualityApi.deskChange({ pieceIds: pieces.map((p) => p.id), action, jobCardId: dest.id, reason: reason.trim(), notes: notes.trim() || undefined }),
     onSuccess: (r: { pieces: number; ncrNos: string[] }) => {
       toast({ title: `${r.pieces} piece${r.pieces === 1 ? '' : 's'} ${ACTION[action].done}`, description: r.ncrNos.length ? `NCR ${r.ncrNos.join(', ')} raised` : undefined })
       onDone()
@@ -35,7 +38,7 @@ export function ChangeDialog({ action, pieces, setup, onClose, onDone }: {
   const rejected = pieces.filter((p) => p.status === 'REJECTED').length
   return (
     <Modal
-      open onOpenChange={(o) => { if (!o) onClose() }} title={`${ACTION[action].label.replace('here', setup.name)} · ${pieces.length} piece${pieces.length === 1 ? '' : 's'}`}
+      open onOpenChange={(o) => { if (!o) onClose() }} title={`${ACTION[action].label.replace('here', dest.name)} · ${pieces.length} piece${pieces.length === 1 ? '' : 's'}`}
       footer={<>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button variant={action === 'REJECT' ? 'destructive' : 'default'} disabled={!reason.trim() || save.isPending} onClick={() => save.mutate()}>
@@ -44,7 +47,15 @@ export function ChangeDialog({ action, pieces, setup, onClose, onDone }: {
       </>}
     >
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">Pieces {listed} · setup {setup.sequence} {setup.name}</p>
+        {action === 'MOVE' && (
+          <FormField label="Move to setup" hint="Any setup: forward (the setups before it are taken as OK) or back (redone from there).">
+            <Select value={toId} onValueChange={setToId}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>{setups.map((x) => <SelectItem key={x.id} value={x.id}>{x.sequence} · {x.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </FormField>
+        )}
+        <p className="text-sm text-muted-foreground">Pieces {listed} · setup {dest.sequence} {dest.name}</p>
         <p className={`rounded-md px-3 py-2 text-sm ${action === 'REJECT' ? 'bg-destructive/10 text-foreground' : 'bg-muted text-muted-foreground'}`}>{WHAT[action]}</p>
         {action === 'OK' && rejected > 0 && <p className="rounded-md bg-muted px-3 py-2 text-sm">{rejected} of these pieces were rejected. The NCR raised earlier stays: close it in Quality → NCR.</p>}
         <FormField label={action === 'OK' ? 'Why it is OK' : action === 'MOVE' ? 'Why they are moved' : 'What is wrong'} required>

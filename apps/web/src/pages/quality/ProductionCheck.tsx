@@ -16,6 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SetupDialog } from '@/components/quality/desk/SetupDialog'
 import { ChangeDialog } from '@/components/quality/desk/ChangeDialog'
+import { JourneyDialog } from '@/components/quality/desk/JourneyDialog'
 import { ColumnReadingsDialog } from '@/components/quality/desk/ColumnReadingsDialog'
 import { SetupBoxes } from '@/components/quality/desk/SetupBoxes'
 import { ACTION, PIECE_FILTERS, pieceIs, type BatchRow, type DeskAction, type DeskPiece, type Grid, type Setup } from '@/components/quality/desk/types'
@@ -130,6 +131,8 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
   const [cell, setCell] = useState<{ piece: DeskPiece; setup: Setup } | null>(null)
   const [change, setChange] = useState<DeskAction | null>(null)
   const [column, setColumn] = useState(false)
+  const [journeyId, setJourneyId] = useState<string | null>(null)
+  const [showAhead, setShowAhead] = useState(false)
   const [view, setView] = useState<'boxes' | 'table'>('boxes')
   const [filter, setFilter] = useState('all')
   const [selecting, setSelecting] = useState(false)
@@ -263,6 +266,9 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
                 ))}
               </div>
             )}
+            {view === 'boxes' && (
+              <Button size="sm" variant={showAhead ? 'default' : 'outline'} title="Also show each piece under setups it has not reached yet" onClick={() => setShowAhead((v) => !v)}>Show not-reached</Button>
+            )}
             {view === 'boxes' && mayEdit && (
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 {grid.canCorrect && grid.dimensions.length > 0 && (
@@ -289,7 +295,7 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
           {view === 'boxes' && (grid.pieces.length === 0
             ? <p className="rounded-md border p-4 text-sm text-muted-foreground">This batch has no pieces yet</p>
             : <SetupBoxes
-              setups={grid.setups} pieces={shownPieces} selecting={selecting && mayChange} selected={boxSel}
+              setups={grid.setups} pieces={shownPieces} selecting={selecting && mayChange} selected={boxSel} showAhead={showAhead}
               onOpen={(piece, setup) => setCell({ piece, setup })} onToggle={toggleBox}
             />)}
           {view === 'table' && (
@@ -326,13 +332,14 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
 
       {cell && grid && (
         <SetupDialog
-          piece={cell.piece} setup={cell.setup} canChange={mayChange} canCorrect={mayEdit && grid.canCorrect}
+          piece={cell.piece} setup={cell.setup} setups={grid.setups} onJourney={() => setJourneyId(cell.piece.id)} canChange={mayChange} canCorrect={mayEdit && grid.canCorrect}
           onClose={() => setCell(null)} onDone={() => { setCell(null); refresh() }}
         />
       )}
       {change && target && (
-        <ChangeDialog action={change} pieces={changing} setup={target} onClose={() => setChange(null)} onDone={() => { setChange(null); stopSelecting(); refresh() }} />
+        <ChangeDialog action={change} pieces={changing} setup={target} setups={grid?.setups ?? []} onClose={() => setChange(null)} onDone={() => { setChange(null); stopSelecting(); refresh() }} />
       )}
+      {journeyId && <JourneyDialog pieceId={journeyId} onClose={() => setJourneyId(null)} />}
       {column && grid && (
         <ColumnReadingsDialog
           lotId={lotId} setups={grid.setups} dimensions={grid.dimensions} pieces={view === 'boxes' ? (boxPieces.length ? boxPieces : shownPieces) : picked.length ? picked : grid.pieces}

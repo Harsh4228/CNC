@@ -17,7 +17,10 @@ export const trackBlock = (unit: string | null | undefined, count: number): stri
   return null
 }
 
-export const rejectBlock = (status: string): string | null => (status === 'OK' ? null : 'is already rejected')
+export const rejectBlock = (status: string): string | null => (status === 'OK' || status === 'REWORK' ? null : 'is already rejected')
+/** Marking for rework: only a piece that is OK (it stays in the lot's stock, flagged). Back to OK: only from rework. */
+export const reworkBlock = (status: string): string | null => (status === 'OK' ? null : status === 'REWORK' ? 'is already marked for rework' : 'is rejected: put it back first')
+export const reworkDoneBlock = (status: string): string | null => (status === 'REWORK' ? null : 'is not marked for rework')
 export const restoreBlock = (status: string): string | null => (status === 'REJECTED' ? null : 'is not rejected')
 
 /**
