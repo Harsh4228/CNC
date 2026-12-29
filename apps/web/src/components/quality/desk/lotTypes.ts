@@ -11,10 +11,10 @@ export type LotSheet = {
   totals: { pieces: number; ok: number; rejected: number; rework: number; measured: number; outOfLimit: number }
   dimensions: Dimension[]; pieces: LotPiece[]; limit: number
 }
+/** What a stock piece's status is called here (not "OK": that sounds like a reading) */
+export const PIECE_WORD: Record<string, string> = { OK: 'Accepted', REWORK: 'Needs rework', REJECTED: 'Rejected' }
 /** The status key a piece's box takes its colour from */
-export const lotBoxTone = (p: Pick<LotPiece, 'status' | 'ng' | 'read'>) =>
-  p.status === 'REJECTED' ? 'REJECTED' : p.status === 'REWORK' ? 'REWORK' : p.ng > 0 ? 'PARTIAL' : p.read > 0 ? 'OK' : 'QUEUED'
+export const lotBoxTone = (p: Pick<LotPiece, 'status'>) => p.status
 export const LOT_LEGEND = [
-  { tone: 'OK', label: 'Measured, within limits' }, { tone: 'PARTIAL', label: 'A reading out of limits' },
-  { tone: 'REWORK', label: 'Needs rework' }, { tone: 'REJECTED', label: 'Rejected' }, { tone: 'QUEUED', label: 'Not measured yet' },
+  { tone: 'OK', label: 'Accepted, in the lot' }, { tone: 'REWORK', label: 'Needs rework' }, { tone: 'REJECTED', label: 'Rejected' },
 ]

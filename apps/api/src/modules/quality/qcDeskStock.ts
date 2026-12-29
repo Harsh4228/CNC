@@ -17,7 +17,10 @@ export const stockItems = async (search?: string) => {
            coalesce(sum(l.qty_available) filter (where l.status = 'AVAILABLE'), 0)::float as "inStore",
            coalesce(sum(l.qty_available) filter (where l.status = 'QUARANTINE'), 0)::float as "onHold",
            coalesce(sum(l.qty_received), 0)::float as "accepted",
-           coalesce((select sum(rl.qty_rejected) from item_receipt_lines rl where rl.item_id = i.id), 0)::float as "rejected"
+           coalesce((select sum(rl.qty_rejected) from item_receipt_lines rl where rl.item_id = i.id), 0)::float as "rejected",
+           (select d.file_path from item_documents d where d.item_id = i.id and d.file_path ~* '\\.(jpe?g|png|webp|gif)$'
+              order by d.is_main desc, d.created_at desc limit 1) as "photoPath",
+           (select count(*)::int from item_documents d where d.item_id = i.id and d.file_path ~* '\\.(jpe?g|png|webp|gif)$') as "photoCount"
     from items i
     join item_lots l on l.item_id = i.id
     where true ${term ? sql`and (i.code ilike ${term} or i.name ilike ${term})` : sql``}
@@ -26,7 +29,7 @@ export const stockItems = async (search?: string) => {
     limit 300`)
   return [...rows] as unknown as {
     itemId: string; code: string; name: string; unit: string | null; lots: number
-    inStore: number; onHold: number; accepted: number; rejected: number
+    inStore: number; onHold: number; accepted: number; rejected: number; photoPath: string | null; photoCount: number
   }[]
 }
 

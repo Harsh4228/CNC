@@ -12,9 +12,10 @@ import { qualityApi } from '@/lib/api'
 import { usePermissions } from '@/hooks/usePermissions'
 import { formatDate } from '@/lib/utils'
 import { apiMessage } from '@/lib/errors'
+import { ItemPhotoCell } from '@/components/master/ItemPhotos'
 import { LotScreen } from '@/components/quality/desk/LotScreen'
 
-type ItemRow = { itemId: string; code: string; name: string; unit: string | null; lots: number; inStore: number; onHold: number; accepted: number; rejected: number }
+type ItemRow = { photoPath: string | null; photoCount: number; itemId: string; code: string; name: string; unit: string | null; lots: number; inStore: number; onHold: number; accepted: number; rejected: number }
 type Batch = { stockLotId: string; woId: string; status: string; qty: number; lotId: string | null; batchNo: string }
 type LotRow = {
   lotId: string; lotNo: string; owner: 'OWN' | 'CUSTOMER'; customer: string | null; status: string
@@ -46,6 +47,7 @@ export default function StockCheck() {
   }
 
   const itemColumns: ColumnDef<ItemRow>[] = [
+    { id: 'photo', header: '', enableSorting: false, cell: ({ row: { original: r } }) => <ItemPhotoCell itemId={r.itemId} photoPath={r.photoPath} photoCount={r.photoCount} itemName={r.name} /> },
     { id: 'item', header: 'Item', accessorFn: (r) => `${r.code} ${r.name}`, cell: ({ row: { original: r } }) => <div className="min-w-0"><p className="font-mono font-medium">{r.code}</p><p className="truncate text-xs text-muted-foreground" title={r.name}>{r.name}</p></div> },
     { accessorKey: 'lots', header: 'Lots with stock', meta: { filterType: 'number' } },
     { accessorKey: 'inStore', header: 'In store', cell: ({ row: { original: r } }) => <span className="font-semibold tabular-nums">{num(r.inStore)} <span className="text-xs font-normal text-muted-foreground">{r.unit ?? ''}</span></span> },
@@ -111,7 +113,7 @@ export default function StockCheck() {
     <div className="space-y-5">
       <PageHeader
         title="Stock Check"
-        description="Open an item, then a lot: every piece of the lot is a box. Measure it, reject it, or put it back as OK. The stock changes at once."
+        description="Open an item, then a lot: every piece of the lot is a box. Click a piece to see its dimensions and change its status (accepted, needs rework, rejected). The stock changes at once."
         breadcrumbs={[{ label: 'Quality' }, { label: 'Stock Check' }]}
       />
 
