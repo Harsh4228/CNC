@@ -22,11 +22,12 @@ export type BatchRow = {
   lotId: string; woId: string; batchNo: string; status: string; qty: number; createdAt: string
   itemId: string; itemCode: string; itemName: string; ok: number; inProcess: number; rework: number; rejected: number; stockLots: string | null
 }
-export type DeskAction = 'OK' | 'REWORK' | 'REJECT' | 'MOVE'
+export type DeskAction = 'OK' | 'REWORK' | 'REWORK_ONE' | 'REJECT' | 'MOVE'
 
 export const ACTION: Record<DeskAction, { label: string; done: string }> = {
   OK: { label: 'Set OK here', done: 'set OK' },
-  REWORK: { label: 'Send for rework from here', done: 'sent for rework' },
+  REWORK: { label: 'Rework from here, all later setups too', done: 'sent for rework (this and all later setups)' },
+  REWORK_ONE: { label: 'Rework this setup only', done: 'sent for rework (this setup only)' },
   REJECT: { label: 'Reject here', done: 'rejected' },
   MOVE: { label: 'Move to here', done: 'moved' },
 }

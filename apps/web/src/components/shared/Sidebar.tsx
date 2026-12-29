@@ -435,15 +435,26 @@ export function Sidebar({ collapsed: collapsedProp, onToggle, mobileOpen = false
     setExpandedGroup((current) => !forceOpen && current === label ? null : label)
   }
 
-  // The menu keeps its place: after a group opens (or a page opens) the open group / current page is scrolled into
-  // view — only as far as needed — instead of the list jumping when another group closes above it
+  // The menu keeps its place. When the PAGE changes, the current page is scrolled into view (only as far as needed). When you
+  // open a group yourself, the group is shown whole (or its header at the top if it is longer than the menu), and the list
+  // never jumps to the current page that may sit far below.
   const navRef = useRef<HTMLDivElement>(null)
+  const seenPath = useRef<string | null>(null)
   useEffect(() => {
     const t = window.setTimeout(() => {
       const nav = navRef.current
       if (!nav) return
-      const target = nav.querySelector<HTMLElement>('[aria-current="page"]') ?? nav.querySelector<HTMLElement>('[aria-expanded="true"]')
-      target?.scrollIntoView({ block: 'nearest' })
+      const pageChanged = seenPath.current !== pathname
+      seenPath.current = pathname
+      if (pageChanged) {
+        nav.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+        return
+      }
+      const group = nav.querySelector<HTMLElement>('[aria-expanded="true"]')?.parentElement
+      if (!group) return
+      const n = nav.getBoundingClientRect(); const g = group.getBoundingClientRect()
+      if (g.top < n.top) nav.scrollTop += g.top - n.top - 8
+      else if (g.bottom > n.bottom) nav.scrollTop += Math.min(g.bottom - n.bottom + 8, g.top - n.top - 8)
     }, 220)
     return () => window.clearTimeout(t)
   }, [expandedGroup, pathname])

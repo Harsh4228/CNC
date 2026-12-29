@@ -14,7 +14,7 @@ export const finishedGoodsReady = async () => {
     ), done as (
       select l.wo_id, count(*)::int as ok
       from last_op l join piece_operations po on po.job_card_id = l.job_card_id and po.status = 'OK'
-      join production_pieces pp on pp.id = po.piece_id and pp.status <> 'RETURNED'
+      join production_pieces pp on pp.id = po.piece_id and pp.status not in ('RETURNED', 'REWORK')
       group by l.wo_id
     )
     select w.id as "woId", w.wo_no as "woNo", w.status, w.qty::float as qty, w.due_date as "dueDate",

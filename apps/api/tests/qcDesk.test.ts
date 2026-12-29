@@ -2,7 +2,7 @@
 // Quality → Production Check: what quality may do to a piece at one setup (no database).
 import { describe, expect, test } from 'bun:test'
 import type { PieceOp } from '../src/modules/quality/pieceDecisionRules'
-import { changeBlock, planSetOk, planRejectAt, planMoveTo, derivePieceStatus } from '../src/modules/quality/qcDeskRules'
+import { changeBlock, planSetOk, planReworkOne, planRejectAt, planMoveTo, derivePieceStatus } from '../src/modules/quality/qcDeskRules'
 
 const op = (id: string, sequence: number, status: PieceOp['status'], isExternal = false): PieceOp => ({ jobCardId: id, sequence, status, isExternal })
 // Turning (10) → milling (20) → heat treatment, outsourced (30) → grinding (40)
@@ -149,5 +149,23 @@ describe('stock piece rework', () => {
     expect(r.reworkDoneBlock('REWORK')).toBeNull()
     expect(r.reworkDoneBlock('OK')).toContain('not marked')
     expect(r.rejectBlock('REWORK')).toBeNull()
+  })
+})
+
+describe('rework this setup only', () => {
+  test('only that setup goes to rework; later setups keep their result', () => {
+    expect(planReworkOne(route('OK', 'OK', 'OK', 'OK'), 'turn')).toEqual([{ jobCardId: 'turn', to: 'REWORK', wasOk: true }])
+  })
+  test('a rejected setup is taken back into rework', () => {
+    expect(planReworkOne(route('OK', 'REJECTED', 'QUEUED', 'QUEUED'), 'mill')).toEqual([{ jobCardId: 'mill', to: 'REWORK', wasOk: false, wasRejected: true }])
+  })
+  test('not a waiting, outside, vendor or already-rework setup', () => {
+    expect(() => planReworkOne(route('OK', 'QUEUED', 'QUEUED', 'QUEUED'), 'mill')).toThrow('not reached')
+    expect(() => planReworkOne(route('OK', 'OK', 'OK', 'QUEUED'), 'ht')).toThrow('outside')
+    expect(() => planReworkOne(route('OK', 'REWORK', 'QUEUED', 'QUEUED'), 'mill')).toThrow('already in rework')
+  })
+  test('a piece already in rework cannot be sent again', () => {
+    expect(changeBlock('REWORK_ONE', 'REWORK')).toContain('already in rework')
+    expect(changeBlock('REWORK_ONE', 'REJECTED')).toBeNull()
   })
 })

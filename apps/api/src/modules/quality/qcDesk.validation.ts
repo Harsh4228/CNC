@@ -53,7 +53,7 @@ export const readingsBody = z.object({
 
 export const changeBody = z.object({
   pieceIds: z.array(uuid).min(1, 'Pick at least one piece').max(500),
-  action: z.enum(['OK', 'REWORK', 'REJECT', 'MOVE']),
+  action: z.enum(['OK', 'REWORK', 'REWORK_ONE', 'REJECT', 'MOVE']),
   jobCardId: uuid,
   reason: reqText(200),
   notes: optText(1000),

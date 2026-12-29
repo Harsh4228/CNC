@@ -15,7 +15,7 @@ const who = async (req: Request) => {
   return { userId: req.user!.userId, employeeId: u?.employeeId ?? null }
 }
 
-const ACTION_TEXT = { OK: 'set OK', REWORK: 'sent back for rework', REJECT: 'rejected', MOVE: 'moved' } as const
+const ACTION_TEXT = { OK: 'set OK', REWORK: 'sent back for rework', REWORK_ONE: 'sent for rework (this setup only)', REJECT: 'rejected', MOVE: 'moved' } as const
 
 export const qcDeskController = {
   items: async (req: Request, res: Response, next: NextFunction) => {

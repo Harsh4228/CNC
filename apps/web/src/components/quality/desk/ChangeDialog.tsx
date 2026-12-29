@@ -13,7 +13,8 @@ import { ACTION, type DeskAction, type DeskPiece, type Setup } from './types'
 
 const WHAT: Record<DeskAction, string> = {
   OK: 'The setup is taken as done. A rejected piece is taken back and goes on to the next setup.',
-  REWORK: 'This setup and every later one are done again for these pieces. The operator sees them as rework pieces.',
+  REWORK: 'Full sequence: this setup and every later one are done again, one after the other. The operator sees them as rework pieces.',
+  REWORK_ONE: 'Only this setup is done again. The setups after it keep their result, so the piece is back where it was once this one is redone. Until then it is not counted as ready for dispatch.',
   REJECT: 'The pieces stop at this setup. An NCR is raised, and their material counts as scrap when the batch completes.',
   MOVE: 'Back: the pieces are redone from that setup. Forward: the pieces wait at that setup, and the setups before it are taken as OK by quality.',
 }

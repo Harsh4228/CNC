@@ -4,8 +4,8 @@ import {
   byRoute, lastReached, planSendBack, type PieceOp, type OpChange, type PieceState,
 } from './pieceDecisionRules'
 
-/** OK = set this setup OK (also takes back a rejection), REWORK = redo from this setup, REJECT = stop the piece at this setup, MOVE = wait at this setup */
-export type DeskAction = 'OK' | 'REWORK' | 'REJECT' | 'MOVE'
+/** OK = set this setup OK (also takes back a rejection), REWORK = redo from this setup through every later one, REWORK_ONE = redo this setup only, REJECT = stop the piece at this setup, MOVE = wait at this setup */
+export type DeskAction = 'OK' | 'REWORK' | 'REWORK_ONE' | 'REJECT' | 'MOVE'
 
 /** Why this action cannot be done on a piece in this state (null = fine). Phrased to follow "Piece X …" */
 export const changeBlock = (action: DeskAction, piece: PieceState): string | null => {
@@ -16,7 +16,7 @@ export const changeBlock = (action: DeskAction, piece: PieceState): string | nul
     if (action === 'MOVE') return 'was rejected: set it OK or send it for rework first'
     return null
   }
-  if (piece === 'REWORK' && action === 'REWORK') return 'is already in rework: decide again once it is redone'
+  if (piece === 'REWORK' && (action === 'REWORK' || action === 'REWORK_ONE')) return 'is already in rework: decide again once it is redone'
   return null
 }
 
@@ -33,6 +33,19 @@ export const planSetOk = (ops: PieceOp[], jobCardId: string): OpChange[] => {
   if (op.status === 'AT_VENDOR') throw new Error('is out at a vendor: receive it back first')
   if (op.status === 'OK') throw new Error('is already OK at that setup')
   return [{ jobCardId, to: 'OK', wasOk: false, ...(op.status === 'REJECTED' ? { wasRejected: true } : {}) }]
+}
+
+/**
+ * REWORK_ONE: only this setup is done again. The setups after it keep their result (OK stays OK), so once it is redone the piece
+ * is back where it was. An outside (vendor) setup cannot be redone here.
+ */
+export const planReworkOne = (ops: PieceOp[], jobCardId: string): OpChange[] => {
+  const op = find(ops, jobCardId)
+  if (op.status === 'QUEUED') throw new Error('has not reached that setup yet: there is nothing to rework there')
+  if (op.isExternal) throw new Error('cannot be redone here: that setup is done outside, pick a setup done in the shop')
+  if (op.status === 'AT_VENDOR') throw new Error('is out at a vendor: receive it back first')
+  if (op.status === 'REWORK') throw new Error('is already in rework at that setup')
+  return [{ jobCardId, to: 'REWORK', wasOk: op.status === 'OK', ...(op.status === 'REJECTED' ? { wasRejected: true } : {}) }]
 }
 
 /**

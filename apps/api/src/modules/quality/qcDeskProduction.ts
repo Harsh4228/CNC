@@ -12,7 +12,7 @@ import { lockWorkOrder, announce, lastJobCardId } from '@/modules/production/tas
 import { dimensionsForLot, limitsOf, judge, refreshInspectionResult } from './pieceMeasurements'
 import { type PieceOp, type OpState, type PieceState, lastReached, planSendBack } from './pieceDecisionRules'
 import {
-  type DeskAction, changeBlock, planSetOk, planRejectAt, planMoveTo, derivePieceStatus,
+  type DeskAction, changeBlock, planSetOk, planReworkOne, planRejectAt, planMoveTo, derivePieceStatus,
 } from './qcDeskRules'
 import { applyPlans, type PiecePlan, type Decider } from './pieceChanges'
 import { routeOf } from './pieceDecision'
@@ -348,6 +348,7 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
         if (input.action === 'OK') { changes = planSetOk(ops, input.jobCardId); decision = 'ACCEPT' }
         else if (input.action === 'REJECT') { changes = planRejectAt(ops, input.jobCardId); decision = 'REJECT' }
         else if (input.action === 'REWORK') { changes = planSendBack(ops, input.jobCardId); decision = 'REWORK' }
+        else if (input.action === 'REWORK_ONE') { changes = planReworkOne(ops, input.jobCardId); decision = 'REWORK' }
         else { const m = planMoveTo(ops, input.jobCardId); changes = m.changes; decision = m.direction === 'BACK' ? 'REWORK' : 'MOVE' }
       } catch (err) { throw new AppError(`Piece ${p.serialNo} ${(err as Error).message}`, 409) }
       const f = finals.find((x) => x.pieceId === p.id)
@@ -357,10 +358,12 @@ export const changePieces = async (input: ChangeInput, who: Decider) => {
         piece: p, changes, decision, fromJobCardId: from?.jobCardId ?? null,
         toJobCardId: decision === 'REWORK' || decision === 'MOVE' ? input.jobCardId : null,
         pieceTo: next === p.status ? null : next, ok: Number(f?.ok ?? 0), ng: Number(f?.ng ?? 0),
+        // Only this setup is redone but the last setup stays OK: the piece must not count as ready for dispatch meanwhile
+        leavesReady: input.action === 'REWORK_ONE' && ops.find((o) => o.jobCardId === lastId)?.status === 'OK' && !changes.some((c) => c.jobCardId === lastId),
       }
     })
     const applied = await applyPlans(tx, plans, {
-      woId, reason, notes, lastId, who, opRows, action: `PIECE_${input.action}`,
+      woId, reason, notes: input.action === 'REWORK_ONE' ? ['Only this setup is redone', notes].filter(Boolean).join('. ') : notes, lastId, who, opRows, action: `PIECE_${input.action}`,
       extra: { action: input.action, setup: input.jobCardId },
     })
     return { ...applied, action: input.action }

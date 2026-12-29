@@ -170,7 +170,13 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
     ...(mayChange ? [
       'separator' as const,
       { label: p.status === 'REJECTED' ? 'Take back: set OK here' : 'Set OK here', icon: <CheckCircle2 className="mr-2 h-4 w-4" />, onSelect: () => setQuick({ action: 'OK', piece: p, setup: s }) },
-      { label: 'Send for rework from here', icon: <Undo2 className="mr-2 h-4 w-4" />, onSelect: () => setQuick({ action: 'REWORK', piece: p, setup: s }) },
+      {
+        label: 'Send for rework', icon: <Undo2 className="mr-2 h-4 w-4" />,
+        children: [
+          { label: 'This setup only', onSelect: () => setQuick({ action: 'REWORK_ONE', piece: p, setup: s }) },
+          { label: 'From here, all later setups too', onSelect: () => setQuick({ action: 'REWORK', piece: p, setup: s }) },
+        ],
+      },
       { label: 'Reject here', icon: <Ban className="mr-2 h-4 w-4" />, danger: true, onSelect: () => setQuick({ action: 'REJECT', piece: p, setup: s }) },
       'separator' as const,
       {
@@ -186,7 +192,7 @@ function BatchView({ lotId, onBack }: { lotId: string; onBack: () => void }) {
         <Button size="sm" disabled={!changing.length || !target}>Change result<ChevronDown className="ml-1 h-4 w-4" /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {(['OK', 'REWORK', 'REJECT', 'MOVE'] as DeskAction[]).map((a) => (
+        {(['OK', 'REWORK_ONE', 'REWORK', 'REJECT', 'MOVE'] as DeskAction[]).map((a) => (
           <DropdownMenuItem key={a} onClick={() => setChange(a)}>{ACTION[a].label}</DropdownMenuItem>
         ))}
       </DropdownMenuContent>

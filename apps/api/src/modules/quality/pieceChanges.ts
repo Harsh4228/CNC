@@ -23,6 +23,8 @@ export interface PiecePlan {
   fromJobCardId: string | null
   toJobCardId: string | null
   pieceTo: PieceState | null
+  /** The piece goes into rework while its last setup stays OK: it leaves the "ready for dispatch" count */
+  leavesReady?: boolean
   /** The quality readings (latest per dimension) when it was decided */
   ok: number
   ng: number
@@ -54,11 +56,11 @@ export const applyPlans = async (tx: Db, plans: PiecePlan[], meta: ApplyMeta) =>
 
   // Pieces already moved to finished goods cannot all be taken back
   if (lastId) {
-    const takenBack = plans.filter((x) => x.decision !== 'ACCEPT' && x.changes.some((c) => c.jobCardId === lastId && c.wasOk)).length
+    const takenBack = plans.filter((x) => x.decision !== 'ACCEPT' && (x.leavesReady || x.changes.some((c) => c.jobCardId === lastId && c.wasOk))).length
     if (takenBack) {
       const [okAtLast] = await tx.select({ n: sql<number>`count(*)::int` }).from(pieceOperations)
         .innerJoin(productionPieces, eq(pieceOperations.pieceId, productionPieces.id))
-        .where(and(eq(pieceOperations.jobCardId, lastId), eq(pieceOperations.status, 'OK'), sql`${productionPieces.status} <> 'RETURNED'`))
+        .where(and(eq(pieceOperations.jobCardId, lastId), eq(pieceOperations.status, 'OK'), sql`${productionPieces.status} not in ('RETURNED', 'REWORK')`))
       const [moved] = await tx.select({ q: sql<string>`coalesce(sum(${finishedGoods.qty}), 0)::text` }).from(finishedGoods).where(eq(finishedGoods.woId, woId))
       const block = finishedGoodsBlock(Number(moved?.q ?? 0), Number(okAtLast?.n ?? 0), takenBack)
       if (block) throw new AppError(block, 409)
