@@ -35,6 +35,8 @@ const ALLOWED: Record<string, string[]> = {
   '.pdf': ['application/pdf', 'application/x-pdf', ...GENERIC],
   '.xlsx': EXCEL,
   '.xls': EXCEL,
+  // The file the SpindleIQ journal writes in NX (Import from NX); read and removed, never served
+  '.json': ['application/json', 'text/json', ...TEXT],
   '.csv': ['text/csv', 'application/csv', 'text/x-csv', 'application/vnd.ms-excel', 'text/comma-separated-values', ...TEXT],
   '.doc': WORD,
   '.docx': WORD,

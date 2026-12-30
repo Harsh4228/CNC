@@ -15,6 +15,7 @@
  *   • Save changes → PUT /routings/:id/operations; existing steps keep their ids (dimension / NC links stay)
  *   • One routing per item — edited in place; saving puts an approved routing back to Draft
  *   • Approve → POST /routings/:id/approve; Mark reviewed when the drawing changed
+ *   • Import from NX (NxImportButton): an NX CAM part's setups, tools and times → review → replaces the steps
  */
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -26,6 +27,7 @@ import { toast } from '@/components/ui/use-toast'
 import { masterApi } from '@/lib/api'
 import { RoutingHistoryDialog } from './RoutingHistoryDialog'
 import { PlanWithAiButton, DimensionLinksCard, useLinksPlace } from './RoutingPlanAndLinks'
+import { NxImportButton } from './NxImportButton'
 import { RevertButton, useEditMode } from '@/components/shared/EditMode'
 import { useEditAction } from '@/components/shared/editModeContext'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -190,6 +192,7 @@ export function ItemRoutingPanel({ itemId, itemCode }: { itemId: string; itemCod
 
             <div className="flex flex-wrap gap-2">
               {canEditRouting && !opsDirty && <PlanWithAiButton itemId={itemId} hasOps={ops.length > 0} />}
+              {canEditRouting && !opsDirty && <NxImportButton itemId={itemId} />}
 
               {canEditRouting && !routing.approvedAt && !opsDirty && ops.length > 0 && (
                 <Button size="sm" variant="outline"

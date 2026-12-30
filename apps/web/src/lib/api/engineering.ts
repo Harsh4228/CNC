@@ -1,6 +1,28 @@
 // API calls: Engineering (drawings, NC programs, PPAP, AI extraction). Import from '@/lib/api', not from this file.
 import api, { NO_RETRY, AI_UPLOAD, type AiJobStart, type ModelGeometry } from './client'
 
+// ─── Import from NX (mirrors apps/api/src/modules/engineering/nxImport/nxPlan.ts) ────────────────────────────
+export type NxToolType = 'END_MILL' | 'FACE_MILL' | 'BALL_NOSE' | 'DRILL' | 'CENTER_DRILL' | 'TAP' | 'CHAMFER_MILL'
+export interface NxStepTool {
+  name: string; toolType: NxToolType; diameterMm: number | null; cornerRadiusMm: number | null; lengthMm: number | null
+  number: number | null; sizeFrom: 'NX' | 'NAME' | 'NONE'; cuttingSpeedMmin: number | null; feedMmRev: number | null
+}
+export interface NxStep {
+  nxSetup: string; sequence: number; operationName: string; machineType: string | null
+  setupTimeMin: number | null; setupTimeFrom: 'RECORDED' | 'ALLOWANCE'
+  cycleTimeMin: number | null; loadUnloadTimeMin: number | null; cuttingMin: number | null; toolChangeMin: number; timedOperations: number
+  operations: { name: string; type: string | null; tool: string | null; program: string | null; toolpathMin: number | null }[]
+  programs: string[]; tools: NxStepTool[]; workInstructions: string
+}
+export type NxStepInput = Pick<NxStep, 'nxSetup' | 'machineType' | 'setupTimeMin' | 'cycleTimeMin' | 'loadUnloadTimeMin' | 'workInstructions'>
+  & { tools: Omit<NxStepTool, 'sizeFrom'>[] }
+export interface NxPreview {
+  proposal: { source: 'EXPORT' | 'PART_FILE'; partName: string | null; nxVersion: string | null; steps: NxStep[]; notes: string[] }
+  machineTypes: { code: string; name: string }[]
+  toolMatches: Record<string, { code: string; name: string } | null>
+  currentSteps: number
+}
+
 // ─── Engineering ──────────────────────────────────────────────────────────────
 
 export const engineeringApi = {
@@ -235,6 +257,17 @@ export const engineeringApi = {
   downloadNxPackage: (programId: string, versionId: string) =>
     api.get(`/engineering/nc-programs/${programId}/versions/${versionId}/nx-package`, { responseType: 'blob' })
       .then((r) => ({ blob: r.data as Blob, fileName: /filename="([^"]+)"/.exec(String(r.headers?.['content-disposition'] ?? ''))?.[1] ?? 'spindleiq_nx_package.zip' })),
+  /** Import from NX: the journal (.py) to run in NX, then the export (.json) or the part (.prt) → proposed steps (nothing saved) → the reviewed steps saved */
+  downloadNxJournal: () =>
+    api.get('/engineering/nx-import/journal', { responseType: 'blob' })
+      .then((r) => ({ blob: r.data as Blob, fileName: /filename="([^"]+)"/.exec(String(r.headers?.['content-disposition'] ?? ''))?.[1] ?? 'spindleiq_export_cam.py' })),
+  previewNxImport: (itemId: string, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post(`/engineering/items/${itemId}/nx-import/preview`, fd, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data as NxPreview)
+  },
+  confirmNxImport: (itemId: string, data: { source: 'NX export' | 'part file'; steps: NxStepInput[] }) =>
+    api.post(`/engineering/items/${itemId}/nx-import/confirm`, data, NO_RETRY).then((r) => r.data),
   updateDncProgramNo: (opId: string, dncProgramNo: string | null) =>
     api.put(`/engineering/routing-operations/${opId}/dnc-program-no`, { dncProgramNo }).then((r) => r.data),
 

@@ -29,6 +29,8 @@ import { drawingConflictController as drawingConflict } from './controllers/draw
 import { processPlanController as processPlan } from './controllers/processPlan.controller'
 import { ncProgramController as ncProgram } from './controllers/ncProgram.controller'
 import { ppapController as ppap } from './controllers/ppap.controller'
+import { nxImportController as nxImport } from './nxImport/nxImport.controller'
+import { nxImportConfirmSchema } from './nxImport/nxImport.validation'
 
 const router = Router()
 
@@ -108,6 +110,11 @@ router.post('/items/:itemId/drawing-conflicts/apply', edit, validate({ params: i
 // Process plan: AI proposal → engineer edits → confirm creates the routing and links dimensions
 router.post('/drawings/revisions/:revId/plan-process', ...ai, validate({ params: revisionIdParams, body: planProcessRequestSchema }), processPlan.plan)
 router.post('/drawings/revisions/:revId/confirm-plan', edit, validate({ params: revisionIdParams, body: confirmPlanSchema }), processPlan.confirm)
+
+// Import from NX: the journal to run in NX, then the export (.json) or the part (.prt) → proposed steps → reviewed steps saved
+router.get('/nx-import/journal', edit, validate({ query: emptyQuery }), nxImport.journal)
+router.post('/items/:itemId/nx-import/preview', edit, ...uploadFile, validate({ params: itemIdParams }), nxImport.preview)
+router.post('/items/:itemId/nx-import/confirm', edit, validate({ params: itemIdParams, body: nxImportConfirmSchema }), nxImport.confirm)
 
 // NC program per routing operation: AI draft → review → save as a versioned program
 router.post('/routing-operations/:opId/generate-nc-code', ...ai, validate({ params: opIdParams, body: generateNcSchema }), ncProgram.generateNcCode)
