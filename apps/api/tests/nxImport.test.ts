@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import zlib from 'zlib'
-import { readNxCamFile, toolFromName } from '../src/modules/engineering/nxImport/nxCamFile'
+import { readNxCamFile, toolFromName, withStoredSizes } from '../src/modules/engineering/nxImport/nxCamFile'
+import { readNxFileParams } from '../src/modules/engineering/nxImport/nxParams'
 import { parseNxExport } from '../src/modules/engineering/nxImport/nxExport'
 import { planFromExport, planFromFile, type PlanShop } from '../src/modules/engineering/nxImport/nxPlan'
 import { NX_EXPORT_JOURNAL } from '../src/modules/engineering/nxImport/nxExportJournal'
@@ -154,5 +155,124 @@ describe('NX journal', () => {
     expect(NX_EXPORT_JOURNAL).toContain('spindleiq-nx-cam')
     expect(NX_EXPORT_JOURNAL).not.toContain('${')
     expect(NX_EXPORT_JOURNAL).not.toContain('`')
+  })
+})
+
+// ── The numbers an NX part keeps (nxParams.ts) ───────────────────────────────────────────────────────────────
+// NX writes a double as 8 big-endian bytes with the exponent lowered by 0xFE; a round value may be cut to 50 b1 b2 b3 00
+const shifted = (x: number) => {
+  const b = Buffer.alloc(8)
+  b.writeDoubleBE(x)
+  const out = Buffer.alloc(8)
+  out.writeBigUInt64BE(b.readBigUInt64BE() - (0xFEn << 52n))
+  return out
+}
+const value = (x: number) => {
+  if (x === 0) return Buffer.from([0, 0])
+  const b = shifted(x)
+  return b[0] === 0x30 && b.subarray(4).every(c => c === 0) ? Buffer.concat([Buffer.from([0x50]), b.subarray(1, 4), Buffer.from([0])]) : Buffer.concat([b, Buffer.from([0])])
+}
+const idBytes = (id: number) => (id < 0x1000 ? Buffer.from([0x80 | (id >> 8), id & 0xff]) : Buffer.from([0xa0, id >> 8, id & 0xff]))
+const param = (id: number, x: number) => Buffer.concat([idBytes(id), Buffer.from([1, 1]), value(x)])
+const gap = Buffer.from([0xff, 0xff, 0xff, 0xff, 0xff, 0xff])
+const toolBlock = (dia: number, len: number | null, flute: number | null, radius: number | null) => Buffer.concat([
+  param(1000, dia), ...(radius != null ? [param(1005, radius)] : []), ...(len != null ? [param(1001, len)] : []), ...(flute != null ? [param(1002, flute)] : []), gap])
+const opBlock = (rpm: number, vc: number, minutes: number, cutMin: number) => Buffer.concat([
+  param(0x1c23, 50), param(0x8e, minutes), param(0x94, cutMin), param(0xfa3, vc), param(0xfa5, rpm), gap])
+const pathTable = (paths: number[]) => Buffer.concat(paths.flatMap(p => [param(0x8f, p), gap]))
+
+// 3 distinct operations; the first appears twice (NX keeps copies). feeds 600, 1300, 400 mm/min.
+const ops = [
+  { rpm: 3200, vc: 321, path: 300, feed: 600 },
+  { rpm: 800, vc: 100, path: 1300, feed: 1300 },
+  { rpm: 2600, vc: 130, path: 200, feed: 400 },
+  { rpm: 3200, vc: 321, path: 300, feed: 600 },
+]
+const opStore = (list = ops, paths = list.map(o => o.path)) => Buffer.concat([
+  pathTable(paths), gap, ...list.map(o => opBlock(o.rpm, o.vc, o.path / o.feed, o.path / o.feed * 0.9)),
+])
+
+describe('NX stored numbers', () => {
+  it('reads tool diameter, length, flute length and corner radius, and skips holder blocks', () => {
+    const buf = Buffer.concat([toolBlock(9.99, 75, 50, 2), toolBlock(63, null, null, 0), toolBlock(3.58, 50, 35, null),
+      Buffer.concat([param(1000, 45), param(0x158, 50), gap])])
+    const r = readNxFileParams(partFile(buf))
+    expect(r.toolBlocks).toEqual([
+      { diameterMm: 9.99, lengthMm: 75, fluteLengthMm: 50, cornerRadiusMm: 2 },
+      { diameterMm: 63, lengthMm: null, fluteLengthMm: null, cornerRadiusMm: 0 },
+      { diameterMm: 3.58, lengthMm: 50, fluteLengthMm: 35, cornerRadiusMm: null },
+    ])
+  })
+  it('reads spindle speed, cutting speed, machining time, path and feed per operation, and counts copies once', () => {
+    const r = readNxFileParams(partFile(opStore()))
+    expect(r.operationRecords).toBe(4)
+    expect(r.operations).toHaveLength(3)
+    expect(r.operations[1]).toMatchObject({ spindleRpm: 800, cuttingSpeedMmin: 100, pathMm: 1300, feedMmMin: 1300, diameterFromSpeedMm: 39.8 })
+    expect(r.operations[1].machiningMin).toBeCloseTo(1, 5)
+    expect(r.operations[1].cuttingMin).toBeCloseTo(0.9, 5)
+  })
+  it('does not use path lengths when they do not pair with the operations (feeds would not come out round)', () => {
+    const r = readNxFileParams(partFile(opStore(ops, [301.7, 913.3, 77.1, 481.9])))
+    expect(r.operationRecords).toBe(4)
+    expect(r.operations).toHaveLength(3)
+    expect(r.operations.every(o => o.pathMm == null && o.feedMmMin == null)).toBe(true)
+    expect(r.operations[0].machiningMin).toBeCloseTo(0.5, 5)
+  })
+  it('reads the same numbers from a compressed store', () => {
+    const r = readNxFileParams(Buffer.concat([Buffer.from('SPLMSSTR'), Buffer.alloc(16), zlib.deflateSync(Buffer.concat([opStore(), toolBlock(10, 75, 50, 0)]))]))
+    expect(r.operations).toHaveLength(3)
+    expect(r.toolBlocks).toHaveLength(1)
+  })
+  it('returns nothing for a file without them', () => {
+    const r = readNxFileParams(partFile(Buffer.from('nothing here')))
+    expect(r).toEqual({ toolBlocks: [], operations: [], operationRecords: 0 })
+  })
+})
+
+describe('tool sizes stored in the file', () => {
+  const tool = (name: string) => ({ name, ...toolFromName(name) })
+  it('gives a tool the length of the block with its diameter and radius', () => {
+    const [t] = withStoredSizes([tool('MILL-10R2')], [{ diameterMm: 10, lengthMm: 80, fluteLengthMm: 40, cornerRadiusMm: 2 }])
+    expect(t).toMatchObject({ lengthMm: 80, fluteLengthMm: 40, sizeFrom: 'FILE' })
+  })
+  it('does not give a square tool the length of a radius tool of the same diameter', () => {
+    const [t] = withStoredSizes([tool('MILL-10')], [{ diameterMm: 10, lengthMm: 80, fluteLengthMm: 40, cornerRadiusMm: 2 }])
+    expect(t.lengthMm).toBeUndefined()
+    expect(t.sizeFrom).toBeUndefined()
+  })
+  it('uses a length only when every block of that diameter agrees', () => {
+    const blocks = [{ diameterMm: 3.8, lengthMm: 75, fluteLengthMm: 50, cornerRadiusMm: null }, { diameterMm: 3.8, lengthMm: 50, fluteLengthMm: 50, cornerRadiusMm: null }]
+    const [t] = withStoredSizes([tool('DRILL-3.8')], blocks)
+    expect(t.lengthMm).toBeNull()
+    expect(t.fluteLengthMm).toBe(50)
+  })
+})
+
+describe('part file plan with stored numbers', () => {
+  const toolsAndOps = Buffer.concat([
+    rootRecord('NC_PROGRAM'), toolRecord('MILL-32'), toolRecord('MILL-16'), toolRecord('MILL-16R2'), toolRecord('DRILL-3.8'),
+    toolBlock(32, 75, 50, 0), toolBlock(3.8, 75, 50, null), opStore(),
+  ])
+  it('adds NX\'s machining times to a cycle time with one tool change per tool, and ties cutting data to a tool of a unique diameter', () => {
+    const p = planFromFile(readNxCamFile(partFile(toolsAndOps)), 'X', shop)
+    const s = p.steps[0]
+    // 300/600 + 1300/1300 + 200/400 = 0.5 + 1 + 0.5 minutes, 4 tools × 6 s = 0.4
+    expect(s.cuttingMin).toBe(2)
+    expect(s.toolChangeMin).toBe(0.4)
+    expect(s.cycleTimeMin).toBe(2.4)
+    expect(s.timedOperations).toBe(3)
+    expect(s.operations).toHaveLength(3)
+    const mill32 = s.tools.find(t => t.name === 'MILL-32')!
+    expect(mill32).toMatchObject({ lengthMm: 75, sizeFrom: 'NX', cuttingSpeedMmin: 321, feedMmRev: 0.1875 })
+    // two tools of Ø16 in the file: no operation is guessed for either
+    expect(s.tools.find(t => t.name === 'MILL-16')).toMatchObject({ cuttingSpeedMmin: null, feedMmRev: null })
+    expect(p.notes.join(' ')).toMatch(/3 operations/)
+    expect(p.notes.join(' ')).toMatch(/1 copies|1 copy|copies of the same/)
+    expect(p.notes.join(' ')).toMatch(/default/)
+  })
+  it('keeps the cycle time empty when the file holds no machining times', () => {
+    const p = planFromFile(readNxCamFile(partFile(store)), 'X', shop)
+    expect(p.steps[0].cycleTimeMin).toBeNull()
+    expect(p.notes.join(' ')).toMatch(/no machining times/)
   })
 })

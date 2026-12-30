@@ -6,6 +6,7 @@
 // tool's name is marked. The engineer reviews every step before it is saved.
 import type { NxFileReading } from './nxCamFile'
 import { toolFromName } from './nxCamFile'
+import type { NxOperationParams } from './nxParams'
 import type { NxExport, NxExportOperation, NxExportTool } from './nxExport'
 import { HANDLING_MIN, setupMinutes } from '../../cam/routeShop'
 
@@ -166,32 +167,71 @@ export function planFromExport(data: NxExport, shop: PlanShop): NxProposal {
 }
 
 /**
- * The .prt alone: its tools and programs by name. The file does not say which tool cuts in which setup, so one step
- * holds every tool and the programs are listed; the engineer splits it into setups.
+ * Cutting data of a tool from the part file's operations. The file does not say which operation uses which tool, so an
+ * operation is tied to a tool by the diameter its own spindle speed and cutting speed imply (Vc × 1000 ÷ (π × rpm)), and
+ * only when exactly one tool in the file has that diameter. The operation with the most machining time speaks for the tool.
+ */
+function cuttingDataFor(tool: NxStepTool, ops: NxOperationParams[], tools: NxStepTool[]): Pick<NxStepTool, 'cuttingSpeedMmin' | 'feedMmRev'> {
+  const dia = tool.diameterMm
+  const none = { cuttingSpeedMmin: null, feedMmRev: null }
+  if (!dia) return none
+  const near = (a: number, b: number) => Math.abs(a - b) <= b * 0.03 + 0.2
+  if (tools.filter(t => t.diameterMm != null && near(t.diameterMm, dia)).length !== 1) return none
+  const hit = ops.filter(o => o.diameterFromSpeedMm != null && near(o.diameterFromSpeedMm, dia) && o.feedMmMin != null)
+    .sort((a, b) => (b.machiningMin ?? 0) - (a.machiningMin ?? 0))[0]
+  if (!hit) return none
+  return { cuttingSpeedMmin: hit.cuttingSpeedMmin, feedMmRev: Math.round(hit.feedMmMin! / hit.spindleRpm * 10000) / 10000 }
+}
+
+/**
+ * The .prt alone: its tools (with the lengths the NX tools store), its NC programs, and the operations' machining times.
+ * The file does not say which tool cuts in which setup, so one step holds every tool and all operations; the engineer
+ * splits it into setups.
  */
 export function planFromFile(file: NxFileReading, partName: string | null, shop: PlanShop): NxProposal {
   const notes: string[] = []
   // NX's own default tools (no size, no shop name) are left out; the rest keep the file's order
   const toolsInFile = file.tools.filter(t => t.diameterMm != null || !/^(MILL|CHAMFER_MILL|DRILLING_TOOL|BALL_MILL|FACE_MILL)$/i.test(t.name))
   const tools: NxStepTool[] = toolsInFile.map(t => ({
-    name: t.name, toolType: toolTypeOf({ ...t, diameterMm: t.diameterMm }), diameterMm: t.diameterMm, cornerRadiusMm: t.cornerRadiusMm, lengthMm: null,
-    number: null, sizeFrom: t.diameterMm ? 'NAME' : 'NONE', cuttingSpeedMmin: null, feedMmRev: null,
+    name: t.name, toolType: toolTypeOf({ ...t, diameterMm: t.diameterMm }), diameterMm: t.diameterMm, cornerRadiusMm: t.cornerRadiusMm, lengthMm: t.lengthMm ?? null,
+    number: null, sizeFrom: t.diameterMm ? (t.sizeFrom === 'FILE' ? 'NX' : 'NAME') : 'NONE', cuttingSpeedMmin: null, feedMmRev: null,
   }))
+  for (const t of tools) Object.assign(t, cuttingDataFor(t, file.operations, tools))
   const programs = file.programs.map(p => p.name)
   const setup = setupMinutes('VMC', tools.length, shop.recordedSetups)
   const version = file.nxVersions.length ? file.nxVersions[file.nxVersions.length - 1] : null
-  const steps: NxStep[] = tools.length || programs.length ? [{
+
+  const ops: NxStepOperation[] = file.operations.map((o, i) => ({
+    name: `Operation ${i + 1} — ${o.spindleRpm} rpm${o.feedMmMin ? `, ${o.feedMmMin} mm/min` : ''}${o.pathMm ? `, path ${Math.round(o.pathMm)} mm` : ''}`,
+    type: null, tool: null, program: null, toolpathMin: o.machiningMin,
+  }))
+  const timed = file.operations.filter(o => o.machiningMin != null)
+  const cuttingMin = timed.length ? round2(timed.reduce((sum, o) => sum + (o.machiningMin ?? 0), 0)) : null
+  // Every listed tool is loaded once: an upper bound, as the file does not say which tools cut
+  const toolChangeMin = round2(tools.length * shop.toolChangeSec / 60)
+
+  const steps: NxStep[] = tools.length || programs.length || ops.length ? [{
     nxSetup: 'All tools in the part file', sequence: 1, operationName: OPERATION_NAME, machineType: shop.machineType,
-    setupTimeMin: setup.minutes, setupTimeFrom: setup.source, cycleTimeMin: null, loadUnloadTimeMin: HANDLING_MIN.VMC,
-    cuttingMin: null, toolChangeMin: 0, timedOperations: 0, operations: [], programs, tools,
-    workInstructions: instructionsFor(partName, 'all tools', [], programs, tools),
+    setupTimeMin: setup.minutes, setupTimeFrom: setup.source,
+    cycleTimeMin: cuttingMin == null ? null : round2(cuttingMin + toolChangeMin), loadUnloadTimeMin: HANDLING_MIN.VMC,
+    cuttingMin, toolChangeMin, timedOperations: timed.length, operations: ops, programs, tools,
+    workInstructions: instructionsFor(partName, 'all tools', ops, programs, tools),
   }] : []
   if (!steps.length) notes.push('This part file holds no CAM tools or programs. If the part has NX CAM work, open it in NX and use the SpindleIQ journal (Import from NX) to export it.')
   else {
-    notes.push('The part file lists tools and NC programs only. NX keeps feeds, depths and machining times in a closed format: for the setups, operations and cycle times run the SpindleIQ journal in NX and upload its .json.')
+    if (file.operations.length) {
+      const copies = file.operationRecords - file.operations.length
+      notes.push(`The part file holds ${file.operations.length} operations with spindle speed, cutting speed and machining time${copies > 0 ? ` (${copies} copies of the same operations were counted once)` : ''}. The cycle time is NX's machining times added up plus one tool change per listed tool.`)
+      notes.push('The file does not say which setup an operation belongs to, so everything is one step. Split it into your setups; to get the setups, operation names and their tools, run the SpindleIQ journal in NX and upload its .json.')
+      if (timed.length < file.operations.length) notes.push(`NX has a machining time for ${timed.length} of ${file.operations.length} operations (the rest have no toolpath yet) — the cycle time counts only those.`)
+    } else {
+      notes.push('The part file lists tools and NC programs only: it holds no machining times (the toolpaths are not generated in it). Generate them in NX, or run the SpindleIQ journal in NX and upload its .json.')
+    }
     if (file.camNodes) notes.push(`The file holds ${file.camNodes} NX CAM nodes (operations and groups).`)
   }
-  if (tools.some(t => t.sizeFrom === 'NAME')) notes.push('Tool sizes are read from the tool names. Check them against the tool crib.')
+  if (tools.some(t => t.sizeFrom === 'NAME')) notes.push('Some tool sizes are read from the tool names only. Check them against the tool crib.')
+  const lengths = tools.filter(t => t.lengthMm != null)
+  if (lengths.some(t => t.lengthMm === 75 || t.lengthMm === 50)) notes.push('Tool lengths of 75 and 50 mm are NX\'s default for a new tool: the tool was probably never measured in NX. Check them against the tool crib.')
   if (!shop.machineType) notes.push('Pick the machine type for the step before saving.')
   return { source: 'PART_FILE', partName, nxVersion: version, steps, notes }
 }

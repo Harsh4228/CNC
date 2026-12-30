@@ -1,13 +1,14 @@
-// What an NX part file (.prt) itself says about its CAM work: the tools and the NC program groups.
+// What an NX part file (.prt) itself says about its CAM work: the tools and the NC program groups, and — through
+// nxParams.ts — the tool lengths and each operation's spindle speed, feed and machining time.
 //
-// NX keeps its CAM tree in its own object store inside the .prt. That store is closed, and its numbers (feeds, depths,
-// tool lengths, times) are not read here — they come from the NX export file (nxExport.ts) instead. What can be read
-// with certainty are the names: every CAM object is a record that starts with a class header and carries its name,
-// and the record kind follows from what comes next ("Tool … Legend …" for a tool, the program-group class for an NC
-// program). Tool sizes are taken from the tool names (MILL-10R2 → Ø10, corner radius 2) and are marked as such.
+// NX keeps its CAM tree in its own object store inside the .prt. Every CAM object is a record that starts with a class
+// header and carries its name; the record kind follows from what comes next ("Tool … Legend …" for a tool, the
+// program-group class for an NC program). Tool sizes are taken from the tool names (MILL-10R2 → Ø10, corner radius 2)
+// and marked as such; the numbers live in separate tables that nxParams.ts reads.
 //
-// Checked on one real part (NX 12.0.1.7, 24 tools, 10 programs). Read-only: nothing here touches the database.
+// Checked on one real part (NX 12.0.1.7, 28 tools, 10 programs). Read-only: nothing here touches the database.
 import zlib from 'zlib'
+import { readNxFileParams, type NxOperationParams, type NxToolBlock } from './nxParams'
 
 export type NxToolKind = 'mill' | 'ball' | 'face' | 'drill' | 'spot' | 'tap' | 'chamfer'
 
@@ -17,6 +18,11 @@ export interface NxFileTool {
   /** From the name; null when the name has no size */
   diameterMm: number | null
   cornerRadiusMm: number | null
+  /** Tool length and flute length as the NX tool stores them (nxParams.ts); null when the file has none for this tool */
+  lengthMm?: number | null
+  fluteLengthMm?: number | null
+  /** Where the size comes from: the name, or the name and the tool's stored values agree on the diameter */
+  sizeFrom?: 'NAME' | 'FILE'
 }
 
 export interface NxFileProgram {
@@ -33,6 +39,10 @@ export interface NxFileReading {
   programs: NxFileProgram[]
   /** NX CAM nodes in the file (operations, groups): shown so a programmer can tell the file holds a CAM tree */
   camNodes: number
+  /** Distinct operations with their spindle speed, cutting speed, feed and machining time (nxParams.ts) */
+  operations: NxOperationParams[]
+  /** Operation records in the file, copies included */
+  operationRecords: number
 }
 
 // Record header: … a7 01 66 80 af 03 <length> <name> 00. The length is the name plus two (the closing zero and one more).
@@ -119,6 +129,29 @@ function scan(buf: Buffer, tools: Map<string, NxFileTool>, programs: Map<string,
   }
 }
 
+const same = (a: number, b: number) => Math.abs(a - b) < 0.005
+const agreed = (values: (number | null)[]): number | null => {
+  const known = values.filter((v): v is number => v != null)
+  return known.length && known.every(v => same(v, known[0])) ? known[0] : null
+}
+
+/**
+ * The tool's stored length and flute length. A tool's record holds no numbers of its own: the values sit in a table of
+ * blocks, one per tool, whose diameter is the tool's. The block belongs to the tool whose name gives the same diameter
+ * and corner radius (none when the name has none). When several blocks fit (two tools of Ø3.8) the value is used only
+ * if they all agree — a guess between different values is never made.
+ */
+export function withStoredSizes(tools: NxFileTool[], blocks: NxToolBlock[]): NxFileTool[] {
+  return tools.map(t => {
+    if (t.diameterMm == null) return t
+    // A name without a radius is a square tool: a block with a corner radius is another tool's
+    const radiusFits = (b: NxToolBlock) => (t.cornerRadiusMm == null ? !b.cornerRadiusMm : b.cornerRadiusMm == null || same(b.cornerRadiusMm, t.cornerRadiusMm))
+    const fit = blocks.filter(b => same(b.diameterMm, t.diameterMm!) && radiusFits(b))
+    if (!fit.length) return t
+    return { ...t, lengthMm: agreed(fit.map(b => b.lengthMm)), fluteLengthMm: agreed(fit.map(b => b.fluteLengthMm)), sizeFrom: 'FILE' as const }
+  })
+}
+
 /** Tools, NC programs and NX versions named in an NX part file. Returns empty lists when the file holds no CAM tree. */
 export function readNxCamFile(buf: Buffer): NxFileReading {
   const tools = new Map<string, NxFileTool>()
@@ -132,9 +165,12 @@ export function readNxCamFile(buf: Buffer): NxFileReading {
   const versions = [...new Set([...text.matchAll(/NX (\d+\.\d+\.\d+\.\d+)/g)].map(m => `NX ${m[1]}`))]
   // Oldest release first by number, so the last one is the release that saved the file most recently
   versions.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  const stored = readNxFileParams(buf)
   return {
     nxVersions: versions.slice(-4),
-    tools: [...tools.values()],
+    tools: withStoredSizes([...tools.values()], stored.toolBlocks),
+    operations: stored.operations,
+    operationRecords: stored.operationRecords,
     programs: [...programs.values()].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9) || a.name.localeCompare(b.name)),
     camNodes,
   }

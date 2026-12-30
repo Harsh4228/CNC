@@ -187,7 +187,8 @@ export function NxImportButton({ itemId }: { itemId: string }) {
             <div className="space-y-3">
               <p className="text-muted-foreground">
                 Choose the file NX made. The best is the <b>.json</b> from the SpindleIQ journal: it has the setups, operations, tools,
-                feeds and NX&apos;s machining times. The <b>.prt</b> part file alone gives the tools and NC program names only.
+                feeds and NX&apos;s machining times. The <b>.prt</b> part file alone gives the tools with their lengths, the NC program names
+                and each operation&apos;s speed, feed and machining time — all in one step, because the file does not say which setup an operation is in.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" disabled={read.isPending} onClick={() => fileInput.current?.click()}>
