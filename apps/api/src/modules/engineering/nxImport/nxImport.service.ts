@@ -18,7 +18,7 @@ import { resolvePlanTools } from '../planTools'
 import { cadProgram, MAX_NATIVE_BYTES } from '../../cam/nativeCad'
 import { readNxCamFile } from './nxCamFile'
 import { parseNxExport } from './nxExport'
-import { DEFAULT_TOOL_CHANGE_SEC, planFromExport, planFromFile, type NxProposal, type PlanShop } from './nxPlan'
+import { DEFAULT_TOOL_CHANGE_SEC, planFromExport, planFromFile, type NxGrouping, type NxProposal, type PlanShop } from './nxPlan'
 import type { NxImportConfirm } from './nxImport.validation'
 
 const norm = (v: string | null | undefined) => (v ?? '').toUpperCase().replace(/[^A-Z0-9.]+/g, '')
@@ -33,7 +33,7 @@ export interface NxPreview {
 }
 
 /** Reads the file and proposes the steps. The upload is removed whatever happens. */
-export async function previewNxImport(itemId: string, file: { path: string; originalname: string }): Promise<NxPreview> {
+export async function previewNxImport(itemId: string, file: { path: string; originalname: string }, groupBy?: NxGrouping): Promise<NxPreview> {
   try {
     const [item] = await db.select({ id: items.id }).from(items).where(eq(items.id, itemId)).limit(1)
     if (!item) throw new AppError('Item not found', 404)
@@ -53,7 +53,7 @@ export async function previewNxImport(itemId: string, file: { path: string; orig
 
     let proposal: NxProposal
     if (ext === '.json' || ext === '.txt') {
-      try { proposal = planFromExport(parseNxExport(buf.toString('utf8')), plan) } catch (err) { throw new AppError((err as Error).message, 422) }
+      try { proposal = planFromExport(parseNxExport(buf.toString('utf8')), plan, groupBy) } catch (err) { throw new AppError((err as Error).message, 422) }
     } else if (ext === '.prt') {
       if (cadProgram(buf) !== 'NX') throw new AppError('This .prt is not an NX part file. Creo and other CAD programs cannot be read here.', 422)
       proposal = planFromFile(readNxCamFile(buf), partName, plan)

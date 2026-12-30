@@ -21,6 +21,30 @@ const positive = z.preprocess(v => {
 const KINDS = ['mill', 'ball', 'face', 'drill', 'spot', 'tap', 'chamfer'] as const
 const kindOf = z.preprocess(v => (typeof v === 'string' && (KINDS as readonly string[]).includes(v) ? v : null), z.enum(KINDS).nullable())
 
+/** A number NX's own parameter table gave (the journal's "uf" part), or null */
+const ufNumber = (uf: Record<string, unknown>, key: string): number | null => {
+  const n = Number(uf[key])
+  return uf[key] != null && Number.isFinite(n) && n > 0 ? n : null
+}
+
+/**
+ * Which feed the number is. Journal 1 wrote mm/min only. Journal 2 writes the number and NX's unit name (an enum such as
+ * "FeedRateUnit.Mmpm" / "Mmpr"): mm/min and mm/rev are understood, anything else (inch units) is dropped, never converted blind.
+ */
+function feedOf(o: { feedMmMin: number | null; feedValue: number | null; feedUnit: string | null }): { feedMmMin: number | null; feedMmRev: number | null } {
+  if (o.feedMmMin != null) return { feedMmMin: o.feedMmMin, feedMmRev: null }
+  if (o.feedValue == null) return { feedMmMin: null, feedMmRev: null }
+  const unit = (o.feedUnit ?? '').toLowerCase()
+  if (!unit) return { feedMmMin: o.feedValue, feedMmRev: null }
+  if (/ipm|ipr|inch/.test(unit)) return { feedMmMin: null, feedMmRev: null }
+  if (/mmpr|per.?rev|\/rev/.test(unit)) return { feedMmMin: null, feedMmRev: o.feedValue }
+  if (/mmpm|per.?min|\/min/.test(unit)) return { feedMmMin: o.feedValue, feedMmRev: null }
+  return { feedMmMin: null, feedMmRev: null }
+}
+
+/** NX's default size of a tool that was never measured: a mill 75 long with a 50 flute, a drill 50 with 35 */
+const isDefaultLength = (length: number | null, flute: number | null) => (length === 75 && flute === 50) || (length === 50 && flute === 35)
+
 const toolZ = z.object({
   name: text(255),
   kind: kindOf,
@@ -31,6 +55,8 @@ const toolZ = z.object({
   flutes: positive,
   number: positive,
   description: text(255),
+  /** What NX's own parameter numbers gave for the same tool (1000 diameter, 1001 length …): the fallback when its builder gave nothing */
+  uf: z.preprocess(v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), z.record(z.string(), z.unknown())),
 }).passthrough()
 
 const operationZ = z.object({
@@ -41,9 +67,16 @@ const operationZ = z.object({
   method: text(100),
   /** Minutes NX gives for the generated toolpath; null when the operation has no toolpath */
   toolpathMin: positive,
+  cuttingMin: positive,
+  pathLengthMm: positive,
+  /** Journal version 1 wrote the feed as mm/min; version 2 writes the number NX holds and its unit */
   feedMmMin: positive,
+  feedValue: positive,
+  feedUnit: text(60),
   spindleRpm: positive,
+  surfaceSpeed: positive,
   depthOfCutMm: positive,
+  uf: z.preprocess(v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), z.record(z.string(), z.unknown())),
 }).passthrough()
 
 const setupZ = z.object({
@@ -73,6 +106,8 @@ export interface NxExportTool {
   number: number | null
   /** Where the size came from: NX's own tool data, or only the tool's name */
   sizeFrom: 'NX' | 'NAME' | 'NONE'
+  /** The length is NX's default for a tool nobody measured (75 with flute 50, or 50 with 35): not taken */
+  lengthIsDefault: boolean
 }
 export interface NxExportOperation {
   name: string
@@ -80,8 +115,14 @@ export interface NxExportOperation {
   tool: string | null
   program: string | null
   toolpathMin: number | null
+  /** The cutting part of the toolpath time */
+  cuttingMin: number | null
+  pathLengthMm: number | null
   feedMmMin: number | null
+  /** Feed per revolution, when NX holds the feed in mm/rev */
+  feedMmRev: number | null
   spindleRpm: number | null
+  surfaceSpeedMmin: number | null
   depthOfCutMm: number | null
 }
 export interface NxExportSetup { name: string; operations: NxExportOperation[] }
@@ -115,16 +156,22 @@ export function parseNxExport(raw: string): NxExport {
     if (!p.success || !p.data.name || seen.has(p.data.name)) continue
     seen.add(p.data.name)
     const fromName = toolFromName(p.data.name)
-    const diameterMm = p.data.diameterMm ?? fromName.diameterMm
+    const uf = p.data.uf
+    const fromNx = p.data.diameterMm ?? ufNumber(uf, 'diameterMm')
+    const diameterMm = fromNx ?? fromName.diameterMm
+    const length = p.data.lengthMm ?? ufNumber(uf, 'lengthMm')
+    const flute = p.data.fluteLengthMm ?? ufNumber(uf, 'fluteLengthMm')
+    const lengthIsDefault = isDefaultLength(length, flute)
     tools.push({
       name: p.data.name,
       kind: p.data.kind ?? fromName.kind,
       diameterMm,
-      cornerRadiusMm: p.data.cornerRadiusMm ?? (p.data.diameterMm ? null : fromName.cornerRadiusMm),
-      lengthMm: p.data.lengthMm,
+      cornerRadiusMm: p.data.cornerRadiusMm ?? ufNumber(uf, 'cornerRadiusMm') ?? (fromNx ? null : fromName.cornerRadiusMm),
+      lengthMm: lengthIsDefault ? null : length,
       flutes: p.data.flutes ? Math.round(p.data.flutes) : null,
       number: p.data.number ? Math.round(p.data.number) : null,
-      sizeFrom: p.data.diameterMm ? 'NX' : diameterMm ? 'NAME' : 'NONE',
+      sizeFrom: fromNx ? 'NX' : diameterMm ? 'NAME' : 'NONE',
+      lengthIsDefault,
     })
   }
 
@@ -136,9 +183,16 @@ export function parseNxExport(raw: string): NxExport {
     for (const o of sp.data.operations) {
       const op = operationZ.safeParse(o)
       if (!op.success || !op.data.name) continue
+      const uf = op.data.uf
       operations.push({
         name: op.data.name, type: op.data.type, tool: op.data.tool, program: op.data.program,
-        toolpathMin: op.data.toolpathMin, feedMmMin: op.data.feedMmMin, spindleRpm: op.data.spindleRpm, depthOfCutMm: op.data.depthOfCutMm,
+        toolpathMin: op.data.toolpathMin ?? ufNumber(uf, 'toolpathMin'),
+        cuttingMin: op.data.cuttingMin ?? ufNumber(uf, 'cuttingMin'),
+        pathLengthMm: op.data.pathLengthMm ?? ufNumber(uf, 'pathLengthMm'),
+        ...feedOf(op.data),
+        spindleRpm: op.data.spindleRpm ?? ufNumber(uf, 'spindleRpm'),
+        surfaceSpeedMmin: op.data.surfaceSpeed ?? ufNumber(uf, 'surfaceSpeed'),
+        depthOfCutMm: op.data.depthOfCutMm,
       })
     }
     if (operations.length) setups.push({ name: sp.data.name ?? sp.data.workpiece ?? `Setup ${setups.length + 1}`, operations })
@@ -156,7 +210,7 @@ export function parseNxExport(raw: string): NxExport {
     if (!op.tool || seen.has(op.tool)) continue
     seen.add(op.tool)
     const fromName = toolFromName(op.tool)
-    tools.push({ name: op.tool, kind: fromName.kind, diameterMm: fromName.diameterMm, cornerRadiusMm: fromName.cornerRadiusMm, lengthMm: null, flutes: null, number: null, sizeFrom: fromName.diameterMm ? 'NAME' : 'NONE' })
+    tools.push({ name: op.tool, kind: fromName.kind, diameterMm: fromName.diameterMm, cornerRadiusMm: fromName.cornerRadiusMm, lengthMm: null, flutes: null, number: null, sizeFrom: fromName.diameterMm ? 'NAME' : 'NONE', lengthIsDefault: false })
   }
 
   return {

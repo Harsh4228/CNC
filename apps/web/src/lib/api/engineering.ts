@@ -11,13 +11,18 @@ export interface NxStep {
   nxSetup: string; sequence: number; operationName: string; machineType: string | null
   setupTimeMin: number | null; setupTimeFrom: 'RECORDED' | 'ALLOWANCE'
   cycleTimeMin: number | null; loadUnloadTimeMin: number | null; cuttingMin: number | null; toolChangeMin: number; timedOperations: number
-  operations: { name: string; type: string | null; tool: string | null; program: string | null; toolpathMin: number | null }[]
+  operations: { name: string; type: string | null; tool: string | null; program: string | null; toolpathMin: number | null; detail?: string | null }[]
   programs: string[]; tools: NxStepTool[]; workInstructions: string
 }
 export type NxStepInput = Pick<NxStep, 'nxSetup' | 'machineType' | 'setupTimeMin' | 'cycleTimeMin' | 'loadUnloadTimeMin' | 'workInstructions'>
   & { tools: Omit<NxStepTool, 'sizeFrom'>[] }
+/** How an NX export is cut into steps: by NX setup (MCS) or by NC program */
+export type NxGrouping = 'setup' | 'program'
 export interface NxPreview {
-  proposal: { source: 'EXPORT' | 'PART_FILE'; partName: string | null; nxVersion: string | null; steps: NxStep[]; notes: string[] }
+  proposal: {
+    source: 'EXPORT' | 'PART_FILE'; partName: string | null; nxVersion: string | null; steps: NxStep[]; notes: string[]
+    grouping?: { used: NxGrouping; options: { value: NxGrouping; steps: number }[] }
+  }
   machineTypes: { code: string; name: string }[]
   toolMatches: Record<string, { code: string; name: string } | null>
   currentSteps: number
@@ -261,10 +266,10 @@ export const engineeringApi = {
   downloadNxJournal: () =>
     api.get('/engineering/nx-import/journal', { responseType: 'blob' })
       .then((r) => ({ blob: r.data as Blob, fileName: /filename="([^"]+)"/.exec(String(r.headers?.['content-disposition'] ?? ''))?.[1] ?? 'spindleiq_export_cam.py' })),
-  previewNxImport: (itemId: string, file: File) => {
+  previewNxImport: (itemId: string, file: File, groupBy?: NxGrouping) => {
     const fd = new FormData()
     fd.append('file', file)
-    return api.post(`/engineering/items/${itemId}/nx-import/preview`, fd, { ...NO_RETRY, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data as NxPreview)
+    return api.post(`/engineering/items/${itemId}/nx-import/preview`, fd, { ...NO_RETRY, params: groupBy ? { groupBy } : undefined, headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data as NxPreview)
   },
   confirmNxImport: (itemId: string, data: { source: 'NX export' | 'part file'; steps: NxStepInput[] }) =>
     api.post(`/engineering/items/${itemId}/nx-import/confirm`, data, NO_RETRY).then((r) => r.data),

@@ -14,13 +14,14 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Modal } from '@/components/shared/Modal'
 import { FormField } from '@/components/shared/FormField'
 import { StatTile } from '@/components/shared/StatTile'
 import { useEditAction } from '@/components/shared/editModeContext'
 import { toast } from '@/components/ui/use-toast'
 import { engineeringApi } from '@/lib/api'
-import type { NxPreview, NxStep, NxStepInput } from '@/lib/api/engineering'
+import type { NxGrouping, NxPreview, NxStep, NxStepInput } from '@/lib/api/engineering'
 import { confirmAction } from '@/lib/confirmAction'
 import { errorText } from '@/lib/errors'
 
@@ -68,9 +69,22 @@ function StepCard({ step, index, machineTypes, toolMatches, onChange }: {
       </div>
 
       {step.operations.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          {step.operations.length} NX operation{step.operations.length === 1 ? '' : 's'}, {step.timedOperations} with a machining time.
-        </p>
+        <details className="rounded-md border text-sm">
+          <summary className="cursor-pointer px-3 py-2 text-xs text-muted-foreground">
+            {step.operations.length} NX operation{step.operations.length === 1 ? '' : 's'}, {step.timedOperations} with a machining time — show them
+          </summary>
+          <ul className="max-h-64 divide-y overflow-y-auto border-t">
+            {step.operations.map((o, i) => (
+              <li key={`${o.name}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5">
+                <span className="w-6 shrink-0 tabular-nums text-muted-foreground">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate font-medium" title={o.name}>{o.name}</span>
+                {o.tool && <span className="text-muted-foreground">{o.tool}</span>}
+                {o.detail && <span className="tabular-nums text-muted-foreground">{o.detail}</span>}
+                <span className="w-16 text-right tabular-nums">{o.toolpathMin != null ? `${Math.round(o.toolpathMin * 100) / 100} min` : '—'}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       <div>
@@ -108,12 +122,14 @@ export function NxImportButton({ itemId }: { itemId: string }) {
   const [preview, setPreview] = useState<NxPreview | null>(null)
   const [steps, setSteps] = useState<NxStep[]>([])
   const [failed, setFailed] = useState<string | null>(null)
+  /** The chosen file, kept so the same file can be cut into steps the other way without choosing it again */
+  const [file, setFile] = useState<File | null>(null)
 
-  const close = () => { setOpen(false); setPreview(null); setSteps([]); setFailed(null) }
+  const close = () => { setOpen(false); setPreview(null); setSteps([]); setFailed(null); setFile(null) }
 
   const read = useMutation({
-    mutationFn: (file: File) => engineeringApi.previewNxImport(itemId, file),
-    onSuccess: (p) => { setPreview(p); setSteps(p.proposal.steps); setFailed(null) },
+    mutationFn: ({ file: f, groupBy }: { file: File; groupBy?: NxGrouping }) => engineeringApi.previewNxImport(itemId, f, groupBy),
+    onSuccess: (p, vars) => { setFile(vars.file); setPreview(p); setSteps(p.proposal.steps); setFailed(null) },
     onError: (e) => { setPreview(null); setFailed(errorText(e) ?? 'The file could not be read.') },
   })
 
@@ -166,7 +182,7 @@ export function NxImportButton({ itemId }: { itemId: string }) {
         <FileUp className="mr-1 h-3 w-3" />Import from NX
       </Button>
       <input ref={fileInput} type="file" accept=".prt,.json" className="sr-only" aria-label="NX export or NX part file"
-        onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read.mutate(f) }} />
+        onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read.mutate({ file: f }) }} />
 
       <Modal open={open} onOpenChange={v => { if (!v && !save.isPending) close() }} size="xl"
         title="Import the routing from NX"
@@ -204,10 +220,12 @@ export function NxImportButton({ itemId }: { itemId: string }) {
                 <li>It writes <span className="font-mono">partname_spindleiq_cam.json</span> next to the part. Choose that file here.</li>
               </ol>
               {failed && (
-                <div role="alert" className="space-y-1 rounded-md border border-red-300 bg-red-50 p-3 text-red-900">
-                  <p className="font-semibold">The file was not read. Nothing was changed.</p>
-                  <p>{failed}</p>
-                </div>
+                <Alert variant="destructive">
+                  <AlertDescription className="space-y-1">
+                    <p className="font-semibold">The file was not read. Nothing was changed.</p>
+                    <p>{failed}</p>
+                  </AlertDescription>
+                </Alert>
               )}
             </div>
           )}
@@ -215,16 +233,33 @@ export function NxImportButton({ itemId }: { itemId: string }) {
           {preview && p && (
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatTile label="Steps" value={steps.length} hint={p.source === 'EXPORT' ? 'One per NX setup' : 'From the part file'} />
+                <StatTile label="Steps" value={steps.length} hint={p.source === 'EXPORT' ? (p.grouping?.used === 'program' ? 'One per NC program' : 'One per NX setup') : 'From the part file'} />
                 <StatTile label="Tools" value={toolCount} hint={newTools ? `${newTools} new for the tool master` : 'All in the tool master'} tone={newTools ? 'info' : 'success'} />
                 <StatTile label="Cycle time" value={steps.some(s => s.cycleTimeMin != null) ? steps.reduce((n, s) => n + (s.cycleTimeMin ?? 0), 0).toFixed(1) : '—'} unit={steps.some(s => s.cycleTimeMin != null) ? 'min' : undefined} hint="All steps, per piece" />
                 <StatTile label="NX file" value={p.source === 'EXPORT' ? 'Export' : 'Part file'} hint={[p.partName, p.nxVersion].filter(Boolean).join(' · ') || undefined} />
               </div>
 
               {p.notes.length > 0 && (
-                <ul className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900" aria-label="Notes">
-                  {p.notes.map(n => <li key={n}>{n}</li>)}
-                </ul>
+                <Alert>
+                  <AlertDescription>
+                    <ul className="space-y-1" aria-label="Notes">{p.notes.map(n => <li key={n}>{n}</li>)}</ul>
+                  </AlertDescription>
+                </Alert>
+              )}
+              {p.grouping && p.grouping.options.every(o => o.steps > 0) && p.grouping.options[0].steps !== p.grouping.options[1].steps && file && (
+                <div className="max-w-sm">
+                  <FormField label="Cut into steps by" hint="Choosing again starts the review again; what you typed is not kept">
+                    <Select value={p.grouping.used} disabled={read.isPending}
+                      onValueChange={v => read.mutate({ file, groupBy: v as NxGrouping })}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {p.grouping.options.map(o => (
+                          <SelectItem key={o.value} value={o.value}>{o.value === 'setup' ? 'NX setup (MCS)' : 'NC program'} — {o.steps} step{o.steps === 1 ? '' : 's'}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                </div>
               )}
               {preview.currentSteps > 0 && (
                 <p className="rounded-md bg-muted/50 px-3 py-2 text-muted-foreground">

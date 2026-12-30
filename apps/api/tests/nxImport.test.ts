@@ -4,7 +4,8 @@ import { readNxCamFile, toolFromName, withStoredSizes } from '../src/modules/eng
 import { readNxFileParams } from '../src/modules/engineering/nxImport/nxParams'
 import { parseNxExport } from '../src/modules/engineering/nxImport/nxExport'
 import { planFromExport, planFromFile, type PlanShop } from '../src/modules/engineering/nxImport/nxPlan'
-import { NX_EXPORT_JOURNAL } from '../src/modules/engineering/nxImport/nxExportJournal'
+import { NX_EXPORT_JOURNAL, NX_EXPORT_VERSION } from '../src/modules/engineering/nxImport/nxExportJournal'
+import { nxPreviewQuerySchema } from '../src/modules/engineering/nxImport/nxImport.validation'
 
 // A record the way an NX part stores a CAM object: class header, the name (length = name + 2), a zero, then what follows
 const HEADER = Buffer.from([0x06, 0x00, 0xf0, 0x05, 0x80, 0x8a, 0x00, 0xa7, 0x01, 0x66, 0x80, 0xaf, 0x03])
@@ -133,6 +134,59 @@ describe('NX export file', () => {
   })
 })
 
+describe('NX export written by journal version 2', () => {
+  const v2 = JSON.stringify({
+    format: 'spindleiq-nx-cam', version: 2, partName: 'PI-694',
+    tools: [
+      { name: 'MILL-63', diameterMm: null, lengthMm: null, uf: { diameterMm: 63, lengthMm: 120, fluteLengthMm: 40 } },
+      { name: 'MILL-10R2', diameterMm: 10, cornerRadiusMm: 2, lengthMm: 75, fluteLengthMm: 50 },
+    ],
+    setups: [{ name: 'MCS_TOP', operations: [
+      { name: 'FACE_1', tool: 'MILL-63', program: 'N002_16', toolpathMin: null, uf: { toolpathMin: 4.5, spindleRpm: 1000 }, feedValue: 800, feedUnit: 'FeedRateUnit.Mmpm', depthOfCutMm: 2.5, pathLengthMm: 3600 },
+      { name: 'ROUGH_1', tool: 'MILL-10R2', program: 'N001_16', toolpathMin: 10.25, spindleRpm: 3000, feedValue: 0.1, feedUnit: 'FeedRateUnit.Mmpr' },
+      { name: 'CHAMFER_1', tool: 'MILL-10R2', program: 'N013_16', toolpathMin: 1, feedValue: 30, feedUnit: 'FeedRateUnit.Ipm' },
+    ] }],
+    programs: [{ name: 'N001_16', members: ['ROUGH_1'] }, { name: 'N002_16', members: ['FACE_1'] }, { name: 'N013_16', members: ['CHAMFER_1'] }],
+  })
+
+  it('falls back to NX\'s own parameter numbers, understands the feed unit and never converts inches', () => {
+    const d = parseNxExport(v2)
+    expect(d.tools[0]).toMatchObject({ diameterMm: 63, lengthMm: 120, sizeFrom: 'NX', lengthIsDefault: false })
+    // 75 long with a 50 flute is NX's default: nobody measured the tool
+    expect(d.tools[1]).toMatchObject({ lengthMm: null, lengthIsDefault: true })
+    const [face, rough, chamfer] = d.setups[0].operations
+    expect(face).toMatchObject({ toolpathMin: 4.5, spindleRpm: 1000, feedMmMin: 800, feedMmRev: null, depthOfCutMm: 2.5, pathLengthMm: 3600 })
+    expect(rough).toMatchObject({ feedMmMin: null, feedMmRev: 0.1 })
+    expect(chamfer).toMatchObject({ feedMmMin: null, feedMmRev: null })
+  })
+  it('is one step per NX setup by default, runs the operations in NX\'s program order and says programs are an option', () => {
+    const p = planFromExport(parseNxExport(v2), shop)
+    expect(p.steps).toHaveLength(1)
+    expect(p.steps[0].operations.map(o => o.name)).toEqual(['ROUGH_1', 'FACE_1', 'CHAMFER_1'])
+    expect(p.steps[0].operations[1].detail).toBe('1000 rpm · 800 mm/min · ap 2.5 mm · path 3600 mm')
+    expect(p.grouping).toEqual({ used: 'setup', options: [{ value: 'setup', steps: 1 }, { value: 'program', steps: 3 }] })
+    expect(p.notes.join(' ')).toMatch(/one NX setup.*3 NC programs/)
+    expect(p.notes.join(' ')).toMatch(/default length/)
+    // cutting data: from mm/min and rpm, and from a feed NX holds per revolution
+    expect(p.steps[0].tools.find(t => t.name === 'MILL-63')).toMatchObject({ cuttingSpeedMmin: 197.92, feedMmRev: 0.8, lengthMm: 120 })
+    expect(p.steps[0].tools.find(t => t.name === 'MILL-10R2')).toMatchObject({ cuttingSpeedMmin: 94.25, feedMmRev: 0.1, lengthMm: null })
+  })
+  it('makes one step per NC program, in NX\'s program order, when asked', () => {
+    const p = planFromExport(parseNxExport(v2), shop, 'program')
+    expect(p.steps.map(s => s.nxSetup)).toEqual(['N001_16', 'N002_16', 'N013_16'])
+    // cutting time from NX + one tool load (6 s) per step
+    expect(p.steps.map(s => s.cycleTimeMin)).toEqual([10.35, 4.6, 1.1])
+    expect(p.steps[0].tools.map(t => t.name)).toEqual(['MILL-10R2'])
+    expect(p.grouping?.used).toBe('program')
+    expect(p.notes.join(' ')).not.toMatch(/one NX setup/)
+  })
+  it('accepts only the two ways of cutting steps in the preview query', () => {
+    expect(nxPreviewQuerySchema.parse({}).groupBy).toBeUndefined()
+    expect(nxPreviewQuerySchema.parse({ groupBy: 'program' }).groupBy).toBe('program')
+    expect(() => nxPreviewQuerySchema.parse({ groupBy: 'tool' })).toThrow()
+  })
+})
+
 describe('part file plan', () => {
   it('makes one step with the shop\'s tools, leaves out NX\'s unsized defaults and never invents times', () => {
     const p = planFromFile(readNxCamFile(partFile(store)), 'PI-694', shop)
@@ -155,6 +209,20 @@ describe('NX journal', () => {
     expect(NX_EXPORT_JOURNAL).toContain('spindleiq-nx-cam')
     expect(NX_EXPORT_JOURNAL).not.toContain('${')
     expect(NX_EXPORT_JOURNAL).not.toContain('`')
+  })
+  it('is version 2 and calls the NX Open members the reference lists (checked by name, never run in a real NX)', () => {
+    expect(NX_EXPORT_VERSION).toBe(2)
+    for (const name of ['GetToolpathTime', 'GetToolpathCuttingTime', 'GetToolpathLength', 'ParentGeometry', 'ParentProgramOrder', 'ParentMachineTool',
+      'TlDiameterBuilder', 'TlHeightBuilder', 'TlFluteLnBuilder', 'TlCor1RadBuilder', 'TlDescription', 'SpindleRpmBuilder', 'FeedCutBuilder', 'DepthPerCut', 'AskDoubleValue']) {
+      expect(NX_EXPORT_JOURNAL).toContain(name)
+    }
+    // members that do not exist (the first version guessed them) are not called any more
+    expect(NX_EXPORT_JOURNAL).not.toContain('CreateFixedContourBuilder')
+    expect(NX_EXPORT_JOURNAL).not.toContain('b.Description')
+  })
+  it('has no f-strings (NX 12 ships an old Python)', () => {
+    expect(NX_EXPORT_JOURNAL).not.toMatch(/\bf"/)
+    expect(NX_EXPORT_JOURNAL).not.toMatch(/\bf'/)
   })
 })
 

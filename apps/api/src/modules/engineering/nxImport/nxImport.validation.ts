@@ -32,4 +32,10 @@ export const nxImportConfirmSchema = z.object({
   steps: z.array(step).min(1, 'There are no steps to save').max(60),
 })
 
+/** Query of the preview: how an NX export is cut into steps (left out = the plan chooses and says which) */
+export const nxPreviewQuerySchema = z.object({
+  groupBy: z.enum(['setup', 'program']).optional(),
+})
+
 export type NxImportConfirm = z.infer<typeof nxImportConfirmSchema>
+export type NxPreviewQuery = z.infer<typeof nxPreviewQuerySchema>

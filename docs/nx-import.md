@@ -43,7 +43,10 @@ Worked out on one real NX 12 part (PI-694) by searching the bytes for known tool
 
 ## What becomes of it (`nxImport/nxPlan.ts`)
 
-- **One routing step per NX setup** (MCS / WORKPIECE group), operation "CNC milling" of the operation master (made once, `OP-CNC-MILLING`).
+- **One routing step per NX setup** (the top group of the operation's geometry branch = the MCS), or **per NC program**: the dialog's "Cut into steps by"
+  (`?groupBy=setup|program` on the preview) re-reads the same file the other way. The default is always NX's setups; when NX has one setup and several
+  programs a note says so, because a shop's setup often runs several programs. Operation "CNC milling" of the operation master (made once, `OP-CNC-MILLING`).
+  Inside a step the operations follow NX's program order.
 - **Cycle time** = the sum of NX's machining times of the setup + tool changes (each change of tool × the CAM machine's tool-change
   seconds, 6 s when the shop has none). An operation with no generated toolpath has no time: the step counts the timed ones only and the
   notes say how many. No time at all → the cycle time stays empty.
@@ -53,6 +56,21 @@ Worked out on one real NX 12 part (PI-694) by searching the bytes for known tool
 - The setup name, programs and operation list go into the step's work instructions; the step note says it came from NX.
 - Saving replaces the routing steps (refused when job cards use them), puts the routing back to Draft and writes an audit entry
   `ROUTING_IMPORTED_FROM_NX`. Drawing-dimension links of the replaced steps are cleared, as with an AI plan.
+
+## The journal (format version 2)
+
+`nxExportJournal.ts` is a Python 3 NX Open journal, checked **by member name** against the NX Open reference (never run in a real NX):
+`Operation.GetToolpathTime / GetToolpathCuttingTime / GetToolpathLength`, `ParentGeometry / ParentProgramOrder / ParentMachineTool / ParentMachineMethod`,
+`NCGroupCollection.Create…ToolBuilder(tool)` (`TlDiameterBuilder`, `TlHeightBuilder`, `TlFluteLnBuilder`, `TlCor1RadBuilder`, `TlNumberBuilder`, `TlDescription`),
+`OperationCollection.Create…Builder(op)` with `FeedsBuilder.FeedCutBuilder / SpindleRpmBuilder / SurfaceSpeedBuilder` and `DepthPerCut` (or `CutLevel.GlobalDepthPerCut`).
+It also asks NX for the same **parameter numbers the `.prt` stores** (`UFSession.Param.AskDoubleValue`: 1000 diameter, 1001 length, 1002 flute length, 1005 corner radius;
+142 machining time, 148 its cutting part, 143 path length, 4005 spindle speed, 4003 cutting speed) as a fallback, and scans every numeric parameter of the first two operations
+and the first tool into `debug.ufScan` (12 s at most each) so the depth-of-cut number can be found from a real file. `parseNxExport` takes a builder value first, then the
+`uf` value; a feed is taken only in a unit it understands (mm/min, mm/rev), never converted from inches; a tool at NX's default length (75/50, 50/35) gets no length.
+A journal 1 file is still read. The MES side was run against a stand-in `NXOpen` (not in the repo) — it proves the Python runs and the JSON reads, nothing about NX itself.
+
+**What the first real run is for:** compare `uf` with the builder values and, for PI-694, with the numbers decoded from the `.prt` (e.g. operation machining times 0.362, 0.417, 0.949 … min);
+read `debug.firstBuilder` / `debug.ufScan` to fix what came back empty.
 
 ## Honest limits
 

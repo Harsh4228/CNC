@@ -27,7 +27,11 @@ export interface NxStepTool {
   feedMmRev: number | null
 }
 
-export interface NxStepOperation { name: string; type: string | null; tool: string | null; program: string | null; toolpathMin: number | null }
+/** What the operation does, in NX's numbers: "2200 rpm · 400 mm/min · ap 3 mm · path 1476 mm" (only what NX gave) */
+export interface NxStepOperation { name: string; type: string | null; tool: string | null; program: string | null; toolpathMin: number | null; detail?: string | null }
+
+/** How the operations are cut into steps: by NX setup (the MCS group) or by NC program */
+export type NxGrouping = 'setup' | 'program'
 
 export interface NxStep {
   /** The NX setup it was made from */
@@ -56,6 +60,8 @@ export interface NxProposal {
   nxVersion: string | null
   steps: NxStep[]
   notes: string[]
+  /** Only for an NX export: how the steps were cut, and what the other choice would give */
+  grouping?: { used: NxGrouping; options: { value: NxGrouping; steps: number }[] }
 }
 
 export interface PlanShop {
@@ -87,7 +93,7 @@ const surfaceSpeed = (rpm: number | null, dia: number | null) => (rpm && dia ? r
 
 function stepTool(t: NxExportTool, ops: NxExportOperation[]): NxStepTool {
   // The first operation of this tool that has both a spindle speed and a feed gives its cutting data
-  const cut = ops.find(o => o.tool === t.name && o.spindleRpm && o.feedMmMin)
+  const cut = ops.find(o => o.tool === t.name && o.spindleRpm && (o.feedMmMin || o.feedMmRev))
   return {
     name: t.name,
     toolType: toolTypeOf(t),
@@ -96,8 +102,8 @@ function stepTool(t: NxExportTool, ops: NxExportOperation[]): NxStepTool {
     lengthMm: t.lengthMm,
     number: t.number,
     sizeFrom: t.sizeFrom,
-    cuttingSpeedMmin: cut ? surfaceSpeed(cut.spindleRpm, t.diameterMm) : null,
-    feedMmRev: cut && cut.spindleRpm && cut.feedMmMin ? Math.round(cut.feedMmMin / cut.spindleRpm * 10000) / 10000 : null,
+    cuttingSpeedMmin: cut ? (cut.surfaceSpeedMmin ?? surfaceSpeed(cut.spindleRpm, t.diameterMm)) : null,
+    feedMmRev: cut ? (cut.feedMmRev ?? (cut.spindleRpm && cut.feedMmMin ? Math.round(cut.feedMmMin / cut.spindleRpm * 10000) / 10000 : null)) : null,
   }
 }
 
@@ -120,50 +126,95 @@ function instructionsFor(part: string | null, setup: string, ops: NxStepOperatio
   if (tools.length) lines.push('', 'Tools in order of use:', ...tools.map((t, i) => `${i + 1}. ${t.name}${sizeText(t) ? ` (${sizeText(t)}${t.sizeFrom === 'NAME' ? ', size from the tool name' : ''})` : ''}`))
   if (ops.length) {
     lines.push('', 'NX operations in order:')
-    ops.forEach((o, i) => lines.push(`${i + 1}. ${o.name}${o.type ? ` [${o.type}]` : ''}${o.tool ? ` — ${o.tool}` : ''}${o.toolpathMin != null ? ` — ${round2(o.toolpathMin)} min` : ''}`))
+    ops.forEach((o, i) => lines.push(`${i + 1}. ${o.name}${o.type ? ` [${o.type}]` : ''}${o.tool ? ` — ${o.tool}` : ''}${o.toolpathMin != null ? ` — ${round2(o.toolpathMin)} min` : ''}${o.detail ? ` — ${o.detail}` : ''}`))
   }
   return lines.join('\n').slice(0, 19_000)
 }
 
-/** One routing step per NX setup. */
-export function planFromExport(data: NxExport, shop: PlanShop): NxProposal {
+const detailOf = (o: NxExportOperation) => [
+  o.spindleRpm ? `${Math.round(o.spindleRpm)} rpm` : null,
+  o.feedMmMin ? `${Math.round(o.feedMmMin)} mm/min` : o.feedMmRev ? `${o.feedMmRev} mm/rev` : null,
+  o.depthOfCutMm ? `ap ${round2(o.depthOfCutMm)} mm` : null,
+  o.pathLengthMm ? `path ${Math.round(o.pathLengthMm)} mm` : null,
+].filter(Boolean).join(' · ') || null
+
+interface Group { name: string; operations: NxExportOperation[] }
+
+/**
+ * The operations cut into groups. By setup: NX's setups (the journal's MCS groups). By program: one group per NC program,
+ * in NX's program order — for parts whose operations all sit in one MCS but whose programs are the shop's real setups.
+ * Inside a group the operations follow NX's program order, which is the order the machine runs them.
+ */
+function groupsOf(data: NxExport, by: NxGrouping): Group[] {
+  const rank = new Map<string, number>()
+  data.programs.forEach(p => p.members.forEach(m => { if (!rank.has(m)) rank.set(m, rank.size) }))
+  const inRunOrder = (ops: NxExportOperation[]) => (ops.every(o => rank.has(o.name)) ? [...ops].sort((a, b) => rank.get(a.name)! - rank.get(b.name)!) : ops)
+  if (by === 'setup') return data.setups.map(s => ({ name: s.name, operations: inRunOrder(s.operations) }))
+  const byProgram = new Map<string, NxExportOperation[]>()
+  for (const s of data.setups) for (const o of s.operations) {
+    const key = o.program ?? 'No NC program'
+    byProgram.set(key, [...(byProgram.get(key) ?? []), o])
+  }
+  const order = new Map(data.programs.map((p, i) => [p.name, i] as const))
+  return [...byProgram.entries()]
+    .sort((a, b) => (order.get(a[0]) ?? 1e6) - (order.get(b[0]) ?? 1e6))
+    .map(([name, operations]) => ({ name, operations: inRunOrder(operations) }))
+}
+
+/**
+ * One routing step per NX setup, or per NC program (the engineer's choice). Left to itself it takes NX's setups: a shop's
+ * setup often runs several programs, so programs are only offered, with a note when NX has a single setup.
+ */
+export function planFromExport(data: NxExport, shop: PlanShop, groupBy?: NxGrouping): NxProposal {
   const notes: string[] = []
   const toolByName = new Map(data.tools.map(t => [t.name, t] as const))
   const handling = HANDLING_MIN.VMC
-  const steps: NxStep[] = data.setups.map((s, i) => {
-    const used: NxStepTool[] = []
+  const bySetup = groupsOf(data, 'setup')
+  const byProgram = groupsOf(data, 'program')
+  const used: NxGrouping = groupBy ?? 'setup'
+  if (used === 'setup' && bySetup.length < 2 && byProgram.length >= 2) notes.push(`All the operations sit in one NX setup, so this is one step. The file has ${byProgram.length} NC programs: choose "NC program" in Cut into steps by, if each of them is a setup in your shop.`)
+  const groups = used === 'program' ? byProgram : bySetup
+
+  const steps: NxStep[] = groups.map((s, i) => {
+    const toolsUsed: NxStepTool[] = []
     for (const o of s.operations) {
-      if (!o.tool || used.some(u => u.name === o.tool)) continue
-      const t = toolByName.get(o.tool) ?? { name: o.tool, ...toolFromName(o.tool), lengthMm: null, flutes: null, number: null, sizeFrom: 'NAME' as const }
-      used.push(stepTool(t, s.operations))
+      if (!o.tool || toolsUsed.some(u => u.name === o.tool)) continue
+      const t = toolByName.get(o.tool) ?? { name: o.tool, ...toolFromName(o.tool), lengthMm: null, flutes: null, number: null, sizeFrom: 'NAME' as const, lengthIsDefault: false }
+      toolsUsed.push(stepTool(t, s.operations))
     }
     const timed = s.operations.filter(o => o.toolpathMin != null)
     const cuttingMin = timed.length ? round2(timed.reduce((sum, o) => sum + (o.toolpathMin ?? 0), 0)) : null
     const toolChangeMin = round2(toolChanges(s.operations) * shop.toolChangeSec / 60)
-    const setup = setupMinutes('VMC', used.length, shop.recordedSetups)
+    const setup = setupMinutes('VMC', toolsUsed.length, shop.recordedSetups)
     const programs = [...new Set(s.operations.flatMap(o => (o.program ? [o.program] : [])))]
-    const ops: NxStepOperation[] = s.operations.map(o => ({ name: o.name, type: o.type, tool: o.tool, program: o.program, toolpathMin: o.toolpathMin }))
+    const ops: NxStepOperation[] = s.operations.map(o => ({ name: o.name, type: o.type, tool: o.tool, program: o.program, toolpathMin: o.toolpathMin, detail: detailOf(o) }))
     return {
       nxSetup: s.name, sequence: i + 1, operationName: OPERATION_NAME, machineType: shop.machineType,
       setupTimeMin: setup.minutes, setupTimeFrom: setup.source,
       cycleTimeMin: cuttingMin == null ? null : round2(cuttingMin + toolChangeMin),
       loadUnloadTimeMin: handling,
-      cuttingMin, toolChangeMin, timedOperations: timed.length, operations: ops, programs, tools: used,
-      workInstructions: instructionsFor(data.partName, s.name, ops, programs, used),
+      cuttingMin, toolChangeMin, timedOperations: timed.length, operations: ops, programs, tools: toolsUsed,
+      workInstructions: instructionsFor(data.partName, s.name, ops, programs, toolsUsed),
     }
   })
 
-  const opCount = steps.reduce((n, s) => n + s.operations.length, 0)
-  const timedCount = steps.reduce((n, s) => n + s.timedOperations, 0)
+  const all = groups.flatMap(g => g.operations)
+  const timedCount = all.filter(o => o.toolpathMin != null).length
   if (!steps.length) notes.push('The export has no operations. Make toolpaths in NX, or upload the part file to get the tool list only.')
   else if (timedCount === 0) notes.push('NX gave no machining time for any operation (their toolpaths are not generated). Cycle times are left empty: generate the toolpaths in NX and export again, or enter the times by hand.')
-  else if (timedCount < opCount) notes.push(`NX gave a machining time for ${timedCount} of ${opCount} operations. The cycle time of a step counts only the timed ones — generate the rest in NX and export again to complete it.`)
+  else if (timedCount < all.length) notes.push(`NX gave a machining time for ${timedCount} of ${all.length} operations. The cycle time of a step counts only the timed ones — generate the rest in NX and export again to complete it.`)
+  if (all.length && !all.some(o => o.depthOfCutMm)) notes.push('NX gave no depth of cut for any operation (the journal could not read it for these operation types).')
   const named = steps.flatMap(s => s.tools).filter(t => t.sizeFrom === 'NAME').length
   if (named) notes.push(`${named} tool size${named === 1 ? ' is' : 's are'} read from the tool name (NX gave no dimension). Check them against the tool crib.`)
+  const unmeasured = data.tools.filter(t => t.lengthIsDefault).length
+  if (unmeasured) notes.push(`${unmeasured} tool${unmeasured === 1 ? ' has' : 's have'} NX's default length (75/50 or 50/35 mm): the tool was never measured in NX, so no length is taken. Enter it from the tool crib.`)
   if (steps.some(s => s.setupTimeFrom === 'ALLOWANCE')) notes.push('Setup times are the standard allowance (fewer than 5 recorded setups on this machine type). Adjust them to your shop.')
   if (!shop.machineType) notes.push('Pick the machine type for the steps before saving.')
   for (const p of data.problems.slice(0, 5)) notes.push(`NX could not read: ${p}`)
-  return { source: 'EXPORT', partName: data.partName, nxVersion: data.nxVersion, steps, notes }
+  return {
+    source: 'EXPORT', partName: data.partName, nxVersion: data.nxVersion, steps, notes,
+    grouping: { used, options: [{ value: 'setup', steps: bySetup.length }, { value: 'program', steps: byProgram.length }] },
+  }
 }
 
 /**

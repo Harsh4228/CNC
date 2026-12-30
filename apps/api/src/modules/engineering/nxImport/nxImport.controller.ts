@@ -6,7 +6,7 @@ import { success } from '@/utils/response'
 import { findRouting } from '@/modules/master/controllers/routing.controller'
 import { NX_EXPORT_JOURNAL } from './nxExportJournal'
 import { confirmNxImport, previewNxImport } from './nxImport.service'
-import type { NxImportConfirm } from './nxImport.validation'
+import type { NxImportConfirm, NxPreviewQuery } from './nxImport.validation'
 
 export const nxImportController = {
   /** The journal text to run in NX (Tools → Journal → Play) */
@@ -22,7 +22,7 @@ export const nxImportController = {
   preview: async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.file) throw new AppError('Choose the NX export (.json) or the NX part file (.prt)', 400)
-      success(res, await previewNxImport(req.params.itemId, req.file))
+      success(res, await previewNxImport(req.params.itemId, req.file, (req.query as NxPreviewQuery).groupBy))
     } catch (err) {
       if (req.file) await fs.promises.unlink(req.file.path).catch(() => { /* already gone */ })
       next(err)
