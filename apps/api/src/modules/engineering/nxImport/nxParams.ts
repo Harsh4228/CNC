@@ -109,6 +109,8 @@ export interface NxFileParams {
   operations: NxOperationParams[]
   /** Operations with a spindle speed found, before copies were merged */
   operationRecords: number
+  /** Machining minutes of the merged copies: what the total would be higher by if they are real operations */
+  copiesMin: number
 }
 
 function* regions(buf: Buffer): Generator<Buffer> {
@@ -199,15 +201,17 @@ function operationsIn(buf: Buffer): { ops: NxOperationParams[]; records: number 
 }
 
 /** NX keeps each operation more than once (copies for its views): identical ones are one operation */
-function distinct(ops: NxOperationParams[]): NxOperationParams[] {
+function distinct(ops: NxOperationParams[]): { kept: NxOperationParams[]; copiesMin: number } {
   const seen = new Set<string>()
-  return ops.filter(o => {
+  let copiesMin = 0
+  const kept = ops.filter(o => {
     // Copies differ in the last digits (NX recalculated them at different moments): compare to the shown precision
     const key = [o.spindleRpm, o.cuttingSpeedMmin, o.pathMm == null ? null : Math.round(o.pathMm), o.machiningMin == null ? null : o.machiningMin.toFixed(2)].join('|')
-    if (seen.has(key)) return false
+    if (seen.has(key)) { copiesMin += o.machiningMin ?? 0; return false }
     seen.add(key)
     return true
   })
+  return { kept, copiesMin: Math.round(copiesMin * 100) / 100 }
 }
 
 /** Tool sizes and operation parameters stored in an NX part file. Empty lists when the file has none. */
@@ -221,5 +225,6 @@ export function readNxFileParams(buf: Buffer): NxFileParams {
     all.push(...found.ops)
     operationRecords += found.records
   }
-  return { toolBlocks, operations: distinct(all), operationRecords }
+  const { kept, copiesMin } = distinct(all)
+  return { toolBlocks, operations: kept, operationRecords, copiesMin }
 }

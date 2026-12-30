@@ -29,8 +29,17 @@ Worked out on one real NX 12 part (PI-694) by searching the bytes for known tool
   75 mm length / 50 mm flute are NX's defaults for a new tool; the notes warn when they appear.
 - **Cutting data per tool** (Vc, feed per rev): operations do not name their tool, so an operation is tied to a tool by the diameter its own
   speeds imply, and only when exactly one tool in the file has that diameter (two Ø16 tools: none is guessed).
-- **Not read**: which setup or tool an operation belongs to, depths of cut. One real file only — another NX release may store the tables differently,
-  in which case the reader finds nothing and the notes say the file holds no machining times.
+- **Default lengths**: a new NX tool starts with length 75 / flute 50 (mills) or 50 / 35 (drills). A tool still at that pair was never measured, so
+  no length is taken for it and the notes say how many tools that is.
+- **Not read — which setup or tool an operation belongs to, depths of cut.** What was found on PI-694: NC program groups list their operations as
+  consecutive object tags (`N001_16.MPF` → 3, `N002_16.MPF` → 2, … about 22 operations in the 10 programs), but the file has 47 operation
+  records, so some records may be operations no program uses, and the object tags are delta-coded (many objects carry no tag of their own).
+  The parameter blocks do not carry the owner's tag either. Without a file of known content to check against, a mapping would be a guess,
+  so none is made: a `.prt` import stays one step. The journal `.json` has the setups.
+- **Checked on**: `PI-694_MID-DOOR-HEADER.prt` (28 tools, 10 programs, 47 operation records), an older save of the same part (48 records), and
+  `PJ-400.prt`, a different part (29 tools, 136 nodes, 40 operation records, feeds again round: 400 / 600 / 1200 mm/min; no `.MPF` program groups —
+  it names operations by setup instead, `1_40FMC_RF`, `21_40FMC`). All NX 12.0.1.7. The one byte that differs between files is the reference
+  inside the name header (`a7 01 66 80 <x> 03`), which the reader now takes as any value. Another NX release may differ further.
 
 ## What becomes of it (`nxImport/nxPlan.ts`)
 
@@ -51,7 +60,7 @@ Worked out on one real NX 12 part (PI-694) by searching the bytes for known tool
   listed in `problems`, and the file carries a `debug` part naming what NX offered. The first run on a real NX may therefore give a
   partial file; send it back and the journal is adjusted. The time unit is taken as minutes.
 - Only milling setups are planned (machine type of the VMC kind); turning from NX is not imported.
-- The `.prt` reader was checked on one real NX 12 part (28 tools, 10 programs, 47 operation records); other NX releases may store records differently. The machining times are NX's own; whether they match the machine depends on the feed and rapid settings in NX.
+- The `.prt` reader was checked on two NX 12 parts (see above); other NX releases may store records differently. The machining times are NX's own; whether they match the machine depends on the feed and rapid settings in NX.
 
 ## Tests
 

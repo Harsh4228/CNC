@@ -221,7 +221,7 @@ export function planFromFile(file: NxFileReading, partName: string | null, shop:
   else {
     if (file.operations.length) {
       const copies = file.operationRecords - file.operations.length
-      notes.push(`The part file holds ${file.operations.length} operations with spindle speed, cutting speed and machining time${copies > 0 ? ` (${copies} copies of the same operations were counted once)` : ''}. The cycle time is NX's machining times added up plus one tool change per listed tool.`)
+      notes.push(`The part file holds ${file.operations.length} operations with spindle speed, cutting speed and machining time${copies > 0 ? ` (${copies} copies of the same operations were counted once; if they are real operations the cutting time is ${round2(file.copiesMin)} min higher)` : ''}. The cycle time is NX's machining times added up plus one tool change per listed tool. The file may also keep operations that no NC program uses, so check the total against the programs.`)
       notes.push('The file does not say which setup an operation belongs to, so everything is one step. Split it into your setups; to get the setups, operation names and their tools, run the SpindleIQ journal in NX and upload its .json.')
       if (timed.length < file.operations.length) notes.push(`NX has a machining time for ${timed.length} of ${file.operations.length} operations (the rest have no toolpath yet) — the cycle time counts only those.`)
     } else {
@@ -230,8 +230,8 @@ export function planFromFile(file: NxFileReading, partName: string | null, shop:
     if (file.camNodes) notes.push(`The file holds ${file.camNodes} NX CAM nodes (operations and groups).`)
   }
   if (tools.some(t => t.sizeFrom === 'NAME')) notes.push('Some tool sizes are read from the tool names only. Check them against the tool crib.')
-  const lengths = tools.filter(t => t.lengthMm != null)
-  if (lengths.some(t => t.lengthMm === 75 || t.lengthMm === 50)) notes.push('Tool lengths of 75 and 50 mm are NX\'s default for a new tool: the tool was probably never measured in NX. Check them against the tool crib.')
+  const unset = file.tools.filter(t => t.lengthIsDefault).length
+  if (unset) notes.push(`${unset} tool${unset === 1 ? ' has' : 's have'} NX's default length (75/50 or 50/35 mm): the tool was never measured in NX, so no length is taken. Enter it from the tool crib.`)
   if (!shop.machineType) notes.push('Pick the machine type for the step before saving.')
   return { source: 'PART_FILE', partName, nxVersion: version, steps, notes }
 }

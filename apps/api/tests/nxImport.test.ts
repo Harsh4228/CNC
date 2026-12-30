@@ -8,7 +8,7 @@ import { NX_EXPORT_JOURNAL } from '../src/modules/engineering/nxImport/nxExportJ
 
 // A record the way an NX part stores a CAM object: class header, the name (length = name + 2), a zero, then what follows
 const HEADER = Buffer.from([0x06, 0x00, 0xf0, 0x05, 0x80, 0x8a, 0x00, 0xa7, 0x01, 0x66, 0x80, 0xaf, 0x03])
-const named = (name: string, after: Buffer) => Buffer.concat([HEADER, Buffer.from([name.length + 2]), Buffer.from(name, 'latin1'), Buffer.from([0]), after])
+const named = (name: string, after: Buffer, ref = 0xaf) => Buffer.concat([HEADER.subarray(0, 11), Buffer.from([ref, 0x03]), Buffer.from([name.length + 2]), Buffer.from(name, 'latin1'), Buffer.from([0]), after])
 const zero = (s: string) => Buffer.concat([Buffer.from(s, 'latin1'), Buffer.from([0])])
 const toolRecord = (name: string) => named(name, Buffer.concat([Buffer.from([0x02, 0xa6, 0x6b, 0x04, 0x01, 0x2f, 0x03, 0x06]), zero('Tool'), Buffer.from([0x03, 0x08]), zero('Legend')]))
 const programRecord = (name: string) => named(name, Buffer.from([0x00, 0x02, 0x7a, 0x80, 0xa0, 0x04, 0x01, 0x01, 0x02]))
@@ -225,7 +225,7 @@ describe('NX stored numbers', () => {
   })
   it('returns nothing for a file without them', () => {
     const r = readNxFileParams(partFile(Buffer.from('nothing here')))
-    expect(r).toEqual({ toolBlocks: [], operations: [], operationRecords: 0 })
+    expect(r).toEqual({ toolBlocks: [], operations: [], operationRecords: 0, copiesMin: 0 })
   })
 })
 
@@ -251,7 +251,7 @@ describe('tool sizes stored in the file', () => {
 describe('part file plan with stored numbers', () => {
   const toolsAndOps = Buffer.concat([
     rootRecord('NC_PROGRAM'), toolRecord('MILL-32'), toolRecord('MILL-16'), toolRecord('MILL-16R2'), toolRecord('DRILL-3.8'),
-    toolBlock(32, 75, 50, 0), toolBlock(3.8, 75, 50, null), opStore(),
+    toolBlock(32, 90, 40, 0), toolBlock(3.8, 75, 50, null), opStore(),
   ])
   it('adds NX\'s machining times to a cycle time with one tool change per tool, and ties cutting data to a tool of a unique diameter', () => {
     const p = planFromFile(readNxCamFile(partFile(toolsAndOps)), 'X', shop)
@@ -263,16 +263,33 @@ describe('part file plan with stored numbers', () => {
     expect(s.timedOperations).toBe(3)
     expect(s.operations).toHaveLength(3)
     const mill32 = s.tools.find(t => t.name === 'MILL-32')!
-    expect(mill32).toMatchObject({ lengthMm: 75, sizeFrom: 'NX', cuttingSpeedMmin: 321, feedMmRev: 0.1875 })
+    expect(mill32).toMatchObject({ lengthMm: 90, sizeFrom: 'NX', cuttingSpeedMmin: 321, feedMmRev: 0.1875 })
     // two tools of Ø16 in the file: no operation is guessed for either
     expect(s.tools.find(t => t.name === 'MILL-16')).toMatchObject({ cuttingSpeedMmin: null, feedMmRev: null })
     expect(p.notes.join(' ')).toMatch(/3 operations/)
     expect(p.notes.join(' ')).toMatch(/1 copies|1 copy|copies of the same/)
-    expect(p.notes.join(' ')).toMatch(/default/)
+    // Ø3.8 still has NX's default 75 / 50: never measured, so no length is taken
+    expect(s.tools.find(t => t.name === 'DRILL-3.8')!.lengthMm).toBeNull()
+    expect(p.notes.join(' ')).toMatch(/1 tool has NX's default length/)
+    expect(p.notes.join(' ')).toMatch(/min higher/)
   })
   it('keeps the cycle time empty when the file holds no machining times', () => {
     const p = planFromFile(readNxCamFile(partFile(store)), 'X', shop)
     expect(p.steps[0].cycleTimeMin).toBeNull()
     expect(p.notes.join(' ')).toMatch(/no machining times/)
+  })
+})
+
+describe('NX files that name their records differently', () => {
+  it('reads tools, programs and CAM nodes when the header reference byte is not the usual one', () => {
+    const other = Buffer.concat([
+      rootRecord('NC_PROGRAM'), named('N001_16.MPF', Buffer.from([0x00, 0x02, 0x7a, 0x80, 0xa0, 0x04]), 0x85),
+      named('MILL-80', Buffer.concat([Buffer.from([0x02, 0xa6, 0x6b, 0x04, 0x01, 0x2f, 0x03, 0x06]), zero('Tool'), Buffer.from([0x03, 0x08]), zero('Legend')]), 0x85),
+      named('NCM', Buffer.from([0x00, 0x02, 0xe0, 0x3c]), 0x85), named('NCM', Buffer.from([0x00, 0x02, 0xe0, 0x3c]), 0x85),
+    ])
+    const r = readNxCamFile(partFile(other))
+    expect(r.tools.map(t => t.name)).toEqual(['MILL-80'])
+    expect(r.programs.map(p => p.name)).toEqual(['N001_16.MPF'])
+    expect(r.camNodes).toBe(2)
   })
 })

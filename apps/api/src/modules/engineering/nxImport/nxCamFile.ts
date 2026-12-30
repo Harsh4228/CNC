@@ -23,6 +23,8 @@ export interface NxFileTool {
   fluteLengthMm?: number | null
   /** Where the size comes from: the name, or the name and the tool's stored values agree on the diameter */
   sizeFrom?: 'NAME' | 'FILE'
+  /** The stored length and flute length are NX's defaults for a new tool (never set): they are not returned as lengths */
+  lengthIsDefault?: boolean
 }
 
 export interface NxFileProgram {
@@ -43,15 +45,21 @@ export interface NxFileReading {
   operations: NxOperationParams[]
   /** Operation records in the file, copies included */
   operationRecords: number
+  /** Machining minutes of the copies that were counted once */
+  copiesMin: number
 }
 
-// Record header: … a7 01 66 80 af 03 <length> <name> 00. The length is the name plus two (the closing zero and one more).
-const NAME_HEADER = Buffer.from([0xa7, 0x01, 0x66, 0x80, 0xaf, 0x03])
+// Record header: … a7 01 66 80 <x> 03 <length> <name> 00. The length is the name plus two (the closing zero and one more).
+// <x> is a reference NX writes per file (af in one part, 85 in another): any value is taken.
+const NAME_HEADER = Buffer.from([0xa7, 0x01, 0x66, 0x80])
+const HEADER_LEN = 6 // a7 01 66 80 <x> 03
+const isNameHeader = (buf: Buffer, at: number) => buf[at + 4] !== undefined && buf[at + 5] === 0x03
 // What follows the name of an NC program group (the class code NX gives program groups)
 const PROGRAM_CLASS = Buffer.from([0x00, 0x02, 0x7a, 0x80, 0xa0])
+const RECORD_START = Buffer.from([0x06, 0x00, 0xf0, 0x05])
 const TOOL_WORD = Buffer.from('Tool\0')
 const LEGEND_WORD = Buffer.from('Legend\0')
-const NCM_NAME = Buffer.from([0xa7, 0x01, 0x66, 0x80, 0xaf, 0x03, 0x05, 0x4e, 0x43, 0x4d, 0x00]) // "NCM"
+const NCM_TAIL = Buffer.from([0x03, 0x05, 0x4e, 0x43, 0x4d, 0x00]) // 03, length 5, "NCM", 0 — after a7 01 66 80 <x>
 const PROGRAM_EXT = /\.(mpf|spf|nc|tap|ptp|h|i|min|cnc|eia|iso|ngc)$/i
 // Names NX gives its own roots and templates: not the shop's tools or programs
 const ROOT_NAMES = new Set(['NC_PROGRAM', 'PROGRAM', 'GEOMETRY', 'GENERIC_MACHINE', 'METHOD', 'NONE', 'CLIPBOARD', 'HSS', 'NCM',
@@ -106,7 +114,8 @@ const hasAt = (buf: Buffer, at: number, what: Buffer) => buf.length >= at + what
 
 function scan(buf: Buffer, tools: Map<string, NxFileTool>, programs: Map<string, NxFileProgram>) {
   for (let at = buf.indexOf(NAME_HEADER); at >= 0; at = buf.indexOf(NAME_HEADER, at + NAME_HEADER.length)) {
-    const lenAt = at + NAME_HEADER.length
+    if (!isNameHeader(buf, at)) continue
+    const lenAt = at + HEADER_LEN
     const length = buf[lenAt]
     if (!length || length < 2 || length > 80) continue
     const nameEnd = lenAt + length - 1
@@ -117,7 +126,10 @@ function scan(buf: Buffer, tools: Map<string, NxFileTool>, programs: Map<string,
     if (!name || ROOT_NAMES.has(name.toUpperCase())) continue
 
     // A tool record names itself, then lists its dialog pages: "Tool", "Legend", "Dimensions" …
-    const after = buf.subarray(nameEnd, nameEnd + 160)
+    // … but only this record's own bytes: the next record starts at the object marker and may be a tool
+    const window = buf.subarray(nameEnd, nameEnd + 160)
+    const nextRecord = window.indexOf(RECORD_START)
+    const after = nextRecord >= 0 ? window.subarray(0, nextRecord) : window
     const toolAt = after.indexOf(TOOL_WORD)
     if (toolAt >= 0 && toolAt < 40 && after.indexOf(LEGEND_WORD, toolAt) > 0) {
       if (!tools.has(name)) tools.set(name, { name, ...toolFromName(name) })
@@ -148,7 +160,11 @@ export function withStoredSizes(tools: NxFileTool[], blocks: NxToolBlock[]): NxF
     const radiusFits = (b: NxToolBlock) => (t.cornerRadiusMm == null ? !b.cornerRadiusMm : b.cornerRadiusMm == null || same(b.cornerRadiusMm, t.cornerRadiusMm))
     const fit = blocks.filter(b => same(b.diameterMm, t.diameterMm!) && radiusFits(b))
     if (!fit.length) return t
-    return { ...t, lengthMm: agreed(fit.map(b => b.lengthMm)), fluteLengthMm: agreed(fit.map(b => b.fluteLengthMm)), sizeFrom: 'FILE' as const }
+    const lengthMm = agreed(fit.map(b => b.lengthMm))
+    const fluteLengthMm = agreed(fit.map(b => b.fluteLengthMm))
+    // A new NX tool starts with length 75 / flute 50 (mills) or 50 / 35 (drills): both still at that pair = never measured
+    const lengthIsDefault = (lengthMm === 75 && fluteLengthMm === 50) || (lengthMm === 50 && fluteLengthMm === 35)
+    return { ...t, lengthMm: lengthIsDefault ? null : lengthMm, fluteLengthMm: lengthIsDefault ? null : fluteLengthMm, sizeFrom: 'FILE' as const, lengthIsDefault }
   })
 }
 
@@ -159,7 +175,9 @@ export function readNxCamFile(buf: Buffer): NxFileReading {
   let camNodes = 0
   for (const region of regionsOf(buf)) {
     scan(region, tools, programs)
-    for (let at = region.indexOf(NCM_NAME); at >= 0; at = region.indexOf(NCM_NAME, at + NCM_NAME.length)) camNodes++
+    for (let at = region.indexOf(NAME_HEADER); at >= 0; at = region.indexOf(NAME_HEADER, at + NAME_HEADER.length)) {
+      if (hasAt(region, at + 5, NCM_TAIL)) camNodes++
+    }
   }
   const text = buf.toString('latin1')
   const versions = [...new Set([...text.matchAll(/NX (\d+\.\d+\.\d+\.\d+)/g)].map(m => `NX ${m[1]}`))]
@@ -171,6 +189,7 @@ export function readNxCamFile(buf: Buffer): NxFileReading {
     tools: withStoredSizes([...tools.values()], stored.toolBlocks),
     operations: stored.operations,
     operationRecords: stored.operationRecords,
+    copiesMin: stored.copiesMin,
     programs: [...programs.values()].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9) || a.name.localeCompare(b.name)),
     camNodes,
   }
