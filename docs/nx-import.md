@@ -84,3 +84,10 @@ read `debug.firstBuilder` / `debug.ufScan` to fix what came back empty.
 
 `apps/api/tests/nxImport.test.ts` (synthetic NX store, export file, plan maths, journal text). Not covered by an automated test: the database
 write in `nxImport.service.ts confirmNxImport` (no throwaway Postgres on the dev machine) and the NX journal inside a real NX.
+
+## Which file to use (updated)
+
+The journal `.json` is the main route: NX writes the setups and each operation's tool itself, so it is exact for any part. The `.prt` is the quick fallback.
+From the `.prt` the importer also lists the numbered operations named in the file (`35_6EM_`, `8_8EM_` …, `nxCamFile.isOperationName`) in the step's work
+instructions, each with the tool its name points at (`toolFromOperationName`: only when exactly one tool has that word; 6EM is not 16EM). That is read from
+names, so the text says "from the name". Checked on `PJ-400.prt`: 42 numbered names, 17 tied to one tool. The setup of an operation is still not read from a `.prt`.

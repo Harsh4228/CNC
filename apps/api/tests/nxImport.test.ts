@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import zlib from 'zlib'
-import { readNxCamFile, toolFromName, withStoredSizes } from '../src/modules/engineering/nxImport/nxCamFile'
+import { isOperationName, readNxCamFile, toolFromName, toolFromOperationName, withStoredSizes } from '../src/modules/engineering/nxImport/nxCamFile'
 import { readNxFileParams } from '../src/modules/engineering/nxImport/nxParams'
 import { parseNxExport } from '../src/modules/engineering/nxImport/nxExport'
 import { planFromExport, planFromFile, type PlanShop } from '../src/modules/engineering/nxImport/nxPlan'
@@ -359,5 +359,20 @@ describe('NX files that name their records differently', () => {
     expect(r.tools.map(t => t.name)).toEqual(['MILL-80'])
     expect(r.programs.map(p => p.name)).toEqual(['N001_16.MPF'])
     expect(r.camNodes).toBe(2)
+  })
+})
+
+describe('operation names in a part file', () => {
+  const tools = ['MILL-2EM', 'MILL-6EM', 'MILL-16EM', '12EM', 'MILL-8EM', 'CD-3', 'CHAMFER_16', 'BALL_2', '3BALL']
+  it('knows the shop\'s numbered names and not solids or bare numbers', () => {
+    expect(['35_6EM_', '1_40FMC_RF', '38-TAP', '9_3EM_RF'].every(isOperationName)).toBe(true)
+    expect(['08_solid1', '51', 'PLATE-1-S1', 'STEP1HOLE_6'].some(isOperationName)).toBe(false)
+  })
+  it('points to a tool only when exactly one tool has that word (6EM is not 16EM)', () => {
+    expect(toolFromOperationName('35_6EM_', tools)).toBe('MILL-6EM')
+    expect(toolFromOperationName('8_8EM_', tools)).toBe('MILL-8EM')
+    expect(toolFromOperationName('28_2EM_RF', tools)).toBe('MILL-2EM')
+    expect(toolFromOperationName('37_16CHF', tools)).toBeNull()
+    expect(toolFromOperationName('9_3EM_RF', tools)).toBeNull()
   })
 })

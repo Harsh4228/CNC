@@ -5,7 +5,7 @@
 // Nothing is invented. A time NX did not give stays empty and the notes say so; a tool size that came only from the
 // tool's name is marked. The engineer reviews every step before it is saved.
 import type { NxFileReading } from './nxCamFile'
-import { toolFromName } from './nxCamFile'
+import { toolFromName, toolFromOperationName } from './nxCamFile'
 import type { NxOperationParams } from './nxParams'
 import type { NxExport, NxExportOperation, NxExportTool } from './nxExport'
 import { HANDLING_MIN, setupMinutes } from '../../cam/routeShop'
@@ -261,19 +261,26 @@ export function planFromFile(file: NxFileReading, partName: string | null, shop:
   // Every listed tool is loaded once: an upper bound, as the file does not say which tools cut
   const toolChangeMin = round2(tools.length * shop.toolChangeSec / 60)
 
+  // The operations the programmer numbered and named: listed with the tool their name points at (an inference, marked)
+  const named = file.operationNames ?? []
+  const namedLines = named.map(n => {
+    const t = toolFromOperationName(n, tools.map(x => x.name))
+    return `${n}${t ? ` — tool ${t} (from the name)` : ''}`
+  })
   const steps: NxStep[] = tools.length || programs.length || ops.length ? [{
     nxSetup: 'All tools in the part file', sequence: 1, operationName: OPERATION_NAME, machineType: shop.machineType,
     setupTimeMin: setup.minutes, setupTimeFrom: setup.source,
     cycleTimeMin: cuttingMin == null ? null : round2(cuttingMin + toolChangeMin), loadUnloadTimeMin: HANDLING_MIN.VMC,
     cuttingMin, toolChangeMin, timedOperations: timed.length, operations: ops, programs, tools,
-    workInstructions: instructionsFor(partName, 'all tools', ops, programs, tools),
+    workInstructions: [instructionsFor(partName, 'all tools', ops, programs, tools), namedLines.length ? `\nOperations named in the part file (from the names only — which setup each is in is not in the file):\n${namedLines.join('\n')}` : ''].join('').slice(0, 19_000),
   }] : []
   if (!steps.length) notes.push('This part file holds no CAM tools or programs. If the part has NX CAM work, open it in NX and use the SpindleIQ journal (Import from NX) to export it.')
   else {
     if (file.operations.length) {
       const copies = file.operationRecords - file.operations.length
       notes.push(`The part file holds ${file.operations.length} operations with spindle speed, cutting speed and machining time${copies > 0 ? ` (${copies} copies of the same operations were counted once; if they are real operations the cutting time is ${round2(file.copiesMin)} min higher)` : ''}. The cycle time is NX's machining times added up plus one tool change per listed tool. The file may also keep operations that no NC program uses, so check the total against the programs.`)
-      notes.push('The file does not say which setup an operation belongs to, so everything is one step. Split it into your setups; to get the setups, operation names and their tools, run the SpindleIQ journal in NX and upload its .json.')
+      notes.push('The file does not say which setup an operation belongs to, so everything is one step. Split it into your setups; for the exact setups, operations and the tool of each one, run the SpindleIQ journal in NX (it reads any part correctly) and upload its .json.')
+      if (named.length) notes.push(`${named.length} numbered operations are named in the file (${named.slice(0, 4).join(', ')}…). They are listed in the work instructions with the tool their name points at; that is read from the names, not from NX.`)
       if (timed.length < file.operations.length) notes.push(`NX has a machining time for ${timed.length} of ${file.operations.length} operations (the rest have no toolpath yet) — the cycle time counts only those.`)
     } else {
       notes.push('The part file lists tools and NC programs only: it holds no machining times (the toolpaths are not generated in it). Generate them in NX, or run the SpindleIQ journal in NX and upload its .json.')

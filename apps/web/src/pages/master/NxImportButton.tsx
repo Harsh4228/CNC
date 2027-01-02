@@ -201,24 +201,30 @@ export function NxImportButton({ itemId }: { itemId: string }) {
         <div className="space-y-4 text-sm">
           {!preview && (
             <div className="space-y-3">
-              <p className="text-muted-foreground">
-                Choose the file NX made. The best is the <b>.json</b> from the SpindleIQ journal: it has the setups, operations, tools,
-                feeds and NX&apos;s machining times. The <b>.prt</b> part file alone gives the tools with their lengths, the NC program names
-                and each operation&apos;s speed, feed and machining time — all in one step, because the file does not say which setup an operation is in.
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" disabled={read.isPending} onClick={() => fileInput.current?.click()}>
-                  <FileUp className="mr-1 h-3.5 w-3.5" />{read.isPending ? 'Reading…' : 'Choose the NX file (.json or .prt)'}
-                </Button>
-                <Button size="sm" variant="outline" disabled={journal.isPending} onClick={() => journal.mutate()}>
-                  <Download className="mr-1 h-3.5 w-3.5" />Get the NX journal
-                </Button>
+              <div className="rounded-lg border bg-card p-4 space-y-2">
+                <p className="font-semibold">Best way: the SpindleIQ journal (reads any NX part exactly)</p>
+                <p className="text-muted-foreground">
+                  NX itself writes out the setups, every operation with its tool, feeds, depth and machining time. Nothing is guessed.
+                </p>
+                <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+                  <li>Get the NX journal (a small .py file).</li>
+                  <li>In NX open the part, then Tools &gt; Journal &gt; Play, pick the file and Run.</li>
+                  <li>It writes <span className="font-mono">partname_spindleiq_cam.json</span> next to the part. Choose that file here.</li>
+                </ol>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" disabled={journal.isPending} onClick={() => journal.mutate()}>
+                    <Download className="mr-1 h-3.5 w-3.5" />Get the NX journal
+                  </Button>
+                  <Button size="sm" disabled={read.isPending} onClick={() => fileInput.current?.click()}>
+                    <FileUp className="mr-1 h-3.5 w-3.5" />{read.isPending ? 'Reading…' : 'Choose the NX file (.json or .prt)'}
+                  </Button>
+                </div>
               </div>
-              <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
-                <li>Get the NX journal (a small .py file).</li>
-                <li>In NX open the part, then Tools &gt; Journal &gt; Play, pick the file and Run.</li>
-                <li>It writes <span className="font-mono">partname_spindleiq_cam.json</span> next to the part. Choose that file here.</li>
-              </ol>
+              <p className="text-xs text-muted-foreground">
+                Quick way, no journal: choose the <b>.prt</b> part file. It gives the tools with their lengths, the numbered operations with the tool their
+                name points at, and each operation&apos;s speed, feed and machining time — all in <b>one step</b>, because a .prt does not say which setup an
+                operation is in. You split it into setups yourself.
+              </p>
               {failed && (
                 <Alert variant="destructive">
                   <AlertDescription className="space-y-1">

@@ -47,6 +47,24 @@ export interface NxFileReading {
   operationRecords: number
   /** Machining minutes of the copies that were counted once */
   copiesMin: number
+  /** Names that look like the shop's numbered operations ("35_6EM_", "8_8EM_"), each once, in number order */
+  operationNames: string[]
+}
+
+/** A name a programmer gave an operation by the shop's habit: number, then what it does ("9_3EM_RF", "38-TAP") */
+export const isOperationName = (name: string) => /^\d{1,3}[_-][A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) && !/solid/i.test(name)
+
+/**
+ * The tool an operation's name points at: "35_6EM_" → the one tool whose name has 6EM as a separate word (MILL-6EM, not
+ * MILL-16EM). Only when exactly one tool fits; null otherwise. It is an inference from names, so the plan marks it.
+ */
+export function toolFromOperationName(opName: string, toolNames: string[]): string | null {
+  const word = opName.replace(/^\d+[_-]/, '').split(/[_-]/)[0].toUpperCase()
+  if (word.length < 2 || /^(RF|FIN|MT\d?|NOT)$/.test(word)) return null
+  const esc = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`(^|[^0-9A-Z.])${esc}($|[^0-9A-Z])`)
+  const hits = toolNames.filter(t => re.test(t.toUpperCase()))
+  return hits.length === 1 ? hits[0] : null
 }
 
 // Record header: … a7 01 66 80 <x> 03 <length> <name> 00. The length is the name plus two (the closing zero and one more).
@@ -112,7 +130,7 @@ const programNumber = (name: string) => {
 
 const hasAt = (buf: Buffer, at: number, what: Buffer) => buf.length >= at + what.length && buf.compare(what, 0, what.length, at, at + what.length) === 0
 
-function scan(buf: Buffer, tools: Map<string, NxFileTool>, programs: Map<string, NxFileProgram>) {
+function scan(buf: Buffer, tools: Map<string, NxFileTool>, programs: Map<string, NxFileProgram>, opNames: Set<string>) {
   for (let at = buf.indexOf(NAME_HEADER); at >= 0; at = buf.indexOf(NAME_HEADER, at + NAME_HEADER.length)) {
     if (!isNameHeader(buf, at)) continue
     const lenAt = at + HEADER_LEN
@@ -137,7 +155,9 @@ function scan(buf: Buffer, tools: Map<string, NxFileTool>, programs: Map<string,
     }
     if (hasAt(buf, nameEnd, PROGRAM_CLASS) || PROGRAM_EXT.test(name)) {
       if (!programs.has(name)) programs.set(name, { name, number: programNumber(name) })
+      continue
     }
+    if (isOperationName(name)) opNames.add(name)
   }
 }
 
@@ -172,9 +192,10 @@ export function withStoredSizes(tools: NxFileTool[], blocks: NxToolBlock[]): NxF
 export function readNxCamFile(buf: Buffer): NxFileReading {
   const tools = new Map<string, NxFileTool>()
   const programs = new Map<string, NxFileProgram>()
+  const opNames = new Set<string>()
   let camNodes = 0
   for (const region of regionsOf(buf)) {
-    scan(region, tools, programs)
+    scan(region, tools, programs, opNames)
     for (let at = region.indexOf(NAME_HEADER); at >= 0; at = region.indexOf(NAME_HEADER, at + NAME_HEADER.length)) {
       if (hasAt(region, at + 5, NCM_TAIL)) camNodes++
     }
@@ -192,5 +213,6 @@ export function readNxCamFile(buf: Buffer): NxFileReading {
     copiesMin: stored.copiesMin,
     programs: [...programs.values()].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9) || a.name.localeCompare(b.name)),
     camNodes,
+    operationNames: [...opNames].sort((a, b) => Number(/^\d+/.exec(a)![0]) - Number(/^\d+/.exec(b)![0]) || a.localeCompare(b)),
   }
 }
